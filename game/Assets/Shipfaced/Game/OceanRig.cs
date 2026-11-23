@@ -8,12 +8,11 @@ namespace Shipfaced.Game
 {
     // Ocean space: one root holding the sea, sky dome, sun and clouds, placed every frame from SimSync.Pose so it
     // heaves and tilts around the static boat. Sky and sun are children of Root, so horizon and sky tilt together.
-    // Also places the bilge, the water inside the hull: one quad at y = Flood01 * BilgeFullHeight, tilted by the same
+    // Also places the bilge, the water inside the hull: one plane at y = Dinghy.BilgeHeight(Flood01), tilted by the same
     // pose (so it stays parallel to the sea) and clipped to the hull interior by its shader.
     [DefaultExecutionOrder(50)]
     public sealed class OceanRig : MonoBehaviour
     {
-        public const float BilgeFullHeight = Dinghy.Gunwale - 0.05f;   // 100% flooded sits just below the gunwale
         const float OceanHalfSize = 3000f;
         const float SkyRadius = 2500f;
         const float CloudDistance = 2000f;
@@ -51,7 +50,7 @@ namespace Shipfaced.Game
             float flood = sim != null ? sim.Hull.Flood01 : 0f;
             bool show = flood > 0.002f;
             if (Bilge.gameObject.activeSelf != show) Bilge.gameObject.SetActive(show);
-            Bilge.SetPositionAndRotation(new Vector3(0f, flood * BilgeFullHeight, 0f), pose.TiltInv);
+            Bilge.SetPositionAndRotation(new Vector3(0f, Dinghy.BilgeHeight(flood), 0f), pose.TiltInv);
         }
 
         // True when worldPos is at least depth below the sea surface, outside the hull, or inside it where the sea

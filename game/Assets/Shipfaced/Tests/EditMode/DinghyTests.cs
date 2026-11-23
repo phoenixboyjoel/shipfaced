@@ -55,6 +55,7 @@ namespace Shipfaced.Sim.Tests
             var dry = new SeaInputs { Time = 3f, Intensity = 2f, ListSide = 1 };
             var wet = dry; wet.Flood01 = 1f;
             Assert.AreEqual(0.5f * SeaMath.Evaluate(dry).Roll, SeaMath.Evaluate(dry, half).Roll, 1e-4f);
+            Assert.AreEqual(0.5f * SeaMath.Evaluate(dry).Pitch, SeaMath.Evaluate(dry, half).Pitch, 1e-4f);
             Assert.AreEqual(0.5f * SeaMath.Evaluate(dry).Heave, SeaMath.Evaluate(dry, half).Heave, 1e-4f);
             Assert.AreEqual(-8f, SeaMath.Evaluate(wet, half).Roll - SeaMath.Evaluate(dry, half).Roll, 1e-4f);
             Assert.AreEqual(2f, SeaMath.Evaluate(wet, half).Pitch - SeaMath.Evaluate(dry, half).Pitch, 1e-4f);

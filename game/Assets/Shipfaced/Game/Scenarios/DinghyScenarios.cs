@@ -68,10 +68,27 @@ namespace Shipfaced.Game
             foreach (float lockValue in new[] { 1f, 0f })
             {
                 GameSettings.HorizonLock01 = lockValue;
+                string tag = lockValue > 0.5f ? "lock100" : "lock0";
+
+                // The horizon lock really turns the camera. At the end of the frame the camera holds the rotation the
+                // rig gave it from this frame's pose; take the look rotation off and compare its up with the sea's up.
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                Vector3 camUp = rig.transform.rotation * Quaternion.Inverse(Quaternion.Euler(rig.Pitch, rig.Yaw, 0f)) * Vector3.up;
+                SeaPose shotPose = sim.Pose;
+                float tilt = Vector3.Angle(Vector3.up, shotPose.OceanUp);
+                if (lockValue > 0.5f)
+                    t.Report("lock100_camUpToOceanUpDeg", Vector3.Angle(camUp, shotPose.OceanUp), 0f, 0.5f);
+                else
+                {
+                    t.Report("lock0_camUpToWorldUpDeg", Vector3.Angle(camUp, Vector3.up), 0f, 0.5f);
+                    t.Report("lock0_camUpToOceanUpMinusTiltDeg", Mathf.Abs(Vector3.Angle(camUp, shotPose.OceanUp) - tilt), 0f, 0.5f);
+                }
+                t.Report(tag + "_poseTiltDeg", tilt);
+
                 var seaPoint = new Vector3(0f, sim.Pose.WaterHeightAt(0f, 14f), 14f);
                 var px = new PixelProbe(rig.Camera, Vector3.zero, seaPoint);
                 yield return px.Read();
-                string tag = lockValue > 0.5f ? "lock100" : "lock0";
                 float distance = ColourDistance(px.Colours[0], px.Colours[1]);
                 ReportColour(t, tag + "_floor", px.Colours[0]);
                 ReportColour(t, tag + "_sea", px.Colours[1]);
@@ -101,7 +118,7 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => Mathf.Abs(WaveOnlyRoll(sim)) < 1f
                 && SeaOverGunwaleM(SeaMath.Evaluate(new SeaInputs { Time = sim.SeaTime, Intensity = sim.SeaIntensity, Flood01 = 0.5f, ListSide = leakSide },
                     Dinghy.SeaResponse)) < -0.02f, 20f);
-            t.Report("waveOnlyRollDeg", WaveOnlyRoll(sim), -1.5f, 1.5f);
+            t.Report("waveOnlyRollDeg", WaveOnlyRoll(sim), -1f, 1f); // the wait's own bound: a timed-out wait fails here
             for (int i = 0; i < 3; i++) sim.HostHit(0);
             TickHullTo(sim, 0.5f);
             yield return null; // OceanRig places the bilge in LateUpdate
@@ -117,9 +134,17 @@ namespace Shipfaced.Game
             t.Report("bilgeHighMinusLowAtX1", bilgeDiff);
             t.Report("leakSumX", leakX);
             t.Report("listSide", sim.ListSide);
-            // Both surfaces higher on the same side, and that side is the side with the leak (the boat lists toward it).
-            t.Report("seaAndBilgeTiltTheSameWay", Mathf.Abs(seaDiff) > 0.02f && Mathf.Abs(bilgeDiff) > 0.02f
-                && Mathf.Sign(seaDiff) == Mathf.Sign(bilgeDiff) && Mathf.Sign(seaDiff) == Mathf.Sign(leakX));
+            // The part of the sea's tilt caused by the flood list: the same sea height difference from a pose with
+            // identical inputs but no flood (waves only), subtracted. Signed so that positive means higher on the leak side.
+            // Half flooded lists 4 degrees, about 0.14 m over the 2 m between x = -1 and x = +1.
+            SeaInputs wavesOnlyIn = sim.Inputs;
+            wavesOnlyIn.Flood01 = 0f;
+            SeaPose wavesOnly = SeaMath.Evaluate(wavesOnlyIn, Dinghy.SeaResponse);
+            float waveDiff = wavesOnly.WaterHeightAt(1f, 0f) - wavesOnly.WaterHeightAt(-1f, 0f);
+            float listTowardLeak = (seaDiff - waveDiff) * Mathf.Sign(leakX);
+            t.Report("floodListTowardLeakM", listTowardLeak, 0.10f, 1f);
+            // The flood list raises the sea on the leak side (the boat lists toward it), and the bilge leans the same way.
+            t.Report("seaAndBilgeTiltTheSameWay", listTowardLeak >= 0.10f && Mathf.Sign(seaDiff) == Mathf.Sign(bilgeDiff));
 
             var wet = new PixelProbe(rig.Camera, Vector3.zero);
             yield return wet.Read();
@@ -128,7 +153,7 @@ namespace Shipfaced.Game
             ReportColour(t, "flooded50_wetFloor", wet.Colours[0]);
             t.Report("flooded50_floorChange", change);
             var bilgeRenderer = bilge.GetComponent<Renderer>();
-            t.Report("bilgeHeightM", bilge.position.y, 0.5f * OceanRig.BilgeFullHeight - 0.02f, 0.5f * OceanRig.BilgeFullHeight + 0.02f);
+            t.Report("bilgeHeightM", bilge.position.y, 0.5f * Dinghy.BilgeFullHeight - 0.02f, 0.5f * Dinghy.BilgeFullHeight + 0.02f);
             t.Report("bilgeVisibleAt50", bilge.gameObject.activeInHierarchy && bilgeRenderer.enabled && wet.OnScreen[0] && change > 0.1f);
             yield return t.Shot("flooded50");
         }

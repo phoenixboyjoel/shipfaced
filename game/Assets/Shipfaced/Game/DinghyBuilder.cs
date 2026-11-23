@@ -32,7 +32,7 @@ namespace Shipfaced.Game
             Box("GunwaleStern", new Vector3(-b + w, top, -l), new Vector3(b - w, g, -l + w), rail, root, true);
 
             // The point of no return: bilge height at 70% flooded, painted on the inside of the walls.
-            float sy = HullModel.LineAt * OceanRig.BilgeFullHeight, lo = sy - StripeHalfHeight, hi = sy + StripeHalfHeight;
+            float sy = HullModel.LineAt * Dinghy.BilgeFullHeight, lo = sy - StripeHalfHeight, hi = sy + StripeHalfHeight;
             float ib = b - w, il = l - w, t = 0.01f;
             Box("StripePort", new Vector3(-ib, lo, -il), new Vector3(-ib + t, hi, il), stripe, root, false);
             Box("StripeStarboard", new Vector3(ib - t, lo, -il), new Vector3(ib, hi, il), stripe, root, false);
