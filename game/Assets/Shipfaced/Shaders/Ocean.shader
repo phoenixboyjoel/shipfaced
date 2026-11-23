@@ -9,7 +9,7 @@ Shader "Shipfaced/Ocean"
         _BaseColor ("Color", Color) = (0.05, 0.27, 0.45, 1)
         _LineColor ("Line Color", Color) = (0.35, 0.65, 0.85, 1)
         _HazeColor ("Haze Color", Color) = (0.42, 0.62, 0.78, 1)
-        _Clip ("Hull clip (half beam, half length, gunwale)", Vector) = (1.5, 3, 0.6, 0)
+        _Clip ("Hull clip (half beam, half length, gunwale)", Vector) = (1.5, 3, 0.8, 0)
     }
     SubShader
     {

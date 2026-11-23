@@ -26,6 +26,15 @@ namespace Shipfaced.Sim
         }
     }
 
+    // How much of the wave motion a boat feels, per axis. A floating boat rides the swell, so the water's motion
+    // relative to its hull is a fraction of the wave; the tables are written for a large ship (Full).
+    // Flood list and trim are the boat's own lean and are never scaled.
+    public struct SeaResponse
+    {
+        public float Roll, Pitch, Heave;
+        public static readonly SeaResponse Full = new SeaResponse { Roll = 1f, Pitch = 1f, Heave = 1f };
+    }
+
     public static class SeaMath
     {
         public const float Water0 = 0.25f, DraftPerFlood = 0.30f;
@@ -41,12 +50,14 @@ namespace Shipfaced.Sim
             return Mathf.Lerp(t[lo], t[lo + 1], k - lo);
         }
 
-        public static SeaPose Evaluate(in SeaInputs i)
+        public static SeaPose Evaluate(in SeaInputs i) => Evaluate(i, SeaResponse.Full);
+
+        public static SeaPose Evaluate(in SeaInputs i, in SeaResponse r)
         {
             float t = i.Time;
-            float ar = Table(RollAmp, i.Intensity);
-            float ap = Table(PitchAmp, i.Intensity);
-            float ah = Table(HeaveAmp, i.Intensity);
+            float ar = Table(RollAmp, i.Intensity) * r.Roll;
+            float ap = Table(PitchAmp, i.Intensity) * r.Pitch;
+            float ah = Table(HeaveAmp, i.Intensity) * r.Heave;
 
             // Roll is the boat's attitude about +z (Unity's convention: positive roll lifts the +x side). ListSide +1
             // must lower the +x side, so the list term is negative for ListSide +1.

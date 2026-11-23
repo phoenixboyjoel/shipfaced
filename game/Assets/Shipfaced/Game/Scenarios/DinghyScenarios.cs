@@ -55,15 +55,13 @@ namespace Shipfaced.Game
             View(Dinghy.Spawn, 0f, 18f);
             yield return new WaitForSeconds(1f);
 
-            // A moment with a clear roll, so the two lock shots differ; with the sea below the gunwale all round, so the
-            // interior is not legitimately awash; and with the sea above the floor at the hull centre, so that without
-            // the clip the sea would cover the floor there. (At intensity 2 the dry dinghy's sea tops the gunwale about
-            // a third of the time and drops below its floor at the bottom of each heave; see the Task 6 report.)
-            yield return AutoTest.Until(() => Mathf.Abs(sim.Pose.Roll) > 6f && SeaOverGunwaleM(sim) < -0.05f
-                && sim.Pose.WaterHeightAt(0f, 0f) > 0.08f, 25f);
-            t.Report("absRollAtLockShotsDeg", Mathf.Abs(sim.Pose.Roll), 6f, 30f);
-            t.Report("seaOverGunwaleAtLockShotsM", SeaOverGunwaleM(sim), -5f, -0.05f);
-            t.Report("seaOverFloorAtLockShotsM", sim.Pose.WaterHeightAt(0f, 0f), 0.05f, 5f);
+            // A moment with a clear roll, so the two lock shots differ (the dinghy's wave roll peaks near 6 degrees at
+            // intensity 2). The dry sea always stays below the gunwale and above the floor (DinghyTests); the two keys
+            // below confirm it in game, the second because without it the clip check would prove nothing.
+            yield return AutoTest.Until(() => Mathf.Abs(sim.Pose.Roll) > 4f, 20f);
+            t.Report("absRollAtLockShotsDeg", Mathf.Abs(sim.Pose.Roll), 4f, 30f);
+            t.Report("seaOverGunwaleAtLockShotsM", SeaOverGunwaleM(sim), -5f, -0.1f);
+            t.Report("seaOverFloorAtLockShotsM", sim.Pose.WaterHeightAt(0f, 0f), 0.02f, 5f);
 
             // The hull floor centre against a patch of open sea 14 m ahead of the bow, read from the rendered frame.
             bool clipped = true;
@@ -96,11 +94,13 @@ namespace Shipfaced.Game
             var dry = new PixelProbe(rig.Camera, Vector3.zero);
             yield return dry.Read();
 
-            // Wait for a moment when the waves alone would hold the boat level, so the list from flooding is what shows,
-            // and when the half-flooded boat (predicted) would keep the sea below its gunwale, so the bilge is in view.
+            // Wave phase matters here: wait for a moment when the waves alone would hold the boat level, so the list from
+            // flooding is what shows. Also require the half-flooded boat (predicted) to keep the sea below its gunwale:
+            // at 50% flood, with the list and trim on top of the waves, a bow corner can just reach it.
             float leakSide = Dinghy.HoleSites[0].x >= 0f ? 1f : -1f;
             yield return AutoTest.Until(() => Mathf.Abs(WaveOnlyRoll(sim)) < 1f
-                && SeaOverGunwaleM(SeaMath.Evaluate(new SeaInputs { Time = sim.SeaTime, Intensity = sim.SeaIntensity, Flood01 = 0.5f, ListSide = leakSide })) < -0.02f, 20f);
+                && SeaOverGunwaleM(SeaMath.Evaluate(new SeaInputs { Time = sim.SeaTime, Intensity = sim.SeaIntensity, Flood01 = 0.5f, ListSide = leakSide },
+                    Dinghy.SeaResponse)) < -0.02f, 20f);
             t.Report("waveOnlyRollDeg", WaveOnlyRoll(sim), -1.5f, 1.5f);
             for (int i = 0; i < 3; i++) sim.HostHit(0);
             TickHullTo(sim, 0.5f);
@@ -141,10 +141,14 @@ namespace Shipfaced.Game
             sim.Hull.Tick(toLine + 20f, sim.SiteUnderWater);
             t.Report("pastTheLine", sim.Hull.PastTheLine);
             View(Dinghy.Spawn, 0f, 16f);
-            // A moment (before it sinks, 25 s after the line) when the sea is well over a bow corner, which is in view.
-            yield return AutoTest.Until(() => SeaOverGunwaleM(sim.Pose, bowOnly: true) > 0.25f, 4.5f);
-            t.Report("seaOverBowGunwaleM", SeaOverGunwaleM(sim.Pose, bowOnly: true), 0.25f, 5f);
-            t.Report("notYetSunk", !sim.Hull.Sunk);
+            // Wave phase matters here: wait for the sea to stand clearly over a bow corner, which is in view. Before it
+            // sinks (25 s after the line) that happens about a fifth of the time; if it sinks first, the rising sink
+            // extra makes it certain within seconds, which is still the boat going down.
+            float start = Time.time;
+            yield return AutoTest.Until(() => SeaOverGunwaleM(sim.Pose, bowOnly: true) > 0.1f, 10f);
+            t.Report("seaOverBowGunwaleM", SeaOverGunwaleM(sim.Pose, bowOnly: true), 0.1f, 5f);
+            t.Report("secondsPastTheLine", 20f + Time.time - start);
+            t.Report("sunkAtShot", sim.Hull.Sunk ? 1f : 0f);
             yield return t.Shot("awash");
         }
 
@@ -161,7 +165,7 @@ namespace Shipfaced.Game
         }
 
         static float WaveOnlyRoll(SimSync sim) =>
-            SeaMath.Evaluate(new SeaInputs { Time = sim.SeaTime, Intensity = sim.SeaIntensity }).Roll;
+            SeaMath.Evaluate(new SeaInputs { Time = sim.SeaTime, Intensity = sim.SeaIntensity }, Dinghy.SeaResponse).Roll;
 
         static void TickHullTo(SimSync sim, float flood01)
         {

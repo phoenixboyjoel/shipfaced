@@ -21,7 +21,7 @@ namespace Shipfaced.Net
 
         public HullModel Hull { get; private set; }
         public VoyageClock Clock { get; private set; }
-        public SeaPose Pose => SeaMath.Evaluate(Inputs);
+        public SeaPose Pose => SeaMath.Evaluate(Inputs, Dinghy.SeaResponse);   // the dinghy rides the swell
         public float SeaIntensity { get => intensity; set => HostSetSeaIntensity(value); }   // host sets
         public float SeaTime { get; private set; }
         public float SinkExtra { get; private set; }

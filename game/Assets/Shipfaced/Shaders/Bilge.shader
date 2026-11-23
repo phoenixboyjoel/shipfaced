@@ -7,7 +7,7 @@ Shader "Shipfaced/Bilge"
     Properties
     {
         _BaseColor ("Color", Color) = (0.10, 0.45, 0.55, 0.62)
-        _Interior ("Interior (half beam, half length, gunwale)", Vector) = (1.4, 2.9, 0.6, 0)
+        _Interior ("Interior (half beam, half length, gunwale)", Vector) = (1.4, 2.9, 0.8, 0)
     }
     SubShader
     {

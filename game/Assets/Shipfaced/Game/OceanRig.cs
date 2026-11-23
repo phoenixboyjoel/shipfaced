@@ -13,7 +13,7 @@ namespace Shipfaced.Game
     [DefaultExecutionOrder(50)]
     public sealed class OceanRig : MonoBehaviour
     {
-        public const float BilgeFullHeight = 0.55f;
+        public const float BilgeFullHeight = Dinghy.Gunwale - 0.05f;   // 100% flooded sits just below the gunwale
         const float OceanHalfSize = 3000f;
         const float SkyRadius = 2500f;
         const float CloudDistance = 2000f;
@@ -38,7 +38,7 @@ namespace Shipfaced.Game
             get
             {
                 var sim = SimSync.Instance;
-                return sim != null ? sim.Pose : SeaMath.Evaluate(default);
+                return sim != null ? sim.Pose : SeaMath.Evaluate(default, Dinghy.SeaResponse);
             }
         }
 
