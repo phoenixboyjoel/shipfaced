@@ -1,0 +1,161 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using UnityEngine;
+
+namespace Shipfaced.Game
+{
+    // Scripted scenarios for the built player, driven by tools/unity.ps1.
+    //   single window: Shipfaced.exe -autotest <scenario>
+    //   paired:        Shipfaced.exe -host -autotest <scenario>  and  Shipfaced.exe -join <ip> -autotest <scenario>
+    // Results go to <build folder>/selftest/<scenario>-<role>.json (role solo, host or joiner).
+    // Screenshots go beside them as <name>.png (solo) or <role>-<name>.png (paired).
+    // The run passes when every value is true or a number and loggedErrors is 0.
+    public sealed class AutoTest : MonoBehaviour
+    {
+        public const float TimeoutSeconds = 80f; // unity.ps1 pair kills both players at 90 s
+
+        static readonly Dictionary<string, Func<AutoTest, IEnumerator>> scenarios = new Dictionary<string, Func<AutoTest, IEnumerator>>();
+        static int loggedErrors;
+
+        readonly List<KeyValuePair<string, string>> results = new List<KeyValuePair<string, string>>();
+        string outDir;
+        float deadline;
+        bool finished;
+
+        public string Scenario { get; private set; }
+        public string Role { get; private set; }
+        public bool IsHost => Role == "host";
+        public bool IsJoiner => Role == "joiner";
+
+        // Register before Start of the frame the scene loads (Awake is fine); a later Register replaces an earlier one.
+        public static void Register(string scenario, Func<AutoTest, IEnumerator> body) => scenarios[scenario] = body;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void CountErrors()
+        {
+            loggedErrors = 0;
+            Application.logMessageReceived -= OnLog;
+            Application.logMessageReceived += OnLog;
+        }
+
+        static void OnLog(string message, string stack, LogType type)
+        {
+            if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) loggedErrors++;
+        }
+
+        // Does nothing unless the command line has -autotest <scenario>.
+        public static void StartFromCommandLine()
+        {
+            string scenario = null, role = "solo";
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (args[i] == "-autotest" && i + 1 < args.Length) scenario = args[i + 1];
+                else if (args[i] == "-host") role = "host";
+                else if (args[i] == "-join") role = "joiner";
+            }
+            if (scenario == null) return;
+            new GameObject("AutoTest").AddComponent<AutoTest>().Begin(scenario, role);
+        }
+
+        public void Report(string key, bool ok) => Set(key, ok ? "true" : "false");
+
+        // With min or max given, also writes <key>_ok, true when the value lies inside [min, max].
+        public void Report(string key, float value, float min = float.NegativeInfinity, float max = float.PositiveInfinity)
+        {
+            bool finite = !float.IsNaN(value) && !float.IsInfinity(value);
+            Set(key, finite ? value.ToString("R", CultureInfo.InvariantCulture) : "null");
+            if (!float.IsNegativeInfinity(min) || !float.IsPositiveInfinity(max))
+                Report(key + "_ok", finite && value >= min && value <= max);
+        }
+
+        public IEnumerator Shot(string name)
+        {
+            string file = Role == "solo" ? name : Role + "-" + name;
+            yield return null;
+            ScreenCapture.CaptureScreenshot(Path.Combine(outDir, file + ".png"));
+            yield return null;
+            yield return null;
+        }
+
+        void Begin(string scenario, string role)
+        {
+            Scenario = scenario;
+            Role = role;
+            outDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "selftest");
+            Directory.CreateDirectory(outDir);
+            deadline = Time.realtimeSinceStartup + TimeoutSeconds;
+            if (!scenarios.TryGetValue(scenario, out var body))
+            {
+                Debug.Log("AutoTest: no scenario named " + scenario);
+                Report("scenarioRegistered", false);
+                Finish(false);
+                return;
+            }
+            StartCoroutine(Run(body));
+        }
+
+        // Steps the body by hand so an exception ends the run with completed=false instead of hanging.
+        IEnumerator Run(Func<AutoTest, IEnumerator> body)
+        {
+            IEnumerator steps = body(this);
+            while (true)
+            {
+                object current;
+                try
+                {
+                    if (!steps.MoveNext()) break;
+                    current = steps.Current;
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e);
+                    Finish(false);
+                    yield break;
+                }
+                yield return current;
+            }
+            Finish(true);
+        }
+
+        void Update()
+        {
+            if (finished || Time.realtimeSinceStartup < deadline) return;
+            Debug.Log("AutoTest: " + Scenario + " timed out after " + TimeoutSeconds + " s");
+            StopAllCoroutines();
+            Finish(false);
+        }
+
+        void Set(string key, string json)
+        {
+            int i = results.FindIndex(r => r.Key == key);
+            var entry = new KeyValuePair<string, string>(key, json);
+            if (i >= 0) results[i] = entry; else results.Add(entry);
+        }
+
+        void Finish(bool completed)
+        {
+            if (finished) return;
+            finished = true;
+            Report("completed", completed);
+            Set("loggedErrors", loggedErrors.ToString(CultureInfo.InvariantCulture));
+
+            var sb = new StringBuilder("{\n");
+            for (int i = 0; i < results.Count; i++)
+            {
+                string key = results[i].Key.Replace("\\", "\\\\").Replace("\"", "\\\"");
+                sb.Append("  \"").Append(key).Append("\": ").Append(results[i].Value).Append(i < results.Count - 1 ? ",\n" : "\n");
+            }
+            sb.Append("}\n");
+            File.WriteAllText(Path.Combine(outDir, Scenario + "-" + Role + ".json"), sb.ToString());
+
+            bool pass = loggedErrors == 0 && !results.Exists(r => r.Value == "false" || r.Value == "null");
+            Debug.Log("AUTOTEST_DONE " + Scenario + " " + Role + " pass=" + pass);
+            Application.Quit(pass ? 0 : 2);
+        }
+    }
+}

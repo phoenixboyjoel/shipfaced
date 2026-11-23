@@ -1,0 +1,161 @@
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace Shipfaced.EditorTools
+{
+    // Batch entry points, run through tools/unity.ps1. Setup is idempotent: it updates existing assets
+    // in place so their GUIDs, and every reference to them, survive a re-run.
+    public static class BuildTools
+    {
+        const string Root = "Assets/Shipfaced";
+        const string ScenePath = Root + "/Scenes/Boot.unity";
+        const string MatDir = Root + "/Resources/Mats";
+        const string PipelinePath = Root + "/Settings/ShipfacedURP.asset";
+        const string RendererPath = Root + "/Settings/ShipfacedURP_Renderer.asset";
+        const string PlayerPath = "Builds/Shipfaced/Shipfaced.exe";
+        const string LitShader = "Universal Render Pipeline/Lit";
+        const string UnlitShader = "Universal Render Pipeline/Unlit";
+
+        public static void Setup()
+        {
+            ConfigurePlayer();
+            AssignPipeline(CreatePipeline());
+            CreateMaterials();
+            CreateBootScene();
+            AssetDatabase.SaveAssets();
+            Debug.Log("SHIPFACED_SETUP_DONE");
+        }
+
+        public static void Build()
+        {
+            var opts = new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath },
+                locationPathName = PlayerPath,
+                target = BuildTarget.StandaloneWindows64,
+                options = BuildOptions.Development, // FishNet only simulates lag in development builds
+            };
+            BuildReport report = BuildPipeline.BuildPlayer(opts);
+            Debug.Log("SHIPFACED_BUILD_RESULT " + report.summary.result + " errors=" + report.summary.totalErrors);
+            if (report.summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
+        }
+
+        static void ConfigurePlayer()
+        {
+            // Legacy input manager (0), so gameplay code can use UnityEngine.Input without the Input System package.
+            var settings = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
+            var so = new SerializedObject(settings[0]);
+            var handler = so.FindProperty("activeInputHandler") ?? throw new Exception("activeInputHandler not found");
+            handler.intValue = 0;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            PlayerSettings.companyName = "Phoenix Feather Studios";
+            PlayerSettings.productName = "Shipfaced";
+            PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+            PlayerSettings.defaultScreenWidth = 1600;
+            PlayerSettings.defaultScreenHeight = 900;
+            PlayerSettings.resizableWindow = true;
+            PlayerSettings.runInBackground = true;
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
+        }
+
+        static UniversalRenderPipelineAsset CreatePipeline()
+        {
+            EnsureFolder(Path.GetDirectoryName(PipelinePath));
+            var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(PipelinePath);
+            if (pipeline != null) return pipeline;
+
+            var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererPath);
+            if (renderer == null)
+            {
+                renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
+                AssetDatabase.CreateAsset(renderer, RendererPath);
+            }
+            pipeline = UniversalRenderPipelineAsset.Create(renderer);
+            AssetDatabase.CreateAsset(pipeline, PipelinePath);
+            return pipeline;
+        }
+
+        // Without this on Graphics and on every Quality level, URP materials render magenta.
+        static void AssignPipeline(UniversalRenderPipelineAsset pipeline)
+        {
+            GraphicsSettings.defaultRenderPipeline = pipeline;
+            int current = QualitySettings.GetQualityLevel();
+            for (int i = 0; i < QualitySettings.count; i++)
+            {
+                QualitySettings.SetQualityLevel(i, false);
+                QualitySettings.renderPipeline = pipeline;
+            }
+            QualitySettings.SetQualityLevel(current, false);
+
+            if (GraphicsSettings.defaultRenderPipeline != pipeline) throw new Exception("Graphics pipeline not assigned");
+            for (int i = 0; i < QualitySettings.count; i++)
+                if (QualitySettings.GetRenderPipelineAssetAt(i) != pipeline)
+                    throw new Exception("Quality level " + QualitySettings.names[i] + " has no URP asset");
+            EditorUtility.SetDirty(pipeline);
+        }
+
+        static void CreateMaterials()
+        {
+            EnsureFolder(MatDir);
+            Mat("Deck", LitShader, new Color(0.62f, 0.45f, 0.27f));
+            Mat("Hull", LitShader, new Color(0.33f, 0.21f, 0.13f));
+            Mat("Rail", LitShader, new Color(0.45f, 0.30f, 0.18f));
+            Mat("Crate", LitShader, new Color(0.85f, 0.70f, 0.40f));
+            Mat("Tool", LitShader, new Color(0.55f, 0.57f, 0.60f));
+            Mat("Scuttler", LitShader, new Color(0.60f, 0.25f, 0.70f));
+            Mat("Marker", LitShader, new Color(0.95f, 0.85f, 0.10f));
+            Mat("Stripe", LitShader, new Color(0.85f, 0.10f, 0.10f));
+            Mat("Held", LitShader, new Color(0.95f, 0.55f, 0.15f));
+            Mat("Avatar", LitShader, new Color(0.25f, 0.45f, 0.85f));
+            Mat("Sky", UnlitShader, new Color(0.50f, 0.74f, 0.95f));
+            Mat("Cloud", UnlitShader, Color.white);
+        }
+
+        // Saved as assets under Resources so the build includes them, and with them their shaders.
+        static void Mat(string name, string shaderName, Color color)
+        {
+            var shader = Shader.Find(shaderName) ?? throw new Exception(shaderName + " shader not found");
+            string path = MatDir + "/" + name + ".mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else mat.shader = shader;
+            mat.SetColor("_BaseColor", color);
+            if (shaderName == LitShader) mat.SetFloat("_Smoothness", 0.2f);
+            EditorUtility.SetDirty(mat);
+        }
+
+        // The scene holds only the Boot object; everything else is built from code at runtime.
+        // An existing scene is kept, because re-saving a new one rewrites every fileID.
+        static void CreateBootScene()
+        {
+            if (!File.Exists(ScenePath))
+            {
+                EnsureFolder(Path.GetDirectoryName(ScenePath));
+                var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                new GameObject("Boot").AddComponent<Shipfaced.Game.Boot>();
+                EditorSceneManager.SaveScene(scene, ScenePath);
+            }
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        }
+
+        static void EnsureFolder(string assetFolder)
+        {
+            assetFolder = assetFolder.Replace('\\', '/');
+            if (AssetDatabase.IsValidFolder(assetFolder)) return;
+            Directory.CreateDirectory(assetFolder);
+            AssetDatabase.Refresh();
+        }
+    }
+}

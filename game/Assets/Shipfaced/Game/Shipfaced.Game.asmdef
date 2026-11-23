@@ -1,0 +1,17 @@
+{
+    "name": "Shipfaced.Game",
+    "rootNamespace": "Shipfaced.Game",
+    "references": [
+        "Shipfaced.Sim",
+        "Shipfaced.Net"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
