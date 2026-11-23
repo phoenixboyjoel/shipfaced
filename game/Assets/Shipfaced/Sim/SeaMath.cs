@@ -4,7 +4,7 @@ namespace Shipfaced.Sim
 {
     public struct SeaInputs
     {
-        public float Time, Intensity, Flood01, ListSide, SinkExtra, Heading; // Intensity 0..3
+        public float Time, Intensity, Flood01, ListSide, SinkExtra, Heading; // Intensity 0..3; ListSide +1 lists toward +x
     }
 
     public struct SeaPose
@@ -48,7 +48,9 @@ namespace Shipfaced.Sim
             float ap = Table(PitchAmp, i.Intensity);
             float ah = Table(HeaveAmp, i.Intensity);
 
-            float roll = ar * (0.6f * Mathf.Sin(0.9f * t) + 0.4f * Mathf.Sin(1.7f * t + 1.3f)) + i.Flood01 * i.ListSide * 8f;
+            // Roll is the boat's attitude about +z (Unity's convention: positive roll lifts the +x side). ListSide +1
+            // must lower the +x side, so the list term is negative for ListSide +1.
+            float roll = ar * (0.6f * Mathf.Sin(0.9f * t) + 0.4f * Mathf.Sin(1.7f * t + 1.3f)) - i.Flood01 * i.ListSide * 8f;
             float pitch = ap * (0.6f * Mathf.Sin(0.7f * t + 0.5f) + 0.4f * Mathf.Sin(1.3f * t + 2.1f)) + i.Flood01 * 2f;
             float heave = ah * Mathf.Sin(0.8f * t + 0.9f);
 
