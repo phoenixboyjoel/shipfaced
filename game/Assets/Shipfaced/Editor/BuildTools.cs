@@ -67,6 +67,12 @@ namespace Shipfaced.EditorTools
             PlayerSettings.runInBackground = true;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
             PlayerSettings.colorSpace = ColorSpace.Linear; // URP convention
+            // Without it PhysX patch friction can exceed the material's coefficient, so a 0.15 prop would not slide on a
+            // rocking deck that should move it.
+            var dynamics = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/DynamicsManager.asset")[0]);
+            var patch = dynamics.FindProperty("m_ImprovedPatchFriction") ?? throw new Exception("m_ImprovedPatchFriction not found");
+            patch.boolValue = true;
+            dynamics.ApplyModifiedPropertiesWithoutUndo();
         }
 
         static UniversalRenderPipelineAsset CreatePipeline()
