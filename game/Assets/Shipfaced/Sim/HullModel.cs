@@ -143,8 +143,7 @@ namespace Shipfaced.Sim
                 _sinkElapsed += remaining;
                 double f = Math.Min(1.0, _sinkElapsed / SinkSeconds);
                 _litres = _latchLitres + (CapacityLitres - _latchLitres) * f;
-                // Strictly after the 25 s: water is full at exactly 25 s, the boat is gone the moment time runs past it.
-                if (_sinkElapsed > SinkSeconds + Eps) { Sunk = true; _litres = CapacityLitres; }
+                if (_sinkElapsed >= SinkSeconds - Eps) { Sunk = true; _litres = CapacityLitres; }
             }
         }
 

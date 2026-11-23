@@ -26,7 +26,13 @@ namespace Shipfaced.Sim.Tests
         [Test] public void PastTheLineLatchesAndSinksIn25SecondsEvenIfFixed() { var h = New(); for (int i = 0; i < 3; i++) h.Hit(0);
             h.Tick(57, Wet);   // 5 L/s reaches 280 L (70%) at 56 s
             Assert.True(h.PastTheLine); h.ApplyFix(0, FixKind.Plank); h.Bail(999); Assert.True(h.PastTheLine);
-            h.Tick(24, Wet); Assert.False(h.Sunk); h.Tick(2, Wet); Assert.True(h.Sunk); }
+            h.Tick(23, Wet); Assert.False(h.Sunk); h.Tick(2, Wet); Assert.True(h.Sunk); }
+        [Test] public void SinksExactly25SecondsAfterTheLine() { var h = New(); for (int i = 0; i < 3; i++) h.Hit(0);
+            for (int i = 0; i < 56; i++) h.Tick(1f, Wet);
+            Assert.True(h.PastTheLine);
+            for (int i = 0; i < 24; i++) h.Tick(1f, Wet);
+            Assert.False(h.Sunk); Assert.Less(h.Flood01, 1f);
+            h.Tick(1f, Wet); Assert.True(h.Sunk); Assert.AreEqual(1f, h.Flood01, 0.0001f); }
         [Test] public void OneBigStepEqualsManySmallSteps() { var a = New(); var b = New(); for (int i = 0; i < 2; i++) { a.Hit(0); b.Hit(0); }
             a.Tick(30, Wet); for (int i = 0; i < 450; i++) b.Tick(1f / 15f, Wet); Assert.AreEqual(a.Flood01, b.Flood01, 0.002f); }
     }
