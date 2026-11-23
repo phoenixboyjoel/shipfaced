@@ -5,6 +5,8 @@
 #   pwsh tools/unity.ps1 build                      development player to game/Builds/Shipfaced/Shipfaced.exe
 #   pwsh tools/unity.ps1 selftest <scenario>        one window: Shipfaced.exe -autotest <scenario>
 #   pwsh tools/unity.ps1 pair <scenario> [-LagMs n] host window plus a joining window on 127.0.0.1
+#       [-Scene name]       passed to the players as -scene <name>; pair defaults to netlab, selftest to none
+#       [-HostArgs '...']   extra arguments for the host window only, e.g. -HostArgs '-maxplayers 1'
 #
 # selftest and pair read every game/Builds/Shipfaced/selftest/*.json the run wrote and fail unless
 # each value is true or a number, and loggedErrors is 0. Exit code 0 means pass, 1 means fail.
@@ -16,7 +18,9 @@ param(
     [Parameter(Position = 1)]
     [string]$Scenario,
     [int]$LagMs = 0,
-    [string]$Filter
+    [string]$Filter,
+    [string]$Scene,
+    [string]$HostArgs
 )
 
 $ErrorActionPreference = 'Stop'
@@ -120,6 +124,8 @@ function Start-Player([string]$role, [string[]]$roleArgs) {
     Remove-Item $log -ErrorAction SilentlyContinue
     $argv = $roleArgs + @('-autotest', $Scenario, '-screen-fullscreen', '0', '-screen-width', '1600', '-screen-height', '900', '-logFile', $log)
     if ($LagMs -gt 0) { $argv += @('-latency', "$LagMs") }
+    $scene = if ($Scene) { $Scene } elseif ($Command -eq 'pair') { 'netlab' } else { '' }
+    if ($scene) { $argv += @('-scene', $scene) }
     Write-Host "player $role ... (log: $log)"
     Start-Tracked $PlayerExe $argv
 }
@@ -164,7 +170,8 @@ switch ($Command) {
     'pair' {
         Reset-Selftest
         $deadline = [DateTime]::UtcNow.AddMilliseconds($PairTimeoutMs)
-        $host_ = Start-Player 'host' @('-host')
+        $hostExtra = if ($HostArgs) { @($HostArgs -split '\s+' | Where-Object { $_ }) } else { @() }
+        $host_ = Start-Player 'host' (@('-host') + $hostExtra)
         Start-Sleep -Seconds 4
         $joiner = Start-Player 'joiner' @('-join', '127.0.0.1')
         $exited = $true
