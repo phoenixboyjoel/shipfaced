@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Shipfaced.Net
+{
+    public sealed class NetProp : MonoBehaviour { public int Id; public Rigidbody Body; public int Holder = -1; }   // Holder -1 when free
+
+    // Shared physics props. Whoever holds a prop simulates it:
+    //   free props    the host simulates at 60 Hz and sends every prop's pose at 30 Hz; clients follow kinematically.
+    //   held props    the grabber drives its own body toward its hold point and sends that pose at 30 Hz;
+    //                 the host moves a kinematic body to it (or simulates directly when the host is the grabber).
+    // Grabs: the host grants the first request it receives for a free prop. A client starts holding at once and
+    // gives the prop back when host state says someone else holds it, or nobody does after the round trip.
+    // A player who leaves frees what it held, non-kinematic, where it was.
+    public sealed class PropSync : MonoBehaviour
+    {
+        const float DriveGain = 14f;          // 1/s, hold-point spring as velocity
+        const float DriveMaxSpeed = 12f;
+        const float MaxReleaseSpeed = 14f;
+        const float FollowRate = 18f;         // 1/s, client smoothing toward host state
+        const float GhostReleaseInterval = 0.5f;
+
+        public Func<Vector3> LocalHoldPoint;
+        public event Action<NetProp, int> HolderChanged;
+        public NetProp HeldByLocal { get; private set; }
+
+        sealed class Track
+        {
+            public Vector3 Pose; public Quaternion PoseRot = Quaternion.identity;   // host: the grabber's latest pose
+            public bool HasState; public uint Seq; public Vector3 NetPos; public Quaternion NetRot = Quaternion.identity; // client: host state
+            public bool Granted; public float GrabSentAt; public float GhostReleaseAt;                                  // client: own grab
+        }
+
+        readonly List<NetProp> props = new List<NetProp>();
+        readonly Dictionary<int, NetProp> byId = new Dictionary<int, NetProp>();
+        readonly Dictionary<NetProp, Track> tracks = new Dictionary<NetProp, Track>();
+        NetSession session;
+        int nextId, tick;
+        uint sendSeq;
+
+        void Awake()
+        {
+            Time.fixedDeltaTime = 1f / 60f; // the host simulates props at 60 Hz and sends on every second step
+            session = GetComponent<NetSession>();
+            session.OnHost<GrabRequestMsg>(HostOnGrab);
+            session.OnHost<HoldPoseMsg>(HostOnHoldPose);
+            session.OnHost<ReleaseRequestMsg>(HostOnRelease);
+            session.OnClient<PropStateMsg>(ClientOnState);
+            session.PlayerLeft += FreeHeldBy;
+            session.SessionEnded += _ => ResetAll();
+        }
+
+        public NetProp Register(Rigidbody rb)
+        {
+            var p = rb.gameObject.AddComponent<NetProp>();
+            p.Id = nextId++;
+            p.Body = rb;
+            p.Holder = -1;
+            props.Add(p);
+            byId[p.Id] = p;
+            tracks[p] = new Track { Pose = rb.position, PoseRot = rb.rotation, NetPos = rb.position, NetRot = rb.rotation };
+            return p;
+        }
+
+        public void Unregister(NetProp p)
+        {
+            if (p == null || !tracks.Remove(p)) return;
+            props.Remove(p);
+            byId.Remove(p.Id);
+            if (HeldByLocal == p) HeldByLocal = null;
+            Destroy(p);
+        }
+
+        // True once this machine has host state for the prop (always on the host).
+        public bool HasHostState(NetProp p) => p != null && tracks.TryGetValue(p, out var tr) && (session.IsHost || tr.HasState);
+
+        public void RequestGrab(NetProp p)
+        {
+            if (p == null || HeldByLocal != null || !session.InSession || !tracks.TryGetValue(p, out var tr)) return;
+            if (session.IsHost)
+            {
+                session.ToHost(new GrabRequestMsg { Prop = p.Id }, true); // decided right here
+                if (p.Holder == session.LocalId) HeldByLocal = p;
+                return;
+            }
+            tr.Granted = false;
+            tr.GrabSentAt = Time.time;
+            HeldByLocal = p;
+            session.ToHost(new GrabRequestMsg { Prop = p.Id }, true);
+        }
+
+        // A zero velocity releases with the prop's own simulated velocity.
+        public void RequestRelease(NetProp p, Vector3 velocity)
+        {
+            if (p == null || HeldByLocal != p) return;
+            HeldByLocal = null;
+            Vector3 v = velocity.sqrMagnitude > 1e-4f ? velocity : (p.Body.isKinematic ? Vector3.zero : p.Body.linearVelocity);
+            session.ToHost(new ReleaseRequestMsg { Prop = p.Id, Pos = p.Body.position, Rot = p.Body.rotation, Velocity = v }, true);
+        }
+
+        void FixedUpdate()
+        {
+            if (!session.InSession) return;
+            bool send = (++tick & 1) == 0;
+            if (session.IsHost) HostStep(send);
+            else ClientStep(send);
+        }
+
+        void HostStep(bool send)
+        {
+            foreach (var p in props)
+            {
+                if (p.Holder == -1) continue;
+                if (p.Holder == session.LocalId) { Drive(p); continue; }
+                var tr = tracks[p];
+                p.Body.MovePosition(tr.Pose);
+                p.Body.MoveRotation(tr.PoseRot);
+            }
+            if (!send) return;
+            sendSeq++;
+            foreach (var p in props)
+                session.ToAll(new PropStateMsg { Id = p.Id, Seq = sendSeq, Pos = p.Body.position, Rot = p.Body.rotation, Holder = p.Holder }, false);
+        }
+
+        void ClientStep(bool send)
+        {
+            float k = 1f - Mathf.Exp(-FollowRate * Time.fixedDeltaTime);
+            foreach (var p in props)
+            {
+                if (p == HeldByLocal)
+                {
+                    SetKinematic(p, false);
+                    Drive(p);
+                    if (send) session.ToHost(new HoldPoseMsg { Prop = p.Id, Pos = p.Body.position, Rot = p.Body.rotation, Velocity = p.Body.linearVelocity }, false);
+                    continue;
+                }
+                SetKinematic(p, true);
+                var tr = tracks[p];
+                if (!tr.HasState) continue;
+                p.Body.MovePosition(Vector3.Lerp(p.Body.position, tr.NetPos, k));
+                p.Body.MoveRotation(Quaternion.Slerp(p.Body.rotation, tr.NetRot, k));
+            }
+        }
+
+        // The holder's simulation: a velocity spring toward the hold point.
+        void Drive(NetProp p)
+        {
+            if (p.Body.isKinematic) return;
+            Vector3 target = LocalHoldPoint != null ? LocalHoldPoint() : p.Body.position;
+            p.Body.linearVelocity = Vector3.ClampMagnitude((target - p.Body.position) * DriveGain, DriveMaxSpeed);
+            p.Body.angularVelocity *= 0.8f;
+        }
+
+        static void SetKinematic(NetProp p, bool on)
+        {
+            if (p.Body.isKinematic != on) p.Body.isKinematic = on;
+        }
+
+        void SetHolder(NetProp p, int holder)
+        {
+            if (p.Holder == holder) return;
+            p.Holder = holder;
+            HolderChanged?.Invoke(p, holder);
+        }
+
+        // ---- host ------------------------------------------------------------------------------
+
+        void HostOnGrab(int sender, GrabRequestMsg m)
+        {
+            if (!byId.TryGetValue(m.Prop, out var p) || p.Holder != -1) return;
+            foreach (var q in props) if (q.Holder == sender) return; // one prop per player
+            var tr = tracks[p];
+            tr.Pose = p.Body.position;
+            tr.PoseRot = p.Body.rotation;
+            if (sender != session.LocalId) SetKinematic(p, true);
+            SetHolder(p, sender);
+        }
+
+        void HostOnHoldPose(int sender, HoldPoseMsg m)
+        {
+            if (sender == session.LocalId || !byId.TryGetValue(m.Prop, out var p) || p.Holder != sender) return;
+            var tr = tracks[p];
+            tr.Pose = m.Pos;
+            tr.PoseRot = m.Rot;
+        }
+
+        void HostOnRelease(int sender, ReleaseRequestMsg m)
+        {
+            if (!byId.TryGetValue(m.Prop, out var p) || p.Holder != sender) return;
+            if (sender != session.LocalId)
+            {
+                SetKinematic(p, false);
+                p.Body.position = m.Pos;
+                p.Body.rotation = m.Rot;
+            }
+            p.Body.linearVelocity = Vector3.ClampMagnitude(m.Velocity, MaxReleaseSpeed);
+            SetHolder(p, -1);
+        }
+
+        void FreeHeldBy(int id)
+        {
+            if (!session.IsHost) return;
+            foreach (var p in props)
+            {
+                if (p.Holder != id) continue;
+                SetKinematic(p, false);
+                p.Body.linearVelocity = Vector3.zero;
+                SetHolder(p, -1);
+            }
+        }
+
+        // ---- client ----------------------------------------------------------------------------
+
+        void ClientOnState(PropStateMsg m)
+        {
+            if (session.IsHost || !session.InSession || !byId.TryGetValue(m.Id, out var p)) return;
+            var tr = tracks[p];
+            if (tr.HasState && (int)(m.Seq - tr.Seq) <= 0) return; // late or duplicate
+            tr.HasState = true;
+            tr.Seq = m.Seq;
+            tr.NetPos = m.Pos;
+            tr.NetRot = m.Rot;
+            SetHolder(p, m.Holder);
+
+            int me = session.LocalId;
+            if (HeldByLocal == p)
+            {
+                if (m.Holder == me) tr.Granted = true;
+                else if (m.Holder != -1 || tr.Granted || Time.time - tr.GrabSentAt > GrantGrace()) HeldByLocal = null; // refused or taken
+            }
+            else if (m.Holder == me && Time.time >= tr.GhostReleaseAt)
+            {
+                // The host thinks this client holds a prop it has already let go of: release it again.
+                tr.GhostReleaseAt = Time.time + GhostReleaseInterval;
+                session.ToHost(new ReleaseRequestMsg { Prop = p.Id, Pos = m.Pos, Rot = m.Rot, Velocity = Vector3.zero }, true);
+            }
+        }
+
+        // How long a client waits for host state naming it holder before it gives a requested prop back.
+        float GrantGrace() => Mathf.Clamp(session.RoundTripSeconds * 1.5f + 0.15f, 0.3f, 0.9f);
+
+        void ResetAll()
+        {
+            HeldByLocal = null;
+            foreach (var p in props)
+            {
+                SetKinematic(p, false);
+                var tr = tracks[p];
+                tr.HasState = false;
+                tr.Seq = 0;
+                tr.Granted = false;
+                SetHolder(p, -1);
+            }
+        }
+    }
+}

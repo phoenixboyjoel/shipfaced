@@ -62,6 +62,22 @@ namespace Shipfaced.Game
             new GameObject("AutoTest").AddComponent<AutoTest>().Begin(scenario, role);
         }
 
+        // The value after a command-line switch, or null when the switch is absent.
+        public static string Arg(string name)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+                if (args[i] == name) return args[i + 1];
+            return null;
+        }
+
+        // Yields frames until the condition holds or the timeout (real time) runs out; read the condition again afterwards.
+        public static IEnumerator Until(Func<bool> condition, float timeoutSeconds)
+        {
+            float end = Time.realtimeSinceStartup + timeoutSeconds;
+            while (!condition() && Time.realtimeSinceStartup < end) yield return null;
+        }
+
         public void Report(string key, bool ok) => Set(key, ok ? "true" : "false");
 
         // With min or max given, also writes <key>_ok, true when the value lies inside [min, max].
