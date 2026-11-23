@@ -1,0 +1,57 @@
+# SPDX-FileCopyrightText: 2026 Phoenix Feather Studios
+# SPDX-License-Identifier: MIT
+# Shared .gitignore copied into every new project.
+
+# --- OS / editor -----------------------------------------------------------
+Thumbs.db
+desktop.ini
+.DS_Store
+.vs/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# --- Godot -----------------------------------------------------------------
+# NEVER ignore *.uid or *.import - they are part of the asset contract.
+.godot/
+export_presets.cfg
+*.translation
+
+# --- Unity -----------------------------------------------------------------
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]serSettings/
+*.csproj
+*.sln
+*.unitypackage
+
+# --- Roblox ----------------------------------------------------------------
+/Packages/
+/ServerPackages/
+/DevPackages/
+/sourcemap.json
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+
+# --- Node / web ------------------------------------------------------------
+node_modules/
+dist/
+.next/
+*.tsbuildinfo
+
+# --- Python ----------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# --- Studio conventions ----------------------------------------------------
+scratch/
+_staging/
