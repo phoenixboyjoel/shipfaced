@@ -1,5 +1,4 @@
 using NUnit.Framework;
-using Shipfaced.Sim;
 using UnityEngine;
 
 namespace Shipfaced.Sim.Tests
@@ -22,5 +21,19 @@ namespace Shipfaced.Sim.Tests
             Assert.AreEqual(9.81f * 2f * Mathf.Sin(tilt), s.magnitude, 0.01f); }
         [Test] public void WaterIsHigherOnTheLowSide() { var p = SeaMath.Evaluate(In(3, 3));
             Assert.Less((p.WaterHeightAt(1, 0) - p.WaterY) * (p.WaterHeightAt(-1, 0) - p.WaterY), 0f); }
+
+        [Test] public void SloshPushesTowardTheLowSide() { var p = SeaMath.Evaluate(In(0, 0, 1f));
+            var s = p.Slosh(1f);
+            Assert.Greater(Vector3.Dot(s, p.TiltInv * Vector3.down), 0f);
+            Vector3 dir = s.normalized;
+            Assert.Greater(p.WaterHeightAt(dir.x, dir.z), p.WaterY);
+            Assert.Less(p.WaterHeightAt(-dir.x, -dir.z), p.WaterY); }
+        [Test] public void WaterPlaneContainsItsNormalPoints() { var p = SeaMath.Evaluate(In(0, 0, 1f));
+            foreach (var (x, z) in new[] { (2f, -3f), (-1.5f, 4f) })
+                Assert.AreEqual(0f, Vector3.Dot(p.OceanUp, new Vector3(x, p.WaterHeightAt(x, z) - p.WaterY, z)), 1e-4f); }
+        [Test] public void TopOfTheAmplitudeTables() { var p = SeaMath.Evaluate(In(0, 3));
+            Assert.AreEqual(16f * 0.4f * Mathf.Sin(1.3f), p.Roll, 0.002f);
+            Assert.AreEqual(8f * (0.6f * Mathf.Sin(0.5f) + 0.4f * Mathf.Sin(2.1f)), p.Pitch, 0.002f);
+            Assert.AreEqual(0.8f * Mathf.Sin(0.9f), p.Heave, 0.002f); }
     }
 }
