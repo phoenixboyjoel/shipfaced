@@ -281,6 +281,7 @@ namespace Shipfaced.Game
         //   "sameTick": the host asks for crate 2 inside the very tick the joiner's request for it is processed.
         // exactlyOneHolder and loserKeptControl are true only when they hold in both rounds.
         bool roundOneHolder, roundKept;
+        int roundHolder;
 
         IEnumerator NetContend(AutoTest t)
         {
@@ -299,11 +300,33 @@ namespace Shipfaced.Game
                     props.RequestGrab(p); // re-enters the host's grab handler in the same tick; must be refused
                 };
 
+            // Host: arrival order of grab requests for crate 0 as the host's grab handler sees them (this handler runs
+            // right after PropSync's, per request). Crate 2 is left out: there the host's request re-enters inside the
+            // joiner's, so this recorder would see them in reverse; that round is checked by winner and grant count.
+            int firstForCrate0 = -1, crate2Grants = 0;
+            var crate0Requesters = new HashSet<int>();
+            if (t.IsHost)
+            {
+                session.OnHost<GrabRequestMsg>((id, m) =>
+                {
+                    if (m.Prop != crates[0].Id) return;
+                    crate0Requesters.Add(id);
+                    if (firstForCrate0 < 0) firstForCrate0 = id;
+                });
+                props.HolderChanged += (p, h) => { if (p == crates[2] && h != -1) crate2Grants++; };
+            }
+
             // Both walk up to crate 0 (grabs need reach) and ask for it two seconds after pairing.
             yield return WalkToProp(crates[0]);
             yield return new WaitForSeconds(1f);
-            yield return Contest(t, "timer", crates[0], crates[1], other, true);
+            yield return Contest(t, "timer", crates[0], crates[1], other, true, true);
             bool oneHolder = roundOneHolder, kept = roundKept;
+            if (t.IsHost)
+            {
+                t.Report("timer_requesters", crate0Requesters.Count, 2f, 2f); // both requests reached the host
+                t.Report("timer_firstRequester", firstForCrate0);
+                t.Report("timer_winnerIsFirstRequester", firstForCrate0 >= 0 && roundHolder == firstForCrate0);
+            }
             ReportRoundTrip(t);
             yield return t.Shot("contend");
             yield return ReleaseAndSettle();
@@ -311,7 +334,13 @@ namespace Shipfaced.Game
             yield return WalkToProp(crates[2]);
             if (!t.IsHost) yield return new WaitForSeconds(1f);
             yield return Contest(t, "sameTick", crates[2], crates[3], other, !t.IsHost);
-            if (t.IsHost) t.Report("sameTickRequested", sameTickTried);
+            if (t.IsHost)
+            {
+                // The joiner's request reached the host first, so it must win, and crate 2 must be granted exactly once.
+                t.Report("sameTickRequested", sameTickTried);
+                t.Report("sameTick_winnerId", roundHolder, other, other);
+                t.Report("sameTick_grantCount", crate2Grants, 1f, 1f);
+            }
             oneHolder &= roundOneHolder;
             kept &= roundKept;
             t.Report("exactlyOneHolder", oneHolder);
@@ -325,11 +354,18 @@ namespace Shipfaced.Game
 
         // One contest for prop a. With request false this side does not ask on a timer (the host's same-tick
         // hook asks for it) and waits for someone to hold a. Sets roundOneHolder and roundKept.
-        IEnumerator Contest(AutoTest t, string label, NetProp a, NetProp spare, int other, bool request)
+        // With alwaysOnWire, a request PropSync refused locally (host state already says a is held) is sent anyway,
+        // standing in for one that left a moment earlier and was already in flight; the host must refuse it.
+        IEnumerator Contest(AutoTest t, string label, NetProp a, NetProp spare, int other, bool request, bool alwaysOnWire = false)
         {
             roundOneHolder = roundKept = false;
+            roundHolder = -1;
             float dropS = -1f;
-            if (request) props.RequestGrab(a);
+            if (request)
+            {
+                props.RequestGrab(a);
+                if (alwaysOnWire && !session.IsHost && props.HeldByLocal != a) session.ToHost(new GrabRequestMsg { Prop = a.Id }, true);
+            }
             else yield return AutoTest.Until(() => a.Holder != -1, 15f);
             for (float s = 0f; s < 2f; s += Time.deltaTime)
             {
@@ -338,6 +374,7 @@ namespace Shipfaced.Game
             }
 
             int holder = a.Holder;
+            roundHolder = holder;
             bool mineLocally = props.HeldByLocal == a;
             bool otherClaims = players.HeldPropOf(other) == a.Id;
             roundOneHolder = (holder == session.LocalId && mineLocally && !otherClaims) || (holder == other && !mineLocally && otherClaims);
@@ -408,7 +445,7 @@ namespace Shipfaced.Game
 
             yield return AutoTest.Until(() => reason != null, 30f);
             t.Report("sessionEndedFired", reason != null);
-            t.Report("reasonMentionsHost", reason != null && reason.ToLowerInvariant().Contains("host"));
+            t.Report("reasonMentionsHost", reason == "disconnected from the host"); // NetSession's reason when the host goes away
             t.Report("heldPropDropped", props.HeldByLocal == null && c0.Holder == -1 && !c0.Body.isKinematic);
             t.Report("backAtMenu", AtMenu());
             bool hosted = session.HostLan();

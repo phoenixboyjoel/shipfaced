@@ -87,6 +87,7 @@ namespace Shipfaced.Net
                 if (p.Holder == session.LocalId) HeldByLocal = p;
                 return;
             }
+            if (p.Holder != -1) return; // a client does not optimistically take what it knows someone holds
             tr.Granted = false;
             tr.GrabSentAt = Time.time;
             HeldByLocal = p;
@@ -98,6 +99,12 @@ namespace Shipfaced.Net
         {
             if (p == null || HeldByLocal != p) return;
             HeldByLocal = null;
+            if (tracks.TryGetValue(p, out var tr))
+            {
+                // Host states already in flight still name this player holder; do not answer them with a second release.
+                tr.Granted = false;
+                tr.GhostReleaseAt = Time.time + Mathf.Max(GrantGrace(), GhostReleaseInterval);
+            }
             Vector3 v = velocity.sqrMagnitude > 1e-4f ? velocity : (p.Body.isKinematic ? Vector3.zero : p.Body.linearVelocity);
             session.ToHost(new ReleaseRequestMsg { Prop = p.Id, Pos = p.Body.position, Rot = p.Body.rotation, Velocity = v }, true);
         }
