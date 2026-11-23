@@ -1,0 +1,26 @@
+using NUnit.Framework;
+using Shipfaced.Sim;
+using UnityEngine;
+
+namespace Shipfaced.Sim.Tests
+{
+    public class SeaMathTests
+    {
+        static SeaInputs In(float t, float k = 0, float flood = 0) => new SeaInputs { Time = t, Intensity = k, Flood01 = flood, ListSide = 1 };
+        [Test] public void CalmAtTimeZero() { var p = SeaMath.Evaluate(In(0));
+            Assert.AreEqual(0.578f, p.Roll, 0.002f); Assert.AreEqual(0.506f, p.Pitch, 0.002f); Assert.AreEqual(0.039f, p.Heave, 0.001f); }
+        [Test] public void Deterministic() => Assert.AreEqual(SeaMath.Evaluate(In(12.3f, 2)).Roll, SeaMath.Evaluate(In(12.3f, 2)).Roll);
+        [Test] public void IntensityInterpolatesAmplitude() { // roll amplitude table 1.5, 5, 10, 16
+            float a = SeaMath.Evaluate(In(1, 1)).Roll, b = SeaMath.Evaluate(In(1, 2)).Roll, mid = SeaMath.Evaluate(In(1, 1.5f)).Roll;
+            Assert.AreEqual((a + b) / 2f, mid, 0.001f); }
+        [Test] public void FullFloodAddsEightDegreesListAndTwoTrim() { var d = SeaMath.Evaluate(In(3, 1, 1)); var n = SeaMath.Evaluate(In(3, 1, 0));
+            Assert.AreEqual(8f, d.Roll - n.Roll, 0.001f); Assert.AreEqual(2f, d.Pitch - n.Pitch, 0.001f); }
+        [Test] public void WaterRisesWithFloodAndSinkExtra() { var i = In(0, 0, 0.5f); i.SinkExtra = 1f; var p = SeaMath.Evaluate(i);
+            Assert.AreEqual(0.25f + 0.15f + 1f - p.Heave, p.WaterY, 0.0001f); Assert.AreEqual(p.WaterY, p.WaterHeightAt(0, 0), 0.0001f); }
+        [Test] public void SloshIsHorizontalAndScalesWithTilt() { var p = SeaMath.Evaluate(In(3, 3)); var s = p.Slosh(2f);
+            Assert.AreEqual(0f, s.y); float tilt = Vector3.Angle(Vector3.up, p.OceanUp) * Mathf.Deg2Rad;
+            Assert.AreEqual(9.81f * 2f * Mathf.Sin(tilt), s.magnitude, 0.01f); }
+        [Test] public void WaterIsHigherOnTheLowSide() { var p = SeaMath.Evaluate(In(3, 3));
+            Assert.Less((p.WaterHeightAt(1, 0) - p.WaterY) * (p.WaterHeightAt(-1, 0) - p.WaterY), 0f); }
+    }
+}
