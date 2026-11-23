@@ -20,12 +20,14 @@ namespace Shipfaced.Game
         readonly OceanRig ocean;
         readonly CameraRig rig;
         readonly NetSession session;
+        readonly PlayerController player;
 
-        public DinghyScenarios(OceanRig ocean, CameraRig rig, NetSession session)
+        public DinghyScenarios(OceanRig ocean, CameraRig rig, NetSession session, PlayerController player)
         {
             this.ocean = ocean;
             this.rig = rig;
             this.session = session;
+            this.player = player;
         }
 
         // get returns the instance Boot creates once it has built the dinghy scene.
@@ -39,9 +41,9 @@ namespace Shipfaced.Game
 
         void View(Vector3 bodyPos, float yaw, float pitch)
         {
-            rig.Body.position = bodyPos;
-            rig.Yaw = yaw;
-            rig.Pitch = pitch;
+            player.TeleportToDeck(bodyPos);
+            player.Yaw = rig.Yaw = yaw;
+            player.Pitch = rig.Pitch = pitch;
         }
 
         // ---- dinghy-look ---------------------------------------------------------------------

@@ -21,12 +21,16 @@ namespace Shipfaced.Net
     // ---- players (PlayerSync) ----
 
     // Client to host: own pose. Host to all: every player's pose, Id filled in by the host.
-    public struct PlayerStateMsg : IBroadcast { public int Id; public Vector3 Pos; public float Yaw; public Vector3 Hand; public int HeldProp; }
+    // While Swimming, Pos and Hand are in ocean space (SeaPose.ToOcean), so the swimmer rides the sea in every window.
+    public struct PlayerStateMsg : IBroadcast { public int Id; public Vector3 Pos; public float Yaw; public Vector3 Hand; public int HeldProp; public bool Swimming; }
 
     // ---- props (PropSync) ----
 
     // Host to all at 30 Hz, one per prop. Seq drops out-of-order arrivals. Holder is -1 when free.
-    public struct PropStateMsg : IBroadcast { public int Id; public uint Seq; public Vector3 Pos; public Quaternion Rot; public int Holder; }
+    // Mode is a PropMode. For a Floating prop Pos is its ocean-space position (only x and z matter: every machine bobs
+    // it from its own sea time) and Rot is unused. Grant counts the host's grants of this prop, so a client can tell
+    // a grant answering its request from a state about an earlier hold.
+    public struct PropStateMsg : IBroadcast { public int Id; public uint Seq; public Vector3 Pos; public Quaternion Rot; public int Holder; public byte Mode; public int Grant; }
 
     // Client to host. The first request the host receives for a free prop wins.
     public struct GrabRequestMsg : IBroadcast { public int Prop; }
@@ -36,6 +40,9 @@ namespace Shipfaced.Net
 
     // Client to host: let go at this pose with this velocity.
     public struct ReleaseRequestMsg : IBroadcast { public int Prop; public Vector3 Pos; public Quaternion Rot; public Vector3 Velocity; }
+
+    // Client to host: hook this floating prop back aboard, landing near the sender.
+    public struct HookRequestMsg : IBroadcast { public int Prop; }
 
     // ---- hull, sea and voyage (SimSync) ----
 

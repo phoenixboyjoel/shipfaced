@@ -92,6 +92,17 @@ namespace Shipfaced.Net
             intensity = v;
         }
 
+        // Gets the voyage under way (Dock to Sailing). The run flow calls it; scenarios call it to start sailing.
+        public void HostCastOff()
+        {
+            if (!Authority) return;
+            Clock.CastOff();
+            Changed();
+        }
+
+        // True while the boat is under way, so it leaves swimmers and floaters behind.
+        public bool Sailing => Clock.Phase == VoyagePhase.Sailing;
+
         // A fresh hull and clock; the sea keeps its time and intensity.
         public void HostReset()
         {

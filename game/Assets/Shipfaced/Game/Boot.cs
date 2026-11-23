@@ -9,30 +9,35 @@ namespace Shipfaced.Game
 {
     // Entry point of the boot scene: registers every AutoTest scenario, then builds one scene from code.
     // The scene is the one the -autotest scenario declares, else -scene <name>, else dinghy:
-    //   dinghy: the static greybox dinghy at the origin, the moving sea and sky, the camera rig (scenarios in DinghyScenarios)
-    //   netlab: a flat walled deck with 8 crates and a scripted local body (scenarios in NetScenarios)
+    //   dinghy: the static greybox dinghy at the origin, the moving sea and sky, the player, 4 crates on the floor
+    //           (scenarios in DinghyScenarios and PlayerScenarios)
+    //   netlab: a flat walled deck with 8 crates and the player (scenarios in NetScenarios)
     //   boot:   the Task 1 cube (scenario "boot")
-    // In dinghy and netlab, -host starts a LAN session and -join <ip> joins one.
+    // In dinghy and netlab, -host starts a LAN session and -join <ip> joins one. The player takes keyboard and mouse
+    // input unless an -autotest scenario is running, which scripts it instead.
     public sealed class Boot : MonoBehaviour
     {
-        const float EyeHeight = 1.6f;
-        const float HoldDistance = 1.9f;
+        static readonly Vector3[] DinghyCrates = { new(-0.5f, 0.3f, 1.1f), new(0.5f, 0.3f, 1.1f), new(-0.5f, 0.3f, 2.1f), new(0.5f, 0.3f, 2.1f) };
 
         Material crate;
         NetSession session;
         NetScenarios netScenarios;
         DinghyScenarios dinghyScenarios;
+        PlayerScenarios playerScenarios;
 
-        // netlab only
         PlayerSync players;
         PropSync props;
-        Transform body, eye;
+        PlayerController player;
+        Carry carry;
+        CameraRig rig;
         readonly List<NetProp> crates = new List<NetProp>();
+        readonly List<Vector3> crateSpawns = new List<Vector3>();
 
         void Awake()
         {
             NetScenarios.Register(() => netScenarios);
             DinghyScenarios.Register(() => dinghyScenarios);
+            PlayerScenarios.Register(() => playerScenarios);
             AutoTest.Register("boot", "boot", BootScenario);
 
             string scene = AutoTest.SceneToBuild(DinghyScenarios.Scene);
@@ -43,7 +48,7 @@ namespace Shipfaced.Game
                     break;
                 case NetScenarios.Scene:
                     BuildNetLab();
-                    netScenarios = new NetScenarios(this, session, players, props, body, crates);
+                    netScenarios = new NetScenarios(player, carry, session, players, props, crates);
                     break;
                 default:
                     if (scene != DinghyScenarios.Scene) Debug.LogWarning("Boot: no scene named " + scene + ", building the dinghy");
@@ -91,6 +96,52 @@ namespace Shipfaced.Game
             RenderSettings.ambientLight = new Color(0.45f, 0.50f, 0.58f);
         }
 
+        // ---- the player (dinghy and netlab) -------------------------------------------------
+
+        // The session, props and player sync on one "Net" object, in this order (PlayerSync reads PropSync in Awake).
+        void BuildNet(bool withSea)
+        {
+            var net = new GameObject("Net");
+            session = net.AddComponent<NetSession>();
+            if (withSea) net.AddComponent<SimSync>();
+            props = net.AddComponent<PropSync>();
+            players = net.AddComponent<PlayerSync>();
+        }
+
+        void BuildPlayer(OceanRig ocean, Vector3 at)
+        {
+            var body = new GameObject("LocalBody");
+            body.transform.position = at;
+            player = body.AddComponent<PlayerController>();
+            carry = body.AddComponent<Carry>();
+            rig = new GameObject("Camera").AddComponent<CameraRig>();
+            rig.Body = body.transform;
+            player.Rig = rig;
+            player.Ocean = ocean;
+            player.Carry = carry;
+            player.InputEnabled = AutoTest.Arg("-autotest") == null;
+            carry.Props = props;
+            players.LocalBody = body.transform;
+            players.LocalHand = () => carry.HoldPoint;
+            players.LocalSwimming = () => player.Swimming;
+            props.LocalHoldPoint = () => carry.HoldPoint;
+        }
+
+        void SpawnCrate(Vector3 at, PhysicsMaterial material)
+        {
+            var g = Box("Crate" + crates.Count, Vector3.one * -0.3f, Vector3.one * 0.3f, crate);
+            g.transform.position = at;
+            g.GetComponent<Collider>().sharedMaterial = material;
+            var rb = g.AddComponent<Rigidbody>();
+            rb.mass = 12f;
+            rb.linearDamping = 0.05f;
+            rb.angularDamping = 0.6f;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            crates.Add(props.Register(rb));
+            crateSpawns.Add(at);
+        }
+
         // ---- dinghy ------------------------------------------------------------------------
 
         void BuildDinghy()
@@ -100,19 +151,21 @@ namespace Shipfaced.Game
             RenderSettings.ambientLight = new Color(0.45f, 0.50f, 0.58f);
             DinghyBuilder.Build();
 
-            var net = new GameObject("Net");
-            session = net.AddComponent<NetSession>();
-            net.AddComponent<SimSync>();
+            BuildNet(true);
             var ocean = new GameObject("Ocean").AddComponent<OceanRig>();
+            BuildPlayer(ocean, Dinghy.Spawn);
+            player.Pitch = 10f;
 
-            // Scripted stand-in for the Task 7 player: a body transform the camera rig follows. No input.
-            var localBody = new GameObject("LocalBody").transform;
-            localBody.position = Dinghy.Spawn;
-            var rig = new GameObject("Camera").AddComponent<CameraRig>();
-            rig.Body = localBody;
-            rig.Pitch = 10f;
+            // Free props must slide in a rough sea: low friction, and the lower friction wins against the floor.
+            crate = Resources.Load<Material>("Mats/Crate");
+            var slippery = new PhysicsMaterial("slippery")
+            {
+                dynamicFriction = 0.12f, staticFriction = 0.15f, bounciness = 0.05f, frictionCombine = PhysicsMaterialCombine.Minimum,
+            };
+            foreach (var at in DinghyCrates) SpawnCrate(at, slippery);
 
-            dinghyScenarios = new DinghyScenarios(ocean, rig, session);
+            dinghyScenarios = new DinghyScenarios(ocean, rig, session, player);
+            playerScenarios = new PlayerScenarios(player, carry, ocean, session, players, props, crates, crateSpawns);
         }
 
         // ---- netlab ------------------------------------------------------------------------
@@ -138,56 +191,13 @@ namespace Shipfaced.Game
             Box("WallE", new Vector3(6.8f, 0f, -7f), new Vector3(7f, 1.2f, 7f), rail);
             Box("WallW", new Vector3(-7f, 0f, -7f), new Vector3(-6.8f, 1.2f, 7f), rail);
 
-            // Scripted stand-in for the Task 7 player: a transform with a camera at eye height. No input.
-            body = new GameObject("LocalBody").transform;
-            eye = new GameObject("Eye").transform;
-            eye.SetParent(body, false);
-            eye.localPosition = new Vector3(0f, EyeHeight, 0f);
-            var cam = eye.gameObject.AddComponent<Camera>();
-            cam.tag = "MainCamera";
-            cam.fieldOfView = 75f;
-            cam.nearClipPlane = 0.08f;
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.50f, 0.74f, 0.95f);
+            BuildNet(false);
             bool isHost = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-host") >= 0;
-            body.position = isHost ? new Vector3(3.5f, 0f, -4f) : new Vector3(0f, 0f, -3f);
-            LookAt(new Vector3(-1f, 0.5f, 1f));
-
-            var net = new GameObject("Net");
-            session = net.AddComponent<NetSession>();
-            props = net.AddComponent<PropSync>();
-            players = net.AddComponent<PlayerSync>();
-            players.LocalBody = body;
-            players.LocalHand = HoldPoint;
-            props.LocalHoldPoint = HoldPoint;
+            BuildPlayer(null, isHost ? new Vector3(3.5f, 0f, -4f) : new Vector3(0f, 0f, -3f));
+            player.LookAt(new Vector3(-1f, 0.5f, 1f));
 
             var slip = new PhysicsMaterial("prop") { dynamicFriction = 0.4f, staticFriction = 0.5f };
-            for (int i = 0; i < 8; i++)
-            {
-                var g = Box("Crate" + i, Vector3.one * -0.3f, Vector3.one * 0.3f, crate);
-                g.transform.position = new Vector3(-3f + (i % 4) * 2f, 0.3f, i < 4 ? 0f : 2.5f);
-                g.GetComponent<Collider>().sharedMaterial = slip;
-                var rb = g.AddComponent<Rigidbody>();
-                rb.mass = 12f;
-                rb.angularDamping = 0.6f;
-                rb.interpolation = RigidbodyInterpolation.Interpolate;
-                rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-                crates.Add(props.Register(rb));
-            }
-        }
-
-        internal Vector3 HoldPoint() => eye.position + eye.forward * HoldDistance;
-
-        internal void SetView(float yaw, float pitch)
-        {
-            body.rotation = Quaternion.Euler(0f, yaw, 0f);
-            eye.localRotation = Quaternion.Euler(pitch, 0f, 0f);
-        }
-
-        internal void LookAt(Vector3 world)
-        {
-            Vector3 d = world - (body.position + Vector3.up * EyeHeight);
-            SetView(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg);
+            for (int i = 0; i < 8; i++) SpawnCrate(new Vector3(-3f + (i % 4) * 2f, 0.3f, i < 4 ? 0f : 2.5f), slip);
         }
 
         IEnumerator BootScenario(AutoTest t)

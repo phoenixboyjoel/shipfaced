@@ -1,0 +1,260 @@
+using System;
+using Shipfaced.Net;
+using Shipfaced.Sim;
+using UnityEngine;
+
+namespace Shipfaced.Game
+{
+    // The local player. On deck: a CharacterController in ship space, with gravity straight down and a stagger velocity
+    // fed by the sea's slosh (the deck never tilts, so the rocking is pushed in by hand). When the chest goes into the sea
+    // (OceanRig.InSea) the player becomes a swimmer: a position in ocean space that bobs on the surface and drifts aft
+    // while the boat is under way. A swimmer climbs back by the ladder (Use within 2.6 m of Dinghy.LadderOutside).
+    // Falling below y = -20 makes a swimmer at the surface (or, with no sea in the scene, puts the player back on deck).
+    // Input: legacy Input when InputEnabled (WASD, mouse look, Space jump, Left Shift run, E use; Carry has the mouse
+    // buttons; click locks the cursor and Escape frees it). With InputEnabled false it is scripted through Yaw, Pitch,
+    // MoveInput, RunInput, Jump(), TeleportToDeck(), TryClimb() and LookAt().
+    [DefaultExecutionOrder(10)]
+    [RequireComponent(typeof(CharacterController))]
+    public sealed class PlayerController : MonoBehaviour
+    {
+        public const float WalkSpeed = 4f, RunSpeed = 6.5f, JumpSpeed = 5.2f, SwimSpeed = 2.2f, Gravity = 14f;
+        public const float StaggerOnGround = 0.6f, StaggerInAir = 0.9f;
+        public const float ChestHeight = 0.9f, ClimbRangeM = 2.6f, RecoverBelowY = -20f;
+        const float StaggerDampGround = 4f, StaggerDampAir = 0.5f;   // 1/s
+        const float LookSensitivity = 2.2f;
+        const float SwimEyeAboveWater = 0.28f, SwimBob = 0.06f, SwimHullPad = 0.35f;
+        const float PushAcceleration = 25f;
+
+        public bool Swimming { get; private set; }
+        public Vector3 Eye => Swimming ? swimEye : transform.position + Vector3.up * CameraRig.EyeHeight;
+        public float Yaw, Pitch;
+        public bool InputEnabled;
+        public event Action WentOverboard, ClimbedAboard;
+
+        // Scripted input, read while InputEnabled is false: x strafes and z walks in the look frame, magnitude up to 1.
+        internal Vector3 MoveInput;
+        internal bool RunInput;
+
+        internal CameraRig Rig;
+        internal OceanRig Ocean;     // null in a scene without a sea
+        internal Carry Carry;
+
+        // Where the crosshair points, horizon lock included.
+        public Vector3 LookDirection => Horizon * Quaternion.Euler(Pitch, Yaw, 0f) * Vector3.forward;
+
+        // True on the frame a click locked the cursor, so that click does nothing else.
+        internal bool CursorJustLocked => lockedFrame == Time.frameCount;
+
+        CharacterController cc;
+        Vector3 stagger, swimLocal, swimEye;
+        float vy;
+        bool jumpRequested;
+        int lockedFrame = -1;
+        GUIStyle promptStyle;
+
+        void Awake()
+        {
+            cc = GetComponent<CharacterController>();
+            gameObject.layer = 2; // Ignore Raycast: Carry's grab ray starts inside this capsule
+            cc.height = 1.7f;
+            cc.radius = 0.3f;
+            cc.center = new Vector3(0f, 0.85f, 0f);
+            cc.stepOffset = 0.3f;
+            cc.slopeLimit = 50f;
+        }
+
+        Quaternion Horizon
+        {
+            get
+            {
+                if (Rig == null) return Quaternion.identity;
+                Rig.LockToHorizon = Swimming;
+                return Rig.HorizonRotation;
+            }
+        }
+
+        public void TeleportToDeck(Vector3 p)
+        {
+            Swimming = false;
+            cc.enabled = false;
+            transform.position = p;
+            cc.enabled = true;
+            vy = 0f;
+            stagger = Vector3.zero;
+        }
+
+        internal void Jump() => jumpRequested = true;
+
+        // Turns the view so the crosshair points at a world position.
+        internal void LookAt(Vector3 world)
+        {
+            Vector3 d = Quaternion.Inverse(Horizon) * (world - Eye);
+            Yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+            Pitch = -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg;
+        }
+
+        // The ladder foot at the sea surface.
+        static Vector3 LadderPoint
+        {
+            get
+            {
+                var sim = SimSync.Instance;
+                float w = sim != null ? sim.Pose.WaterHeightAt(Dinghy.LadderOutside.x, Dinghy.LadderOutside.z) : 0f;
+                return new Vector3(Dinghy.LadderOutside.x, w, Dinghy.LadderOutside.z);
+            }
+        }
+
+        public bool CanClimb
+        {
+            get
+            {
+                var sim = SimSync.Instance;
+                return Swimming && (sim == null || !sim.Hull.Sunk) && Vector3.Distance(Eye, LadderPoint) < ClimbRangeM;
+            }
+        }
+
+        // Use while swimming near the ladder: back on deck at the top of it.
+        public bool TryClimb()
+        {
+            if (!CanClimb) return false;
+            TeleportToDeck(Dinghy.LadderTop);
+            ClimbedAboard?.Invoke();
+            return true;
+        }
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            Vector3 input = MoveInput;
+            bool run = RunInput;
+            if (InputEnabled) ReadInput(ref input, ref run);
+            input = Vector3.ClampMagnitude(new Vector3(input.x, 0f, input.z), 1f);
+            if (Swimming) Swim(input, dt); else Walk(input, run, dt);
+            jumpRequested = false;
+            transform.rotation = Quaternion.Euler(0f, Yaw, 0f);
+        }
+
+        void LateUpdate()
+        {
+            if (Rig == null) return;
+            Rig.Yaw = Yaw;
+            Rig.Pitch = Pitch;
+            Rig.LockToHorizon = Swimming;
+        }
+
+        void ReadInput(ref Vector3 input, ref bool run)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape)) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
+            if (Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+                lockedFrame = Time.frameCount;
+            }
+            if (Cursor.lockState == CursorLockMode.Locked)
+            {
+                Yaw += Input.GetAxisRaw("Mouse X") * LookSensitivity;
+                Pitch = Mathf.Clamp(Pitch - Input.GetAxisRaw("Mouse Y") * LookSensitivity, -85f, 85f);
+            }
+            input = new Vector3((Input.GetKey(KeyCode.D) ? 1f : 0f) - (Input.GetKey(KeyCode.A) ? 1f : 0f), 0f,
+                                (Input.GetKey(KeyCode.W) ? 1f : 0f) - (Input.GetKey(KeyCode.S) ? 1f : 0f));
+            run = Input.GetKey(KeyCode.LeftShift);
+            if (Input.GetKeyDown(KeyCode.Space)) jumpRequested = true;
+            if (Input.GetKeyDown(KeyCode.E))
+            {
+                if (Swimming) TryClimb();
+                else if (Carry != null) Carry.TryHook();
+            }
+        }
+
+        void Walk(Vector3 input, bool run, float dt)
+        {
+            Vector3 move = Quaternion.Euler(0f, Yaw, 0f) * input * (run ? RunSpeed : WalkSpeed);
+            bool grounded = cc.isGrounded;
+            if (grounded)
+            {
+                vy = -1f;
+                if (jumpRequested) vy = JumpSpeed;
+            }
+            vy -= Gravity * dt;
+            var sim = SimSync.Instance;
+            Vector3 slosh = sim != null ? sim.Pose.Slosh(GameSettings.SloshExaggeration) : Vector3.zero;
+            stagger += slosh * (grounded ? StaggerOnGround : StaggerInAir) * dt;
+            stagger *= Mathf.Exp(-(grounded ? StaggerDampGround : StaggerDampAir) * dt);
+            cc.Move((move + stagger + Vector3.up * vy) * dt);
+
+            Vector3 p = transform.position;
+            if (Ocean == null)
+            {
+                if (p.y < RecoverBelowY) TeleportToDeck(Dinghy.Spawn);
+                return;
+            }
+            if (p.y < RecoverBelowY || Ocean.InSea(p + Vector3.up * ChestHeight, 0f)) EnterSwim();
+        }
+
+        void EnterSwim()
+        {
+            Swimming = true;
+            cc.enabled = false;
+            stagger = Vector3.zero;
+            vy = 0f;
+            swimLocal = Ocean.ToOcean(transform.position);
+            swimLocal.y = 0f; // at the surface, however deep it fell
+            KeepOffHull();
+            PlaceSwimmer();
+            WentOverboard?.Invoke();
+        }
+
+        void Swim(Vector3 input, float dt)
+        {
+            Vector3 dir = Quaternion.Euler(0f, Yaw, 0f) * input;
+            Vector3 dirLocal = Ocean.ToOcean(Eye + dir) - Ocean.ToOcean(Eye);
+            dirLocal.y = 0f;
+            if (dirLocal.sqrMagnitude > 1e-6f) swimLocal += dirLocal.normalized * (input.magnitude * SwimSpeed * dt);
+            var sim = SimSync.Instance;
+            if (sim != null && sim.Sailing) swimLocal.z -= Dinghy.CruiseSpeed * dt; // the boat sails on, the swimmer does not
+            KeepOffHull();
+            PlaceSwimmer();
+        }
+
+        // While the boat floats a swimmer stays outside its footprint, pushed out through the nearest side.
+        void KeepOffHull()
+        {
+            var sim = SimSync.Instance;
+            if (sim != null && sim.Hull.Sunk) return;
+            Vector3 w = Ocean.ToWorld(swimLocal);
+            float hx = Dinghy.HalfBeam + SwimHullPad, hz = Dinghy.HalfLength + SwimHullPad;
+            if (Mathf.Abs(w.x) >= hx || Mathf.Abs(w.z) >= hz) return;
+            if (hx - Mathf.Abs(w.x) < hz - Mathf.Abs(w.z)) w.x = w.x >= 0f ? hx : -hx;
+            else w.z = w.z >= 0f ? hz : -hz;
+            swimLocal = Ocean.ToOcean(w);
+            swimLocal.y = 0f;
+        }
+
+        void PlaceSwimmer()
+        {
+            swimEye = Ocean.ToWorld(swimLocal + Vector3.up * (SwimEyeAboveWater + SwimBob * Mathf.Sin(Time.time * 2.1f)));
+            transform.position = swimEye - Vector3.up * CameraRig.EyeHeight; // the camera rig adds the eye height back
+        }
+
+        // Walking into a loose prop shoves it (only bodies this machine simulates are affected).
+        void OnControllerColliderHit(ControllerColliderHit hit)
+        {
+            var rb = hit.collider.attachedRigidbody;
+            if (rb == null || rb.isKinematic || hit.moveDirection.y < -0.3f) return;
+            rb.AddForce(new Vector3(hit.moveDirection.x, 0f, hit.moveDirection.z) * PushAcceleration, ForceMode.Acceleration);
+        }
+
+        void OnGUI()
+        {
+            if (promptStyle == null)
+            {
+                promptStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, alignment = TextAnchor.MiddleCenter };
+                promptStyle.normal.textColor = Color.white;
+            }
+            GUI.Label(new Rect(Screen.width / 2f - 10f, Screen.height / 2f - 12f, 20f, 24f), "+", promptStyle);
+            string prompt = CanClimb ? "E: climb the ladder" : Carry != null ? Carry.Prompt : "";
+            if (!string.IsNullOrEmpty(prompt)) GUI.Label(new Rect(0f, Screen.height * 0.62f, Screen.width, 32f), prompt, promptStyle);
+        }
+    }
+}

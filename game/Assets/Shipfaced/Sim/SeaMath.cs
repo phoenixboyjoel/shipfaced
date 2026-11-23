@@ -24,6 +24,11 @@ namespace Shipfaced.Sim
         {
             return WaterY - (OceanUp.x * x + OceanUp.z * z) / OceanUp.y;
         }
+
+        // Ocean space: the frame of the sea surface, origin at (0, WaterY, 0), rotated by TiltInv. OceanRig places its
+        // root there; anything living in the sea (swimmers, floaters) keeps its position in this frame.
+        public Vector3 ToWorld(Vector3 oceanLocal) => new Vector3(0f, WaterY, 0f) + TiltInv * oceanLocal;
+        public Vector3 ToOcean(Vector3 world) => Quaternion.Inverse(TiltInv) * (world - new Vector3(0f, WaterY, 0f));
     }
 
     // How much of the wave motion a boat feels, per axis. A floating boat rides the swell, so the water's motion

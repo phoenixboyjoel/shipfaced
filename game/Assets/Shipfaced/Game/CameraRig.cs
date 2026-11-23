@@ -14,6 +14,7 @@ namespace Shipfaced.Game
 
         public Transform Body;
         public float Yaw, Pitch;
+        public bool LockToHorizon;   // forces lock 1: a swimmer always sees a level sea
 
         public Camera Camera { get; private set; }
 
@@ -28,12 +29,20 @@ namespace Shipfaced.Game
             gameObject.AddComponent<AudioListener>();
         }
 
+        // The horizon-lock part of the camera rotation, from the current pose.
+        public Quaternion HorizonRotation
+        {
+            get
+            {
+                var sim = SimSync.Instance;
+                Quaternion tiltInv = sim != null ? sim.Pose.TiltInv : Quaternion.identity;
+                return Quaternion.Slerp(Quaternion.identity, tiltInv, LockToHorizon ? 1f : Mathf.Clamp01(GameSettings.HorizonLock01));
+            }
+        }
+
         void LateUpdate()
         {
-            var sim = SimSync.Instance;
-            Quaternion tiltInv = sim != null ? sim.Pose.TiltInv : Quaternion.identity;
-            Quaternion rig = Quaternion.Slerp(Quaternion.identity, tiltInv, Mathf.Clamp01(GameSettings.HorizonLock01));
-            transform.rotation = rig * Quaternion.Euler(Pitch, Yaw, 0f);
+            transform.rotation = HorizonRotation * Quaternion.Euler(Pitch, Yaw, 0f);
             if (Body != null) transform.position = Body.position + Vector3.up * EyeHeight;
             Camera.fieldOfView = GameSettings.Fov;
         }

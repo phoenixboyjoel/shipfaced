@@ -1,29 +1,33 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using Shipfaced.Net;
 using UnityEngine;
 
 namespace Shipfaced.Game
 {
     // The Task 5 net-* scenarios. They run in the netlab scene, which Boot builds: a flat walled deck,
-    // 8 crates and a scripted local body (no player controller yet).
+    // 8 crates and the player controller with input off (scripted).
     sealed class NetScenarios
     {
-        readonly Boot boot;
+        readonly PlayerController player;
+        readonly Carry carry;
         readonly NetSession session;
         readonly PlayerSync players;
         readonly PropSync props;
         readonly Transform body;
         readonly List<NetProp> crates;
 
-        public NetScenarios(Boot boot, NetSession session, PlayerSync players, PropSync props, Transform body, List<NetProp> crates)
+        public NetScenarios(PlayerController player, Carry carry, NetSession session, PlayerSync players, PropSync props, List<NetProp> crates)
         {
-            this.boot = boot;
+            this.player = player;
+            this.carry = carry;
             this.session = session;
             this.players = players;
             this.props = props;
-            this.body = body;
+            body = player.transform;
             this.crates = crates;
         }
 
@@ -39,9 +43,9 @@ namespace Shipfaced.Game
             AutoTest.Register("net-bad-input", Scene, t => get().NetBadInput(t));
         }
 
-        Vector3 HoldPoint() => boot.HoldPoint();
-        void SetView(float yaw, float pitch) => boot.SetView(yaw, pitch);
-        void LookAt(Vector3 world) => boot.LookAt(world);
+        Vector3 HoldPoint() => carry.HoldPoint;
+        void SetView(float yaw, float pitch) { player.Yaw = yaw; player.Pitch = pitch; }
+        void LookAt(Vector3 world) => player.LookAt(world);
 
         // Moves the body over a second to stand 1.7 m in front of the prop, looking at it.
         IEnumerator WalkToProp(NetProp p)
@@ -50,11 +54,11 @@ namespace Shipfaced.Game
             Vector3 to = new Vector3(Mathf.Clamp(at.x, -6f, 6f), 0f, Mathf.Clamp(at.z - 1.7f, -6f, 6f));
             for (float t = 0f; t < 1f; t += Time.deltaTime)
             {
-                body.position = Vector3.Lerp(from, to, t);
+                player.TeleportToDeck(Vector3.Lerp(from, to, t));
                 LookAt(p.Body.position);
                 yield return null;
             }
-            body.position = to;
+            player.TeleportToDeck(to);
             LookAt(p.Body.position);
         }
 
@@ -97,7 +101,7 @@ namespace Shipfaced.Game
             t.Report("grabGranted", c0.Holder == session.LocalId && props.HeldByLocal == c0);
 
             // Swing the view for 5 s, measuring the gap from hold point to crate after the pickup settles.
-            float baseYaw = body.eulerAngles.y, sum = 0f;
+            float baseYaw = player.Yaw, sum = 0f;
             int n = 0;
             for (float s = 0f; s < 5f; s += Time.deltaTime)
             {
@@ -110,12 +114,38 @@ namespace Shipfaced.Game
             yield return t.Shot("carry");
             ReportRoundTrip(t);
 
+            // Drop crate 0 and grab it again 0.1 s later, well inside one round trip: the host must grant it again.
+            carry.Drop();
+            yield return new WaitForSeconds(0.1f);
+            LookAt(c0.transform.position);
+            bool regrabAsked = carry.TryGrab();
+            yield return AutoTest.Until(() => c0.Holder == session.LocalId && props.HeldByLocal == c0, 3f);
+            yield return new WaitForSeconds(1f); // still held once states from the first hold have all arrived
+            t.Report("quickRegrabGranted", regrabAsked && c0.Holder == session.LocalId && props.HeldByLocal == c0);
+
             props.RequestRelease(c0, Vector3.zero);
             yield return AutoTest.Until(() => c0.Holder == -1, 3f);
+            yield return new WaitForSeconds(1f); // the local holder clears at once; by now host state has confirmed it
             t.Report("released", c0.Holder == -1 && props.HeldByLocal == null);
 
-            // Leave while holding crate 1 so the host can show it frees what a leaver held.
+            // Throw crate 1 along the deck; both windows report where it comes to rest.
             NetProp c1 = crates[1];
+            yield return WalkToProp(c1);
+            carry.TryGrab();
+            yield return AutoTest.Until(() => c1.Holder == session.LocalId, 3f);
+            SetView(90f, 0f);
+            yield return new WaitForSeconds(0.8f);
+            Vector3 thrownFrom = c1.transform.position;
+            t.Report("heldForThrow", c1.Holder == session.LocalId && carry.Held == c1);
+            carry.Throw();
+            yield return AutoTest.Until(() => c1.Holder == -1, 3f);
+            yield return WaitForRest(c1, 8f);
+            Vector3 rest = c1.transform.position;
+            t.Report("throwDistanceM", Vector3.Distance(thrownFrom, rest), 1.5f, float.PositiveInfinity);
+            WriteVector(Path.Combine(t.OutputDir, RestFile), rest);
+            yield return new WaitForSeconds(0.5f);
+
+            // Leave while holding crate 1 so the host can show it frees what a leaver held.
             yield return WalkToProp(c1);
             props.RequestGrab(c1);
             yield return AutoTest.Until(() => c1.Holder == session.LocalId, 3f);
@@ -125,12 +155,50 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => GameObject.Find("NetworkManager") == null, 3f);
         }
 
+        const string RestFile = "net-carry-joiner-rest.txt";
+
+        // Waits until the prop has stayed within 2 mm for half a second.
+        static IEnumerator WaitForRest(NetProp p, float timeout)
+        {
+            Vector3 last = p.transform.position;
+            float still = 0f;
+            for (float end = Time.realtimeSinceStartup + timeout; still < 0.5f && Time.realtimeSinceStartup < end;)
+            {
+                yield return null;
+                Vector3 now = p.transform.position;
+                still = (now - last).magnitude < 0.002f ? still + Time.deltaTime : 0f;
+                last = now;
+            }
+        }
+
+        static void WriteVector(string path, Vector3 v)
+        {
+            var c = CultureInfo.InvariantCulture;
+            File.WriteAllText(path + ".tmp", v.x.ToString("R", c) + " " + v.y.ToString("R", c) + " " + v.z.ToString("R", c));
+            File.Move(path + ".tmp", path);
+        }
+
+        static bool TryReadVector(string path, out Vector3 v)
+        {
+            v = default;
+            if (!File.Exists(path)) return false;
+            string[] f = File.ReadAllText(path).Split(' ');
+            var c = CultureInfo.InvariantCulture;
+            if (f.Length != 3) return false;
+            v = new Vector3(float.Parse(f[0], c), float.Parse(f[1], c), float.Parse(f[2], c));
+            return true;
+        }
+
         IEnumerator NetCarryHost(AutoTest t)
         {
             NetProp c0 = crates[0], c1 = crates[1];
             Vector3 spawn = c0.Body.position, c1Last = c1.Body.position;
             int joiner = -1, holderChanges = 0;
             bool left = false, sawHold = false, sawC1Held = false, releasedOnLeave = false, shot = false;
+            // The throw: crate 1 held by the joiner, then free; its rest is where it stays within 2 mm for 0.5 s.
+            bool c1Thrown = false, haveRest = false;
+            float c1Still = 0f;
+            Vector3 c1Prev = c1.Body.position, hostRest = Vector3.zero;
             session.PlayerJoined += id => joiner = id;
             props.HolderChanged += (p, h) => { if (p == c0) holderChanges++; };
             // PropSync subscribed first, so by now the leaver's props should already be free.
@@ -151,6 +219,13 @@ namespace Shipfaced.Game
                 maxMove = Mathf.Max(maxMove, Vector3.Distance(c0.Body.position, spawn));
                 if (c0.Holder == joiner && c0.Body.isKinematic) sawHold = true;
                 if (c1.Holder == joiner) { sawC1Held = true; c1Last = c1.Body.position; }
+                if (sawC1Held && c1.Holder == -1) c1Thrown = true;
+                if (c1Thrown && !haveRest)
+                {
+                    c1Still = (c1.Body.position - c1Prev).magnitude < 0.002f ? c1Still + Time.deltaTime : 0f;
+                    if (c1Still >= 0.5f) { haveRest = true; hostRest = c1.Body.position; }
+                }
+                c1Prev = c1.Body.position;
                 if (sawHold && !shot && maxMove > 1f)
                 {
                     shot = true;
@@ -164,6 +239,8 @@ namespace Shipfaced.Game
             t.Report("crateMovedM", maxMove, 1.0f, float.PositiveInfinity);
             t.Report("crate0HolderChanges", holderChanges, 2f, float.PositiveInfinity);
             t.Report("releasedOnLeave", left && releasedOnLeave);
+            bool joinerRest = TryReadVector(Path.Combine(t.OutputDir, RestFile), out Vector3 seen);
+            t.Report("throwRestGapM", haveRest && joinerRest ? Vector3.Distance(hostRest, seen) : float.NaN, 0f, 0.5f);
         }
 
         // net-contend, two rounds; each loser then grabs a spare crate.
@@ -426,8 +503,8 @@ namespace Shipfaced.Game
 
             // Walk 10 m away to the opposite corner, let the host's relay catch up, then ask for a far crate.
             Vector3 from = body.position, to = new Vector3(6f, 0f, -6f);
-            for (float s = 0f; s < 1f; s += Time.deltaTime) { body.position = Vector3.Lerp(from, to, s); yield return null; }
-            body.position = to;
+            for (float s = 0f; s < 1f; s += Time.deltaTime) { player.TeleportToDeck(Vector3.Lerp(from, to, s)); yield return null; }
+            player.TeleportToDeck(to);
             t.Report("walkedM", Vector3.Distance(from, to), 9.5f, float.PositiveInfinity);
             yield return new WaitForSeconds(1f);
             session.ToHost(new GrabRequestMsg { Prop = far.Id }, true);

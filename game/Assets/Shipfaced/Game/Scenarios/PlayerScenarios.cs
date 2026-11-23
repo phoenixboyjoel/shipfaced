@@ -1,0 +1,343 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using Shipfaced.Net;
+using Shipfaced.Sim;
+using UnityEngine;
+
+namespace Shipfaced.Game
+{
+    // Task 7 scenarios, run in the dinghy scene with the player controller, carrying and 4 crates on the floor.
+    //   overboard (pair): the joiner steps off, is left behind, swims back and climbs the ladder, then throws crate 0
+    //                     over the side and hooks it back. The host watches and compares floater positions.
+    //   slosh (one window, hosting): free crates slide and the idle player staggers in a rough sea; a calm sea moves nothing.
+    sealed class PlayerScenarios
+    {
+        public const string Scene = DinghyScenarios.Scene;
+
+        readonly PlayerController player;
+        readonly Carry carry;
+        readonly OceanRig ocean;
+        readonly NetSession session;
+        readonly PlayerSync players;
+        readonly PropSync props;
+        readonly List<NetProp> crates;
+        readonly List<Vector3> crateSpawns;
+
+        public PlayerScenarios(PlayerController player, Carry carry, OceanRig ocean, NetSession session, PlayerSync players,
+            PropSync props, List<NetProp> crates, List<Vector3> crateSpawns)
+        {
+            this.player = player;
+            this.carry = carry;
+            this.ocean = ocean;
+            this.session = session;
+            this.players = players;
+            this.props = props;
+            this.crates = crates;
+            this.crateSpawns = crateSpawns;
+        }
+
+        // get returns the instance Boot creates once it has built the dinghy scene.
+        public static void Register(Func<PlayerScenarios> get)
+        {
+            AutoTest.Register("overboard", Scene, t => get().Overboard(t));
+            AutoTest.Register("slosh", Scene, t => get().Slosh(t));
+        }
+
+        static SimSync Sim => SimSync.Instance;
+
+        int OtherPlayer()
+        {
+            foreach (int id in session.PlayerIds) if (id != session.LocalId) return id;
+            return -1;
+        }
+
+        // ---- overboard -----------------------------------------------------------------------
+
+        const string FloaterSamplesFile = "overboard-joiner-floater.txt";
+
+        IEnumerator Overboard(AutoTest t)
+        {
+            if (t.IsHost) { yield return OverboardHost(t); yield break; }
+
+            yield return AutoTest.Until(() => session.InSession, 25f);
+            t.Report("connected", session.InSession);
+            if (!session.InSession) yield break;
+            var sim = Sim;
+            yield return AutoTest.Until(() => sim.Sailing, 5f); // the host casts off once the joiner is in
+            yield return new WaitForSeconds(1f);
+
+            // Step off the port gunwale.
+            player.TeleportToDeck(new Vector3(-Dinghy.HalfBeam + 0.05f, Dinghy.Gunwale + 0.05f, 0.6f));
+            player.Yaw = -90f;
+            player.Pitch = 0f;
+            player.MoveInput = Vector3.forward;
+            yield return AutoTest.Until(() => player.Swimming, 3f);
+            player.MoveInput = Vector3.zero;
+            t.Report("becameSwimmer", player.Swimming);
+            if (!player.Swimming) { session.Leave(); yield break; }
+
+            // Left behind while the boat sails on: aft distance in ocean space over 2 s, no input.
+            float z0 = ocean.ToOcean(player.Eye).z;
+            yield return new WaitForSeconds(2f);
+            float behind = z0 - ocean.ToOcean(player.Eye).z;
+            t.Report("sailingWhileSwimming", sim.Sailing);
+            t.Report("leftBehindM", behind, 3f, float.PositiveInfinity);
+            player.LookAt(Vector3.up * 0.4f);
+            yield return t.Shot("swimming");
+            yield return new WaitForSeconds(0.8f);
+
+            // The host brings the boat back to the dock (the run flow's job later), so a swimmer can catch it up.
+            yield return AutoTest.Until(() => !sim.Sailing, 8f);
+            float swimStart = Time.time;
+            bool climbed = false;
+            while (!climbed && Time.time - swimStart < 15f)
+            {
+                Vector3 ladder = new Vector3(Dinghy.LadderOutside.x, player.Eye.y, Dinghy.LadderOutside.z);
+                Vector3 d = ladder - player.Eye;
+                player.Yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                player.MoveInput = Vector3.forward;
+                climbed = player.TryClimb();
+                yield return null;
+            }
+            player.MoveInput = Vector3.zero;
+            t.Report("swimBackSeconds", Time.time - swimStart);
+            yield return new WaitForSeconds(1f);
+            Vector3 at = player.transform.position;
+            t.Report("climbedBack", climbed && !player.Swimming && Dinghy.InFootprint(at) && at.y > -0.1f && at.y < 0.3f);
+
+            // Throw crate 0 over the port side.
+            NetProp c0 = crates[0];
+            player.TeleportToDeck(c0.transform.position + new Vector3(0f, -0.2f, -1.3f));
+            yield return new WaitForSeconds(0.3f);
+            player.LookAt(c0.transform.position);
+            bool asked = carry.TryGrab();
+            yield return AutoTest.Until(() => c0.Holder == session.LocalId, 3f);
+            t.Report("grabbedCrate0", asked && c0.Holder == session.LocalId && carry.Held == c0);
+            player.Yaw = -90f;
+            player.Pitch = -12f;
+            yield return new WaitForSeconds(0.8f);
+            carry.Throw();
+            yield return AutoTest.Until(() => c0.Floating, 5f);
+            t.Report("crateBecameFloater", c0.Floating);
+            if (!c0.Floating) { session.Leave(); yield break; }
+
+            // Floater positions as this window shows them, for the host to compare with its own (wall clock matched).
+            yield return new WaitForSeconds(0.5f);
+            var sb = new StringBuilder();
+            for (float s = 0f; s < 2.5f && c0.Floating; s += Time.deltaTime)
+            {
+                yield return null;
+                AppendSample(sb, c0.transform.position);
+            }
+            string path = Path.Combine(t.OutputDir, FloaterSamplesFile);
+            File.WriteAllText(path + ".tmp", sb.ToString());
+            File.Move(path + ".tmp", path);
+
+            // Hook it back: aim at it and press Use.
+            player.LookAt(c0.transform.position);
+            t.Report("floaterDistanceM", Vector3.Distance(player.Eye, c0.transform.position), 0f, Carry.HookRangeM);
+            bool hookSent = carry.TryHook();
+            yield return AutoTest.Until(() => !c0.Floating, 3f);
+            yield return new WaitForSeconds(2f);
+            Vector3 c = c0.transform.position;
+            t.Report("crateHookedBack", hookSent && !c0.Floating && c0.Mode == PropMode.Free && Dinghy.InFootprint(c) && c.y > -0.1f && c.y < 1f);
+            t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
+
+            session.Leave();
+            yield return AutoTest.Until(() => GameObject.Find("NetworkManager") == null, 3f);
+        }
+
+        IEnumerator OverboardHost(AutoTest t)
+        {
+            yield return AutoTest.Until(() => session.PlayerIds.Count >= 2, 30f);
+            int joiner = OtherPlayer();
+            t.Report("clientJoined", joiner > 0);
+            if (joiner <= 0) yield break;
+            var sim = Sim;
+            sim.HostSetSeaIntensity(1f);
+            sim.HostCastOff();
+            player.TeleportToDeck(Dinghy.Spawn);
+
+            NetProp c0 = crates[0];
+            bool left = false, sawSwimming = false, shot = false, docked = false, castOffForFloater = false, wasFloating = false;
+            bool nothingBelow = true;
+            int checks = 0;
+            float swimSeenAt = -1f;
+            session.PlayerLeft += id => { if (id == joiner) left = true; };
+            var host = new List<Sample>();
+            for (float end = Time.realtimeSinceStartup + 70f; !left && Time.realtimeSinceStartup < end;)
+            {
+                yield return null;
+                Transform av = players.AvatarOf(joiner);
+                foreach (var p in props.All) nothingBelow &= p.transform.position.y >= -20f;
+                if (av != null) nothingBelow &= av.position.y >= -20f;
+                nothingBelow &= player.transform.position.y >= -20f;
+                checks++;
+
+                bool swimming = players.IsSwimming(joiner);
+                if (swimming && !sawSwimming) { sawSwimming = true; swimSeenAt = Time.time; }
+                if (swimming && !shot && av != null && Time.time - swimSeenAt > 2.5f)
+                {
+                    shot = true;
+                    player.LookAt(av.position + Vector3.up * 0.6f);
+                    yield return t.Shot("joinerInWater");
+                }
+                // Back to the dock once the joiner has been left behind for a while, so it can swim back.
+                if (swimming && !docked && Time.time - swimSeenAt > 3.5f) { docked = true; sim.HostReset(); }
+
+                if (c0.Floating)
+                {
+                    if (!castOffForFloater) { castOffForFloater = true; sim.HostCastOff(); }
+                    wasFloating = true;
+                    host.Add(new Sample { Wall = DateTime.UtcNow.Ticks, Pos = c0.transform.position });
+                }
+            }
+            t.Report("sawJoinerSwimming", sawSwimming);
+            t.Report("sawCrateFloating", wasFloating);
+            t.Report("nothingBelowMinus20", nothingBelow && checks > 100);
+
+            string path = Path.Combine(t.OutputDir, FloaterSamplesFile);
+            yield return AutoTest.Until(() => File.Exists(path), 5f);
+            List<Sample> mine = File.Exists(path) ? ReadSamples(path) : new List<Sample>();
+            float gap = 0f;
+            int matched = 0;
+            foreach (var j in mine)
+            {
+                if (!Interpolate(host, j.Wall, out Vector3 h)) continue;
+                matched++;
+                gap = Mathf.Max(gap, Vector3.Distance(h, j.Pos));
+            }
+            t.Report("floaterSamplesMatched", matched, 60f, float.PositiveInfinity);
+            t.Report("floaterPositionGapM", matched > 0 ? gap : float.NaN, 0f, 0.5f);
+            t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
+        }
+
+        struct Sample { public long Wall; public Vector3 Pos; }
+
+        static void AppendSample(StringBuilder sb, Vector3 p)
+        {
+            var c = CultureInfo.InvariantCulture;
+            sb.Append(DateTime.UtcNow.Ticks.ToString(c)).Append(' ').Append(p.x.ToString("R", c)).Append(' ')
+              .Append(p.y.ToString("R", c)).Append(' ').Append(p.z.ToString("R", c)).Append('\n');
+        }
+
+        static List<Sample> ReadSamples(string path)
+        {
+            var c = CultureInfo.InvariantCulture;
+            var list = new List<Sample>();
+            foreach (string line in File.ReadAllLines(path))
+            {
+                string[] f = line.Split(' ');
+                if (f.Length != 4) continue;
+                list.Add(new Sample
+                {
+                    Wall = long.Parse(f[0], c),
+                    Pos = new Vector3(float.Parse(f[1], c), float.Parse(f[2], c), float.Parse(f[3], c)),
+                });
+            }
+            return list;
+        }
+
+        // The samples' position at wall time k (samples in time order); false outside their range.
+        static bool Interpolate(List<Sample> s, long k, out Vector3 pos)
+        {
+            pos = default;
+            if (s.Count < 2 || k < s[0].Wall || k > s[s.Count - 1].Wall) return false;
+            int lo = 0, hi = s.Count - 1;
+            while (hi - lo > 1)
+            {
+                int mid = (lo + hi) / 2;
+                if (s[mid].Wall <= k) lo = mid; else hi = mid;
+            }
+            long span = s[hi].Wall - s[lo].Wall;
+            pos = Vector3.Lerp(s[lo].Pos, s[hi].Pos, span > 0 ? (float)(k - s[lo].Wall) / span : 0f);
+            return true;
+        }
+
+        // ---- slosh ---------------------------------------------------------------------------
+
+        IEnumerator Slosh(AutoTest t)
+        {
+            // Props are host-simulated, so this window hosts a session of one.
+            bool hosted = session.HostLan();
+            yield return AutoTest.Until(() => session.InSession, 5f);
+            t.Report("hosting", hosted && session.InSession && session.IsHost);
+            if (!session.InSession) yield break;
+            var sim = Sim;
+            int floaters = 0;
+            props.FloatingChanged += (p, floating) => { if (floating) floaters++; };
+
+            sim.HostSetSeaIntensity(2f);
+            sim.HostCastOff();
+            player.TeleportToDeck(Dinghy.Spawn);
+            player.Yaw = 0f;
+            player.Pitch = 20f;
+            yield return new WaitForSeconds(0.5f);
+            var start = new List<Vector3>();
+            foreach (var c in crates) start.Add(c.transform.position);
+            Vector3 playerStart = player.transform.position;
+            // Each crate's furthest distance from its start: a crate slides to the low side and back as the boat rolls.
+            var furthest = new float[crates.Count];
+            float playerMax = 0f, peakSlosh = 0f, peakSpeed = 0f;
+            for (float s = 0f; s < 12f; s += Time.deltaTime)
+            {
+                yield return null;
+                playerMax = Mathf.Max(playerMax, Horizontal(player.transform.position - playerStart));
+                peakSlosh = Mathf.Max(peakSlosh, sim.Pose.Slosh(Dinghy.PropSlosh).magnitude);
+                for (int i = 0; i < crates.Count; i++)
+                {
+                    furthest[i] = Mathf.Max(furthest[i], Vector3.Distance(crates[i].transform.position, start[i]));
+                    peakSpeed = Mathf.Max(peakSpeed, crates[i].Body.linearVelocity.magnitude);
+                }
+            }
+            t.Report("peakPropSlosh", peakSlosh);
+            t.Report("peakPropSpeed", peakSpeed);
+            int moved = 0;
+            float maxMove = 0f;
+            foreach (float d in furthest)
+            {
+                maxMove = Mathf.Max(maxMove, d);
+                if (d > 0.3f) moved++;
+            }
+            yield return t.Shot("slosh");
+            t.Report("sailing", sim.Sailing);
+            t.Report("propsMovedCount", moved);
+            t.Report("maxPropMoveM", maxMove);
+            t.Report("propsMovedBySlosh", moved >= 2);
+            t.Report("noPropLeftTheBoatWhileDry", floaters == 0 && sim.Hull.Flood01 == 0f);
+            t.Report("playerStaggerDriftM", playerMax, 0.05f, 2f);
+
+            // A calm sea, fresh hull and clock, crates back where they started: nothing moves.
+            sim.HostSetSeaIntensity(0f);
+            sim.HostReset();
+            for (int i = 0; i < crates.Count; i++)
+            {
+                var rb = crates[i].Body;
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+                rb.position = crateSpawns[i];
+                rb.rotation = Quaternion.identity;
+            }
+            player.TeleportToDeck(Dinghy.Spawn);
+            yield return new WaitForSeconds(0.5f);
+            start.Clear();
+            foreach (var c in crates) start.Add(c.transform.position);
+            float calmMax = 0f;
+            for (float s = 0f; s < 8f; s += Time.deltaTime)
+            {
+                yield return null;
+                for (int i = 0; i < crates.Count; i++) calmMax = Mathf.Max(calmMax, Vector3.Distance(crates[i].transform.position, start[i]));
+            }
+            t.Report("calmMaxPropMoveM", calmMax);
+            t.Report("calmSeaMovesNothing", calmMax <= 0.05f && crates.TrueForAll(c => c.Mode == PropMode.Free && c.Holder == -1));
+            session.Leave();
+            yield return null;
+        }
+
+        static float Horizontal(Vector3 v) => new Vector2(v.x, v.z).magnitude;
+    }
+}

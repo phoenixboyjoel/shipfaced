@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using Shipfaced.Sim;
 using UnityEngine;
 
 namespace Shipfaced.Net
 {
     // Players see each other. Each player sends its own pose to the host at 30 Hz; the host relays every
     // player's pose to everyone at 30 Hz. Remote players show as capsules, with a hand sphere while holding.
+    // A swimmer sends its pose in ocean space (Swimming set), so every window shows it on its own copy of the sea.
     public sealed class PlayerSync : MonoBehaviour
     {
         const float BodyHalfHeight = 0.85f;
@@ -13,6 +15,7 @@ namespace Shipfaced.Net
 
         public Transform LocalBody;
         public Func<Vector3> LocalHand;
+        public Func<bool> LocalSwimming;
 
         sealed class Avatar { public Transform Body, Hand; public PlayerStateMsg Target; }
 
@@ -44,7 +47,7 @@ namespace Shipfaced.Net
             return avatars.TryGetValue(id, out var a) ? a.Body : null;
         }
 
-        // Host: a player's last known body and hand position (the host's own from LocalBody). False if none yet.
+        // Host: a player's last known body and hand position in world space (the host's own from LocalBody). False if none yet.
         internal bool TryGetLastPose(int id, out Vector3 bodyPos, out Vector3 hand)
         {
             if (session.IsHost && id == NetSession.HostId && LocalBody != null)
@@ -53,14 +56,51 @@ namespace Shipfaced.Net
                 hand = LocalHand != null ? LocalHand() : bodyPos;
                 return true;
             }
-            if (relay.TryGetValue(id, out var m)) { bodyPos = m.Pos; hand = m.Hand; return true; }
+            if (relay.TryGetValue(id, out var m)) { bodyPos = WorldPos(m, m.Pos); hand = WorldPos(m, m.Hand); return true; }
             bodyPos = hand = Vector3.zero;
             return false;
         }
 
+        // Host: a player's last known body position (world), facing and whether it is swimming. False if none yet.
+        internal bool TryGetLastState(int id, out Vector3 bodyPos, out float yaw, out bool swimming)
+        {
+            if (session.IsHost && id == NetSession.HostId && LocalBody != null)
+            {
+                bodyPos = LocalBody.position;
+                yaw = LocalBody.eulerAngles.y;
+                swimming = LocalSwimming != null && LocalSwimming();
+                return true;
+            }
+            if (relay.TryGetValue(id, out var m)) { bodyPos = WorldPos(m, m.Pos); yaw = m.Yaw; swimming = m.Swimming; return true; }
+            bodyPos = Vector3.zero;
+            yaw = 0f;
+            swimming = false;
+            return false;
+        }
+
+        // Whether a player is swimming: the local player's own state, or the last relayed pose of anyone else.
+        public bool IsSwimming(int id)
+        {
+            if (id == session.LocalId) return LocalSwimming != null && LocalSwimming();
+            return seen.TryGetValue(id, out var m) && m.Swimming;
+        }
+
+        static SeaPose CurrentPose
+        {
+            get
+            {
+                var sim = SimSync.Instance;
+                return sim != null ? sim.Pose : SeaMath.Evaluate(default, Dinghy.SeaResponse);
+            }
+        }
+
+        // A position from a pose message in world space: a swimmer's are in ocean space.
+        static Vector3 WorldPos(PlayerStateMsg m, Vector3 p) => m.Swimming ? CurrentPose.ToWorld(p) : p;
+
         void HostOnState(int id, PlayerStateMsg m)
         {
             if (!PeerInput.IsFinite(m.Pos) || !PeerInput.IsFinite(m.Hand) || !PeerInput.IsFinite(m.Yaw)) return;
+            if (m.Swimming && (m.Pos.sqrMagnitude > 1e8f || m.Hand.sqrMagnitude > 1e8f)) return; // ocean space, but not absurdly far
             m.Id = id;
             relay[id] = m;
         }
@@ -76,13 +116,17 @@ namespace Shipfaced.Net
         {
             if (!session.InSession || LocalBody == null) return;
             if ((++tick & 1) != 0) return; // 30 Hz at the 60 Hz physics step
+            bool swimming = LocalSwimming != null && LocalSwimming();
+            SeaPose pose = CurrentPose;
+            Vector3 pos = LocalBody.position, hand = LocalHand != null ? LocalHand() : pos;
             var me = new PlayerStateMsg
             {
                 Id = session.LocalId,
-                Pos = LocalBody.position,
+                Pos = swimming ? pose.ToOcean(pos) : pos,
                 Yaw = LocalBody.eulerAngles.y,
-                Hand = LocalHand != null ? LocalHand() : LocalBody.position,
+                Hand = swimming ? pose.ToOcean(hand) : hand,
                 HeldProp = HeldPropOf(session.LocalId),
+                Swimming = swimming,
             };
             if (!session.IsHost) { session.ToHost(me, false); return; }
             relay[NetSession.HostId] = me;
@@ -99,8 +143,8 @@ namespace Shipfaced.Net
             if (!avatars.TryGetValue(m.Id, out var a))
             {
                 a = MakeAvatar(m.Id);
-                a.Body.position = m.Pos + Vector3.up * BodyHalfHeight;
-                a.Hand.position = m.Hand;
+                a.Body.position = WorldPos(m, m.Pos) + Vector3.up * BodyHalfHeight;
+                a.Hand.position = WorldPos(m, m.Hand);
                 avatars[m.Id] = a;
             }
             a.Target = m;
@@ -133,9 +177,9 @@ namespace Shipfaced.Net
             float k = 1f - Mathf.Exp(-FollowRate * Time.deltaTime);
             foreach (var a in avatars.Values)
             {
-                a.Body.position = Vector3.Lerp(a.Body.position, a.Target.Pos + Vector3.up * BodyHalfHeight, k);
+                a.Body.position = Vector3.Lerp(a.Body.position, WorldPos(a.Target, a.Target.Pos) + Vector3.up * BodyHalfHeight, k);
                 a.Body.rotation = Quaternion.Euler(0f, a.Target.Yaw, 0f);
-                a.Hand.position = Vector3.Lerp(a.Hand.position, a.Target.Hand, k);
+                a.Hand.position = Vector3.Lerp(a.Hand.position, WorldPos(a.Target, a.Target.Hand), k);
                 bool holding = a.Target.HeldProp >= 0;
                 if (a.Hand.gameObject.activeSelf != holding) a.Hand.gameObject.SetActive(holding);
             }

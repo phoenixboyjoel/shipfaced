@@ -54,17 +54,12 @@ namespace Shipfaced.Game
         }
 
         // True when worldPos is at least depth below the sea surface, outside the hull, or inside it where the sea
-        // stands over the gunwale (awash).
-        public bool InSea(Vector3 worldPos, float depth)
-        {
-            float w = CurrentPose.WaterHeightAt(worldPos.x, worldPos.z);
-            if (worldPos.y > w - depth) return false;
-            bool inFootprint = Mathf.Abs(worldPos.x) < Dinghy.HalfBeam && Mathf.Abs(worldPos.z) < Dinghy.HalfLength;
-            return !inFootprint || w > Dinghy.Gunwale;
-        }
+        // stands over the gunwale (awash). The rule itself is Dinghy.InSea, shared with the host's prop code.
+        public bool InSea(Vector3 worldPos, float depth) => Dinghy.InSea(CurrentPose, worldPos, depth);
 
-        public Vector3 ToOcean(Vector3 world) => Root.InverseTransformPoint(world);
-        public Vector3 ToWorld(Vector3 oceanLocal) => Root.TransformPoint(oceanLocal);
+        // From the current pose rather than Root, so they agree with the sea even before this frame's LateUpdate.
+        public Vector3 ToOcean(Vector3 world) => CurrentPose.ToOcean(world);
+        public Vector3 ToWorld(Vector3 oceanLocal) => CurrentPose.ToWorld(oceanLocal);
 
         // ---- construction -----------------------------------------------------------------------
 

@@ -16,5 +16,24 @@ namespace Shipfaced.Sim
 
         // A small open boat rides the swell (DinghyTests pins what these must achieve).
         public static readonly SeaResponse SeaResponse = new SeaResponse { Roll = 0.6f, Pitch = 0.4f, Heave = 0.3f };
+
+        // Free props slide with this slosh exaggeration on every machine (the host simulates them). A player's own
+        // stagger uses the local comfort setting instead.
+        public const float PropSlosh = 2f;
+
+        // How fast the boat leaves swimmers and floaters behind while the voyage is under way, m/s.
+        public const float CruiseSpeed = 2.5f;
+
+        public static bool InFootprint(Vector3 p) => Mathf.Abs(p.x) < HalfBeam && Mathf.Abs(p.z) < HalfLength;
+
+        // In the sea: at least depth below the sea surface at p, and either outside the hull footprint or where the
+        // sea stands over the gunwale (the rim is under water there). Inside the dry hull below the outside waterline
+        // is the normal state of an open boat, not the sea.
+        public static bool InSea(in SeaPose pose, Vector3 p, float depth)
+        {
+            float w = pose.WaterHeightAt(p.x, p.z);
+            if (p.y > w - depth) return false;
+            return !InFootprint(p) || w > Gunwale;
+        }
     }
 }
