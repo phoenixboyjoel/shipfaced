@@ -1,0 +1,238 @@
+using System;
+using Shipfaced.Sim;
+using UnityEngine;
+
+namespace Shipfaced.Net
+{
+    // The hull, the voyage clock and the sea pose, the same on every machine.
+    // The authority (the host, or a window not in a session) owns one HullModel and one VoyageClock, ticks both in
+    // FixedUpdate, and sends a SimSnapshot reliably at 10 Hz and on every discrete change. A client never mutates
+    // its hull: it rebuilds a read-only copy from each snapshot, so Hull, Clock and Pose read the same on both sides.
+    // Sea time advances with Time.deltaTime everywhere; a client eases its own toward the host's.
+    [DefaultExecutionOrder(-100)]
+    public sealed class SimSync : MonoBehaviour
+    {
+        const float SendInterval = 0.1f;
+        const float SinkExtraRate = 0.12f, SinkExtraMax = 3f;   // m/s and m, once the hull is Sunk
+        const float SeaTimeEaseRate = 2f;                        // 1/s
+        const float SeaTimeSnapError = 1f;                       // s; larger errors jump instead of easing
+
+        public static SimSync Instance { get; private set; }
+
+        public HullModel Hull { get; private set; }
+        public VoyageClock Clock { get; private set; }
+        public SeaPose Pose => SeaMath.Evaluate(Inputs);
+        public float SeaIntensity { get => intensity; set => HostSetSeaIntensity(value); }   // host sets
+        public float SeaTime { get; private set; }
+        public float SinkExtra { get; private set; }
+        public float ListSide { get; private set; } = 1f;
+
+        public event Action<int> SiteChanged;
+        public event Action<VoyagePhase> PhaseChanged;
+
+        public SeaInputs Inputs => new SeaInputs
+        {
+            Time = SeaTime, Intensity = intensity, Flood01 = Hull.Flood01, ListSide = ListSide, SinkExtra = SinkExtra,
+        };
+
+        NetSession session;
+        float intensity;
+        float nextSend;
+        bool dirty;
+        float seaTimeError;
+        byte[] lastState, lastFix, lastHits;
+        VoyagePhase lastPhase;
+
+        // The host, or a window that is not in a session at all.
+        bool Authority => session == null || !session.IsClient;
+
+        void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Debug.LogWarning("SimSync: a second sim object was created and removed");
+                Destroy(this);
+                return;
+            }
+            Instance = this;
+            session = GetComponent<NetSession>();
+            if (session == null) session = NetSession.Instance;
+            Hull = new HullModel(Dinghy.HoleSites);
+            Clock = new VoyageClock();
+            int n = Hull.Sites.Count;
+            lastState = new byte[n];
+            lastFix = new byte[n];
+            lastHits = new byte[n];
+            if (session != null)
+            {
+                session.OnClient<SimSnapshot>(OnSnapshot);
+                session.PlayerJoined += _ => dirty = true;
+            }
+        }
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        // ---- host --------------------------------------------------------------------------------
+
+        public void HostHit(int siteId)
+        {
+            if (!Authority) return;
+            Hull.Hit(siteId);
+            Changed();
+        }
+
+        public void HostSetSeaIntensity(float value)
+        {
+            if (!Authority) return;
+            float v = Mathf.Clamp(value, 0f, 3f);
+            if (v != intensity) dirty = true;
+            intensity = v;
+        }
+
+        // A fresh hull and clock; the sea keeps its time and intensity.
+        public void HostReset()
+        {
+            if (!Authority) return;
+            Hull = new HullModel(Dinghy.HoleSites);
+            Clock.Reset();
+            SinkExtra = 0f;
+            Changed();
+        }
+
+        // Whether a hole site is below the outside water surface.
+        public bool SiteUnderWater(HoleSite site)
+        {
+            Vector3 p = site.LocalPos;
+            return p.y < Pose.WaterHeightAt(p.x, p.z);
+        }
+
+        void FixedUpdate()
+        {
+            if (!Authority) return;
+            float dt = Time.fixedDeltaTime;
+            Hull.Tick(dt, SiteUnderWater);
+            Clock.Tick(dt, Hull.Sunk);
+            if (Hull.Sunk) SinkExtra = Mathf.Min(SinkExtraMax, SinkExtra + SinkExtraRate * dt);
+            Changed();
+
+            if (session == null || !session.IsHost || !session.InSession) return;
+            if (dirty || Time.unscaledTime >= nextSend) Send();
+        }
+
+        // The boat lists toward the side with more leaking holes: +1 when their x positions sum to >= 0.
+        float ComputeListSide()
+        {
+            float sum = 0f;
+            foreach (var s in Hull.Sites) if (s.Leaking) sum += s.LocalPos.x;
+            return sum >= 0f ? 1f : -1f;
+        }
+
+        // Host: recomputes the list side and raises events for anything discrete that changed since the last call.
+        void Changed()
+        {
+            float side = ComputeListSide();
+            if (side != ListSide) { ListSide = side; dirty = true; }
+            if (RaiseEvents()) dirty = true;
+        }
+
+        void Send()
+        {
+            dirty = false;
+            nextSend = Time.unscaledTime + SendInterval;
+            int n = Hull.Sites.Count;
+            var m = new SimSnapshot
+            {
+                SeaTime = SeaTime, Intensity = intensity, Flood = Hull.Flood01, SinkExtra = SinkExtra, ListSide = ListSide,
+                Progress = Clock.Progress01, Phase = (byte)Clock.Phase, PastTheLine = Hull.PastTheLine, Sunk = Hull.Sunk,
+                SiteState = new byte[n], SiteFix = new byte[n], SiteHits = new byte[n],
+            };
+            for (int i = 0; i < n; i++)
+            {
+                var s = Hull.Sites[i];
+                m.SiteState[i] = (byte)s.State;
+                m.SiteFix[i] = (byte)s.Fix;
+                m.SiteHits[i] = (byte)Mathf.Clamp(s.FixHitsLeft, 0, 255);
+            }
+            session.ToAll(m, true);
+        }
+
+        // ---- client ------------------------------------------------------------------------------
+
+        void OnSnapshot(SimSnapshot m)
+        {
+            if (Authority) return; // the host hears its own broadcast too
+            int n = Hull.Sites.Count;
+            if (m.SiteState == null || m.SiteFix == null || m.SiteHits == null
+                || m.SiteState.Length != n || m.SiteFix.Length != n || m.SiteHits.Length != n) return;
+
+            intensity = Mathf.Clamp(Finite(m.Intensity), 0f, 3f);
+            SinkExtra = Mathf.Clamp(Finite(m.SinkExtra), 0f, SinkExtraMax);
+            ListSide = m.ListSide < 0f ? -1f : 1f;
+            Hull.MirrorState(Finite(m.Flood), m.PastTheLine, m.Sunk);
+            for (int i = 0; i < n; i++)
+            {
+                var s = Hull.Sites[i];
+                s.State = (HoleState)Math.Min(m.SiteState[i], (byte)HoleState.Large);
+                s.Fix = (FixKind)Math.Min(m.SiteFix[i], (byte)FixKind.Plank);
+                s.FixHitsLeft = m.SiteHits[i];
+            }
+            MirrorClock((VoyagePhase)Math.Min(m.Phase, (byte)VoyagePhase.Sunk), Mathf.Clamp01(Finite(m.Progress)));
+
+            // The snapshot's sea time is about half a round trip old by now.
+            float target = Finite(m.SeaTime) + session.RoundTripSeconds * 0.5f;
+            seaTimeError = target - SeaTime;
+            if (Mathf.Abs(seaTimeError) > SeaTimeSnapError) { SeaTime = target; seaTimeError = 0f; }
+
+            RaiseEvents();
+        }
+
+        void MirrorClock(VoyagePhase phase, float progress)
+        {
+            Clock.Reset();
+            if (phase == VoyagePhase.Dock) return;
+            Clock.CastOff();
+            Clock.Tick(phase == VoyagePhase.Arrived ? VoyageClock.Seconds : progress * VoyageClock.Seconds, false);
+            if (phase == VoyagePhase.Sunk) Clock.Tick(0f, true);
+        }
+
+        static float Finite(float v) => float.IsNaN(v) || float.IsInfinity(v) ? 0f : v;
+
+        // ---- both --------------------------------------------------------------------------------
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            if (Authority) { SeaTime += dt; return; }
+            float correction = seaTimeError * (1f - Mathf.Exp(-SeaTimeEaseRate * dt));
+            seaTimeError -= correction;
+            SeaTime += dt + correction;
+        }
+
+        // Raises SiteChanged for every site whose state, fix or hits changed, and PhaseChanged; true if any fired.
+        bool RaiseEvents()
+        {
+            bool any = false;
+            for (int i = 0; i < Hull.Sites.Count; i++)
+            {
+                var s = Hull.Sites[i];
+                byte st = (byte)s.State, fx = (byte)s.Fix, hl = (byte)Mathf.Clamp(s.FixHitsLeft, 0, 255);
+                if (st == lastState[i] && fx == lastFix[i] && hl == lastHits[i]) continue;
+                lastState[i] = st;
+                lastFix[i] = fx;
+                lastHits[i] = hl;
+                any = true;
+                SiteChanged?.Invoke(i);
+            }
+            if (Clock.Phase != lastPhase)
+            {
+                lastPhase = Clock.Phase;
+                any = true;
+                PhaseChanged?.Invoke(lastPhase);
+            }
+            return any;
+        }
+    }
+}

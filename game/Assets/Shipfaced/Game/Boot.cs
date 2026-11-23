@@ -1,24 +1,29 @@
 using System.Collections;
 using System.Collections.Generic;
 using Shipfaced.Net;
+using Shipfaced.Sim;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace Shipfaced.Game
 {
-    // Entry point of the boot scene: builds the scene from code and registers its AutoTest scenarios.
-    //   no -scene argument: the Task 1 cube scene (scenario "boot")
-    //   -scene netlab:      a flat walled deck with 8 crates and a scripted local body for the net-* scenarios.
-    //                       -host starts a LAN session, -join <ip> joins one.
+    // Entry point of the boot scene: registers every AutoTest scenario, then builds one scene from code.
+    // The scene is the one the -autotest scenario declares, else -scene <name>, else dinghy:
+    //   dinghy: the static greybox dinghy at the origin, the moving sea and sky, the camera rig (scenarios in DinghyScenarios)
+    //   netlab: a flat walled deck with 8 crates and a scripted local body (scenarios in NetScenarios)
+    //   boot:   the Task 1 cube (scenario "boot")
+    // In dinghy and netlab, -host starts a LAN session and -join <ip> joins one.
     public sealed class Boot : MonoBehaviour
     {
         const float EyeHeight = 1.6f;
         const float HoldDistance = 1.9f;
 
         Material crate;
+        NetSession session;
+        NetScenarios netScenarios;
+        DinghyScenarios dinghyScenarios;
 
         // netlab only
-        NetSession session;
         PlayerSync players;
         PropSync props;
         Transform body, eye;
@@ -26,13 +31,25 @@ namespace Shipfaced.Game
 
         void Awake()
         {
-            if (AutoTest.Arg("-scene") == "netlab")
+            NetScenarios.Register(() => netScenarios);
+            DinghyScenarios.Register(() => dinghyScenarios);
+            AutoTest.Register("boot", "boot", BootScenario);
+
+            string scene = AutoTest.SceneToBuild(DinghyScenarios.Scene);
+            switch (scene)
             {
-                BuildNetLab();
-                new NetScenarios(this, session, players, props, body, crates).Register();
+                case "boot":
+                    BuildScene();
+                    break;
+                case NetScenarios.Scene:
+                    BuildNetLab();
+                    netScenarios = new NetScenarios(this, session, players, props, body, crates);
+                    break;
+                default:
+                    if (scene != DinghyScenarios.Scene) Debug.LogWarning("Boot: no scene named " + scene + ", building the dinghy");
+                    BuildDinghy();
+                    break;
             }
-            else BuildScene();
-            AutoTest.Register("boot", BootScenario);
         }
 
         void Start()
@@ -72,6 +89,30 @@ namespace Shipfaced.Game
             sun.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.45f, 0.50f, 0.58f);
+        }
+
+        // ---- dinghy ------------------------------------------------------------------------
+
+        void BuildDinghy()
+        {
+            GameSettings.Load();
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.45f, 0.50f, 0.58f);
+            DinghyBuilder.Build();
+
+            var net = new GameObject("Net");
+            session = net.AddComponent<NetSession>();
+            net.AddComponent<SimSync>();
+            var ocean = new GameObject("Ocean").AddComponent<OceanRig>();
+
+            // Scripted stand-in for the Task 7 player: a body transform the camera rig follows. No input.
+            var localBody = new GameObject("LocalBody").transform;
+            localBody.position = Dinghy.Spawn;
+            var rig = new GameObject("Camera").AddComponent<CameraRig>();
+            rig.Body = localBody;
+            rig.Pitch = 10f;
+
+            dinghyScenarios = new DinghyScenarios(ocean, rig, session);
         }
 
         // ---- netlab ------------------------------------------------------------------------

@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using Shipfaced.Net;
@@ -26,13 +27,16 @@ namespace Shipfaced.Game
             this.crates = crates;
         }
 
-        public void Register()
+        public const string Scene = "netlab";
+
+        // get returns the instance Boot creates once it has built the netlab scene.
+        public static void Register(Func<NetScenarios> get)
         {
-            AutoTest.Register("net-carry", NetCarry);
-            AutoTest.Register("net-contend", NetContend);
-            AutoTest.Register("net-host-quits", NetHostQuits);
-            AutoTest.Register("net-full", NetFull);
-            AutoTest.Register("net-bad-input", NetBadInput);
+            AutoTest.Register("net-carry", Scene, t => get().NetCarry(t));
+            AutoTest.Register("net-contend", Scene, t => get().NetContend(t));
+            AutoTest.Register("net-host-quits", Scene, t => get().NetHostQuits(t));
+            AutoTest.Register("net-full", Scene, t => get().NetFull(t));
+            AutoTest.Register("net-bad-input", Scene, t => get().NetBadInput(t));
         }
 
         Vector3 HoldPoint() => boot.HoldPoint();

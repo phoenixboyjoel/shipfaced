@@ -1,0 +1,13 @@
+using UnityEngine;
+
+namespace Shipfaced.Sim
+{
+    // The M1 dinghy, in ship space: static at the world origin, +z is the bow, +x is starboard.
+    // Lives in Sim so the host's hull model (Net) and the scene builder (Game) read one set of numbers.
+    public static class Dinghy
+    {
+        public const float HalfBeam = 1.5f, HalfLength = 3f, Gunwale = 0.6f;       // floor top is y = 0
+        public static readonly Vector3[] HoleSites = { new(-0.7f, 0, 1.2f), new(0.7f, 0, -1.2f), new(-1.5f, 0.1f, -0.5f), new(1.5f, 0.1f, 0.8f) };
+        public static readonly Vector3 LadderOutside = new(-1.9f, 0, -2.4f), LadderTop = new(-0.9f, 0.1f, -2.4f), Spawn = new(0, 0.1f, -2f);
+    }
+}

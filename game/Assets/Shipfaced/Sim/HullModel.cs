@@ -94,6 +94,17 @@ namespace Shipfaced.Sim
             return true;
         }
 
+        // For a read-only copy of another machine's hull (a client mirroring the host's snapshots): overwrites the
+        // water state. Site state lives in the public HoleSite fields and is copied there directly.
+        public void MirrorState(float flood01, bool pastTheLine, bool sunk)
+        {
+            _litres = Math.Min(1.0, Math.Max(0.0, flood01)) * CapacityLitres;
+            _latchLitres = _litres;
+            _sinkElapsed = 0;
+            PastTheLine = pastTheLine;
+            Sunk = sunk;
+        }
+
         public void Bail(float litres)
         {
             if (PastTheLine || litres <= 0f) return;

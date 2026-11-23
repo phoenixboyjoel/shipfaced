@@ -22,6 +22,8 @@ namespace Shipfaced.EditorTools
         const string PlayerPath = "Builds/Shipfaced/Shipfaced.exe";
         const string LitShader = "Universal Render Pipeline/Lit";
         const string UnlitShader = "Universal Render Pipeline/Unlit";
+        const string OceanShader = "Shipfaced/Ocean";
+        const string BilgeShader = "Shipfaced/Bilge";
 
         public static void Setup()
         {
@@ -64,6 +66,7 @@ namespace Shipfaced.EditorTools
             PlayerSettings.resizableWindow = true;
             PlayerSettings.runInBackground = true;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
+            PlayerSettings.colorSpace = ColorSpace.Linear; // URP convention
         }
 
         static UniversalRenderPipelineAsset CreatePipeline()
@@ -117,6 +120,8 @@ namespace Shipfaced.EditorTools
             Mat("Avatar", LitShader, new Color(0.25f, 0.45f, 0.85f));
             Mat("Sky", UnlitShader, new Color(0.50f, 0.74f, 0.95f));
             Mat("Cloud", UnlitShader, Color.white);
+            Mat("Ocean", OceanShader, new Color(0.05f, 0.27f, 0.45f));
+            Mat("Bilge", BilgeShader, new Color(0.10f, 0.45f, 0.55f, 0.62f));
         }
 
         // Saved as assets under Resources so the build includes them, and with them their shaders.

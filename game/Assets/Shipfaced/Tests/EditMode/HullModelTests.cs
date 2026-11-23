@@ -68,5 +68,9 @@ namespace Shipfaced.Sim.Tests
             Open(a, 0, 3); Open(b, 0, 3);
             a.Tick(200, Wet); Small(b, 200);
             Assert.True(a.Sunk); Assert.True(b.Sunk); Assert.AreEqual(1f, a.Flood01, 0.0001f); Assert.AreEqual(1f, b.Flood01, 0.0001f); AssertSame(a, b); }
+        // Task 6: a client's read-only copy takes the host's water state from a snapshot.
+        [Test] public void MirrorStateCopiesWaterState() { var h = New(); h.MirrorState(0.4f, true, false);
+            Assert.AreEqual(0.4f, h.Flood01, 1e-6f); Assert.True(h.PastTheLine); Assert.False(h.Sunk);
+            h.MirrorState(1.5f, true, true); Assert.AreEqual(1f, h.Flood01, 1e-6f); Assert.True(h.Sunk); }
     }
 }

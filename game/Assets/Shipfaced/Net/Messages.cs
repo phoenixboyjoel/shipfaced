@@ -36,4 +36,16 @@ namespace Shipfaced.Net
 
     // Client to host: let go at this pose with this velocity.
     public struct ReleaseRequestMsg : IBroadcast { public int Prop; public Vector3 Pos; public Quaternion Rot; public Vector3 Velocity; }
+
+    // ---- hull, sea and voyage (SimSync) ----
+
+    // Host to all, reliable, at 10 Hz and on every change. Per-site arrays are indexed by site id.
+    // Phase is a VoyagePhase, SiteState a HoleState, SiteFix a FixKind.
+    public struct SimSnapshot : IBroadcast
+    {
+        public float SeaTime, Intensity, Flood, SinkExtra, ListSide, Progress;
+        public byte Phase;
+        public bool PastTheLine, Sunk;
+        public byte[] SiteState, SiteFix, SiteHits;
+    }
 }

@@ -11,6 +11,7 @@ namespace Shipfaced.Game
     // Scripted scenarios for the built player, driven by tools/unity.ps1.
     //   single window: Shipfaced.exe -autotest <scenario>
     //   paired:        Shipfaced.exe -host -autotest <scenario>  and  Shipfaced.exe -join <ip> -autotest <scenario>
+    // Each scenario declares the scene it needs when it registers, so the command line never has to name one.
     // Results go to <build folder>/selftest/<scenario>-<role>.json (role solo, host or joiner).
     // Screenshots go beside them as <name>.png (solo) or <role>-<name>.png (paired).
     // The run passes when every value is true or a number and loggedErrors is 0.
@@ -19,6 +20,7 @@ namespace Shipfaced.Game
         public const float TimeoutSeconds = 80f; // unity.ps1 pair kills both players at 90 s
 
         static readonly Dictionary<string, Func<AutoTest, IEnumerator>> scenarios = new Dictionary<string, Func<AutoTest, IEnumerator>>();
+        static readonly Dictionary<string, string> scenes = new Dictionary<string, string>();
         static int loggedErrors;
 
         readonly List<KeyValuePair<string, string>> results = new List<KeyValuePair<string, string>>();
@@ -31,8 +33,23 @@ namespace Shipfaced.Game
         public bool IsHost => Role == "host";
         public bool IsJoiner => Role == "joiner";
 
+        public string OutputDir => outDir;
+
         // Register before Start of the frame the scene loads (Awake is fine); a later Register replaces an earlier one.
-        public static void Register(string scenario, Func<AutoTest, IEnumerator> body) => scenarios[scenario] = body;
+        // scene names the scene the scenario runs in; Boot builds it when the scenario is launched (see SceneToBuild).
+        public static void Register(string scenario, string scene, Func<AutoTest, IEnumerator> body)
+        {
+            scenarios[scenario] = body;
+            scenes[scenario] = scene;
+        }
+
+        // The scene to build: the declared scene of the -autotest scenario, else the value of -scene, else fallback.
+        public static string SceneToBuild(string fallback)
+        {
+            string scenario = Arg("-autotest");
+            if (scenario != null && scenes.TryGetValue(scenario, out string scene)) return scene;
+            return Arg("-scene") ?? fallback;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void CountErrors()
