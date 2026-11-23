@@ -137,9 +137,14 @@ namespace Shipfaced.Sim
                 if (tapeFirst) PeelTape();
                 if (lineFirst || _litres >= LineAt * CapacityLitres - Eps) Latch();
             }
+            if (remaining > Eps && PastTheLine)
+            {
+                // Fixes keep ageing (and tape keeps peeling) even after the boat is gone, so the result never depends on step size.
+                AgeFixes(remaining);
+                PeelTape();
+            }
             if (remaining > Eps && PastTheLine && !Sunk)
             {
-                AgeFixes(remaining);
                 _sinkElapsed += remaining;
                 double f = Math.Min(1.0, _sinkElapsed / SinkSeconds);
                 _litres = _latchLitres + (CapacityLitres - _latchLitres) * f;

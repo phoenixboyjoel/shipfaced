@@ -35,5 +35,38 @@ namespace Shipfaced.Sim.Tests
             h.Tick(1f, Wet); Assert.True(h.Sunk); Assert.AreEqual(1f, h.Flood01, 0.0001f); }
         [Test] public void OneBigStepEqualsManySmallSteps() { var a = New(); var b = New(); for (int i = 0; i < 2; i++) { a.Hit(0); b.Hit(0); }
             a.Tick(30, Wet); for (int i = 0; i < 450; i++) b.Tick(1f / 15f, Wet); Assert.AreEqual(a.Flood01, b.Flood01, 0.002f); }
+
+        static void Small(HullModel h, float seconds) { int n = Mathf.RoundToInt(seconds * 15f); for (int i = 0; i < n; i++) h.Tick(1f / 15f, Wet); }
+        static void AssertSame(HullModel big, HullModel small)
+        {
+            Assert.AreEqual(big.Flood01, small.Flood01, 0.002f);
+            Assert.AreEqual(big.PastTheLine, small.PastTheLine);
+            Assert.AreEqual(big.Sunk, small.Sunk);
+            for (int i = 0; i < big.Sites.Count; i++) Assert.AreEqual(big.Sites[i].Fix, small.Sites[i].Fix, "site " + i);
+        }
+        static void Open(HullModel h, int site, int hits) { for (int i = 0; i < hits; i++) h.Hit(site); }
+
+        [Test] public void TapeExpiringMidStepMatchesSmallSteps() { var a = New(); var b = New();
+            foreach (var h in new[] { a, b }) { Open(h, 0, 2); h.ApplyFix(0, FixKind.Tape); }
+            a.Tick(120, Wet); Small(b, 120);
+            Assert.AreEqual(FixKind.None, a.Sites[0].Fix); Assert.Greater(a.Flood01, 0f); AssertSame(a, b); }
+        [Test] public void TwoTapesExpiringInOneStepMatchSmallSteps() { var a = New(); var b = New();
+            foreach (var h in new[] { a, b }) { Open(h, 0, 2); Open(h, 1, 2); h.ApplyFix(0, FixKind.Tape); }
+            Small(a, 20); Small(b, 20);
+            a.ApplyFix(1, FixKind.Tape); b.ApplyFix(1, FixKind.Tape);
+            a.Tick(100, Wet); Small(b, 100);
+            Assert.AreEqual(FixKind.None, a.Sites[0].Fix); Assert.AreEqual(FixKind.None, a.Sites[1].Fix); Assert.Greater(a.Flood01, 0f); AssertSame(a, b); }
+        [Test] public void CrossingTheLineMidStepMatchesSmallSteps() { var a = New(); var b = New();
+            Open(a, 0, 3); Open(b, 0, 3);
+            a.Tick(70, Wet); Small(b, 70);
+            Assert.True(a.PastTheLine); Assert.False(a.Sunk); AssertSame(a, b); }
+        [Test] public void TapeExpiryAndLineInOneStepMatchSmallSteps() { var a = New(); var b = New();
+            foreach (var h in new[] { a, b }) { Open(h, 0, 3); Open(h, 1, 2); h.ApplyFix(1, FixKind.Tape); }
+            a.Tick(100, Wet); Small(b, 100);
+            Assert.True(a.PastTheLine); Assert.AreEqual(FixKind.None, a.Sites[1].Fix); AssertSame(a, b); }
+        [Test] public void OneHugeStepSinksLikeSmallSteps() { var a = New(); var b = New();
+            Open(a, 0, 3); Open(b, 0, 3);
+            a.Tick(200, Wet); Small(b, 200);
+            Assert.True(a.Sunk); Assert.True(b.Sunk); Assert.AreEqual(1f, a.Flood01, 0.0001f); Assert.AreEqual(1f, b.Flood01, 0.0001f); AssertSame(a, b); }
     }
 }
