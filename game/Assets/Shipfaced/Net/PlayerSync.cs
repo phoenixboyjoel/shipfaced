@@ -31,7 +31,7 @@ namespace Shipfaced.Net
             props = GetComponent<PropSync>();
             avatarMat = Resources.Load<Material>("Mats/Avatar");
             handMat = Resources.Load<Material>("Mats/Marker");
-            session.OnHost<PlayerStateMsg>((id, m) => { m.Id = id; relay[id] = m; });
+            session.OnHost<PlayerStateMsg>(HostOnState);
             session.OnClient<PlayerStateMsg>(OnState);
             session.PlayerLeft += Remove;
             session.SessionEnded += _ => Clear();
@@ -42,6 +42,27 @@ namespace Shipfaced.Net
         {
             if (id == session.LocalId && session.InSession) return LocalBody;
             return avatars.TryGetValue(id, out var a) ? a.Body : null;
+        }
+
+        // Host: a player's last known body and hand position (the host's own from LocalBody). False if none yet.
+        internal bool TryGetLastPose(int id, out Vector3 bodyPos, out Vector3 hand)
+        {
+            if (session.IsHost && id == NetSession.HostId && LocalBody != null)
+            {
+                bodyPos = LocalBody.position;
+                hand = LocalHand != null ? LocalHand() : bodyPos;
+                return true;
+            }
+            if (relay.TryGetValue(id, out var m)) { bodyPos = m.Pos; hand = m.Hand; return true; }
+            bodyPos = hand = Vector3.zero;
+            return false;
+        }
+
+        void HostOnState(int id, PlayerStateMsg m)
+        {
+            if (!PeerInput.IsFinite(m.Pos) || !PeerInput.IsFinite(m.Hand) || !PeerInput.IsFinite(m.Yaw)) return;
+            m.Id = id;
+            relay[id] = m;
         }
 
         // The prop id a player says it holds, -1 for none or unknown.

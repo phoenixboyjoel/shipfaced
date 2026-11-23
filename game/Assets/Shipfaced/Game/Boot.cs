@@ -33,6 +33,7 @@ namespace Shipfaced.Game
                 AutoTest.Register("net-contend", NetContend);
                 AutoTest.Register("net-host-quits", NetHostQuits);
                 AutoTest.Register("net-full", NetFull);
+                AutoTest.Register("net-bad-input", NetBadInput);
             }
             else BuildScene();
             AutoTest.Register("boot", BootScenario);
@@ -298,13 +299,16 @@ namespace Shipfaced.Game
                     props.RequestGrab(p); // re-enters the host's grab handler in the same tick; must be refused
                 };
 
-            yield return new WaitForSeconds(2f);
+            // Both walk up to crate 0 (grabs need reach) and ask for it two seconds after pairing.
+            yield return WalkToProp(crates[0]);
+            yield return new WaitForSeconds(1f);
             yield return Contest(t, "timer", crates[0], crates[1], other, true);
             bool oneHolder = roundOneHolder, kept = roundKept;
             ReportRoundTrip(t);
             yield return t.Shot("contend");
             yield return ReleaseAndSettle();
 
+            yield return WalkToProp(crates[2]);
             if (!t.IsHost) yield return new WaitForSeconds(1f);
             yield return Contest(t, "sameTick", crates[2], crates[3], other, !t.IsHost);
             if (t.IsHost) t.Report("sameTickRequested", sameTickTried);
@@ -396,7 +400,7 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => session.InSession, 25f);
             t.Report("connected", session.InSession);
             if (!session.InSession) yield break;
-            yield return new WaitForSeconds(1f);
+            yield return WalkToProp(c0);
             props.RequestGrab(c0);
             yield return AutoTest.Until(() => c0.Holder == session.LocalId, 3f);
             t.Report("grabGranted", c0.Holder == session.LocalId && props.HeldByLocal == c0);
@@ -454,6 +458,103 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(AtMenu, 3f);
             t.Report("backAtMenu", menu && joinedAgain && AtMenu());
         }
+
+        // net-bad-input: the joiner sends malformed and out-of-reach messages straight through NetSession.ToHost;
+        // the host must ignore or clamp them and keep simulating.
+        IEnumerator NetBadInput(AutoTest t)
+        {
+            NetProp c0 = crates[0], far = crates[4], nudged = crates[6];
+            if (t.IsHost) { yield return NetBadInputHost(t, c0, far, nudged); yield break; }
+
+            yield return AutoTest.Until(() => session.InSession, 25f);
+            t.Report("connected", session.InSession);
+            if (!session.InSession) yield break;
+            yield return new WaitForSeconds(1f);
+            yield return WalkToProp(c0);
+            props.RequestGrab(c0);
+            yield return AutoTest.Until(() => c0.Holder == session.LocalId, 3f);
+            t.Report("grabGranted", c0.Holder == session.LocalId && props.HeldByLocal == c0);
+            yield return new WaitForSeconds(0.5f);
+
+            // Bad hold poses for a crate this player legitimately holds: NaN position, zero rotation, a 20 m jump.
+            // Unreliable, like the valid 30 Hz poses, and sent every frame after PropSync's own send: on that shared channel
+            // a bad pose is the last one in each host tick, so an unvalidated host would apply it.
+            var nan = new Vector3(float.NaN, float.NaN, float.NaN);
+            for (float s = 0f; s < 0.5f; s += Time.deltaTime)
+            {
+                Vector3 at = c0.Body.position;
+                session.ToHost(new HoldPoseMsg { Prop = c0.Id, Pos = nan, Rot = Quaternion.identity, Velocity = Vector3.zero }, false);
+                session.ToHost(new HoldPoseMsg { Prop = c0.Id, Pos = at, Rot = new Quaternion(0f, 0f, 0f, 0f), Velocity = Vector3.zero }, false);
+                session.ToHost(new HoldPoseMsg { Prop = c0.Id, Pos = at + Vector3.up * 20f, Rot = Quaternion.identity, Velocity = Vector3.zero }, false);
+                yield return null;
+            }
+            yield return new WaitForSeconds(1f);
+
+            // A release with infinite velocity.
+            session.ToHost(new ReleaseRequestMsg { Prop = c0.Id, Pos = c0.Body.position, Rot = c0.Body.rotation, Velocity = new Vector3(float.PositiveInfinity, 0f, 0f) }, true);
+            yield return new WaitForSeconds(1f);
+            // Then a proper release, so the far grab below is not refused merely for already holding something.
+            props.RequestRelease(c0, Vector3.zero);
+            yield return AutoTest.Until(() => c0.Holder == -1, 3f);
+
+            // Walk 10 m away to the opposite corner, let the host's relay catch up, then ask for a far crate.
+            Vector3 from = body.position, to = new Vector3(6f, 0f, -6f);
+            for (float s = 0f; s < 1f; s += Time.deltaTime) { body.position = Vector3.Lerp(from, to, s); yield return null; }
+            body.position = to;
+            t.Report("walkedM", Vector3.Distance(from, to), 9.5f, float.PositiveInfinity);
+            yield return new WaitForSeconds(1f);
+            session.ToHost(new GrabRequestMsg { Prop = far.Id }, true);
+            yield return new WaitForSeconds(1.5f);
+
+            t.Report("stillInSession", session.InSession);
+            session.Leave();
+            yield return AutoTest.Until(() => GameObject.Find("NetworkManager") == null, 3f);
+        }
+
+        IEnumerator NetBadInputHost(AutoTest t, NetProp c0, NetProp far, NetProp nudged)
+        {
+            int joiner = -1;
+            bool left = false;
+            session.PlayerJoined += id => joiner = id;
+            session.PlayerLeft += id => { if (id == joiner) left = true; };
+            yield return AutoTest.Until(() => joiner > 0, 30f);
+            t.Report("clientJoined", joiner > 0);
+            if (joiner <= 0) yield break;
+
+            bool sawHeld = false, poseOk = true, sawReleased = false, speedOk = true, farEverHeld = false, sawFar = false;
+            float maxSpeed = 0f;
+            for (float end = Time.realtimeSinceStartup + 50f; !left && Time.realtimeSinceStartup < end;)
+            {
+                yield return new WaitForFixedUpdate(); // sample right after each physics step
+                Vector3 p = c0.Body.position;
+                Quaternion r = c0.Body.rotation;
+                bool finite = IsFinite(p) && IsFinite(new Vector3(r.x, r.y, r.z)) && IsFinite(r.w);
+                poseOk &= finite && Mathf.Abs(p.x) <= 7f && Mathf.Abs(p.z) <= 7f && p.y >= -1f && p.y <= 10f;
+                if (c0.Holder == joiner) sawHeld = true;
+                if (sawHeld && c0.Holder == -1) sawReleased = true;
+                if (!c0.Body.isKinematic)
+                {
+                    float speed = c0.Body.linearVelocity.magnitude;
+                    speedOk &= IsFinite(speed) && speed <= 14.01f;
+                    if (IsFinite(speed)) maxSpeed = Mathf.Max(maxSpeed, speed);
+                }
+                if (far.Holder == joiner) farEverHeld = true;
+                Transform av = players.AvatarOf(joiner);
+                if (av != null && Vector3.Distance(av.position, far.Body.position) > 6f) sawFar = true;
+            }
+            t.Report("nanPoseIgnored", sawHeld && poseOk);
+            t.Report("crate0MaxSpeed", maxSpeed);
+            t.Report("infiniteVelocityIgnoredOrClamped", sawReleased && speedOk);
+            t.Report("farGrabRefused", sawFar && !farEverHeld && far.Holder == -1);
+
+            Vector3 start = nudged.Body.position;
+            nudged.Body.linearVelocity = new Vector3(2f, 3f, 0f);
+            yield return new WaitForSeconds(0.6f);
+            t.Report("hostStillSimulating", !nudged.Body.isKinematic && Vector3.Distance(start, nudged.Body.position) > 0.3f && IsFinite(c0.Body.position));
+        }
+
+        static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+        static bool IsFinite(Vector3 v) => IsFinite(v.x) && IsFinite(v.y) && IsFinite(v.z);
 
         IEnumerator BootScenario(AutoTest t)
         {

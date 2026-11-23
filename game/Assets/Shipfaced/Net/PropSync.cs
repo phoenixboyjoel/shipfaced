@@ -13,6 +13,8 @@ namespace Shipfaced.Net
     // Grabs: the host grants the first request it receives for a free prop. A client starts holding at once and
     // gives the prop back when host state says someone else holds it, or nobody does after the round trip.
     // A player who leaves frees what it held, non-kinematic, where it was.
+    // The host validates peer input (PeerInput): non-finite values and zero rotations are ignored, a grab needs
+    // the prop within 6 m of the sender's last known body or hand, and a held pose more than 6 m from the hand is ignored.
     public sealed class PropSync : MonoBehaviour
     {
         const float DriveGain = 14f;          // 1/s, hold-point spring as velocity
@@ -36,6 +38,7 @@ namespace Shipfaced.Net
         readonly Dictionary<int, NetProp> byId = new Dictionary<int, NetProp>();
         readonly Dictionary<NetProp, Track> tracks = new Dictionary<NetProp, Track>();
         NetSession session;
+        PlayerSync players; // looked up lazily: Boot adds it after this component
         int nextId, tick;
         uint sendSeq;
 
@@ -166,10 +169,24 @@ namespace Shipfaced.Net
 
         // ---- host ------------------------------------------------------------------------------
 
+        // Peer input is checked here (PeerInput): finite values, a real rotation, and reach from the sender's
+        // last known body or hand. The host's own grabs go through the same reach check.
+        PlayerSync Players => players != null ? players : players = GetComponent<PlayerSync>();
+
+        bool InReach(int sender, Vector3 at)
+        {
+            if (Players == null || !Players.TryGetLastPose(sender, out var bodyPos, out var hand)) return false; // position unknown: refuse
+            return PeerInput.Within(at, bodyPos, PeerInput.MaxReachM) || PeerInput.Within(at, hand, PeerInput.MaxReachM);
+        }
+
+        bool NearHand(int sender, Vector3 at) =>
+            Players != null && Players.TryGetLastPose(sender, out _, out var hand) && PeerInput.Within(at, hand, PeerInput.MaxPoseJumpM);
+
         void HostOnGrab(int sender, GrabRequestMsg m)
         {
             if (!byId.TryGetValue(m.Prop, out var p) || p.Holder != -1) return;
             foreach (var q in props) if (q.Holder == sender) return; // one prop per player
+            if (!InReach(sender, p.Body.position)) return;
             var tr = tracks[p];
             tr.Pose = p.Body.position;
             tr.PoseRot = p.Body.rotation;
@@ -180,6 +197,8 @@ namespace Shipfaced.Net
         void HostOnHoldPose(int sender, HoldPoseMsg m)
         {
             if (sender == session.LocalId || !byId.TryGetValue(m.Prop, out var p) || p.Holder != sender) return;
+            if (!PeerInput.IsFinite(m.Pos) || !PeerInput.IsFinite(m.Velocity) || !PeerInput.TryNormalise(ref m.Rot)) return;
+            if (!NearHand(sender, m.Pos)) return; // a jump away from the sender's hand: ignore this update
             var tr = tracks[p];
             tr.Pose = m.Pos;
             tr.PoseRot = m.Rot;
@@ -188,11 +207,15 @@ namespace Shipfaced.Net
         void HostOnRelease(int sender, ReleaseRequestMsg m)
         {
             if (!byId.TryGetValue(m.Prop, out var p) || p.Holder != sender) return;
+            if (!PeerInput.IsFinite(m.Pos) || !PeerInput.IsFinite(m.Velocity) || !PeerInput.TryNormalise(ref m.Rot)) return;
             if (sender != session.LocalId)
             {
                 SetKinematic(p, false);
-                p.Body.position = m.Pos;
-                p.Body.rotation = m.Rot;
+                if (NearHand(sender, m.Pos)) // otherwise let go where the host already has it
+                {
+                    p.Body.position = m.Pos;
+                    p.Body.rotation = m.Rot;
+                }
             }
             p.Body.linearVelocity = Vector3.ClampMagnitude(m.Velocity, MaxReleaseSpeed);
             SetHolder(p, -1);

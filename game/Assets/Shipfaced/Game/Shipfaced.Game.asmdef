@@ -3,7 +3,8 @@
     "rootNamespace": "Shipfaced.Game",
     "references": [
         "Shipfaced.Sim",
-        "Shipfaced.Net"
+        "Shipfaced.Net",
+        "FishNet.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
