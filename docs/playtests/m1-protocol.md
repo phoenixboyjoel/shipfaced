@@ -57,7 +57,8 @@ Also try, and write down what happens:
 
 **If Steam fails:** the fallback is LAN. Everyone must be on the same network. The host clicks
 **Host**, allows the Windows Firewall prompt (private networks), and the others type the address
-shown at the dock under "Host's address:" and click **Join**. If the four testers are not in one
+the host's dock shows after "Friends join at:" into the field under "Host's address:" on their menu
+and click **Join**. If the four testers are not in one
 place, a Steam failure means the session cannot run: reschedule rather than improvise.
 `TODO(joel): decide whether the session is remote (Steam only) or in one place (LAN possible).`
 

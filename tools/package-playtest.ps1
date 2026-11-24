@@ -72,8 +72,9 @@ This is an early test build. It is grey boxes and placeholder text.
 
 3. PLAY TOGETHER OVER STEAM (friends in different places)
    Steam must be running and signed in before you start the game.
-   Whenever the game is open and Steam is running, Steam shows you as playing "Spacewar", even
-   on a home network game. That is expected: this test build borrows Valve's test app.
+   While the game is open and Steam is running, Steam will probably show you as playing
+   "Spacewar", even in a home network game. This test build borrows Valve's test app, so that
+   is expected (nobody has checked it yet).
    - The host clicks "Host on Steam". At the dock there is an "Invite Friends" button.
    - Friends: start the game and wait at the main menu, then accept the invite in Steam.
      If the invite does not arrive, the host's dock screen shows "Your Steam ID" with a Copy
@@ -87,7 +88,8 @@ This is an early test build. It is grey boxes and placeholder text.
    - Friends type that address under "Host's address:" and click "Join".
 
 5. GOOD TO KNOW
-   - Join while the crew is at the dock. A crew that is already out at sea turns new players away.
+   - Join while the crew is at the dock. A crew that is already out at sea should turn new
+     players away (expected; not yet tried over Steam).
    - Up to six players in one crew.
    - There is no host migration: if the host quits, everyone goes back to the menu.
    - Everything else you need is on screen.
