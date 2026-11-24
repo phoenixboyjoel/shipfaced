@@ -5,18 +5,19 @@ using UnityEngine;
 
 namespace Shipfaced.Game
 {
-    // carry-fling (pair, dinghy): the joiner's held crate jumps 5.15 m in one pose update, through a bung on the floor (what
+    // carry-fling (pair, dinghy): the joiner's held crate jumps 5.04 m in one pose update, through a bung on the floor (what
     // a lag burst looks like to the host); the host's copy must not outrun PropSync.MaxHeldSpeed or fling it. A prop-sync
     // test, kept beside FixScenarios because it runs in the dinghy scene and uses its helpers (Grab, signals, setup).
     sealed partial class FixScenarios
     {
         // ---- carry-fling -----------------------------------------------------------------------
-        // The joiner holds crate 0 at the stern, then its hold pose jumps 5.15 m diagonally to the bow in one update, through
+        // The joiner holds crate 0 at the stern, then its hold pose jumps 5.04 m diagonally to the bow in one update, through
         // a bung resting mid-floor. Teleporting the joiner's body is not enough: the grabber's own hold spring is clamped to
         // 12 m/s and the crate would follow at that speed. So the joiner moves the held crate's own body (and its hold point)
         // in one step, which is exactly a pose burst as the host receives it.
 
-        static readonly Vector3 FlingFrom = new(-0.8f, 0.32f, -2.45f), FlingTo = new(0.8f, 0.32f, 2.45f);
+        // 5.04 m apart, and 0.1 m or more clear of the tape rolls, paste tub and bungs along the port side.
+        static readonly Vector3 FlingFrom = new(-0.6f, 0.32f, -2.45f), FlingTo = new(0.6f, 0.32f, 2.45f);
         static readonly Vector3 BystanderAt = new(0f, 0.08f, 0f);
 
         IEnumerator CarryFling(AutoTest t)
@@ -45,7 +46,7 @@ namespace Shipfaced.Game
             }
             hold = FlingFrom;
             yield return new WaitForSeconds(0.8f);
-            t.Report("crateAtStartM", Vector3.Distance(crate.Body.position, FlingFrom), 0f, 0.3f);
+            t.Report("crateAtStartM", Vector3.Distance(crate.Body.position, FlingFrom));   // this window's own simulation; the host checks its copy
             Signal(t, "armed");
             yield return WaitSignal(t, "bystander-placed", 10f);
             yield return new WaitForSeconds(0.3f);
@@ -77,13 +78,23 @@ namespace Shipfaced.Game
 
             // The bung goes down only once the crate is held at the start, so carrying it there cannot knock the bung away.
             NetProp crate = Crate(0);
-            NetProp bung = Tool(ToolKind.Bung, 0);
             yield return WaitSignal(t, "armed", 25f);
+            // Any bung that is free and aboard (setup can knock one about; the speed keys need one placed in the path).
+            NetProp bung = null;
+            for (int i = 0; i < 3 && bung == null; i++)
+            {
+                NetProp cand = Tool(ToolKind.Bung, i);
+                if (cand != null && cand.Mode == PropMode.Free && cand.Holder == -1 && Dinghy.InFootprint(cand.Body.position)) bung = cand;
+            }
+            if (bung == null) Debug.Log("FixScenarios: carry-fling found no free bung aboard");
             bool armed = HasSignal(t, "armed");
             Place(bung, BystanderAt);
             yield return new WaitForSeconds(0.4f);
             float offset = bung != null ? Vector3.Distance(bung.Body.position, BystanderAt) : float.NaN;
             t.Report("bystanderOffsetBeforeJumpM", offset);
+            // Within 0.6 m: a crate turned in hand (0.42 m corner to centre) can stop short against the stern wall or a tape roll.
+            // The jump still crosses the bung: crateTravelledOnHostM (4.5 m or more) and bystanderInPathBeforeJump guard that.
+            t.Report("crateAtStartOnHostM", Vector3.Distance(crate.Body.position, FlingFrom), 0f, 0.6f);
             t.Report("bystanderInPathBeforeJump", bung != null && bung.Mode == PropMode.Free && offset < 0.1f);
             Signal(t, "bystander-placed");
             Vector3 prev = crate.Body.position;
