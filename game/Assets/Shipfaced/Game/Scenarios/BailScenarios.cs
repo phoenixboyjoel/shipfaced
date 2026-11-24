@@ -27,6 +27,7 @@ namespace Shipfaced.Game
         {
             AutoTest.Register("bail", Scene, t => get().Bail(t));
             AutoTest.Register("bail-bad-input", Scene, t => get().BailBadInput(t));
+            AutoTest.Register("bail-reset", Scene, t => get().BailReset(t));   // in BailScenarios.Reset.cs
         }
 
         // Where the joiner stands, and how it aims. Pitch is degrees down: the hold point is 1.9 m along the view from an
@@ -74,6 +75,15 @@ namespace Shipfaced.Game
             var sim = Sim;
             sim.HostSetSeaIntensity(0f);
             sim.HostReset();
+            yield return BailFlood(t, level);
+            player.TeleportToDeck(Dinghy.Spawn);
+        }
+
+        // Host: floods the (fresh) hull to the level through four large holes, then planks them all with the host's own
+        // methods and trims the level to exactly where it should be.
+        IEnumerator BailFlood(AutoTest t, float level)
+        {
+            var sim = Sim;
             for (int i = 0; i < Dinghy.HoleSites.Length; i++) for (int h = 0; h < 3; h++) sim.HostHit(i);
             yield return AutoTest.Until(() => sim.Hull.Flood01 >= level, 40f);
             for (int i = 0; i < Dinghy.HoleSites.Length; i++) sim.HostApplyFix(i, FixKind.Plank);
@@ -84,7 +94,6 @@ namespace Shipfaced.Game
             float held = sim.Hull.Flood01;
             yield return new WaitForSeconds(0.5f);
             t.Report("hullSealedAndSteady", sealedUp && Mathf.Abs(sim.Hull.Flood01 - level) < 0.001f && sim.Hull.Flood01 == held);
-            player.TeleportToDeck(Dinghy.Spawn);
         }
 
         // Joiner: waits until its own hull copy shows the level with every hole planked.

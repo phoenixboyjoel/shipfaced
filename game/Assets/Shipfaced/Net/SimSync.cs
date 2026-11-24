@@ -145,6 +145,7 @@ namespace Shipfaced.Net
             Hull = new HullModel(Dinghy.HoleSites);
             Clock.Reset();
             SinkExtra = 0f;
+            if (Bailing != null) Bailing.HostEmptyAll();   // the hull's water is gone: so is what the buckets held
             Changed();
         }
 

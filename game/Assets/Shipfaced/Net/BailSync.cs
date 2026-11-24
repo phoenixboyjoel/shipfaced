@@ -14,6 +14,7 @@ namespace Shipfaced.Net
     //          outside the hull footprint, or above the gunwale and beyond the inner face of a side, the water is gone;
     //          anywhere else it goes back into the hull. Either way the bucket ends empty.
     // Bucket.Litres is synced to every window whenever it changes (BucketStateMsg), so the fill shows the same everywhere.
+    // A hull reset (SimSync.HostReset) and the end of a session empty every bucket; a joiner is sent every bucket's state.
     public sealed class BailSync : MonoBehaviour
     {
         public const float BilgeToleranceM = 0.1f;   // the bucket's centre may sit this far above the bilge surface and still dip
@@ -30,6 +31,7 @@ namespace Shipfaced.Net
             session.OnHost<DumpRequestMsg>(HostOnDump);
             session.OnClient<BucketStateMsg>(ClientOnState);
             session.PlayerJoined += OnPlayerJoined;
+            session.SessionEnded += _ => EmptyAllLocal();
         }
 
         static SimSync Sim => SimSync.Instance;
@@ -117,11 +119,30 @@ namespace Shipfaced.Net
             session.ToAll(new BucketStateMsg { Prop = prop.Id, Litres = litres }, true);
         }
 
+        // A joiner gets every bucket's state, empty ones included, so whatever it holds locally is always corrected.
         void OnPlayerJoined(int id)
         {
             if (!session.IsHost) return;
             foreach (var p in props.All)
-                if (p.Bucket != null && p.Bucket.Litres > 0f) session.To(id, new BucketStateMsg { Prop = p.Id, Litres = p.Bucket.Litres }, true);
+                if (p.Bucket != null) session.To(id, new BucketStateMsg { Prop = p.Id, Litres = p.Bucket.Litres }, true);
+        }
+
+        // The hull was reset: every bucket is emptied (the hull's water is gone, so a full bucket must not bring it back),
+        // and every window is told, empty buckets included.
+        public void HostEmptyAll()
+        {
+            foreach (var p in props.All)
+            {
+                if (p.Bucket == null) continue;
+                p.Bucket.Litres = 0f;
+                session.ToAll(new BucketStateMsg { Prop = p.Id, Litres = 0f }, true);
+            }
+        }
+
+        // The session ended: on the host and on every client the buckets go back to empty, like the props themselves.
+        void EmptyAllLocal()
+        {
+            foreach (var p in props.All) if (p.Bucket != null) p.Bucket.Litres = 0f;
         }
 
         // ---- client ------------------------------------------------------------------------------
