@@ -16,6 +16,7 @@ namespace Shipfaced.Game
     //                     washed back aboard. The host watches and compares floater positions.
     //   slosh (one window, hosting): free crates slide and the idle player staggers in a rough sea; a calm sea moves nothing.
     //   input-idle (one window): real input enabled, nobody touching anything, for 4 s.
+    //   shove (one window): the player walks into a crate for 1 s at 30 fps and at 120 fps; the crate goes as far.
     sealed class PlayerScenarios
     {
         public const string Scene = DinghyScenarios.Scene;
@@ -50,6 +51,7 @@ namespace Shipfaced.Game
             AutoTest.Register("overboard", Scene, t => get().Overboard(t));
             AutoTest.Register("slosh", Scene, t => get().Slosh(t));
             AutoTest.Register("input-idle", Scene, t => get().InputIdle(t));
+            AutoTest.Register("shove", Scene, t => get().Shove(t));
         }
 
         static SimSync Sim => SimSync.Instance;
@@ -364,6 +366,66 @@ namespace Shipfaced.Game
         }
 
         static float Horizontal(Vector3 v) => new Vector2(v.x, v.z).magnitude;
+
+        // ---- shove ---------------------------------------------------------------------------
+        // Calm sea, no session. Crate 0 alone in the open aft part of the floor, the others moved to the bow. For the
+        // measurement crate 0 gets a grippy material, so its travel is set by the push (25 m/s^2 against about
+        // 22.6 m/s^2 of friction) rather than by the walking speed, which would make any push look the same. Its rotation
+        // is frozen meanwhile: with that much friction a 0.6 m crate would tip over instead of sliding.
+
+        IEnumerator Shove(AutoTest t)
+        {
+            var sim = Sim;
+            sim.HostSetSeaIntensity(0f);
+            int vsync = QualitySettings.vSyncCount, target = Application.targetFrameRate;
+            NetProp c = crates[0];
+            PhysicsMaterial own = c.Collider.sharedMaterial;
+            RigidbodyConstraints ownConstraints = c.Body.constraints;
+            c.Body.constraints = RigidbodyConstraints.FreezeRotation;
+            c.Collider.sharedMaterial = new PhysicsMaterial("grippy")
+            {
+                dynamicFriction = 2.3f, staticFriction = 2.3f, frictionCombine = PhysicsMaterialCombine.Maximum,
+            };
+            QualitySettings.vSyncCount = 0;
+            var distance = new Dictionary<int, float>();
+            foreach (int fps in new[] { 30, 120 })
+            {
+                Application.targetFrameRate = fps;
+                Place(1, new Vector3(-1f, 0.3f, 2.5f));
+                Place(2, new Vector3(0f, 0.3f, 2.5f));
+                Place(3, new Vector3(1f, 0.3f, 2.5f));
+                Place(0, new Vector3(0f, 0.3f, 0.3f));
+                player.TeleportToDeck(new Vector3(0f, 0.1f, 1.25f));
+                player.Yaw = 180f;
+                player.Pitch = 20f;
+                yield return new WaitForSeconds(0.6f);
+                Vector3 from = c.transform.position;
+                int frames = 0;
+                float walked = 0f;
+                player.MoveInput = Vector3.forward;
+                for (; walked < 1f; walked += Time.deltaTime, frames++) yield return null;
+                player.MoveInput = Vector3.zero;
+                yield return new WaitForSeconds(0.6f);
+                distance[fps] = Horizontal(c.transform.position - from);
+                t.Report("shoveDistanceAt" + fps + "M", distance[fps]);
+                t.Report("measuredFpsAt" + fps, frames / walked);
+            }
+            QualitySettings.vSyncCount = vsync;
+            Application.targetFrameRate = target;
+            c.Collider.sharedMaterial = own;
+            c.Body.constraints = ownConstraints;
+            t.Report("crateMovedAt30", distance[30] > 0.1f);
+            t.Report("shoveDistanceRatio", distance[30] > 1e-4f ? distance[120] / distance[30] : float.NaN, 0.8f, 1.25f);
+        }
+
+        void Place(int i, Vector3 at)
+        {
+            var rb = crates[i].Body;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.position = at;
+            rb.rotation = Quaternion.identity;
+        }
 
         // ---- input-idle ----------------------------------------------------------------------
         // The real input path (legacy Input polling, cursor handling, OnGUI) runs for 4 s with nobody touching anything.

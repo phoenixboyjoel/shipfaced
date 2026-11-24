@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Shipfaced.Net;
 using Shipfaced.Sim;
 using UnityEngine;
@@ -54,6 +55,8 @@ namespace Shipfaced.Game
         bool jumpRequested;
         int lockedFrame = -1;
         GUIStyle promptStyle, hintStyle;
+        readonly Dictionary<Rigidbody, Vector3> pendingShove = new Dictionary<Rigidbody, Vector3>();
+        readonly List<Rigidbody> shoved = new List<Rigidbody>();
         const string ControlsHint = "Click to play.  WASD move, mouse look, Space jump, Left Shift run\n"
                                   + "Left mouse grab or drop, right mouse throw, E hook a floater or climb the ladder, Esc frees the mouse";
 
@@ -68,19 +71,18 @@ namespace Shipfaced.Game
             cc.slopeLimit = 50f;
         }
 
-        Quaternion Horizon
+        Quaternion Horizon => Rig != null ? Rig.HorizonRotation : Quaternion.identity;
+
+        // The swimmer's camera is always locked to the horizon, so the rig changes with the swimming state.
+        void SetSwimming(bool on)
         {
-            get
-            {
-                if (Rig == null) return Quaternion.identity;
-                Rig.LockToHorizon = Swimming;
-                return Rig.HorizonRotation;
-            }
+            Swimming = on;
+            if (Rig != null) Rig.LockToHorizon = on;
         }
 
         public void TeleportToDeck(Vector3 p)
         {
-            Swimming = false;
+            SetSwimming(false);
             cc.enabled = false;
             transform.position = p;
             cc.enabled = true;
@@ -156,11 +158,15 @@ namespace Shipfaced.Game
                 Cursor.visible = false;
                 lockedFrame = Time.frameCount;
             }
-            if (Cursor.lockState == CursorLockMode.Locked)
+            // With the mouse free (before the first click, or after Escape) the game ignores the player's input.
+            if (Cursor.lockState != CursorLockMode.Locked)
             {
-                Yaw += Input.GetAxisRaw("Mouse X") * LookSensitivity;
-                Pitch = Mathf.Clamp(Pitch - Input.GetAxisRaw("Mouse Y") * LookSensitivity, -85f, 85f);
+                input = Vector3.zero;
+                run = false;
+                return;
             }
+            Yaw += Input.GetAxisRaw("Mouse X") * LookSensitivity;
+            Pitch = Mathf.Clamp(Pitch - Input.GetAxisRaw("Mouse Y") * LookSensitivity, -85f, 85f);
             input = new Vector3((Input.GetKey(KeyCode.D) ? 1f : 0f) - (Input.GetKey(KeyCode.A) ? 1f : 0f), 0f,
                                 (Input.GetKey(KeyCode.W) ? 1f : 0f) - (Input.GetKey(KeyCode.S) ? 1f : 0f));
             run = Input.GetKey(KeyCode.LeftShift);
@@ -199,7 +205,7 @@ namespace Shipfaced.Game
 
         void EnterSwim()
         {
-            Swimming = true;
+            SetSwimming(true);
             farSince = -1f;
             cc.enabled = false;
             stagger = Vector3.zero;
@@ -252,12 +258,34 @@ namespace Shipfaced.Game
             transform.position = swimEye - Vector3.up * CameraRig.EyeHeight; // the camera rig adds the eye height back
         }
 
-        // Walking into a loose prop shoves it (only bodies this machine simulates are affected).
+        // Walking into a loose prop shoves it (only bodies this machine simulates are affected). The hit arrives inside
+        // cc.Move in Update, at whatever frame rate; each frame of contact adds PushAcceleration * deltaTime of velocity to a
+        // pending shove, and FixedUpdate hands it to the body at most one physics step's worth per step. So a second of
+        // contact gives the same push, spread the same way, at any frame rate. Standing on top of a prop does not shove it.
         void OnControllerColliderHit(ControllerColliderHit hit)
         {
             var rb = hit.collider.attachedRigidbody;
-            if (rb == null || rb.isKinematic || hit.moveDirection.y < -0.3f) return;
-            rb.AddForce(new Vector3(hit.moveDirection.x, 0f, hit.moveDirection.z) * PushAcceleration, ForceMode.Acceleration);
+            if (rb == null || rb.isKinematic || hit.normal.y > 0.7f) return;
+            Vector3 dir = new Vector3(hit.moveDirection.x, 0f, hit.moveDirection.z);
+            if (dir.sqrMagnitude < 1e-6f) return;
+            pendingShove.TryGetValue(rb, out Vector3 v);
+            pendingShove[rb] = v + dir.normalized * (PushAcceleration * Time.deltaTime);
+        }
+
+        void FixedUpdate()
+        {
+            if (pendingShove.Count == 0) return;
+            shoved.Clear();
+            shoved.AddRange(pendingShove.Keys);
+            float step = PushAcceleration * Time.fixedDeltaTime;
+            foreach (var rb in shoved)
+            {
+                Vector3 v = pendingShove[rb];
+                Vector3 now = Vector3.ClampMagnitude(v, step);
+                if (rb != null && !rb.isKinematic) rb.AddForce(now, ForceMode.VelocityChange);
+                if (rb == null || (v - now).sqrMagnitude < 1e-8f) pendingShove.Remove(rb);
+                else pendingShove[rb] = v - now;
+            }
         }
 
         void OnGUI()
