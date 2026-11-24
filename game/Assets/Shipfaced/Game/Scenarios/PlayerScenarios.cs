@@ -11,8 +11,9 @@ using UnityEngine;
 namespace Shipfaced.Game
 {
     // Task 7 scenarios, run in the dinghy scene with the player controller, carrying and 4 crates on the floor.
-    //   overboard (pair): the joiner steps off, is left behind, swims back and climbs the ladder, then throws crate 0
-    //                     over the side and hooks it back. The host watches and compares floater positions.
+    //   overboard (pair): with the boat under way throughout, the joiner steps off, falls behind, swims back to the ladder
+    //                     and climbs it, throws crate 0 over the side and hooks it back, then is placed 45 m astern and
+    //                     washed back aboard. The host watches and compares floater positions.
     //   slosh (one window, hosting): free crates slide and the idle player staggers in a rough sea; a calm sea moves nothing.
     sealed class PlayerScenarios
     {
@@ -70,8 +71,8 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => sim.Sailing, 5f); // the host casts off once the joiner is in
             yield return new WaitForSeconds(1f);
 
-            // Step off the port gunwale.
-            player.TeleportToDeck(new Vector3(-Dinghy.HalfBeam + 0.05f, Dinghy.Gunwale + 0.05f, 0.6f));
+            // Step off the port gunwale near the bow.
+            player.TeleportToDeck(new Vector3(-Dinghy.HalfBeam + 0.05f, Dinghy.Gunwale + 0.05f, 2.4f));
             player.Yaw = -90f;
             player.Pitch = 0f;
             player.MoveInput = Vector3.forward;
@@ -80,31 +81,33 @@ namespace Shipfaced.Game
             t.Report("becameSwimmer", player.Swimming);
             if (!player.Swimming) { session.Leave(); yield break; }
 
-            // Left behind while the boat sails on: aft distance in ocean space over 2 s, no input.
+            // Idle: the wake drags the swimmer along, but slower than the boat. Aft distance in ocean space over 2 s.
             float z0 = ocean.ToOcean(player.Eye).z;
             yield return new WaitForSeconds(2f);
             float behind = z0 - ocean.ToOcean(player.Eye).z;
             t.Report("sailingWhileSwimming", sim.Sailing);
-            t.Report("leftBehindM", behind, 3f, float.PositiveInfinity);
+            t.Report("leftBehindM", behind, 2.4f, 3.6f);
             player.LookAt(Vector3.up * 0.4f);
             yield return t.Shot("swimming");
-            yield return new WaitForSeconds(0.8f);
 
-            // The host brings the boat back to the dock (the run flow's job later), so a swimmer can catch it up.
-            yield return AutoTest.Until(() => !sim.Sailing, 8f);
-            float swimStart = Time.time;
+            // Drift on until well clear of the ladder, then swim straight at it while the boat stays under way.
+            yield return AutoTest.Until(() => LadderDistance() > 6f, 10f);
+            float swimStart = Time.time, d0 = LadderDistance(), closing = float.NaN;
             bool climbed = false;
-            while (!climbed && Time.time - swimStart < 15f)
+            while (!climbed && Time.time - swimStart < 25f)
             {
-                Vector3 ladder = new Vector3(Dinghy.LadderOutside.x, player.Eye.y, Dinghy.LadderOutside.z);
-                Vector3 d = ladder - player.Eye;
+                Vector3 d = LadderPoint - player.Eye;
                 player.Yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
                 player.MoveInput = Vector3.forward;
+                if (float.IsNaN(closing) && Time.time - swimStart >= 3f) closing = (d0 - LadderDistance()) / (Time.time - swimStart);
                 climbed = player.TryClimb();
                 yield return null;
             }
             player.MoveInput = Vector3.zero;
+            t.Report("swimStartDistanceM", d0);
+            t.Report("closingSpeedMps", closing, 0.4f, 1.0f);
             t.Report("swimBackSeconds", Time.time - swimStart);
+            t.Report("sailingWhileSwimmingBack", sim.Sailing);
             yield return new WaitForSeconds(1f);
             Vector3 at = player.transform.position;
             t.Report("climbedBack", climbed && !player.Swimming && Dinghy.InFootprint(at) && at.y > -0.1f && at.y < 0.3f);
@@ -145,11 +148,28 @@ namespace Shipfaced.Game
             yield return new WaitForSeconds(2f);
             Vector3 c = c0.transform.position;
             t.Report("crateHookedBack", hookSent && !c0.Floating && c0.Mode == PropMode.Free && Dinghy.InFootprint(c) && c.y > -0.1f && c.y < 1f);
+
+            // Second pass: 45 m astern, idle. Beyond the rescue distance for 3 s, the swimmer is washed back aboard.
+            player.TeleportToDeck(new Vector3(Dinghy.LadderOutside.x, 0.1f, -45f));
+            float placedAt = Time.time;
+            yield return AutoTest.Until(() => player.Swimming, 2f);
+            bool wasAstern = player.Swimming;
+            yield return AutoTest.Until(() => !player.Swimming, 5f - (Time.time - placedAt));
+            yield return new WaitForSeconds(0.3f);
+            Vector3 back = player.transform.position;
+            t.Report("rescueSeconds", Time.time - placedAt);
+            t.Report("rescuedWhenTooFar", wasAstern && !player.Swimming && Time.time - placedAt <= 5.3f
+                && Dinghy.InFootprint(back) && back.y > -0.1f && back.y < 0.3f);
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
 
             session.Leave();
             yield return AutoTest.Until(() => GameObject.Find("NetworkManager") == null, 3f);
         }
+
+        static Vector3 LadderPoint => new Vector3(Dinghy.LadderOutside.x, 0f, Dinghy.LadderOutside.z);
+
+        // Horizontal distance from the swimmer's eye to the ladder foot.
+        float LadderDistance() => Horizontal(LadderPoint - player.Eye);
 
         IEnumerator OverboardHost(AutoTest t)
         {
@@ -163,7 +183,7 @@ namespace Shipfaced.Game
             player.TeleportToDeck(Dinghy.Spawn);
 
             NetProp c0 = crates[0];
-            bool left = false, sawSwimming = false, shot = false, docked = false, castOffForFloater = false, wasFloating = false;
+            bool left = false, sawSwimming = false, shot = false, wasFloating = false, alwaysSailing = true;
             bool nothingBelow = true;
             int checks = 0;
             float swimSeenAt = -1f;
@@ -186,17 +206,16 @@ namespace Shipfaced.Game
                     player.LookAt(av.position + Vector3.up * 0.6f);
                     yield return t.Shot("joinerInWater");
                 }
-                // Back to the dock once the joiner has been left behind for a while, so it can swim back.
-                if (swimming && !docked && Time.time - swimSeenAt > 3.5f) { docked = true; sim.HostReset(); }
+                alwaysSailing &= sim.Sailing;
 
                 if (c0.Floating)
                 {
-                    if (!castOffForFloater) { castOffForFloater = true; sim.HostCastOff(); }
                     wasFloating = true;
                     host.Add(new Sample { Wall = DateTime.UtcNow.Ticks, Pos = c0.transform.position });
                 }
             }
             t.Report("sawJoinerSwimming", sawSwimming);
+            t.Report("sailedThroughout", alwaysSailing);
             t.Report("sawCrateFloating", wasFloating);
             t.Report("nothingBelowMinus20", nothingBelow && checks > 100);
 

@@ -8,7 +8,9 @@ namespace Shipfaced.Game
     // The local player. On deck: a CharacterController in ship space, with gravity straight down and a stagger velocity
     // fed by the sea's slosh (the deck never tilts, so the rocking is pushed in by hand). When the chest goes into the sea
     // (OceanRig.InSea) the player becomes a swimmer: a position in ocean space that bobs on the surface and drifts aft
-    // while the boat is under way. A swimmer climbs back by the ladder (Use within 2.6 m of Dinghy.LadderOutside).
+    // at CruiseSpeed * SwimmerDriftFactor while the boat is under way (dragged in its wake), so swimming at the boat still
+    // closes on it. A swimmer climbs back by the ladder (Use within 2.6 m of Dinghy.LadderOutside); one more than
+    // SwimmerRescueDistance from the boat for 3 s is washed back aboard at LadderTop (ClimbedAboard fires for both).
     // Falling below y = -20 makes a swimmer at the surface (or, with no sea in the scene, puts the player back on deck).
     // Input: legacy Input when InputEnabled (WASD, mouse look, Space jump, Left Shift run, E use; Carry has the mouse
     // buttons; click locks the cursor and Escape frees it). With InputEnabled false it is scripted through Yaw, Pitch,
@@ -24,6 +26,7 @@ namespace Shipfaced.Game
         const float LookSensitivity = 2.2f;
         const float SwimEyeAboveWater = 0.28f, SwimBob = 0.06f, SwimHullPad = 0.35f;
         const float PushAcceleration = 25f;
+        const float RescueAfterSeconds = 3f;
 
         public bool Swimming { get; private set; }
         public Vector3 Eye => Swimming ? swimEye : transform.position + Vector3.up * CameraRig.EyeHeight;
@@ -47,7 +50,7 @@ namespace Shipfaced.Game
 
         CharacterController cc;
         Vector3 stagger, swimLocal, swimEye;
-        float vy;
+        float vy, farSince = -1f;
         bool jumpRequested;
         int lockedFrame = -1;
         GUIStyle promptStyle;
@@ -195,6 +198,7 @@ namespace Shipfaced.Game
         void EnterSwim()
         {
             Swimming = true;
+            farSince = -1f;
             cc.enabled = false;
             stagger = Vector3.zero;
             vy = 0f;
@@ -212,9 +216,18 @@ namespace Shipfaced.Game
             dirLocal.y = 0f;
             if (dirLocal.sqrMagnitude > 1e-6f) swimLocal += dirLocal.normalized * (input.magnitude * SwimSpeed * dt);
             var sim = SimSync.Instance;
-            if (sim != null && sim.Sailing) swimLocal.z -= Dinghy.CruiseSpeed * dt; // the boat sails on, the swimmer does not
+            // The boat sails on and drags the swimmer along in its wake at a fraction of its speed.
+            if (sim != null && sim.Sailing) swimLocal.z -= Dinghy.CruiseSpeed * Dinghy.SwimmerDriftFactor * dt;
             KeepOffHull();
             PlaceSwimmer();
+
+            // Left far behind: washed back aboard after a few seconds (placeholder for a life ring).
+            if (new Vector2(swimEye.x, swimEye.z).magnitude <= Dinghy.SwimmerRescueDistance) { farSince = -1f; return; }
+            if (farSince < 0f) farSince = Time.time;
+            if (Time.time - farSince < RescueAfterSeconds) return;
+            farSince = -1f;
+            TeleportToDeck(Dinghy.LadderTop);
+            ClimbedAboard?.Invoke();
         }
 
         // While the boat floats a swimmer stays outside its footprint, pushed out through the nearest side.

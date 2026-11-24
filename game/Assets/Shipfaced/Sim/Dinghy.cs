@@ -24,6 +24,12 @@ namespace Shipfaced.Sim
         // How fast the boat leaves swimmers and floaters behind while the voyage is under way, m/s.
         public const float CruiseSpeed = 2.5f;
 
+        // M1 placeholder until a life ring exists: a swimmer is dragged along in the wake, so swimming hard at the boat
+        // (2.2 m/s) still closes on it while an idle swimmer falls behind; one left this far from the boat for 3 s is
+        // washed back aboard at the ladder top.
+        public const float SwimmerDriftFactor = 0.6f;
+        public const float SwimmerRescueDistance = 40f;
+
         public static bool InFootprint(Vector3 p) => Mathf.Abs(p.x) < HalfBeam && Mathf.Abs(p.z) < HalfLength;
 
         // In the sea: at least depth below the sea surface at p, and either outside the hull footprint or where the
