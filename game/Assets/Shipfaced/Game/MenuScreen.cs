@@ -8,6 +8,9 @@ namespace Shipfaced.Game
     //   menu      Host (LAN, also how one person plays alone), Join (address field), Host on Steam, Join Steam ID (field),
     //             Settings, Quit. A reason line says why the last session ended when it was not the player's choice, and a
     //             failure line says why a button just did nothing. While a join is on its way: "Joining" and Cancel.
+    //             Without Steam (not running, failed to start, or -nosteam) the two Steam buttons are disabled and
+    //             "Steam is not running" stands in for the Steam ID hint; while an accepted Steam invite is being answered
+    //             every start button is disabled.
     //   settings  horizon lock 0 to 100, slosh on me (the local stagger scale), field of view and camera shake, applied
     //             live (GameSettings is read every frame) and saved when the panel closes; in a session also Leave.
     // Host, Join, HostSteam and JoinSteam are what the buttons call; scenarios call them too.
@@ -20,13 +23,22 @@ namespace Shipfaced.Game
         public string SteamId = "";
         // Why the last button press did nothing; "" when it worked.
         public string FailureText { get; private set; } = "";
+        // Whether the Steam buttons can work (SteamLobby.SteamAvailable), and what the last drawn menu actually showed.
+        public bool SteamButtonsEnabled => SteamLobby.SteamAvailable;
+        public bool SteamButtonsDrawnEnabled { get; private set; }
+        public string SteamNoticeShown { get; private set; } = "";
 
         public bool Visible => Run.Active && (Run.Current == RunFlow.View.Menu || Run.Current == RunFlow.View.Joining);
         public bool SettingsVisible => Run.Active && Run.SettingsOpen;
 
         public void Host() => Started(Session.HostLan());
         public void Join(string address) { Address = address; Started(Session.JoinLan(address)); }
-        public void HostSteam() => Started(Session.HostSteam());
+        public void HostSteam()
+        {
+            bool ok = Session.HostSteam();
+            Started(ok);
+            if (ok) Run.SteamHostStarted();
+        }
         public void JoinSteam(string steamId) { SteamId = steamId; Started(Session.JoinSteam(steamId)); }
 
         void Started(bool ok)
@@ -51,18 +63,22 @@ namespace Shipfaced.Game
             GUILayout.BeginArea(new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h), Ui.Panel);
             GUILayout.Label(Copy.GameTitle, Ui.Title);
             GUILayout.Label(Copy.Tagline, Ui.Small);
-            string problem = Run.EndReasonText != "" ? Run.EndReasonText : FailureText;
+            string problem = Run.EndReasonText != "" ? Run.EndReasonText : FailureText != "" ? FailureText : Run.NoticeText;
             GUILayout.Label(problem, Ui.Warning);
             GUILayout.Space(Ui.S(6f));
 
             if (Run.Current == RunFlow.View.Joining)
             {
-                GUILayout.Label(Copy.Joining(Address), Ui.Body);
+                GUILayout.Label(Session.OnSteam ? Copy.JoiningFriend : Copy.Joining(Address), Ui.Body);
                 if (GUILayout.Button(Copy.CancelButton, Ui.Button)) Session.Leave();
                 GUILayout.EndArea();
                 return;
             }
 
+            bool answering = SteamLobby.Instance != null && SteamLobby.Instance.JoiningFromInvite;
+            if (answering) GUILayout.Label(Copy.AnsweringInvite, Ui.Body);
+            bool wasEnabled = GUI.enabled;
+            GUI.enabled = wasEnabled && !answering;
             if (GUILayout.Button(Copy.HostButton, Ui.Button)) Host();
             GUILayout.Label(Copy.HostHint, Ui.Small);
             GUILayout.Space(Ui.S(8f));
@@ -74,12 +90,23 @@ namespace Shipfaced.Game
             GUILayout.EndHorizontal();
             GUILayout.Space(Ui.S(14f));
 
+            bool steam = SteamButtonsEnabled;
+            GUI.enabled = wasEnabled && !answering && steam;
+            SteamButtonsDrawnEnabled = GUI.enabled;
             if (GUILayout.Button(Copy.HostSteamButton, Ui.Button)) HostSteam();
-            GUILayout.Label(Copy.JoinSteamHint, Ui.Small);
+            SteamNoticeShown = steam ? "" : Copy.SteamNotRunning;
+            if (steam) GUILayout.Label(Copy.JoinSteamHint, Ui.Small);
+            else
+            {
+                GUI.enabled = wasEnabled;   // the message itself at full strength
+                GUILayout.Label(Copy.SteamNotRunning, Ui.Warning);
+                GUI.enabled = false;
+            }
             GUILayout.BeginHorizontal();
             SteamId = GUILayout.TextField(SteamId, 24, Ui.Field, GUILayout.Width(Ui.S(380f)));
             if (GUILayout.Button(Copy.JoinSteamButton, Ui.Button)) JoinSteam(SteamId.Trim());
             GUILayout.EndHorizontal();
+            GUI.enabled = wasEnabled;
             GUILayout.Space(Ui.S(14f));
 
             GUILayout.BeginHorizontal();

@@ -25,6 +25,7 @@ namespace Shipfaced.Game
         PlayerScenarios playerScenarios;
         FixScenarios fixScenarios;
         RunScenarios runScenarios;
+        SteamScenarios steamScenarios;
 
         PlayerSync players;
         PropSync props;
@@ -43,6 +44,7 @@ namespace Shipfaced.Game
             PlayerScenarios.Register(() => playerScenarios);
             FixScenarios.Register(() => fixScenarios);
             RunScenarios.Register(() => runScenarios);
+            SteamScenarios.Register(() => steamScenarios);
             AutoTest.Register("boot", "boot", BootScenario);
 
             string scene = AutoTest.SceneToBuild(DinghyScenarios.Scene);
@@ -55,6 +57,7 @@ namespace Shipfaced.Game
                 case NetScenarios.Scene:
                     BuildNetLab();
                     netScenarios = new NetScenarios(player, carry, session, players, props, crates);
+                    steamScenarios = new SteamScenarios(session, player, props, crates, null, null, null);
                     break;
                 default:
                     if (scene != DinghyScenarios.Scene) Debug.LogWarning("Boot: no scene named " + scene + ", building the dinghy");
@@ -105,12 +108,13 @@ namespace Shipfaced.Game
 
         // ---- the player (dinghy and netlab) -------------------------------------------------
 
-        // The session, props, floaters, player sync and (with the sea) fixes on one "Net" object, in this order (FloaterSync
+        // The session, the Steam owner, props, floaters, player sync and (with the sea) fixes on one "Net" object, in this order (FloaterSync
         // and PlayerSync read PropSync in Awake).
         void BuildNet(bool withSea)
         {
             var net = new GameObject("Net");
             session = net.AddComponent<NetSession>();
+            net.AddComponent<SteamLobby>();   // owns Steam; does nothing with it until a Steam feature is used
             if (withSea) net.AddComponent<SimSync>();
             props = net.AddComponent<PropSync>();
             floaters = net.AddComponent<FloaterSync>();
@@ -196,12 +200,14 @@ namespace Shipfaced.Game
             run.Crew = hud.Crew = crew;
             run.Player = player;
             run.Carry = carry;
+            run.Lobby = SteamLobby.Instance;
             if (run.Active) crew.InitialCount = 0;
 
             dinghyScenarios = new DinghyScenarios(ocean, rig, session, player);
             playerScenarios = new PlayerScenarios(player, carry, ocean, session, players, props, floaters, crates, crateSpawns);
             fixScenarios = new FixScenarios(player, carry, session, players, props, crates, crateSpawns);
             runScenarios = new RunScenarios(fixScenarios, player, carry, session, players, props, crates, crateSpawns, run, menu, hud, payout, crew);
+            steamScenarios = new SteamScenarios(session, player, props, crates, run, menu, hud);
         }
 
         // ---- netlab ------------------------------------------------------------------------

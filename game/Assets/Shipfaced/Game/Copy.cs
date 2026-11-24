@@ -52,6 +52,29 @@ namespace Shipfaced.Game
         public const string QuitButton = "Quit";
         public const string CancelButton = "Cancel";
         public static string Joining(string address) => "Joining " + address + " ...";
+        public const string JoiningFriend = "Joining your friend's crew on Steam ...";
+        public const string AnsweringInvite = "Answering the Steam invite ...";
+        public const string SteamNotRunning = "Steam is not running";
+
+        // ---- Steam invites (MenuScreen, VoyageHud) --------------------------------------------------
+
+        public const string InviteFriendsButton = "Invite Friends";
+        public const string CopyButton = "Copy";
+        public static string SteamIdLine(string id) => "Your Steam ID: " + id;
+        public const string InvitesUnavailable = "Steam invites are unavailable. Share your Steam ID instead.";
+        public const string SettingUpInvites = "Setting up Steam invites ...";
+        public static string LobbyMembers(int members, int max) => "In the Steam lobby: " + members + " / " + max;
+        public const string LeaveSessionFirst = "Leave this session first to answer that Steam invite.";
+
+        public static string InviteProblem(SteamLobby.InviteProblem why)
+        {
+            switch (why)
+            {
+                case SteamLobby.InviteProblem.AlreadyInSession: return LeaveSessionFirst;
+                case SteamLobby.InviteProblem.NoHostId: return "That invite has no host to join.";
+                default: return "Could not answer that invite. It may have expired, or the crew is at sea.";
+            }
+        }
 
         public static string EndReason(NetSession.EndKind kind)
         {

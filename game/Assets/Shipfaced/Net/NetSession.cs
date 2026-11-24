@@ -6,7 +6,6 @@ using FishNet.Managing;
 using FishNet.Managing.Object;
 using FishNet.Transporting;
 using FishNet.Transporting.Tugboat;
-using Steamworks;
 using UnityEngine;
 
 namespace Shipfaced.Net
@@ -23,7 +22,6 @@ namespace Shipfaced.Net
     {
         public const int HostId = 0;                       // joiners are FishNet ClientId + 1
         public const int DefaultMaxPlayers = 6;
-        const uint SteamAppId = 480;                       // Spacewar, FishyFacepunch's default, until Task 12
         const float TimeoutSeconds = 10f;                  // Tugboat's own default is 1800 s
         const float PingInterval = 0.25f;
         const float RefusedLingerSeconds = 1.5f;           // time for a refused client to hear why before the kick
@@ -34,6 +32,8 @@ namespace Shipfaced.Net
         public bool IsHost { get; private set; }
         public bool IsClient { get; private set; }
         public bool InSession { get; private set; }
+        // The session (hosting or joining) runs over the Steam relay transport rather than LAN.
+        public bool OnSteam { get; private set; }
         public int LocalId { get; private set; } = -1;
         public IReadOnlyCollection<int> PlayerIds => players;
         public int MaxPlayers { get; private set; } = DefaultMaxPlayers;
@@ -69,6 +69,7 @@ namespace Shipfaced.Net
         string refusedReason;
         RefuseKind refusedKind;
         bool endPending;
+        bool steamTransport;                               // the live manager runs FishyFacepunch
         string endReason;
 
         void Awake()
@@ -99,11 +100,15 @@ namespace Shipfaced.Net
         }
 
         // A quitting host tells its clients now rather than leaving them to time out.
-        void OnApplicationQuit()
+        void OnApplicationQuit() => StopForQuit();
+
+        // Also called by SteamLobby before it shuts Steam down, so the Steam transport is gone first. Safe to call twice.
+        internal void StopForQuit()
         {
             if (nm == null) return;
             if (nm.ServerManager.Started) nm.ServerManager.StopConnection(true);
             if (nm.ClientManager.Started) nm.ClientManager.StopConnection();
+            if (steamTransport) DestroyManager();
         }
 
         void Update()
@@ -133,11 +138,12 @@ namespace Shipfaced.Net
 
         public bool JoinLan(string ip) => StartClient(false, ip);
 
-        // Lobbies and invites are Task 12. These pick the Steam transport and fail softly without Steam.
+        // These pick the Steam relay transport and fail softly without Steam; SteamLobby owns Steam itself (initialising it
+        // here, lazily) and the lobby and invites around a Steam session.
         public bool HostSteam()
         {
             if (!ReadyToStart()) return false;
-            if (!TryInitSteam()) { LastStartFailure = StartFailure.SteamUnavailable; return false; }
+            if (!SteamLobby.EnsureSteam()) { LastStartFailure = StartFailure.SteamUnavailable; return false; }
             return StartHost(true);
         }
 
@@ -150,7 +156,7 @@ namespace Shipfaced.Net
                 LastStartFailure = StartFailure.NotASteamId;
                 return false;
             }
-            if (!TryInitSteam()) { LastStartFailure = StartFailure.SteamUnavailable; return false; }
+            if (!SteamLobby.EnsureSteam()) { LastStartFailure = StartFailure.SteamUnavailable; return false; }
             return StartClient(true, hostSteamId);
         }
 
@@ -177,6 +183,7 @@ namespace Shipfaced.Net
             }
             AcceptingJoins = true;
             IsHost = true;
+            OnSteam = steam;
             InSession = true;
             LocalId = HostId;
             players.Add(HostId);
@@ -195,6 +202,7 @@ namespace Shipfaced.Net
                 return false;
             }
             IsClient = true;
+            OnSteam = steam;
             return true;
         }
 
@@ -211,21 +219,6 @@ namespace Shipfaced.Net
             return true;
         }
 
-        static bool TryInitSteam()
-        {
-            try
-            {
-                if (!SteamClient.IsValid) SteamClient.Init(SteamAppId, true);
-                if (SteamClient.IsValid) return true;
-                Debug.LogWarning("NetSession: Steam did not initialise");
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning("NetSession: Steam is not available (" + e.Message + ")");
-            }
-            return false;
-        }
-
         // Ends the session at once for every reader, but tears FishNet down from Update: this can be called
         // from inside FishNet's own callbacks, where destroying the manager is not safe.
         void EndSession(string reason, EndKind kind)
@@ -233,7 +226,7 @@ namespace Shipfaced.Net
             if (!IsHost && !IsClient) return;
             LastEnd = kind;
             AcceptingJoins = true;
-            IsHost = IsClient = InSession = false;
+            IsHost = IsClient = InSession = OnSteam = false;
             LocalId = -1;
             players.Clear();
             joiners.Clear();
@@ -261,6 +254,7 @@ namespace Shipfaced.Net
             nm = go.AddComponent<NetworkManager>();
             prefabs = ScriptableObject.CreateInstance<DefaultPrefabObjects>();
             nm.SpawnablePrefabs = prefabs;
+            steamTransport = steam;
             Transport transport = steam ? go.AddComponent<FishyFacepunch.FishyFacepunch>() : (Transport)go.AddComponent<Tugboat>();
             go.SetActive(true);
             transport.SetTimeout(TimeoutSeconds, true);
@@ -284,6 +278,7 @@ namespace Shipfaced.Net
                 // Immediate, so a new manager created this frame is not destroyed as a duplicate by FishNet.
                 DestroyImmediate(nm.gameObject);
                 nm = null;
+                steamTransport = false;
             }
             if (prefabs != null) { Destroy(prefabs); prefabs = null; }
         }

@@ -32,6 +32,8 @@ namespace Shipfaced.Game
         static readonly Dictionary<string, Func<AutoTest, IEnumerator>> scenarios = new Dictionary<string, Func<AutoTest, IEnumerator>>();
         static readonly Dictionary<string, string> scenes = new Dictionary<string, string>();
         static int loggedErrors;
+        // Errors, exceptions and asserts logged so far in this process (what the report's loggedErrors will count).
+        internal static int LoggedErrors => loggedErrors;
 
         readonly List<KeyValuePair<string, string>> results = new List<KeyValuePair<string, string>>();
         string outDir;

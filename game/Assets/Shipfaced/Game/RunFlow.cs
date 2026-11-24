@@ -23,6 +23,9 @@ namespace Shipfaced.Game
     //             uses, every player at Dinghy.Spawn, the sea back at DockIntensity, no Scuttlers, joins open.
     // Purse and VoyagesDone are host state (clients show the synced values) and go back to zero when the session ends; so
     // does everything else (the Net components clean the hull and props; this puts the player back and words the reason).
+    // Steam (SteamLobby): Host on Steam also makes a friends-only lobby for invites, but only for a person playing (this sets
+    // SteamLobby.AllowLobbies without -autotest; automation never does). Accepting an invite at the menu joins the host it
+    // names; in a session the invite is ignored with a notice (NoticeText), and a failed invite leaves a reason line.
     // Inactive (Active false) under a scenario registered without runFlow: those start straight in a session and drive
     // the hull, the sea and the Scuttlers themselves, so this does nothing at all.
     [DefaultExecutionOrder(-50)]
@@ -49,6 +52,9 @@ namespace Shipfaced.Game
         public bool Active { get; private set; }
         // Keyboard and mouse drive the game (no -autotest): the screens read keys and free the cursor.
         public bool HumanInput { get; private set; }
+        // A short-lived line for this window in a session (an invite answered while already in one); "" when none.
+        public string NoticeText => Time.unscaledTime < noticeUntil ? notice : "";
+        public const float NoticeSeconds = 6f;
 
         public bool SettingsOpen
         {
@@ -65,11 +71,14 @@ namespace Shipfaced.Game
         internal ScuttlerCrew Crew;
         internal PlayerController Player;
         internal Carry Carry;
+        internal SteamLobby Lobby;
 
         readonly HashSet<int> ready = new HashSet<int>();      // host truth
         readonly HashSet<int> shownReady = new HashSet<int>(); // what the host last sent (the host's own window included)
         bool settingsOpen, payoutSent;
         float sunkSeenAt = -1f;
+        string notice = "";
+        float noticeUntil = -1f;
 
         static SimSync Sim => SimSync.Instance;
 
@@ -79,6 +88,7 @@ namespace Shipfaced.Game
             Active = AutoTest.RunFlowActive;
             HumanInput = AutoTest.Arg("-autotest") == null;
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-fast") >= 0) FastVoyage = true;
+            if (Active && HumanInput) SteamLobby.AllowLobbies = true;
         }
 
         void OnDestroy()
@@ -97,6 +107,11 @@ namespace Shipfaced.Game
             Session.SessionEnded += OnSessionEnded;
             Sim.PhaseChanged += OnPhase;
             Sim.HullRestsAfterVoyage = Active;
+            if (Active && Lobby != null)
+            {
+                Lobby.JoinRequested += OnInviteJoin;
+                Lobby.InviteFailed += OnInviteFailed;
+            }
         }
 
         // ---- what every window shows ------------------------------------------------------------------
@@ -137,6 +152,36 @@ namespace Shipfaced.Game
 
         // A new session is starting from the menu: the old reason line goes.
         internal void ClearEndReason() => EndReasonText = "";
+
+        // Host on Steam just started: a friends-only lobby for invites, when lobbies are allowed (a person playing). Without
+        // one the dock offers the Steam id to share by hand.
+        internal void SteamHostStarted()
+        {
+            if (!SteamLobby.AllowLobbies || Lobby == null || !Session.IsHost || !Session.OnSteam) return;
+            _ = Lobby.CreateFriendsLobby(Session.MaxPlayers);
+        }
+
+        // ---- Steam invites ---------------------------------------------------------------------------------
+
+        // The lobby from an accepted invite was entered and names its host: connect to it.
+        void OnInviteJoin(string hostSteamId)
+        {
+            EndReasonText = "";
+            if (Session.JoinSteam(hostSteamId)) return;
+            Lobby.Leave();
+            EndReasonText = Copy.StartFailure(Session.LastStartFailure);
+        }
+
+        void OnInviteFailed(SteamLobby.InviteProblem why)
+        {
+            if (why == SteamLobby.InviteProblem.AlreadyInSession && (Session.InSession || Session.IsClient))
+            {
+                notice = Copy.InviteProblem(why);
+                noticeUntil = Time.unscaledTime + NoticeSeconds;
+                return;
+            }
+            EndReasonText = Copy.InviteProblem(why);
+        }
 
         // ---- host ----------------------------------------------------------------------------------------
 

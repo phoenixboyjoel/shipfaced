@@ -9,10 +9,13 @@ namespace Shipfaced.Game
 {
     // In a session, small and out of the way (the Use prompts stay centred, PlayerController draws them):
     //   dock     a panel at the top: moored, what to press to get ready (and, for the host, to cast off), and a line with
-    //            every player and whether they are ready (DockLine); the host also sees the address friends join at.
+    //            every player and whether they are ready (DockLine); a LAN host also sees the address friends join at.
+    //            Hosting on Steam adds: Invite Friends (the Steam invite overlay for the lobby) and the lobby member count
+    //            when there is a lobby, else "invites unavailable"; and always the host's Steam ID with a Copy button.
     //   voyage   a corner panel: a voyage progress bar from Clock.Progress01, the flood percent (a large red warning once
     //            past the line, and when the boat has gone under), the purse, the crew and the Scuttlers aboard.
-    // DisplayedProgress, ProgressShown and DockLine are what this window shows, for scenarios.
+    // In any view in a session, RunFlow.NoticeText (an invite answered while already in a session) shows under the panel.
+    // DisplayedProgress, ProgressShown, DockLine and the Steam fields are what this window shows, for scenarios.
     public sealed class VoyageHud : MonoBehaviour
     {
         internal NetSession Session;
@@ -23,6 +26,11 @@ namespace Shipfaced.Game
         public long LastDrawnAt { get; private set; }      // DateTime.UtcNow.Ticks when DisplayedProgress was taken
         public bool ProgressShown { get; private set; }
         public string DockLine { get; private set; }
+        // What the last drawn dock showed of the Steam part ("" and false when it was not drawn).
+        public string SteamIdShown { get; private set; } = "";
+        public bool CopyButtonShown { get; private set; }
+        public bool InviteButtonShown { get; private set; }
+        public bool InvitesUnavailableShown { get; private set; }
 
         string lanAddress;
         readonly StringBuilder sb = new StringBuilder();
@@ -58,6 +66,11 @@ namespace Shipfaced.Game
                 LastDrawnAt = DateTime.UtcNow.Ticks;
             }
             DockLine = v == RunFlow.View.Dock ? BuildDockLine() : null;
+            if (v != RunFlow.View.Dock || !Session.IsHost || !Session.OnSteam)
+            {
+                SteamIdShown = "";
+                CopyButtonShown = InviteButtonShown = InvitesUnavailableShown = false;
+            }
         }
 
         string BuildDockLine()
@@ -81,11 +94,14 @@ namespace Shipfaced.Game
             var v = Run.Current;
             if (v == RunFlow.View.Dock) DrawDock();
             else if (v == RunFlow.View.Sailing || v == RunFlow.View.Sinking) DrawVoyage(v == RunFlow.View.Sinking);
+            string notice = Run.NoticeText;
+            if (notice != "") GUI.Label(new Rect(0f, Screen.height - Ui.S(90f), Screen.width, Ui.S(40f)), notice, Ui.Warning);
         }
 
         void DrawDock()
         {
-            float w = Ui.S(760f), h = Ui.S(210f);
+            bool steamHost = Session.IsHost && Session.OnSteam;
+            float w = Ui.S(760f), h = Ui.S(steamHost ? 290f : 210f);
             GUILayout.BeginArea(new Rect((Screen.width - w) * 0.5f, Ui.S(100f), w, h), Ui.Panel);
             GUILayout.Label(Copy.DockTitle, Ui.Heading);
             bool meReady = Run.IsReady(Session.LocalId);
@@ -93,10 +109,35 @@ namespace Shipfaced.Game
             GUILayout.Label(Session.IsHost ? Copy.CastOffHint(Copy.Key(RunFlow.CastOffKey), Run.IsReady(NetSession.HostId)) : Copy.WaitingForCastOff, Ui.Body);
             GUILayout.Label(DockLine ?? "", Ui.Small);
             GUILayout.BeginHorizontal();
-            if (Session.IsHost && lanAddress != null) GUILayout.Label(Copy.HostAddress(lanAddress), Ui.Small);
+            if (Session.IsHost && !Session.OnSteam && lanAddress != null) GUILayout.Label(Copy.HostAddress(lanAddress), Ui.Small);
             GUILayout.Label(Copy.SettingsKeyHint(Copy.Key(RunFlow.SettingsKey)), Ui.Small);
             GUILayout.EndHorizontal();
+            if (steamHost) DrawSteamInvites();
             GUILayout.EndArea();
+        }
+
+        void DrawSteamInvites()
+        {
+            var lobby = SteamLobby.Instance;
+            string id = lobby != null ? lobby.LocalSteamId : "";
+            GUILayout.Space(Ui.S(6f));
+            GUILayout.BeginHorizontal();
+            bool hasLobby = lobby != null && lobby.HasLobby;
+            InviteButtonShown = hasLobby;
+            InvitesUnavailableShown = !hasLobby && (lobby == null || !lobby.Creating);
+            if (hasLobby)
+            {
+                if (GUILayout.Button(Copy.InviteFriendsButton, Ui.Button, GUILayout.Width(Ui.S(260f)))) lobby.OpenInviteOverlay();
+                GUILayout.Label(Copy.LobbyMembers(lobby.MemberCount, Session.MaxPlayers), Ui.Body);
+            }
+            else GUILayout.Label(InvitesUnavailableShown ? Copy.InvitesUnavailable : Copy.SettingUpInvites, Ui.Small);
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(Copy.SteamIdLine(id), Ui.Body);
+            SteamIdShown = id;
+            CopyButtonShown = true;
+            if (GUILayout.Button(Copy.CopyButton, Ui.Button, GUILayout.Width(Ui.S(120f)))) GUIUtility.systemCopyBuffer = id;
+            GUILayout.EndHorizontal();
         }
 
         void DrawVoyage(bool sunk)
