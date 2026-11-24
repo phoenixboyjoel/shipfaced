@@ -92,7 +92,7 @@ namespace Shipfaced.Net
                     continue;
                 }
                 if (p.Mode == PropMode.Hooking) { HookStep(p, E(p), dt); continue; }
-                if (p.Mode != PropMode.Free || p.Holder != -1) continue; // jammed in a hole (FixSync), or held // held props are their grabber's, in the sea or not
+                if (p.Mode != PropMode.Free || p.Holder != -1) continue; // jammed in a hole (FixSync), or held (its grabber's, in the sea or not)
                 Vector3 at = p.Body.position;
                 if (at.y < RecoverBelowY || (sim != null && Dinghy.InSea(pose, at, FloatDepth))) { MakeFloater(p, pose); continue; }
                 if (sim == null || p.Body.isKinematic) continue;

@@ -122,7 +122,7 @@ namespace Shipfaced.Net
 
         static ToolItem ToolOf(NetProp p)
         {
-            var item = p != null ? p.GetComponent<ToolItem>() : null;
+            var item = p != null ? p.Tool : null;
             return item != null && item.Kind != ToolKind.None ? item : null;
         }
 

@@ -100,8 +100,7 @@ namespace Shipfaced.Game
 
         static bool IsTool(NetProp p)
         {
-            var item = p != null ? p.GetComponent<ToolItem>() : null;
-            return item != null && item.Kind != ToolKind.None;
+            return p != null && p.Tool != null && p.Tool.Kind != ToolKind.None;
         }
 
         // Use pressed: acts on the aimed site if there is anything to do there (jam, pull out, or start a fix or help,
@@ -157,7 +156,7 @@ namespace Shipfaced.Game
             if (!s.Leaking) return "";
             if (held == null) return "Hold E: help fix it";
             if (!IsTool(held)) return "E: jam it in";
-            return "Hold E: fix it (" + held.GetComponent<ToolItem>().Kind + ")";
+            return "Hold E: fix it (" + held.Tool.Kind + ")";
         }
 
         NetProp AimedFloater()

@@ -12,6 +12,7 @@ namespace Shipfaced.Net
     public sealed class NetProp : MonoBehaviour
     {
         public int Id; public Rigidbody Body; public Collider Collider;
+        public ToolItem Tool;                   // set when the prop is a repair tool (added before Register), else null
         public int Holder = -1;                 // -1 when free
         public PropMode Mode;                   // host state, mirrored on clients
         public bool Floating => Mode == PropMode.Floating;
@@ -81,6 +82,7 @@ namespace Shipfaced.Net
             p.Id = nextId++;
             p.Body = rb;
             p.Collider = rb.GetComponent<Collider>();
+            p.Tool = rb.GetComponent<ToolItem>();
             p.Holder = -1;
             props.Add(p);
             byId[p.Id] = p;
