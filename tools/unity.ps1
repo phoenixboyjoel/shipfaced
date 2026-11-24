@@ -4,6 +4,7 @@
 #   pwsh tools/unity.ps1 test [-Filter name]        EditMode tests, results in game/Logs/editmode.xml
 #   pwsh tools/unity.ps1 build                      development player to game/Builds/Shipfaced/Shipfaced.exe
 #   pwsh tools/unity.ps1 selftest <scenario>        one window: Shipfaced.exe -autotest <scenario>
+#       [-ExtraArgs '...']  extra arguments for that window, e.g. -ExtraArgs '-nosteam'
 #   pwsh tools/unity.ps1 pair <scenario> [-LagMs n] host window plus a joining window on 127.0.0.1
 #       [-HostArgs '...']   extra arguments for the host window only, e.g. -HostArgs '-maxplayers 1'
 #   selftest and pair also take [-TimeoutSec n]: the scenario's own time limit (AutoTest -timeout n, default 80 s);
@@ -23,6 +24,7 @@ param(
     [int]$LagMs = 0,
     [string]$Filter,
     [string]$HostArgs,
+    [string]$ExtraArgs,
     [int]$TimeoutSec = 0
 )
 
@@ -162,7 +164,8 @@ switch ($Command) {
     'test' { Invoke-Tests }
     'selftest' {
         Reset-Selftest
-        $p = Start-Player 'solo' @()
+        $soloExtra = if ($ExtraArgs) { @($ExtraArgs -split '\s+' | Where-Object { $_ }) } else { @() }
+        $p = Start-Player 'solo' $soloExtra
         $exited = Wait-Tracked $p $SelftestTimeoutMs 'player (solo)'
         Write-Host "player solo exited=$exited code=$($p.ExitCode)"
         $ok = (Test-SelftestResults @("$Scenario-solo.json")) -and $exited
