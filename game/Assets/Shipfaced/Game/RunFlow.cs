@@ -162,8 +162,10 @@ namespace Shipfaced.Game
             var sim = Sim;
             if (!Active || !Session.IsHost || !Session.InSession) return;
             if (sim.Clock.Phase != VoyagePhase.Arrived && sim.Clock.Phase != VoyagePhase.Sunk) return;
-            sim.HostReset();          // a fresh hull and clock; buckets emptied; the crew respawns at its old size...
-            Crew.HostSpawn(0);        // ...and is sent ashore: nobody aboard at the dock
+            // The crew goes ashore first, so the reset (which respawns the crew at its current size) spawns nobody: no
+            // Scuttler is created and removed again on any window.
+            Crew.HostSpawn(0);
+            sim.HostReset();          // a fresh hull and clock; buckets emptied
             Props.HostResetScene();
             sim.HostSetSeaIntensity(DockIntensity);
             Session.HostSetAcceptingJoins(true);
