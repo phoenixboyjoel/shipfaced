@@ -33,12 +33,12 @@ namespace Shipfaced.Game
         // Where the joiner stands, and how it aims. Pitch is degrees down: the hold point is 1.9 m along the view from an
         // eye 1.6 m above the feet, so 60 down puts the bucket on the floor 1 m in front, and -10 puts it 2 m up and 1.9 m
         // out, clear of the gunwale.
-        static readonly Vector3 BailJoinerSpot = new(-0.6f, 0.1f, 0.4f), BailHostSpot = new(0.2f, 0.1f, -0.6f);
-        const float DipPitch = 60f, TipPitch = -10f, HighPitch = -20f, ShowPitch = 35f;
-        const float JoinerDipYaw = 90f, TipYaw = -90f, HostDipYaw = -90f, ControlDipYaw = 45f;
+        internal static readonly Vector3 BailJoinerSpot = new(-0.6f, 0.1f, 0.4f), BailHostSpot = new(0.2f, 0.1f, -0.6f);
+        internal const float DipPitch = 60f, TipPitch = -10f, HighPitch = -20f, ShowPitch = 35f;
+        internal const float JoinerDipYaw = 90f, TipYaw = -90f, HostDipYaw = -90f, ControlDipYaw = 45f;
         const float BailSettleSeconds = 0.8f;   // the host follows a held prop at the speed of the link: wait this long
 
-        NetProp BucketProp(int index)
+        internal NetProp BucketProp(int index)
         {
             int k = 0;
             foreach (var p in loose) if (p != null && p.Bucket != null && k++ == index) return p;
@@ -47,7 +47,7 @@ namespace Shipfaced.Game
 
         static string F(float v) => v.ToString("R", CultureInfo.InvariantCulture);
 
-        void BailAim(Vector3 stand, float yaw, float pitch)
+        internal void BailAim(Vector3 stand, float yaw, float pitch)
         {
             if (Vector3.Distance(player.transform.position, stand) > 0.05f) player.TeleportToDeck(stand);
             player.Yaw = yaw;
@@ -55,13 +55,13 @@ namespace Shipfaced.Game
         }
 
         // Waits until this window's own copy of the prop satisfies where, then a moment more for the host to catch up.
-        IEnumerator BailWaitAt(NetProp p, Func<Vector3, bool> where)
+        internal IEnumerator BailWaitAt(NetProp p, Func<Vector3, bool> where)
         {
             yield return AutoTest.Until(() => p != null && where(p.Body.position), 3f);
             yield return new WaitForSeconds(BailSettleSeconds);
         }
 
-        bool InBilge(NetProp p) => BailSync.InBilge(Sim.Pose, Sim.Hull.Flood01, p.Body.position);
+        internal bool InBilge(NetProp p) => BailSync.InBilge(Sim.Pose, Sim.Hull.Flood01, p.Body.position);
 
         // Host: waits for the joiner, resets the hull and the sea, floods to the level through four large holes, then planks
         // them all with the host's own methods and trims the level to exactly where it should be.

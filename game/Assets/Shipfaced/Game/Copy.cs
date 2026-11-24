@@ -1,3 +1,4 @@
+using Shipfaced.Net;
 using Shipfaced.Sim;
 
 namespace Shipfaced.Game
@@ -32,5 +33,99 @@ namespace Shipfaced.Game
         public const string TooBigForBung = "Too big for a bung";
         public const string HookAboard = "E: hook it aboard";
         public static string FixIt(ToolKind tool) => "Hold E: fix it (" + tool + ")";
+
+        // ---- menu (MenuScreen) ---------------------------------------------------------------------
+
+        // A key as the screens name it.
+        public static string Key(UnityEngine.KeyCode k) => k == UnityEngine.KeyCode.Return ? "Enter" : k.ToString();
+
+        public const string GameTitle = "SHIPFACED";
+        public const string Tagline = "Deliver someone else's boat. Try to keep it in one piece.";
+        public const string HostButton = "Host";
+        public const string HostHint = "Start a crew on this network. Also how you play alone.";
+        public const string JoinButton = "Join";
+        public const string JoinHint = "Host's address:";
+        public const string HostSteamButton = "Host on Steam";
+        public const string JoinSteamButton = "Join Steam ID";
+        public const string JoinSteamHint = "Host's Steam ID:";
+        public const string SettingsButton = "Settings";
+        public const string QuitButton = "Quit";
+        public const string CancelButton = "Cancel";
+        public static string Joining(string address) => "Joining " + address + " ...";
+
+        public static string EndReason(NetSession.EndKind kind)
+        {
+            switch (kind)
+            {
+                case NetSession.EndKind.HostStopped: return "The session stopped.";
+                case NetSession.EndKind.Disconnected: return "Lost the host. The session is over.";
+                case NetSession.EndKind.CouldNotJoin: return "Could not reach the host. Check the address and that they are hosting.";
+                case NetSession.EndKind.RefusedFull: return "That crew is full.";
+                case NetSession.EndKind.RefusedVoyage: return "Voyage under way, try again at the dock.";
+                default: return "";
+            }
+        }
+
+        public static string StartFailure(NetSession.StartFailure why)
+        {
+            switch (why)
+            {
+                case NetSession.StartFailure.AlreadyInSession: return "Already in a session.";
+                case NetSession.StartFailure.NotASteamId: return "That is not a Steam ID (it is a long number).";
+                case NetSession.StartFailure.SteamUnavailable: return "Steam is not running or not available.";
+                case NetSession.StartFailure.CouldNotStart: return "Could not start the connection.";
+                default: return "";
+            }
+        }
+
+        // ---- settings (MenuScreen) -----------------------------------------------------------------
+
+        public const string SettingsTitle = "Settings";
+        public static string HorizonLock(int pct) => "Horizon lock: " + pct + "%  (100 keeps the horizon level)";
+        public static string SloshOnMe(float scale) => "Slosh on me: " + scale.ToString("0.0") + "x  (how hard the sea throws you about)";
+        public static string FieldOfView(int degrees) => "Field of view: " + degrees + " degrees";
+        public static string CameraShake(bool on) => "Camera shake: " + (on ? "on" : "off") + "  (click to change)";
+        public const string LeaveButton = "Leave the session";
+        public static string CloseSettings(string key) => "Close (" + key + ")";
+
+        // ---- dock and voyage (VoyageHud) -----------------------------------------------------------
+
+        public static string PlayerName(int id, int localId) => id == localId ? "You" : id == NetSession.HostId ? "Host" : "Player " + (id + 1);
+        public static string ReadyEntry(string name, bool ready) => name + (ready ? ": ready" : ": not ready");
+        public const string DockTitle = "Moored at the dock";
+        public static string ReadyHint(string key, bool ready) => ready ? "You're ready. Press " + key + " to take it back." : "Press " + key + " when you're ready to sail.";
+        public static string CastOffHint(string key, bool hostReady) =>
+            hostReady ? "Press " + key + " to cast off." : "Get ready first, then you can cast off.";
+        public const string WaitingForCastOff = "The host casts off when the crew is ready.";
+        public static string HostAddress(string address) => "Friends join at: " + address;
+        public static string SettingsKeyHint(string key) => key + ": settings";
+        public const string VoyageLabel = "Voyage";
+        public static string Flood(int pct) => "Flooded: " + pct + "%";
+        public const string PastTheLine = "PAST THE LINE - she's going down!";
+        public const string Sinking = "She's gone under. Swim!";
+        public static string PurseLine(int purse) => "Purse: " + purse;
+        public static string CrewLine(int players, int scuttlers) => "Crew: " + players + "   Scuttlers aboard: " + scuttlers;
+
+        // ---- payout (PayoutScreen) -----------------------------------------------------------------
+
+        public const string Delivered = "Delivered!";
+        public const string SunkTitle = "Sunk.";
+        public const string ConditionReportTitle = "Damage deposit - condition report";
+        public const string OpenSmall = "Small holes left open";
+        public const string OpenLarge = "Large holes left open";
+        public const string Jammed = "Holes plugged with junk";
+        public const string Taped = "Holes taped";
+        public const string Pasted = "Holes pasted";
+        public const string Bunged = "Holes bunged";
+        public const string Planked = "Holes planked";
+        public const string FloodPoints = "Water aboard (per 5%)";
+        public static string PayoutLine(string what, int count, int points) => what + ": " + count + "   (-" + points + ")";
+        public static string ConditionLine(int pct) => "Condition: " + pct + "%";
+        public static string FeeLine(int fee) => "Delivery fee: " + fee;
+        public const string SunkNoFee = "Sunk: no delivery fee";
+        public static string PayLine(int pay) => "Your pay: " + pay;
+        public static string PurseTotal(int purse) => "Purse: " + purse;
+        public static string SailAgainButton(string key) => "Sail again (" + key + ")";
+        public const string WaitingForSailAgain = "Waiting for the host to sail again.";
     }
 }

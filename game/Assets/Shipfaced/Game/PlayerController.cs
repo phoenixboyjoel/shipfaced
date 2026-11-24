@@ -289,8 +289,12 @@ namespace Shipfaced.Game
             }
         }
 
+        // False while a full screen (the menu, the payout) covers the view: no crosshair, hint or prompt.
+        public bool ShowHud = true;
+
         void OnGUI()
         {
+            if (!ShowHud) return;
             if (promptStyle == null)
             {
                 promptStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, alignment = TextAnchor.MiddleCenter };

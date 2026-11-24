@@ -47,10 +47,26 @@ namespace Shipfaced.Game
 
         // Register before Start of the frame the scene loads (Awake is fine); a later Register replaces an earlier one.
         // scene names the scene the scenario runs in; Boot builds it when the scenario is launched (see SceneToBuild).
-        public static void Register(string scenario, string scene, Func<AutoTest, IEnumerator> body)
+        // runFlow: the scenario plays through the game's own flow (menu, dock, voyage, payout; RunFlow) and starts at the
+        // menu. Without it the window skips straight into a session at the dock (-host / -join) and the flow stays passive,
+        // so the scenario drives the hull, the sea and the Scuttlers itself.
+        public static void Register(string scenario, string scene, Func<AutoTest, IEnumerator> body, bool runFlow = false)
         {
             scenarios[scenario] = body;
             scenes[scenario] = scene;
+            if (runFlow) runFlowScenarios.Add(scenario); else runFlowScenarios.Remove(scenario);
+        }
+
+        static readonly HashSet<string> runFlowScenarios = new HashSet<string>();
+
+        // Whether the game runs its own flow: always without -autotest, and for scenarios registered with runFlow.
+        public static bool RunFlowActive
+        {
+            get
+            {
+                string scenario = Arg("-autotest");
+                return scenario == null || runFlowScenarios.Contains(scenario);
+            }
         }
 
         // The scene to build: the declared scene of the -autotest scenario, else the value of -scene, else fallback.

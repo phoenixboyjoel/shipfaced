@@ -24,6 +24,7 @@ namespace Shipfaced.Game
         DinghyScenarios dinghyScenarios;
         PlayerScenarios playerScenarios;
         FixScenarios fixScenarios;
+        RunScenarios runScenarios;
 
         PlayerSync players;
         PropSync props;
@@ -41,6 +42,7 @@ namespace Shipfaced.Game
             DinghyScenarios.Register(() => dinghyScenarios);
             PlayerScenarios.Register(() => playerScenarios);
             FixScenarios.Register(() => fixScenarios);
+            RunScenarios.Register(() => runScenarios);
             AutoTest.Register("boot", "boot", BootScenario);
 
             string scene = AutoTest.SceneToBuild(DinghyScenarios.Scene);
@@ -63,7 +65,8 @@ namespace Shipfaced.Game
 
         void Start()
         {
-            if (session != null)
+            // A scenario that plays through the run flow starts at the menu and presses its buttons itself.
+            if (session != null && (AutoTest.Arg("-autotest") == null || !AutoTest.RunFlowActive))
             {
                 string join = AutoTest.Arg("-join");
                 if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-host") >= 0) session.HostLan();
@@ -174,11 +177,31 @@ namespace Shipfaced.Game
             };
             // Every loose prop (crates first), so the Task 7 scenarios slide, reset and shove all of them.
             DinghyBuilder.SpawnLoose(props, slippery, crates, crateSpawns);
-            DinghyBuilder.AddScuttlers(session.gameObject, props, floaters, fixes, slippery, crates);
+            // A used-up tool is built again, with its old id, when the scene is reset (Sail Again, or the session ending);
+            // the loose list keeps pointing at the live prop. Loose prop i has prop id i (registered first, in order).
+            props.Rebuild = id => id >= 0 && id < DinghyBuilder.LooseCount ? DinghyBuilder.MakeLoose(id, slippery) : null;
+            props.Rebuilt += p => { if (p.Id >= 0 && p.Id < crates.Count) crates[p.Id] = p; };
+            var crew = DinghyBuilder.AddScuttlers(session.gameObject, props, floaters, fixes, slippery, crates);
+
+            // The run flow and its screens. Under a scenario that skips straight into a session it stays passive, and the
+            // crew is spawned when hosting starts, as before; with the flow, nobody is aboard until cast-off.
+            var flow = new GameObject("Run");
+            var run = flow.AddComponent<RunFlow>();
+            var menu = flow.AddComponent<MenuScreen>();
+            var hud = flow.AddComponent<VoyageHud>();
+            var payout = flow.AddComponent<PayoutScreen>();
+            run.Session = menu.Session = hud.Session = payout.Session = session;
+            menu.Run = hud.Run = payout.Run = run;
+            run.Props = props;
+            run.Crew = hud.Crew = crew;
+            run.Player = player;
+            run.Carry = carry;
+            if (run.Active) crew.InitialCount = 0;
 
             dinghyScenarios = new DinghyScenarios(ocean, rig, session, player);
             playerScenarios = new PlayerScenarios(player, carry, ocean, session, players, props, floaters, crates, crateSpawns);
             fixScenarios = new FixScenarios(player, carry, session, players, props, crates, crateSpawns);
+            runScenarios = new RunScenarios(fixScenarios, player, carry, session, players, props, crates, crateSpawns, run, menu, hud, payout, crew);
         }
 
         // ---- netlab ------------------------------------------------------------------------

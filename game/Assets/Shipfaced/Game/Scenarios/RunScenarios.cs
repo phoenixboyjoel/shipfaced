@@ -1,0 +1,575 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using Shipfaced.Net;
+using Shipfaced.Sim;
+using UnityEngine;
+
+namespace Shipfaced.Game
+{
+    // Task 11 scenarios, run in the dinghy scene through the game's own flow (registered runFlow: every window starts at the
+    // menu and the scenario presses its buttons and keys through the same calls the screens make).
+    //   full-run (pair):            the voyage is shortened to 40 s (RunFlow.FastVoyage, what -fast sets). Both ready at the
+    //                               dock, the host casts off, opens site 0 fully and tapes site 1 with a tape roll. The joiner
+    //                               leaves 10 s in, is refused while the voyage is under way, and retries until it is let in
+    //                               at the dock. Arrival and the payout on the host; Sail Again resets everything; a second
+    //                               voyage with both players where the host floods past the line and the boat sinks; a last
+    //                               Sail Again that the joiner checks from its side.
+    //   session-end-clean (pair):   mid-voyage, a crate jammed in a hole, a crate floating, a bucket full (held by the host)
+    //                               and the joiner holding a tape roll; the host quits. The joiner checks its clean slate,
+    //                               then hosts a session of its own in the same process and casts off.
+    //   menu-look (single window):  screenshots of the menu, the settings panel, the dock with the ready line, the voyage HUD
+    //                               and the payout after a short fast voyage with one taped and one open hole.
+    // Windows hand over through small files in the selftest folder (FixScenarios.Signal), as the other paired scenarios do.
+    sealed class RunScenarios
+    {
+        public const string Scene = DinghyScenarios.Scene;
+        const float SpawnToleranceM = 0.12f;
+
+        readonly FixScenarios fix;
+        readonly PlayerController player;
+        readonly Carry carry;
+        readonly NetSession session;
+        readonly PlayerSync players;
+        readonly PropSync props;
+        readonly List<NetProp> loose;
+        readonly List<Vector3> spawns;
+        readonly RunFlow run;
+        readonly MenuScreen menu;
+        readonly VoyageHud hud;
+        readonly PayoutScreen payout;
+        readonly ScuttlerCrew crew;
+
+        public RunScenarios(FixScenarios fix, PlayerController player, Carry carry, NetSession session, PlayerSync players, PropSync props,
+            List<NetProp> loose, List<Vector3> spawns, RunFlow run, MenuScreen menu, VoyageHud hud, PayoutScreen payout, ScuttlerCrew crew)
+        {
+            this.fix = fix;
+            this.player = player;
+            this.carry = carry;
+            this.session = session;
+            this.players = players;
+            this.props = props;
+            this.loose = loose;
+            this.spawns = spawns;
+            this.run = run;
+            this.menu = menu;
+            this.hud = hud;
+            this.payout = payout;
+            this.crew = crew;
+        }
+
+        // get returns the instance Boot creates once it has built the dinghy scene.
+        public static void Register(Func<RunScenarios> get)
+        {
+            AutoTest.Register("full-run", Scene, t => get().FullRun(t), runFlow: true);
+            AutoTest.Register("session-end-clean", Scene, t => get().SessionEndClean(t), runFlow: true);
+            AutoTest.Register("menu-look", Scene, t => get().MenuLook(t), runFlow: true);
+        }
+
+        static SimSync Sim => SimSync.Instance;
+        static VoyagePhase Phase => Sim.Clock.Phase;
+        static string F(float v) => v.ToString("R", CultureInfo.InvariantCulture);
+        static long Now => DateTime.UtcNow.Ticks;
+
+        int OtherPlayer() => fix.OtherPlayer();
+
+        // ---- shared checks ---------------------------------------------------------------------------------
+
+        // Joins the host through the menu, retrying every few seconds (the host may not be listening yet, or may refuse).
+        IEnumerator JoinUntilIn(float seconds, float retry)
+        {
+            float end = Time.realtimeSinceStartup + seconds;
+            while (!session.InSession && Time.realtimeSinceStartup < end)
+            {
+                if (!session.IsClient) menu.Join("127.0.0.1");
+                yield return AutoTest.Until(() => session.InSession || !session.IsClient, retry);
+                if (!session.InSession && session.IsClient) yield return AutoTest.Until(() => session.InSession, 2f);
+                if (!session.InSession) yield return new WaitForSeconds(0.5f);
+            }
+        }
+
+        // This window shows every listed player as ready: the synced ready set and the dock line it draws.
+        bool ShowsAllReady(int count)
+        {
+            if (session.PlayerIds.Count < count) return false;
+            foreach (int id in session.PlayerIds)
+            {
+                if (!run.IsReady(id)) return false;
+                string entry = Copy.ReadyEntry(Copy.PlayerName(id, session.LocalId), true);
+                if (hud.DockLine == null || !hud.DockLine.Contains(entry)) return false;
+            }
+            return true;
+        }
+
+        bool HullFresh()
+        {
+            var sim = Sim;
+            foreach (var s in sim.Hull.Sites) if (s.State != HoleState.Intact || s.Fix != FixKind.None) return false;
+            return sim.Hull.Flood01 == 0f && !sim.Hull.PastTheLine && !sim.Hull.Sunk && sim.SinkExtra == 0f;
+        }
+
+        // Every loose prop exists, is free, held by nobody and back near its spawn point; failures are logged.
+        bool PropsAtSpawn(out string why)
+        {
+            why = "";
+            for (int i = 0; i < loose.Count; i++)
+            {
+                NetProp p = loose[i];
+                if (p == null) { why = "prop " + i + " missing"; return false; }
+                if (p.Mode != PropMode.Free || p.Holder != -1) { why = p.name + " mode " + p.Mode + " holder " + p.Holder; return false; }
+                float d = Vector3.Distance(p.Body.position, spawns[i]);
+                if (d > SpawnToleranceM) { why = p.name + " " + F(d) + " m from spawn"; return false; }
+            }
+            return true;
+        }
+
+        bool ToolsFull()
+        {
+            foreach (var p in loose)
+                if (p == null || (p.Tool != null && p.Tool.UsesLeft != ToolRules.StartingUses(p.Tool.Kind))) return false;
+            return true;
+        }
+
+        bool BucketsEmpty()
+        {
+            foreach (var p in loose) if (p != null && p.Bucket != null && p.Bucket.Litres != 0f) return false;
+            return true;
+        }
+
+        bool AtSpawn(PlayerController pc) =>
+            !pc.Swimming && new Vector2(pc.transform.position.x - Dinghy.Spawn.x, pc.transform.position.z - Dinghy.Spawn.z).magnitude < 0.5f;
+
+        static string Numbers(int[] n)
+        {
+            if (n == null) return "";
+            var sb = new StringBuilder();
+            for (int i = 0; i < n.Length; i++) sb.Append(i > 0 ? " " : "").Append(n[i].ToString(CultureInfo.InvariantCulture));
+            return sb.ToString();
+        }
+
+        // ---- full-run --------------------------------------------------------------------------------------
+
+        IEnumerator FullRun(AutoTest t)
+        {
+            RunFlow.FastVoyage = true;
+            yield return null;
+            t.Report("menuShownAtStart", menu.Visible && !session.InSession);
+            if (t.IsHost) yield return FullRunHost(t); else yield return FullRunJoiner(t);
+        }
+
+        IEnumerator FullRunHost(AutoTest t)
+        {
+            var sim = Sim;
+            menu.Host();
+            yield return AutoTest.Until(() => session.InSession, 5f);
+            t.Report("hosting", session.InSession && session.IsHost);
+            if (!session.InSession) yield break;
+
+            // A join that lands while the voyage is not at the dock must never happen.
+            bool joinedOffDock = false;
+            session.PlayerJoined += _ => { if (Phase != VoyagePhase.Dock) joinedOffDock = true; };
+
+            yield return AutoTest.Until(() => session.PlayerIds.Count >= 2, 40f);
+            int joiner = OtherPlayer();
+            t.Report("clientJoined", joiner > 0);
+            if (joiner <= 0) yield break;
+
+            // Dock: moored, calm, nobody aboard but the crew.
+            bool moored = true, noScuttlers = true;
+            for (float end = Time.realtimeSinceStartup + 1.5f; Time.realtimeSinceStartup < end;)
+            {
+                moored &= Phase == VoyagePhase.Dock && !sim.Sailing && Mathf.Abs(sim.SeaIntensity - RunFlow.DockIntensity) < 1e-4f && session.AcceptingJoins;
+                noScuttlers &= crew.All.Count == 0;
+                yield return null;
+            }
+            t.Report("mooredAtDock", moored);
+            t.Report("noScuttlersAtDock", noScuttlers);
+            run.HostCastOff();                  // not ready yet: refused
+            yield return new WaitForSeconds(0.3f);
+            t.Report("castOffRefusedUntilHostReady", Phase == VoyagePhase.Dock);
+
+            run.RequestReady(true);
+            yield return AutoTest.Until(() => ShowsAllReady(2), 15f);
+            bool hostSees = ShowsAllReady(2);
+            yield return FixScenarios.WaitSignal(t, "joiner-sees-ready", 15f);
+            t.Report("readyShownOnBothWindows", hostSees && FixScenarios.HasSignal(t, "joiner-sees-ready"));
+            yield return t.Shot("dock");
+
+            // Cast off.
+            run.HostCastOff();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 3f);
+            t.Report("sailing", Phase == VoyagePhase.Sailing);
+            t.Report("scuttlersSpawnedForCrew", crew.All.Count, 1f, 1f);
+            t.Report("joinsClosedWhileSailing", !session.AcceptingJoins);
+
+            // Background: the intensity at 25% and 75%, progress samples for the HUD comparison, and a cap on the flood.
+            float i25 = float.NaN, i75 = float.NaN;
+            var samples = new List<KeyValuePair<long, float>>();
+            bool watching = true;
+            t.StartCoroutine(Watch(() => watching, () =>
+            {
+                float p = sim.Clock.Progress01;
+                if (float.IsNaN(i25) && p >= 0.25f) i25 = sim.SeaIntensity;
+                if (float.IsNaN(i75) && p >= 0.75f) i75 = sim.SeaIntensity;
+                if (Phase == VoyagePhase.Sailing) samples.Add(new KeyValuePair<long, float>(Now, p));
+                if (sim.Hull.Flood01 > 0.4f && !sim.Hull.PastTheLine) sim.HostBail((sim.Hull.Flood01 - 0.3f) * HullModel.CapacityLitres);
+            }));
+
+            // Open site 0 fully; tape site 1 with a tape roll (the host's own stagger off, a local comfort setting).
+            GameSettings.SloshExaggeration = 0f;
+            for (int h = 0; h < 3; h++) sim.HostHit(0);
+            sim.HostHit(1);
+            sim.HostHit(1);
+            t.Report("site0Large", sim.Hull.Sites[0].State == HoleState.Large && sim.Hull.Sites[0].Leaking);
+            NetProp tape = fix.Tool(ToolKind.TapeRoll, 0);
+            bool grabbed = false;
+            yield return fix.Grab(tape, g => grabbed = g);
+            yield return fix.StandAt(1, FixScenarios.WorkSpot[1]);
+            carry.UseHeld = true;
+            yield return AutoTest.Until(() => sim.Hull.Sites[1].Fix == FixKind.Tape, 8f);
+            carry.UseHeld = false;
+            t.Report("tapedSite1", grabbed && sim.Hull.Sites[1].Fix == FixKind.Tape);
+            carry.Drop();
+
+            // The joiner's HUD progress against this window's clock at the same wall-clock moment.
+            yield return FixScenarios.WaitSignal(t, "joiner-progress", 25f);
+            float diff = float.NaN;
+            if (FixScenarios.HasSignal(t, "joiner-progress"))
+            {
+                string[] parts = File.ReadAllText(FixScenarios.SignalPath(t, "joiner-progress")).Split(' ');
+                long at = long.Parse(parts[0], CultureInfo.InvariantCulture);
+                float shown = float.Parse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture);
+                if (HostProgressAt(samples, at, out float mine)) diff = Mathf.Abs(shown - mine);
+            }
+            t.Report("hudProgressMatchesClock", diff, 0f, 0.03f);
+
+            // The joiner leaves and is refused while sailing.
+            yield return FixScenarios.WaitSignal(t, "refused", 30f);
+            t.Report("joinerRefusedWhileSailing", FixScenarios.HasSignal(t, "refused") && session.PlayerIds.Count == 1 && !joinedOffDock);
+
+            // Arrival: the payout this window shows against Payout.Assess at the moment of arrival.
+            bool haveExpected = false;
+            ConditionReport expected = default;
+            Action<VoyagePhase> onPhase = ph => { if (ph == VoyagePhase.Arrived) { expected = Payout.Assess(sim.Hull); haveExpected = true; } };
+            sim.PhaseChanged += onPhase;
+            yield return AutoTest.Until(() => Phase != VoyagePhase.Sailing, 60f);
+            sim.PhaseChanged -= onPhase;
+            t.Report("arrived", Phase == VoyagePhase.Arrived && haveExpected);
+            t.Report("intensityAt25", i25);
+            t.Report("intensityAt75", i75);
+            t.Report("intensityRampsUp", !float.IsNaN(i25) && !float.IsNaN(i75) && i75 - i25 >= 0.4f);
+            t.Report("intensityAtArrival", sim.SeaIntensity, RunFlow.ArrivalIntensity - 0.05f, RunFlow.ArrivalIntensity);
+            yield return AutoTest.Until(() => payout.Visible, 5f);
+            int pay = Payout.Pay(RunFlow.DeliveryFee, expected, false);
+            t.Report("payoutShownOnHost", payout.Visible && run.Payout.HasValue);
+            t.Report("conditionPctMatchesAssess", run.Payout.HasValue && run.Payout.Value.ConditionPct == expected.ConditionPct
+                && payout.Lines != null && Array.Exists(payout.Lines, l => l == Copy.ConditionLine(expected.ConditionPct)));
+            t.Report("expectedPay", pay);
+            t.Report("purseAfter", run.Purse, pay, pay);
+            t.Report("payoutShowsPurse", run.Payout.HasValue && run.Payout.Value.Purse == pay && run.Payout.Value.Pay == pay);
+            yield return t.Shot("payout-arrived");
+            yield return new WaitForSeconds(2f);
+
+            // Sail Again.
+            watching = false;
+            run.HostSailAgain();
+            yield return new WaitForSeconds(0.6f);
+            t.Report("sailAgainResetHull", Phase == VoyagePhase.Dock && HullFresh() && !payout.Visible);
+            bool atSpawn = PropsAtSpawn(out string why);
+            if (!atSpawn) Debug.Log("full-run: props not at spawn after Sail Again: " + why);
+            t.Report("propsBackAtSpawn", atSpawn);
+            t.Report("toolUsesRestored", ToolsFull() && BucketsEmpty());
+            t.Report("playersBackAtSpawn", AtSpawn(player));
+            t.Report("dockReopened", session.AcceptingJoins && Mathf.Abs(sim.SeaIntensity - RunFlow.DockIntensity) < 1e-4f && crew.All.Count == 0);
+
+            // Voyage two, with the joiner back.
+            yield return AutoTest.Until(() => session.PlayerIds.Count >= 2, 60f);
+            joiner = OtherPlayer();
+            t.Report("rejoinAllowedAtDock", joiner > 0 && !joinedOffDock);
+            if (joiner <= 0) yield break;
+            run.RequestReady(true);
+            yield return AutoTest.Until(() => ShowsAllReady(2), 15f);
+            run.HostCastOff();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 3f);
+            t.Report("sailingAgain", Phase == VoyagePhase.Sailing);
+            int purseBefore = run.Purse;
+            sim.HostAddWater(HullModel.LineAt * HullModel.CapacityLitres + 10f);
+            t.Report("pastTheLine", sim.Hull.PastTheLine);
+            yield return new WaitForSeconds(1f);
+            yield return t.Shot("hud-past-line");
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sunk, 40f);
+            t.Report("sunk", Phase == VoyagePhase.Sunk);
+            yield return AutoTest.Until(() => payout.Visible, RunFlow.SunkPayoutDelaySeconds + 3f);
+            t.Report("payoutShownOnHostAfterSink", payout.Visible);
+            yield return AutoTest.Until(() => player.Swimming && players.IsSwimming(joiner), 3f);
+            t.Report("playersSwimmingAfterSink", player.Swimming && players.IsSwimming(joiner));
+            var po = run.Payout;
+            t.Report("sunkPaysZero", po.HasValue && po.Value.Sunk && po.Value.Pay == 0 && Array.Exists(payout.Lines, l => l == Copy.SunkNoFee));
+            t.Report("purseUnchangedBySunkVoyage", run.Purse == purseBefore && po.HasValue && po.Value.Purse == purseBefore && purseBefore == pay);
+            yield return t.Shot("payout-sunk");
+
+            FixScenarios.Signal(t, "host-numbers", Numbers(payout.Numbers));
+            yield return FixScenarios.WaitSignal(t, "joiner-numbers", 20f);
+            string theirs = FixScenarios.HasSignal(t, "joiner-numbers") ? File.ReadAllText(FixScenarios.SignalPath(t, "joiner-numbers")) : null;
+            t.Report("payoutNumbersIdentical", theirs != null && theirs.Length > 0 && theirs == Numbers(payout.Numbers));
+
+            // A last Sail Again, which the joiner checks from its side.
+            run.HostSailAgain();
+            yield return FixScenarios.WaitSignal(t, "joiner-done", 20f);
+            t.Report("joinerFinished", FixScenarios.HasSignal(t, "joiner-done"));
+        }
+
+        static IEnumerator Watch(Func<bool> keepGoing, Action each)
+        {
+            while (keepGoing()) { each(); yield return null; }
+        }
+
+        static bool HostProgressAt(List<KeyValuePair<long, float>> s, long at, out float progress)
+        {
+            progress = 0f;
+            for (int i = 1; i < s.Count; i++)
+            {
+                if (s[i].Key < at) continue;
+                long span = s[i].Key - s[i - 1].Key;
+                if (s[i - 1].Key > at) return false;
+                progress = Mathf.Lerp(s[i - 1].Value, s[i].Value, span > 0 ? (float)(at - s[i - 1].Key) / span : 0f);
+                return true;
+            }
+            return false;
+        }
+
+        IEnumerator FullRunJoiner(AutoTest t)
+        {
+            var sim = Sim;
+            yield return JoinUntilIn(30f, 3f);
+            t.Report("connected", session.InSession);
+            if (!session.InSession) yield break;
+            bool noScuttlers = true;
+            for (float end = Time.realtimeSinceStartup + 1f; Time.realtimeSinceStartup < end;) { noScuttlers &= crew.All.Count == 0; yield return null; }
+            t.Report("noScuttlersAtDock", noScuttlers);
+
+            run.RequestReady(true);
+            yield return AutoTest.Until(() => ShowsAllReady(2), 20f);
+            bool sees = ShowsAllReady(2);
+            t.Report("readyShownOnBothWindows", sees);
+            if (sees) FixScenarios.Signal(t, "joiner-sees-ready");
+
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 30f);
+            float sailedAt = Time.realtimeSinceStartup;
+            yield return AutoTest.Until(() => crew.All.Count == 1, 3f);
+            t.Report("scuttlersOnJoiner", crew.All.Count, 1f, 1f);
+
+            // The HUD progress at a known wall-clock moment, 4 s into the voyage.
+            yield return new WaitForSeconds(4f);
+            yield return null;
+            t.Report("hudShowsProgress", hud.ProgressShown && hud.DisplayedProgress > 0f);
+            FixScenarios.Signal(t, "joiner-progress", hud.LastDrawnAt.ToString(CultureInfo.InvariantCulture) + " " + F(hud.DisplayedProgress));
+
+            // Leave 10 s in, then try to come back while the voyage is under way.
+            yield return new WaitForSeconds(Mathf.Max(0f, 10f - (Time.realtimeSinceStartup - sailedAt)));
+            run.Leave();
+            yield return AutoTest.Until(() => !session.InSession && !session.IsClient && menu.Visible, 5f);
+            t.Report("leftToMenu", !session.InSession && menu.Visible && run.EndReasonText == "");
+            bool everIn = false;
+            menu.Join("127.0.0.1");
+            for (float end = Time.realtimeSinceStartup + 10f; session.IsClient && Time.realtimeSinceStartup < end;)
+            {
+                everIn |= session.InSession;
+                yield return null;
+            }
+            yield return null;
+            bool refused = !session.IsClient && !everIn && session.LastEnd == NetSession.EndKind.RefusedVoyage;
+            t.Report("joinRefusedWhileSailing", refused && menu.Visible && run.EndReasonText == Copy.EndReason(NetSession.EndKind.RefusedVoyage));
+            yield return t.Shot("refused");
+            if (refused) FixScenarios.Signal(t, "refused");
+
+            // Retry until the host is back at the dock.
+            yield return JoinUntilIn(90f, 3f);
+            yield return AutoTest.Until(() => session.InSession && Phase == VoyagePhase.Dock && HullFresh(), 3f);
+            t.Report("rejoinAllowedAtDock", session.InSession && Phase == VoyagePhase.Dock && HullFresh());
+            if (!session.InSession) yield break;
+            run.RequestReady(true);
+
+            // Voyage two sinks.
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sunk, 60f);
+            yield return AutoTest.Until(() => payout.Visible, RunFlow.SunkPayoutDelaySeconds + 3f);
+            t.Report("payoutShownOnJoiner", payout.Visible && run.Payout.HasValue);
+            t.Report("sunkPaysZero", run.Payout.HasValue && run.Payout.Value.Sunk && run.Payout.Value.Pay == 0);
+            yield return AutoTest.Until(() => player.Swimming, 3f);
+            t.Report("playersSwimmingAfterSink", player.Swimming);
+            FixScenarios.Signal(t, "joiner-numbers", Numbers(payout.Numbers));
+            yield return FixScenarios.WaitSignal(t, "host-numbers", 20f);
+            string theirs = FixScenarios.HasSignal(t, "host-numbers") ? File.ReadAllText(FixScenarios.SignalPath(t, "host-numbers")) : null;
+            t.Report("payoutNumbersIdentical", theirs != null && theirs.Length > 0 && theirs == Numbers(payout.Numbers));
+            yield return t.Shot("payout-sunk");
+
+            // The host's last Sail Again, seen from here.
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Dock, 20f);
+            yield return new WaitForSeconds(1.2f);
+            bool atSpawn = PropsAtSpawn(out string why);
+            if (!atSpawn) Debug.Log("full-run: joiner props not at spawn after Sail Again: " + why);
+            t.Report("propsBackAtSpawnOnJoiner", atSpawn);
+            t.Report("toolsAndBucketsResetOnJoiner", ToolsFull() && BucketsEmpty());
+            t.Report("playersBackAtSpawn", AtSpawn(player) && !payout.Visible && HullFresh());
+            FixScenarios.Signal(t, "joiner-done");
+        }
+
+        // ---- session-end-clean ---------------------------------------------------------------------------
+
+        IEnumerator SessionEndClean(AutoTest t)
+        {
+            yield return null;
+            if (t.IsHost) yield return SessionEndHost(t); else yield return SessionEndJoiner(t);
+        }
+
+        IEnumerator SessionEndHost(AutoTest t)
+        {
+            var sim = Sim;
+            menu.Host();
+            yield return AutoTest.Until(() => session.PlayerIds.Count >= 2, 40f);
+            int joiner = OtherPlayer();
+            t.Report("clientJoined", joiner > 0);
+            if (joiner <= 0) yield break;
+            run.RequestReady(true);
+            yield return AutoTest.Until(() => run.IsReady(joiner) && run.IsReady(NetSession.HostId), 15f);
+            run.HostCastOff();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 3f);
+            t.Report("sailing", Phase == VoyagePhase.Sailing);
+            GameSettings.SloshExaggeration = 0f;
+
+            // A crate jammed into site 0.
+            sim.HostHit(0);
+            sim.HostHit(0);
+            NetProp crate0 = fix.Crate(0);
+            bool grabbed = false;
+            yield return fix.Grab(crate0, g => grabbed = g);
+            yield return fix.StandAt(0, FixScenarios.WorkSpot[0]);
+            carry.PressUse();
+            yield return AutoTest.Until(() => sim.Hull.Sites[0].Fix == FixKind.Jam, 3f);
+
+            // A crate floating: put over the side.
+            NetProp crate1 = fix.Crate(1);
+            crate1.Body.linearVelocity = Vector3.zero;
+            crate1.Body.position = new Vector3(Dinghy.HalfBeam + 2f, 0f, 0f);
+            yield return AutoTest.Until(() => crate1.Floating, 3f);
+
+            // A bucket full, still in the host's hands.
+            sim.HostAddWater(60f);
+            NetProp bucket = fix.BucketProp(0);
+            yield return fix.Grab(bucket, g => grabbed &= g);
+            fix.BailAim(FixScenarios.BailHostSpot, FixScenarios.HostDipYaw, FixScenarios.DipPitch);
+            yield return fix.BailWaitAt(bucket, p => Dinghy.InFootprint(p) && fix.InBilge(bucket));
+            carry.PressUse();
+            yield return AutoTest.Until(() => bucket.Bucket.Litres > 0f, 3f);
+
+            yield return FixScenarios.WaitSignal(t, "joiner-holding", 30f);
+            NetProp tape = fix.Tool(ToolKind.TapeRoll, 0);
+            bool ready = sim.Hull.Sites[0].Fix == FixKind.Jam && crate0.Mode == PropMode.Jammed && crate1.Floating
+                && bucket.Bucket.Litres > 0f && bucket.Holder == NetSession.HostId && tape.Holder == joiner && Phase == VoyagePhase.Sailing;
+            t.Report("setupBeforeQuit", ready);
+            yield return t.Shot("before-quit");
+            FixScenarios.Signal(t, "host-quitting");
+            // Finish writes the report, then quits the application with the session still up.
+        }
+
+        IEnumerator SessionEndJoiner(AutoTest t)
+        {
+            var sim = Sim;
+            yield return JoinUntilIn(30f, 3f);
+            t.Report("connected", session.InSession);
+            if (!session.InSession) yield break;
+            run.RequestReady(true);
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 30f);
+            NetProp tape = fix.Tool(ToolKind.TapeRoll, 0);
+            bool grabbed = false;
+            yield return fix.Grab(tape, g => grabbed = g);
+            t.Report("holdingTool", grabbed && carry.Held == tape);
+            FixScenarios.Signal(t, "joiner-holding");
+
+            // Mirror state seen before the quit, so the cleanup has something to clean.
+            yield return AutoTest.Until(() => sim.Hull.Sites[0].Fix == FixKind.Jam && fix.Crate(1).Floating && sim.Hull.Flood01 > 0f, 30f);
+            bool sawDirty = sim.Hull.Sites[0].Fix == FixKind.Jam && fix.Crate(1).Floating && sim.Hull.Flood01 > 0f;
+            yield return AutoTest.Until(() => !session.InSession, 40f);
+            yield return null;
+            yield return new WaitForSeconds(0.5f);
+
+            t.Report("backAtMenuWithReason", menu.Visible && !session.InSession && run.EndReasonText == Copy.EndReason(NetSession.EndKind.Disconnected));
+            yield return t.Shot("menu-after-host-quit");
+            bool fresh = HullFresh() && Phase == VoyagePhase.Dock;
+            yield return new WaitForSeconds(2f);   // nothing ticks the old hull back to life
+            t.Report("hullFreshAndAtDock", fresh && HullFresh() && Phase == VoyagePhase.Dock);
+            bool clean = carry.Held == null && props.HeldByLocal == null;
+            foreach (var p in props.All) clean &= p.Mode == PropMode.Free && p.Holder == -1;
+            t.Report("noPropFloatingHeldOrJammed", clean);
+            bool atSpawn = PropsAtSpawn(out string why);
+            if (!atSpawn) Debug.Log("session-end-clean: props not at spawn: " + why);
+            t.Report("propsBackAtSpawn", atSpawn && ToolsFull());
+            t.Report("bucketsEmpty", BucketsEmpty());
+            t.Report("noScuttlers", crew.All.Count == 0 && GameObject.Find("Scuttler" + ScuttlerCrew.FirstId) == null);
+            t.Report("purseZero", run.Purse == 0 && run.VoyagesDone == 0 && !run.Payout.HasValue);
+            t.Report("sawMidVoyageStateBeforeQuit", sawDirty);
+
+            // Host a new session in the same process and cast off.
+            menu.Host();
+            yield return AutoTest.Until(() => session.InSession && session.IsHost, 5f);
+            run.RequestReady(true);
+            yield return AutoTest.Until(() => run.IsReady(NetSession.HostId), 3f);
+            run.HostCastOff();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing && crew.All.Count == 1, 3f);
+            t.Report("canHostAgainAndCastOff", session.IsHost && Phase == VoyagePhase.Sailing && crew.All.Count == 1 && sim.Clock.Progress01 >= 0f);
+            yield return new WaitForSeconds(1f);
+            run.Leave();
+            yield return null;
+        }
+
+        // ---- menu-look -----------------------------------------------------------------------------------
+
+        IEnumerator MenuLook(AutoTest t)
+        {
+            RunFlow.FastVoyage = true;
+            var sim = Sim;
+            yield return new WaitForSeconds(1f);
+            t.Report("menuVisible", menu.Visible);
+            yield return t.Shot("menu");
+            run.SettingsOpen = true;
+            yield return new WaitForSeconds(0.3f);
+            t.Report("settingsVisible", menu.SettingsVisible);
+            yield return t.Shot("settings");
+            run.SettingsOpen = false;
+
+            menu.Host();
+            yield return AutoTest.Until(() => session.InSession, 5f);
+            t.Report("hosting", session.InSession);
+            if (!session.InSession) yield break;
+            yield return new WaitForSeconds(0.5f);
+            yield return t.Shot("dock-not-ready");
+            run.RequestReady(true);
+            yield return AutoTest.Until(() => ShowsAllReady(1), 3f);
+            t.Report("dockLineShown", ShowsAllReady(1));
+            yield return t.Shot("dock-ready");
+
+            run.HostCastOff();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 3f);
+            sim.HostHit(0);
+            sim.HostHit(0);
+            sim.HostHit(1);
+            sim.HostHit(1);
+            sim.HostApplyFix(1, FixKind.Tape);
+            yield return new WaitForSeconds(6f);
+            t.Report("hudVisible", hud.ProgressShown);
+            yield return t.Shot("hud");
+
+            yield return AutoTest.Until(() => payout.Visible, 50f);
+            t.Report("payoutVisible", payout.Visible);
+            var po = run.Payout;
+            t.Report("payoutHasTapedAndOpen", po.HasValue && po.Value.Taped >= 1 && po.Value.OpenSmall + po.Value.OpenLarge >= 1);
+            yield return new WaitForSeconds(0.5f);
+            yield return t.Shot("payout");
+            run.Leave();
+            yield return null;
+        }
+    }
+}

@@ -61,15 +61,15 @@ namespace Shipfaced.Game
         static Vector3 SitePos(int i) => Dinghy.HoleSites[i];
 
         // Where a player stands to work on each site: in reach (FixSync.ClientReachM) and clear of the loose props.
-        static readonly Vector3[] WorkSpot = { new(-0.3f, 0.1f, 0.1f), new(0.3f, 0.1f, -0.1f), new(-0.5f, 0.1f, -0.5f), new(0.5f, 0.1f, 0.8f) };
+        internal static readonly Vector3[] WorkSpot = { new(-0.3f, 0.1f, 0.1f), new(0.3f, 0.1f, -0.1f), new(-0.5f, 0.1f, -0.5f), new(0.5f, 0.1f, 0.8f) };
 
-        int OtherPlayer()
+        internal int OtherPlayer()
         {
             foreach (int id in session.PlayerIds) if (id != session.LocalId) return id;
             return -1;
         }
 
-        NetProp Tool(ToolKind kind, int index)
+        internal NetProp Tool(ToolKind kind, int index)
         {
             int k = 0;
             foreach (var p in loose)
@@ -80,7 +80,7 @@ namespace Shipfaced.Game
             return null;
         }
 
-        NetProp Crate(int index)
+        internal NetProp Crate(int index)
         {
             int k = 0;
             foreach (var p in loose) if (p != null && p.Tool == null && k++ == index) return p;
@@ -92,7 +92,7 @@ namespace Shipfaced.Game
         static float Horizontal(Vector3 v) => new Vector2(v.x, v.z).magnitude;
 
         // Stands near the prop (toward the middle of the boat), looks at it and grabs it; true once host state grants it.
-        IEnumerator Grab(NetProp p, Action<bool> done)
+        internal IEnumerator Grab(NetProp p, Action<bool> done)
         {
             bool ok = false;
             // From the middle of the boat, then from the centre line, then the same from closer (a steeper look, over
@@ -125,7 +125,7 @@ namespace Shipfaced.Game
 
         // Walks (at a walking pace, not a teleport) to the spot, looking at the site. A carried prop follows at that pace, so
         // it does not sweep the other props off the floor on its way.
-        IEnumerator StandAt(int site, Vector3 spot)
+        internal IEnumerator StandAt(int site, Vector3 spot)
         {
             Vector3 from = player.transform.position;
             float seconds = Mathf.Max(0.2f, Horizontal(spot - from) / PlayerController.WalkSpeed);
@@ -141,18 +141,18 @@ namespace Shipfaced.Game
 
         // ---- hand-over files -------------------------------------------------------------------
 
-        static string SignalPath(AutoTest t, string name) => Path.Combine(t.OutputDir, t.Scenario + "-" + name + ".signal");
+        internal static string SignalPath(AutoTest t, string name) => Path.Combine(t.OutputDir, t.Scenario + "-" + name + ".signal");
 
-        static void Signal(AutoTest t, string name, string content = "")
+        internal static void Signal(AutoTest t, string name, string content = "")
         {
             string path = SignalPath(t, name);
             File.WriteAllText(path + ".tmp", content);
             File.Move(path + ".tmp", path);
         }
 
-        static IEnumerator WaitSignal(AutoTest t, string name, float timeout) => AutoTest.Until(() => File.Exists(SignalPath(t, name)), timeout);
+        internal static IEnumerator WaitSignal(AutoTest t, string name, float timeout) => AutoTest.Until(() => File.Exists(SignalPath(t, name)), timeout);
 
-        static bool HasSignal(AutoTest t, string name) => File.Exists(SignalPath(t, name));
+        internal static bool HasSignal(AutoTest t, string name) => File.Exists(SignalPath(t, name));
 
         // Host: keeps the bilge empty while the scenario runs, so four open holes never sink the boat mid-test.
         IEnumerator KeepDry()
