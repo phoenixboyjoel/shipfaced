@@ -101,7 +101,7 @@ namespace Shipfaced.Game
             Session.OnHost<ReadyMsg>(HostOnReady);
             Session.OnClient<RunStateMsg>(OnRunState);
             Session.OnClient<PayoutMsg>(OnPayout);
-            Session.OnClient<DockResetMsg>(_ => OnDockReset());
+            Session.OnClient<DockResetMsg>(OnDockReset);
             Session.PlayerJoined += _ => { if (Session.IsHost && Active) SendState(); };
             Session.PlayerLeft += id => { if (Session.IsHost && Active && ready.Remove(id)) SendState(); };
             Session.SessionEnded += OnSessionEnded;
@@ -216,7 +216,7 @@ namespace Shipfaced.Game
             Session.HostSetAcceptingJoins(true);
             ready.Clear();
             payoutSent = false;
-            Session.ToAll(new DockResetMsg(), true);
+            Session.ToAll(new DockResetMsg { Epoch = sim.Epoch }, true);
             SendState();
         }
 
@@ -294,8 +294,11 @@ namespace Shipfaced.Game
 
         void OnPayout(PayoutMsg m) => Payout = m;
 
-        void OnDockReset()
+        void OnDockReset(DockResetMsg m)
         {
+            // The fresh hull first (a joiner's copy may still be the sunk one: the host's next snapshot can arrive after
+            // this message), so the player put back aboard is not standing in the old hull's water.
+            Sim.ClientResetToDock(m.Epoch);
             Payout = null;
             sunkSeenAt = -1f;
             PutPlayerAtSpawn();

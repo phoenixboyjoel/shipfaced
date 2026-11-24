@@ -51,9 +51,11 @@ namespace Shipfaced.Net
     // ---- hull, sea and voyage (SimSync) ----
 
     // Host to all, reliable, at 10 Hz and on every change. Per-site arrays are indexed by site id.
-    // Phase is a VoyagePhase, SiteState a HoleState, SiteFix a FixKind.
+    // Phase is a VoyagePhase, SiteState a HoleState, SiteFix a FixKind. Epoch counts the host's hull resets (SimSync.Epoch):
+    // a client drops a snapshot from before a reset it already knows of.
     public struct SimSnapshot : IBroadcast
     {
+        public int Epoch;
         public float SeaTime, Intensity, Flood, SinkExtra, ListSide, Progress;
         public byte Phase;
         public bool PastTheLine, Sunk;
@@ -106,8 +108,9 @@ namespace Shipfaced.Net
     // Host to all, reliable, on every change and on join: who is ready, the purse and the voyages done.
     public struct RunStateMsg : IBroadcast { public int[] Ready; public int Purse, Voyages; }
 
-    // Host to all, reliable: Sail Again. Every window puts its own player back at the spawn and clears the payout.
-    public struct DockResetMsg : IBroadcast { }
+    // Host to all, reliable: Sail Again. Every window puts its fresh hull at the dock (Epoch is the host's hull epoch after
+    // the reset, SimSync.ClientResetToDock), then its own player back at the spawn, and clears the payout.
+    public struct DockResetMsg : IBroadcast { public int Epoch; }
 
     // Host to all, reliable, once when a voyage ends: the condition report, the fee, the pay and the purse after it.
     public struct PayoutMsg : IBroadcast

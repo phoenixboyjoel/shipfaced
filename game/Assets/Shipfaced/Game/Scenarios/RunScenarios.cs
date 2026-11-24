@@ -19,7 +19,9 @@ namespace Shipfaced.Game
     //                               at the dock. Arrival and the payout on the host; Sail Again resets everything; a second
     //                               voyage with both players where the joiner bungs a hole with the rebuilt bung (used up
     //                               again) while the host floods past the line and the boat sinks; a last Sail Again that the
-    //                               joiner checks from its side, the rebuilt bung included (it picks it up).
+    //                               joiner checks from its side, the rebuilt bung included (it picks it up). That last reset
+    //                               is forced into the bad order (the reset message before any fresh hull, stale sunk hulls
+    //                               after it) and the joiner must never end up in the water.
     //   session-end-clean (pair):   a first fast voyage arrives and pays (so the purse is not zero), then mid-way through
     //                               the second, a bung used up, a crate jammed in a hole, a crate floating, a bucket full
     //                               (held by the host) and the joiner holding a tape roll; the host quits. The joiner checks its clean slate,
@@ -380,8 +382,18 @@ namespace Shipfaced.Game
             string theirs = FixScenarios.HasSignal(t, "joiner-numbers") ? File.ReadAllText(FixScenarios.SignalPath(t, "joiner-numbers")) : null;
             t.Report("payoutNumbersIdentical", theirs != null && theirs.Length > 0 && theirs == Numbers(payout.Numbers));
 
-            // A last Sail Again, which the joiner checks from its side.
+            // A last Sail Again, which the joiner checks from its side, with the messages forced into the bad order: the reset
+            // goes out while the host withholds its hull snapshots for a second, and meanwhile the joiner is sent stale
+            // snapshots of the sunk hull from before the reset, after the reset message. The joiner must stay on deck.
+            SimSnapshot stale = StaleSnapshot(sim);
+            SimSync.ScenarioWithholdSnapshots = true;
             run.HostSailAgain();
+            for (float end = Time.realtimeSinceStartup + 1f; Time.realtimeSinceStartup < end;)
+            {
+                session.ToAll(stale, true);
+                yield return null;
+            }
+            SimSync.ScenarioWithholdSnapshots = false;
             yield return new WaitForSeconds(0.6f);
             bool rebuilt2 = RebuiltAtSpawn(bungId, out whyNot);
             if (!rebuilt2) Debug.Log("full-run: bung not rebuilt after the last Sail Again: " + whyNot);
@@ -394,6 +406,26 @@ namespace Shipfaced.Game
         static IEnumerator Watch(Func<bool> keepGoing, Action each)
         {
             while (keepGoing()) { each(); yield return null; }
+        }
+
+        // The snapshot the host would send of its hull right now (built as SimSync sends it), to replay after a reset.
+        static SimSnapshot StaleSnapshot(SimSync sim)
+        {
+            int n = sim.Hull.Sites.Count;
+            var m = new SimSnapshot
+            {
+                Epoch = sim.Epoch, SeaTime = sim.SeaTime, Intensity = sim.SeaIntensity, Flood = sim.Hull.Flood01, SinkExtra = sim.SinkExtra, ListSide = sim.ListSide,
+                Progress = sim.Clock.Progress01, Phase = (byte)sim.Clock.Phase, PastTheLine = sim.Hull.PastTheLine, Sunk = sim.Hull.Sunk,
+                SiteState = new byte[n], SiteFix = new byte[n], SiteHits = new byte[n],
+            };
+            for (int i = 0; i < n; i++)
+            {
+                var s = sim.Hull.Sites[i];
+                m.SiteState[i] = (byte)s.State;
+                m.SiteFix[i] = (byte)s.Fix;
+                m.SiteHits[i] = (byte)Mathf.Clamp(s.FixHitsLeft, 0, 255);
+            }
+            return m;
         }
 
         static bool HostProgressAt(List<KeyValuePair<long, float>> s, long at, out float progress)
@@ -492,6 +524,9 @@ namespace Shipfaced.Game
             int rostersWithScuttlers = 0;
             bool watchRosters = false;
             session.OnClient<ScuttlerRosterMsg>(m => { if (watchRosters && m.Props != null && m.Props.Length > 0) rostersWithScuttlers++; });
+            // When the last Sail Again's reset message arrives (after RunFlow's own handler has run).
+            float resetAt = -1f;
+            session.OnClient<DockResetMsg>(_ => { if (watchRosters && resetAt < 0f) resetAt = Time.realtimeSinceStartup; });
 
             // Voyage two sinks.
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sunk, 60f);
@@ -507,7 +542,23 @@ namespace Shipfaced.Game
             t.Report("payoutNumbersIdentical", theirs != null && theirs.Length > 0 && theirs == Numbers(payout.Numbers));
             yield return t.Shot("payout-sunk");
 
-            // The host's last Sail Again, seen from here.
+            // The host's last Sail Again, seen from here. The host forces the bad order (the reset before any fresh hull, then
+            // stale sunk hulls after it): for 2.5 s from the reset this player is never in the water and the hull is never
+            // the sunk one from before the reset.
+            yield return AutoTest.Until(() => resetAt >= 0f, 20f);
+            bool stayedAboard = resetAt >= 0f, sawStaleHull = false;
+            int wentOver = 0;
+            Action onOver = () => wentOver++;
+            player.WentOverboard += onOver;
+            for (float end = Time.realtimeSinceStartup + 2.5f; Time.realtimeSinceStartup < end;)
+            {
+                stayedAboard &= !player.Swimming;
+                sawStaleHull |= sim.Hull.Sunk || sim.SinkExtra > 0f;
+                yield return null;
+            }
+            player.WentOverboard -= onOver;
+            t.Report("neverInWaterAfterDockReset", stayedAboard && wentOver == 0);
+            t.Report("noStaleHullAfterDockReset", resetAt >= 0f && !sawStaleHull);
             yield return AutoTest.Until(() => Phase == VoyagePhase.Dock, 20f);
             bool noneAtDock = true;
             for (float end = Time.realtimeSinceStartup + 1.2f; Time.realtimeSinceStartup < end;) { noneAtDock &= crew.All.Count == 0; yield return null; }

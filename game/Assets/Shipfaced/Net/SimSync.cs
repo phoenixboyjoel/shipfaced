@@ -7,7 +7,9 @@ namespace Shipfaced.Net
     // The hull, the voyage clock and the sea pose, the same on every machine.
     // The authority (the host, or a window not in a session) owns one HullModel and one VoyageClock, ticks both in
     // FixedUpdate, and sends a SimSnapshot reliably at 10 Hz and on every discrete change. A client never mutates
-    // its hull: it rebuilds a read-only copy from each snapshot, so Hull, Clock and Pose read the same on both sides.
+    // its hull: it rebuilds a read-only copy from each snapshot, so Hull, Clock and Pose read the same on both sides. The
+    // one exception is a reset to the dock (ClientResetToDock, from the run flow's DockResetMsg), which puts the fresh hull
+    // in place at once; Epoch keeps a snapshot from before that reset from bringing the old hull back.
     // Sea time advances with Time.deltaTime everywhere; a client eases its own toward the host's.
     // Fixing holes (who is fixing what, progress, jammed props, tool uses) is FixSync's, on the same object; the three
     // fix calls here forward to it. Bailing (scoop and dump with buckets) is BailSync's, the same way.
@@ -36,6 +38,10 @@ namespace Shipfaced.Net
         // Host: while true the hull stops ticking once the voyage has ended (Arrived or Sunk), so the boat a crew brought in
         // does not go on flooding under the payout screen. The run flow sets it; scenarios without it keep the old rule.
         public bool HullRestsAfterVoyage { get; set; }
+        // The hull's reset count. The host bumps it in HostReset and stamps every snapshot with it; a client keeps the newest
+        // it has seen (from a snapshot or a DockResetMsg) and drops snapshots stamped with an older one, so a hull from
+        // before a reset can never come back after it, whatever order the messages arrive in. 0 again when a session ends.
+        public int Epoch { get; private set; }
 
         public event Action<int> SiteChanged;
         public event Action<VoyagePhase> PhaseChanged;
@@ -154,6 +160,7 @@ namespace Shipfaced.Net
         public void HostReset()
         {
             if (!Authority) return;
+            Epoch++;
             Hull = new HullModel(Dinghy.HoleSites);
             Clock.Reset();
             SinkExtra = 0f;
@@ -162,9 +169,24 @@ namespace Shipfaced.Net
             HostWasReset?.Invoke();
         }
 
+        // Client: the host reset the hull to the dock (Sail Again, DockResetMsg with the host's new epoch). The mirrored hull
+        // becomes the fresh one at once, before the player is put back aboard, instead of waiting for the next snapshot;
+        // snapshots from before the reset are dropped from now on. A reset older than what this window has seen is ignored.
+        public void ClientResetToDock(int epoch)
+        {
+            if (Authority || epoch < Epoch) return;
+            Epoch = epoch;
+            Hull = new HullModel(Dinghy.HoleSites);
+            Clock.Reset();
+            SinkExtra = 0f;
+            ListSide = 1f;
+            RaiseEvents();
+        }
+
         // The session ended: a fresh hull and clock at the dock in this window, whoever it was. Sea time and intensity stay.
         void LocalReset()
         {
+            Epoch = 0;
             Hull = new HullModel(Dinghy.HoleSites);
             Clock.Reset();
             SinkExtra = 0f;
@@ -191,9 +213,18 @@ namespace Shipfaced.Net
             if (Hull.Sunk) SinkExtra = Mathf.Min(SinkExtraMax, SinkExtra + SinkExtraRate * dt);
             Changed();
 
-            if (session == null || !session.IsHost || !session.InSession) return;
+            if (session == null || !session.IsHost || !session.InSession || ScenarioWithholdSnapshots) return;
             if (dirty || Time.unscaledTime >= nextSend) Send();
         }
+
+        // Test seam for scenarios only, never gameplay: while true the host sends no snapshots, so a scenario can make a
+        // message arrive before the hull it belongs with. It stays false unless the command line has -autotest.
+        public static bool ScenarioWithholdSnapshots
+        {
+            get => withholdSnapshots;
+            set => withholdSnapshots = value && Array.IndexOf(Environment.GetCommandLineArgs(), "-autotest") >= 0;
+        }
+        static bool withholdSnapshots;
 
         // The boat lists toward the side with more leaking holes: +1 when their x positions sum to >= 0.
         float ComputeListSide()
@@ -218,7 +249,7 @@ namespace Shipfaced.Net
             int n = Hull.Sites.Count;
             var m = new SimSnapshot
             {
-                SeaTime = SeaTime, Intensity = intensity, Flood = Hull.Flood01, SinkExtra = SinkExtra, ListSide = ListSide,
+                Epoch = Epoch, SeaTime = SeaTime, Intensity = intensity, Flood = Hull.Flood01, SinkExtra = SinkExtra, ListSide = ListSide,
                 Progress = Clock.Progress01, Phase = (byte)Clock.Phase, PastTheLine = Hull.PastTheLine, Sunk = Hull.Sunk,
                 SiteState = new byte[n], SiteFix = new byte[n], SiteHits = new byte[n],
             };
@@ -265,6 +296,8 @@ namespace Shipfaced.Net
             int n = Hull.Sites.Count;
             if (m.SiteState == null || m.SiteFix == null || m.SiteHits == null
                 || m.SiteState.Length != n || m.SiteFix.Length != n || m.SiteHits.Length != n) return;
+            if (m.Epoch < Epoch) return;   // a hull from before a reset this window already knows of
+            Epoch = m.Epoch;
 
             intensity = Mathf.Clamp(Finite(m.Intensity), 0f, 3f);
             SinkExtra = Mathf.Clamp(Finite(m.SinkExtra), 0f, SinkExtraMax);
