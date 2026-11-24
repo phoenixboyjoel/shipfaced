@@ -16,7 +16,9 @@ namespace Shipfaced.Game
     //                   targeted site by exactly one step; a grab mid wind-up cancels the punch; let go, it is dazed about 1 s;
     //                   thrown overboard it becomes a floater and is back aboard at the ladder after 30 s; jammed in a hole it
     //                   holds 20 s and hops out. joiner: sees the wind-up through the synced phase and hears the giggle start,
-    //                   and its copy of the walking Scuttler stays within 0.5 m of the host's.
+    //                   and its copy of the walking Scuttler stays within 0.5 m of the host's. First, at the dock, the host
+    //                   sends two bad rosters through NetSession.ToAll (50 ids; an id below the Scuttler range) and the joiner
+    //                   must ignore them (oversizedRosterIgnored, outOfRangeIdIgnored, scuttlerCountUnchanged).
     //   scuttler-loop:  every site cracked first, so the first punch opens a hole wherever it lands; the joiner grabs the
     //                   Scuttler and jams it into that very hole; the hull takes no water from it for the 20 s, then it pops
     //                   out and the leak resumes. Screenshots of the wind-up and of the jam.
@@ -53,6 +55,7 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => session.InSession, 25f);
             t.Report("connected", session.InSession);
             if (!session.InSession) { yield return LeaveSession(); yield break; }
+            yield return JoinerBadRosters(t);
             yield return WaitSignal(t, "sailing", 40f);   // after the host's reset, so this is the Scuttler that stays
             player.TeleportToDeck(JoinerWatchSpot);
             Scuttler s = TheScuttler();
@@ -111,6 +114,7 @@ namespace Shipfaced.Game
             Scuttler s = TheScuttler();
             t.Report("scuttlerSpawned", s != null && s.Prop != null && s.Phase == ScuttlerPhase.Hiding);
             if (s == null) yield break;
+            yield return HostBadRosters(t, s);
 
             // Every site change, with when it happened (SiteChanged fires inside HostHit, so the time is the punch's step).
             var events = new List<(int site, float at)>();
@@ -235,6 +239,50 @@ namespace Shipfaced.Game
             ScuttlerCrew.FastRest = false;
             Signal(t, "host-done");
             yield return WaitForPlayerToLeave(joiner, 10f);
+        }
+
+        // Bad rosters straight through NetSession.ToAll: 50 ids (all in the Scuttler range), then the real Scuttler plus an id
+        // below the range. The joiner must ignore the first, skip the bad id in the second, and still hold exactly its one.
+        const int BelowScuttlerRange = ScuttlerCrew.FirstId - 1;
+
+        IEnumerator HostBadRosters(AutoTest t, Scuttler s)
+        {
+            Signal(t, "roster-real", s.Prop.Id.ToString(CultureInfo.InvariantCulture));
+            yield return WaitSignal(t, "roster-seen", 20f);
+            var big = new ScuttlerRosterMsg { Props = new int[50], At = new Vector3[50] };
+            for (int i = 0; i < 50; i++) { big.Props[i] = ScuttlerCrew.FirstId + 5000 + i; big.At[i] = Dinghy.Spawn; }
+            session.ToAll(big, true);
+            Signal(t, "roster-big");
+            yield return WaitSignal(t, "roster-big-checked", 20f);
+            session.ToAll(new ScuttlerRosterMsg { Props = new[] { s.Prop.Id, BelowScuttlerRange }, At = new[] { s.Prop.Body.position, Dinghy.Spawn } }, true);
+            Signal(t, "roster-low");
+            yield return WaitSignal(t, "roster-low-checked", 20f);
+            t.Report("hostStillHasOneScuttler", ScuttlerCrew.Instance.All.Count == 1);
+        }
+
+        IEnumerator JoinerBadRosters(AutoTest t)
+        {
+            yield return WaitSignal(t, "roster-real", 40f);
+            int real = HasSignal(t, "roster-real") ? int.Parse(File.ReadAllText(SignalPath(t, "roster-real")), CultureInfo.InvariantCulture) : -1;
+            var crew = ScuttlerCrew.Instance;
+            yield return AutoTest.Until(() => crew.All.Count == 1 && crew.ById(real) != null, 10f);
+            bool start = crew.All.Count == 1 && crew.ById(real) != null;
+            Signal(t, "roster-seen");
+            yield return WaitSignal(t, "roster-big", 20f);
+            yield return new WaitForSeconds(1f);   // reliable and ordered: long enough for the roster to have arrived
+            bool bigIgnored = start && crew.All.Count == 1 && crew.ById(real) != null;
+            int afterBig = crew.All.Count;
+            Signal(t, "roster-big-checked");
+            yield return WaitSignal(t, "roster-low", 20f);
+            yield return new WaitForSeconds(1f);
+            bool lowIgnored = start && crew.ById(BelowScuttlerRange) == null && crew.ById(real) != null;
+            int afterLow = crew.All.Count;
+            Signal(t, "roster-low-checked");
+            t.Report("joinerScuttlersAfterBigRoster", afterBig);
+            t.Report("joinerScuttlersAfterLowIdRoster", afterLow);
+            t.Report("oversizedRosterIgnored", bigIgnored);
+            t.Report("outOfRangeIdIgnored", lowIgnored);
+            t.Report("scuttlerCountUnchanged", start && afterBig == 1 && afterLow == 1);
         }
 
         // Host: the Scuttler's position while it walks on its own (free, not held), for the joiner's gap check.

@@ -399,7 +399,9 @@ namespace Shipfaced.Game
     // (ScuttlerStateMsg); a joiner hears both on join. A window leaving a session removes its Scuttlers.
     public sealed class ScuttlerCrew : MonoBehaviour
     {
-        const int FirstId = 10000;   // Scuttler prop ids, far above the scene's props; a new id for every spawn
+        // Scuttler prop ids, far above the scene's props; a new id for every spawn. A client ignores ids outside the range.
+        public const int FirstId = 10000, LastId = FirstId + 1000000;
+        public static bool IsScuttlerId(int id) => id >= FirstId && id <= LastId;
 
         public static ScuttlerCrew Instance { get; private set; }
 
@@ -478,7 +480,7 @@ namespace Shipfaced.Game
         public void HostSpawn(int n)
         {
             if (!Simulating) return;
-            count = Mathf.Max(0, n);
+            count = Mathf.Clamp(n, 0, ScuttlerBrain.MaxCount);
             RemoveAll();
             var crates = CratesOnDeck();
             for (int i = 0; i < count; i++)
@@ -570,17 +572,20 @@ namespace Shipfaced.Game
 
         void ClientOnRoster(ScuttlerRosterMsg m)
         {
-            if (Session.IsHost || m.Props == null || m.At == null || m.Props.Length != m.At.Length) return;
-            var keep = new HashSet<int>(m.Props);
+            // The host is trusted, but a corrupt or mismatched message must not allocate without bound: a roster longer than
+            // MaxCount is ignored, so are ids outside the Scuttler range, and this window never holds more than MaxCount.
+            if (Session.IsHost || m.Props == null || m.At == null || m.Props.Length != m.At.Length || m.Props.Length > ScuttlerBrain.MaxCount) return;
+            var keep = new HashSet<int>();
+            foreach (int id in m.Props) if (IsScuttlerId(id)) keep.Add(id);
             for (int i = crew.Count - 1; i >= 0; i--)
             {
                 if (crew[i] != null && keep.Contains(crew[i].Prop.Id)) continue;
                 Remove(crew[i]);
                 crew.RemoveAt(i);
             }
-            for (int i = 0; i < m.Props.Length; i++)
+            for (int i = 0; i < m.Props.Length && crew.Count < ScuttlerBrain.MaxCount; i++)
             {
-                if (ById(m.Props[i]) != null) continue;
+                if (!IsScuttlerId(m.Props[i]) || ById(m.Props[i]) != null) continue;
                 Vector3 at = PeerFinite(m.At[i]) ? m.At[i] : Dinghy.Spawn;
                 var s = Scuttler.Create(this, Props, Material, m.Props[i], at, false);
                 if (s != null) crew.Add(s);

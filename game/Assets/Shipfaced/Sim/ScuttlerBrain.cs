@@ -11,6 +11,8 @@ namespace Shipfaced.Sim
     {
         public const float WindUpSeconds = 1.5f, RestMin = 20f, RestMax = 30f, SwimBackSeconds = 30f;
         public const float JamSeconds = HullModel.JamScuttlerSeconds;
+        // The most Scuttlers aboard at once; a client never holds more, whatever a roster message says.
+        public const int MaxCount = 8;
 
         // Prefers, in order: an unfixed site that is not yet Large, then any fixed site, then any site; at random within
         // the first group that has one. -1 only when sites is empty.
@@ -22,8 +24,8 @@ namespace Shipfaced.Sim
             return pick >= 0 ? pick : sites[rng.Next(sites.Count)].Id;
         }
 
-        // 1 for 1 to 2 players, 2 for 3 to 6.
-        public static int CountFor(int players) => players >= 3 ? 2 : 1;
+        // 1 for 1 to 2 players, 2 for 3 to 6; never more than MaxCount.
+        public static int CountFor(int players) => System.Math.Min(MaxCount, players >= 3 ? 2 : 1);
 
         static int PickWhere(IReadOnlyList<HoleSite> sites, System.Random rng, System.Func<HoleSite, bool> ok)
         {
