@@ -12,7 +12,7 @@ namespace Shipfaced.Game
     // scuttler-two (pair): two Scuttlers at once, seed 7, the short rest, 40 s under way. They never claim the same site while
     // another is free, never hide at the same spot, punch at least 4 times between them, and the second cannot be jammed into
     // the hole the first plugs. The first four targets are fixed by the seed (sameSeedSameFirstTargets). The joiner tracks
-    // both within 0.5 m of the host.
+    // both within 0.75 m of the host.
     sealed partial class FixScenarios
     {
         const int TwoSeed = 7;
@@ -70,7 +70,9 @@ namespace Shipfaced.Game
                 fewest = Mathf.Min(fewest, matched);
             }
             t.Report("bothScuttlersTracked", haveBoth && fewest >= 20);
-            t.Report("scuttlerPositionGapM", haveBoth && fewest > 0 ? worst : float.NaN, 0f, 0.5f);
+            // 0.75 m: a walker at 1.6 m/s with 30 Hz state and client smoothing can trail about half a metre; an unsynced one
+            // reads metres (controller ruling, Task 11).
+            t.Report("scuttlerPositionGapM", haveBoth && fewest > 0 ? worst : float.NaN, 0f, 0.75f);
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
             yield return LeaveSession();
         }

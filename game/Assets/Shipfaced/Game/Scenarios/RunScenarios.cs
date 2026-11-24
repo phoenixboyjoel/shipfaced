@@ -14,13 +14,15 @@ namespace Shipfaced.Game
     // menu and the scenario presses its buttons and keys through the same calls the screens make).
     //   full-run (pair):            the voyage is shortened to 40 s (RunFlow.FastVoyage, what -fast sets). Both ready at the
     //                               dock, the host casts off, opens site 0 fully and tapes site 1 with a tape roll. The joiner
+    //                               bungs site 2 with a bung (single use: the tool is used up and destroyed in every window),
     //                               leaves 10 s in, is refused while the voyage is under way, and retries until it is let in
     //                               at the dock. Arrival and the payout on the host; Sail Again resets everything; a second
-    //                               voyage with both players where the host floods past the line and the boat sinks; a last
-    //                               Sail Again that the joiner checks from its side.
+    //                               voyage with both players where the joiner bungs a hole with the rebuilt bung (used up
+    //                               again) while the host floods past the line and the boat sinks; a last Sail Again that the
+    //                               joiner checks from its side, the rebuilt bung included (it picks it up).
     //   session-end-clean (pair):   a first fast voyage arrives and pays (so the purse is not zero), then mid-way through
-    //                               the second, a crate jammed in a hole, a crate floating, a bucket full (held by the host)
-    //                               and the joiner holding a tape roll; the host quits. The joiner checks its clean slate,
+    //                               the second, a bung used up, a crate jammed in a hole, a crate floating, a bucket full
+    //                               (held by the host) and the joiner holding a tape roll; the host quits. The joiner checks its clean slate,
     //                               then hosts a session of its own in the same process and casts off.
     //   menu-look (single window):  screenshots of the menu, the settings panel, the dock with the ready line, the voyage HUD
     //                               and the payout after a short fast voyage with one taped and one open hole.
@@ -140,6 +142,28 @@ namespace Shipfaced.Game
             return true;
         }
 
+        // The used-up tool built again: registered under its old id, the same object in the loose list, at its spawn, free,
+        // with a fresh tool's single use.
+        bool RebuiltAtSpawn(int id, out string why)
+        {
+            NetProp p = Registered(id);
+            why = p == null ? "id " + id + " not registered" : id >= loose.Count || loose[id] != p ? "loose list does not hold it"
+                : p.Tool == null || p.Tool.UsesLeft != ToolRules.StartingUses(p.Tool.Kind) ? "uses " + (p.Tool != null ? p.Tool.UsesLeft : -1)
+                : p.Mode != PropMode.Free || p.Holder != -1 ? "mode " + p.Mode + " holder " + p.Holder
+                : Vector3.Distance(p.Body.position, spawns[id]) > SpawnToleranceM ? F(Vector3.Distance(p.Body.position, spawns[id])) + " m from spawn" : "";
+            return why == "";
+        }
+
+        // The prop PropSync has registered under this id in this window, or null.
+        NetProp Registered(int id)
+        {
+            foreach (var p in props.All) if (p != null && p.Id == id) return p;
+            return null;
+        }
+
+        // Gone in this window: unregistered, and its object destroyed.
+        bool ToolGone(int id) => Registered(id) == null && (id >= loose.Count || loose[id] == null);
+
         bool AtSpawn(PlayerController pc) =>
             !pc.Swimming && new Vector2(pc.transform.position.x - Dinghy.Spawn.x, pc.transform.position.z - Dinghy.Spawn.z).magnitude < 0.5f;
 
@@ -219,14 +243,29 @@ namespace Shipfaced.Game
                 if (sim.Hull.Flood01 > 0.4f && !sim.Hull.PastTheLine) sim.HostBail((sim.Hull.Flood01 - 0.3f) * HullModel.CapacityLitres);
             }));
 
-            // Open site 0 fully; tape site 1 with a tape roll (the host's own stagger off, a local comfort setting).
+            // Open site 0 fully; bung site 2 with bung 0 (its single use: the tool is gone afterwards); tape site 1 with a tape
+            // roll (the host's own stagger off, a local comfort setting).
             GameSettings.SloshExaggeration = 0f;
             for (int h = 0; h < 3; h++) sim.HostHit(0);
             sim.HostHit(1);
             sim.HostHit(1);
+            sim.HostHit(2);
+            sim.HostHit(2);
             t.Report("site0Large", sim.Hull.Sites[0].State == HoleState.Large && sim.Hull.Sites[0].Leaking);
-            NetProp tape = fix.Tool(ToolKind.TapeRoll, 0);
+            NetProp bung = fix.Tool(ToolKind.Bung, 0);
+            int bungId = bung.Id;
             bool grabbed = false;
+            yield return fix.Grab(bung, g => grabbed = g);
+            yield return fix.StandAt(2, FixScenarios.WorkSpot[2]);
+            carry.UseHeld = true;
+            yield return AutoTest.Until(() => sim.Hull.Sites[2].Fix == FixKind.Bung, 10f);
+            carry.UseHeld = false;
+            yield return AutoTest.Until(() => ToolGone(bungId), 2f);
+            bool bungUsedUp = grabbed && sim.Hull.Sites[2].Fix == FixKind.Bung && ToolGone(bungId);
+            t.Report("bungedSite2", bungUsedUp);
+            FixScenarios.Signal(t, "bung-used", bungId.ToString(CultureInfo.InvariantCulture));
+            NetProp tape = fix.Tool(ToolKind.TapeRoll, 0);
+            grabbed = false;
             yield return fix.Grab(tape, g => grabbed = g);
             yield return fix.StandAt(1, FixScenarios.WorkSpot[1]);
             carry.UseHeld = true;
@@ -254,7 +293,16 @@ namespace Shipfaced.Game
             // Arrival: the payout this window shows against Payout.Assess at the moment of arrival.
             bool haveExpected = false;
             ConditionReport expected = default;
-            Action<VoyagePhase> onPhase = ph => { if (ph == VoyagePhase.Arrived) { expected = Payout.Assess(sim.Hull); haveExpected = true; } };
+            float floodAtArrival = float.NaN, arrivedAt = 0f;
+            Action<VoyagePhase> onPhase = ph =>
+            {
+                if (ph != VoyagePhase.Arrived) return;
+                expected = Payout.Assess(sim.Hull);
+                haveExpected = true;
+                floodAtArrival = sim.Hull.Flood01;
+                arrivedAt = Time.realtimeSinceStartup;
+                watching = false;   // nobody bails from here on
+            };
             sim.PhaseChanged += onPhase;
             yield return AutoTest.Until(() => Phase != VoyagePhase.Sailing, 60f);
             sim.PhaseChanged -= onPhase;
@@ -272,10 +320,18 @@ namespace Shipfaced.Game
             t.Report("purseAfter", run.Purse, pay, pay);
             t.Report("payoutShowsPurse", run.Payout.HasValue && run.Payout.Value.Purse == pay && run.Payout.Value.Pay == pay);
             yield return t.Shot("payout-arrived");
-            yield return new WaitForSeconds(2f);
+
+            // The delivered boat rests: an open hole and nobody bailing, yet neither the flood nor the payout moves for 3 s.
+            // (The joiner has left by now, so only this window's payout is read.)
+            string numbersAtArrival = Numbers(payout.Numbers);
+            bool hadOpenHole = sim.Hull.Sites[0].Leaking;
+            yield return new WaitForSeconds(Mathf.Max(0f, arrivedAt + 3f - Time.realtimeSinceStartup));
+            t.Report("floodChangeAfterArrival", Mathf.Abs(sim.Hull.Flood01 - floodAtArrival));
+            t.Report("hullRestsAfterArrival", hadOpenHole && Mathf.Abs(sim.Hull.Flood01 - floodAtArrival) <= 0.001f
+                && numbersAtArrival.Length > 0 && Numbers(payout.Numbers) == numbersAtArrival && Phase == VoyagePhase.Arrived);
 
             // Sail Again.
-            watching = false;
+            bool goneBeforeReset = ToolGone(bungId);
             run.HostSailAgain();
             yield return new WaitForSeconds(0.6f);
             t.Report("sailAgainResetHull", Phase == VoyagePhase.Dock && HullFresh() && !payout.Visible);
@@ -285,6 +341,9 @@ namespace Shipfaced.Game
             t.Report("toolUsesRestored", ToolsFull() && BucketsEmpty());
             t.Report("playersBackAtSpawn", AtSpawn(player));
             t.Report("dockReopened", session.AcceptingJoins && Mathf.Abs(sim.SeaIntensity - RunFlow.DockIntensity) < 1e-4f && crew.All.Count == 0);
+            t.Report("usedUpToolDestroyedDuringVoyage", bungUsedUp && goneBeforeReset);
+            bool rebuilt1 = RebuiltAtSpawn(bungId, out string whyNot);
+            if (!rebuilt1) Debug.Log("full-run: bung not rebuilt after Sail Again: " + whyNot);
 
             // Voyage two, with the joiner back.
             yield return AutoTest.Until(() => session.PlayerIds.Count >= 2, 60f);
@@ -297,10 +356,14 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 3f);
             t.Report("sailingAgain", Phase == VoyagePhase.Sailing);
             int purseBefore = run.Purse;
+            sim.HostHit(2);   // for the joiner to bung with the rebuilt bung
+            sim.HostHit(2);
             sim.HostAddWater(HullModel.LineAt * HullModel.CapacityLitres + 10f);
             t.Report("pastTheLine", sim.Hull.PastTheLine);
             yield return new WaitForSeconds(1f);
             yield return t.Shot("hud-past-line");
+            yield return AutoTest.Until(() => sim.Hull.Sites[2].Fix == FixKind.Bung && ToolGone(bungId), 20f);
+            bool fixedWithRebuilt = sim.Hull.Sites[2].Fix == FixKind.Bung && ToolGone(bungId) && FixScenarios.HasSignal(t, "joiner-bunging");
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sunk, 40f);
             t.Report("sunk", Phase == VoyagePhase.Sunk);
             yield return AutoTest.Until(() => payout.Visible, RunFlow.SunkPayoutDelaySeconds + 3f);
@@ -319,7 +382,12 @@ namespace Shipfaced.Game
 
             // A last Sail Again, which the joiner checks from its side.
             run.HostSailAgain();
-            yield return FixScenarios.WaitSignal(t, "joiner-done", 20f);
+            yield return new WaitForSeconds(0.6f);
+            bool rebuilt2 = RebuiltAtSpawn(bungId, out whyNot);
+            if (!rebuilt2) Debug.Log("full-run: bung not rebuilt after the last Sail Again: " + whyNot);
+            t.Report("usedUpToolRebuiltOnHost", rebuilt1 && rebuilt2);
+            yield return FixScenarios.WaitSignal(t, "joiner-done", 25f);
+            t.Report("rebuiltToolFixesAHole", fixedWithRebuilt && FixScenarios.HasSignal(t, "joiner-bunged"));
             t.Report("joinerFinished", FixScenarios.HasSignal(t, "joiner-done"));
         }
 
@@ -345,6 +413,7 @@ namespace Shipfaced.Game
         IEnumerator FullRunJoiner(AutoTest t)
         {
             var sim = Sim;
+            int bungId = fix.Tool(ToolKind.Bung, 0).Id;   // before anyone uses it
             yield return JoinUntilIn(30f, 3f);
             t.Report("connected", session.InSession);
             if (!session.InSession) yield break;
@@ -369,7 +438,12 @@ namespace Shipfaced.Game
             t.Report("hudShowsProgress", hud.ProgressShown && hud.DisplayedProgress > 0f);
             FixScenarios.Signal(t, "joiner-progress", hud.LastDrawnAt.ToString(CultureInfo.InvariantCulture) + " " + F(hud.DisplayedProgress));
 
-            // Leave 10 s in, then try to come back while the voyage is under way.
+            // The host's bung is used up in this window too, before it leaves.
+            yield return FixScenarios.WaitSignal(t, "bung-used", 20f);
+            yield return AutoTest.Until(() => ToolGone(bungId), 3f);
+            bool sawGone1 = FixScenarios.HasSignal(t, "bung-used") && ToolGone(bungId);
+
+            // Leave 10 s in (or once the bung is gone, if later), then try to come back while the voyage is under way.
             yield return new WaitForSeconds(Mathf.Max(0f, 10f - (Time.realtimeSinceStartup - sailedAt)));
             run.Leave();
             yield return AutoTest.Until(() => !session.InSession && !session.IsClient && menu.Visible, 5f);
@@ -394,10 +468,36 @@ namespace Shipfaced.Game
             if (!session.InSession) yield break;
             run.RequestReady(true);
 
+            // Voyage two: bung site 2 with the rebuilt bung (same id) while the boat floods and sinks.
+            GameSettings.SloshExaggeration = 0f;
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 30f);
+            yield return AutoTest.Until(() => sim.Hull.Sites[2].Leaking, 5f);
+            NetProp rebuiltBung = fix.Tool(ToolKind.Bung, 0);
+            bool sameId = rebuiltBung != null && rebuiltBung.Id == bungId && rebuiltBung.Tool.UsesLeft == 1;
+            bool gotBung = false;
+            if (sameId) yield return fix.Grab(rebuiltBung, g => gotBung = g);
+            if (gotBung) FixScenarios.Signal(t, "joiner-bunging");
+            yield return fix.StandAt(2, FixScenarios.WorkSpot[2]);
+            carry.UseHeld = true;
+            yield return AutoTest.Until(() => sim.Hull.Sites[2].Fix == FixKind.Bung, 10f);
+            carry.UseHeld = false;
+            yield return AutoTest.Until(() => ToolGone(bungId), 3f);
+            bool bunged = sameId && gotBung && sim.Hull.Sites[2].Fix == FixKind.Bung && ToolGone(bungId);
+            t.Report("rebuiltToolFixesAHole", bunged);
+            t.Report("usedUpToolDestroyedDuringVoyage", sawGone1 && bunged);
+            if (bunged) FixScenarios.Signal(t, "joiner-bunged");
+
+            // Any Scuttler roster naming a Scuttler from the payout on (the crew still floats there) to the end: Sail Again
+            // must not create one, even for a moment.
+            int rostersWithScuttlers = 0;
+            bool watchRosters = false;
+            session.OnClient<ScuttlerRosterMsg>(m => { if (watchRosters && m.Props != null && m.Props.Length > 0) rostersWithScuttlers++; });
+
             // Voyage two sinks.
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sunk, 60f);
             yield return AutoTest.Until(() => payout.Visible, RunFlow.SunkPayoutDelaySeconds + 3f);
             t.Report("payoutShownOnJoiner", payout.Visible && run.Payout.HasValue);
+            watchRosters = true;
             t.Report("sunkPaysZero", run.Payout.HasValue && run.Payout.Value.Sunk && run.Payout.Value.Pay == 0);
             yield return AutoTest.Until(() => player.Swimming, 3f);
             t.Report("playersSwimmingAfterSink", player.Swimming);
@@ -409,12 +509,24 @@ namespace Shipfaced.Game
 
             // The host's last Sail Again, seen from here.
             yield return AutoTest.Until(() => Phase == VoyagePhase.Dock, 20f);
-            yield return new WaitForSeconds(1.2f);
+            bool noneAtDock = true;
+            for (float end = Time.realtimeSinceStartup + 1.2f; Time.realtimeSinceStartup < end;) { noneAtDock &= crew.All.Count == 0; yield return null; }
             bool atSpawn = PropsAtSpawn(out string why);
             if (!atSpawn) Debug.Log("full-run: joiner props not at spawn after Sail Again: " + why);
             t.Report("propsBackAtSpawnOnJoiner", atSpawn);
             t.Report("toolsAndBucketsResetOnJoiner", ToolsFull() && BucketsEmpty());
             t.Report("playersBackAtSpawn", AtSpawn(player) && !payout.Visible && HullFresh());
+
+            // The bung, used up again in voyage two, rebuilt here by the host's reset: same id, at spawn, one use, and it
+            // can be picked up.
+            bool rebuilt = RebuiltAtSpawn(bungId, out string whyNot);
+            if (!rebuilt) Debug.Log("full-run: joiner bung not rebuilt after Sail Again: " + whyNot);
+            bool grabbedRebuilt = false;
+            if (rebuilt) yield return fix.Grab(Registered(bungId), g => grabbedRebuilt = g);
+            t.Report("usedUpToolRebuiltOnJoiner", rebuilt && grabbedRebuilt);
+            if (grabbedRebuilt) carry.Drop();
+            noneAtDock &= crew.All.Count == 0;
+            t.Report("noScuttlerSpawnBurstOnSailAgain", noneAtDock && rostersWithScuttlers == 0);
             FixScenarios.Signal(t, "joiner-done");
         }
 
@@ -452,11 +564,24 @@ namespace Shipfaced.Game
             t.Report("sailing", Phase == VoyagePhase.Sailing);
             GameSettings.SloshExaggeration = 0f;
 
+            // A bung used up on site 2.
+            sim.HostHit(2);
+            sim.HostHit(2);
+            NetProp bung = fix.Tool(ToolKind.Bung, 0);
+            int bungId = bung.Id;
+            bool grabbed = false;
+            yield return fix.Grab(bung, g => grabbed = g);
+            yield return fix.StandAt(2, FixScenarios.WorkSpot[2]);
+            carry.UseHeld = true;
+            yield return AutoTest.Until(() => sim.Hull.Sites[2].Fix == FixKind.Bung, 10f);
+            carry.UseHeld = false;
+            yield return AutoTest.Until(() => ToolGone(bungId), 2f);
+            bool bungGone = grabbed && ToolGone(bungId);
+
             // A crate jammed into site 0.
             sim.HostHit(0);
             sim.HostHit(0);
             NetProp crate0 = fix.Crate(0);
-            bool grabbed = false;
             yield return fix.Grab(crate0, g => grabbed = g);
             yield return fix.StandAt(0, FixScenarios.WorkSpot[0]);
             carry.PressUse();
@@ -479,7 +604,7 @@ namespace Shipfaced.Game
 
             yield return FixScenarios.WaitSignal(t, "joiner-holding", 30f);
             NetProp tape = fix.Tool(ToolKind.TapeRoll, 0);
-            bool ready = sim.Hull.Sites[0].Fix == FixKind.Jam && crate0.Mode == PropMode.Jammed && crate1.Floating
+            bool ready = bungGone && sim.Hull.Sites[0].Fix == FixKind.Jam && crate0.Mode == PropMode.Jammed && crate1.Floating
                 && bucket.Bucket.Litres > 0f && bucket.Holder == NetSession.HostId && tape.Holder == joiner && Phase == VoyagePhase.Sailing;
             t.Report("setupBeforeQuit", ready);
             yield return t.Shot("before-quit");
@@ -490,6 +615,7 @@ namespace Shipfaced.Game
         IEnumerator SessionEndJoiner(AutoTest t)
         {
             var sim = Sim;
+            int bungId = fix.Tool(ToolKind.Bung, 0).Id;   // before anyone uses it
             yield return JoinUntilIn(30f, 3f);
             t.Report("connected", session.InSession);
             if (!session.InSession) yield break;
@@ -507,6 +633,8 @@ namespace Shipfaced.Game
             // Mirror state seen before the quit, so the cleanup has something to clean.
             yield return AutoTest.Until(() => sim.Hull.Sites[0].Fix == FixKind.Jam && fix.Crate(1).Floating && sim.Hull.Flood01 > 0f, 30f);
             bool sawDirty = sim.Hull.Sites[0].Fix == FixKind.Jam && fix.Crate(1).Floating && sim.Hull.Flood01 > 0f && run.Purse > 0;
+            yield return AutoTest.Until(() => ToolGone(bungId) || !session.InSession, 10f);
+            bool sawBungGone = ToolGone(bungId) && session.InSession;
             yield return AutoTest.Until(() => !session.InSession, 40f);
             yield return null;
             yield return new WaitForSeconds(0.5f);
@@ -526,6 +654,9 @@ namespace Shipfaced.Game
             t.Report("noScuttlers", crew.All.Count == 0 && GameObject.Find("Scuttler" + ScuttlerCrew.FirstId) == null);
             t.Report("purseZero", run.Purse == 0 && run.VoyagesDone == 0 && !run.Payout.HasValue);
             t.Report("sawMidVoyageStateBeforeQuit", sawDirty);
+            bool bungBack = RebuiltAtSpawn(bungId, out string whyNot);
+            if (!bungBack) Debug.Log("session-end-clean: bung not back after the session ended: " + whyNot);
+            t.Report("usedUpToolBackAfterSessionEnd", sawBungGone && bungBack);
 
             // Host a new session in the same process and cast off.
             menu.Host();
