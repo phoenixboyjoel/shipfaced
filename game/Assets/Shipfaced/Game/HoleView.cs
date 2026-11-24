@@ -15,10 +15,12 @@ namespace Shipfaced.Game
         public int Site;
 
         const float SmallDiameter = 0.24f, LargeDiameter = 0.44f;
+        const float LargeMarkerScale = 1.6f;   // a fix marker on a Large hole grows across the surface so it covers the disc
         const float BarWidth = 0.5f, BarHeight = 0.06f, BarAboveM = 0.55f;
 
         Transform hole, crack, jet, bar, barFill;
         readonly GameObject[] markers = new GameObject[(int)FixKind.Plank + 1];
+        readonly Vector3[] markerScale = new Vector3[(int)FixKind.Plank + 1];
         float jetPhase;
         bool built;
 
@@ -53,6 +55,7 @@ namespace Shipfaced.Game
             markers[(int)FixKind.Bung] = Part(PrimitiveType.Cylinder, "FixBung", Load("Bung"), transform, new Vector3(0f, 0.04f, 0f), new Vector3(0.2f, 0.04f, 0.2f)).gameObject;
             markers[(int)FixKind.Plank] = Part(PrimitiveType.Cube, "FixPlank", Load("Plank"), transform, new Vector3(0f, 0.02f, 0f), new Vector3(0.75f, 0.04f, 0.3f)).gameObject;
             markers[(int)FixKind.Jam] = Part(PrimitiveType.Cylinder, "FixJam", Load("Marker"), transform, new Vector3(0f, 0.003f, 0f), new Vector3(0.7f, 0.003f, 0.7f)).gameObject;
+            for (int k = 0; k < markers.Length; k++) if (markers[k] != null) markerScale[k] = markers[k].transform.localScale;
 
             // Progress bar: its own unrotated object above the site, turned toward the camera each frame.
             bar = new GameObject("Progress" + Site).transform;
@@ -92,8 +95,14 @@ namespace Shipfaced.Game
                 jet.localPosition = new Vector3(0f, len * 0.5f, 0f);
             }
 
+            float grow = s != null && s.State == HoleState.Large ? LargeMarkerScale : 1f;
             for (int k = 0; k < markers.Length; k++)
-                if (markers[k] != null && markers[k].activeSelf != (s != null && (int)s.Fix == k)) markers[k].SetActive(!markers[k].activeSelf);
+            {
+                if (markers[k] == null) continue;
+                bool on = s != null && (int)s.Fix == k;
+                if (markers[k].activeSelf != on) markers[k].SetActive(on);
+                if (on) markers[k].transform.localScale = Vector3.Scale(markerScale[k], new Vector3(grow, 1f, grow));
+            }
 
             float progress = sim != null ? Mathf.Clamp01(sim.FixProgress01(Site)) : 0f;
             SetActive(bar, progress > 0f);

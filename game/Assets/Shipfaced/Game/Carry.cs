@@ -154,8 +154,15 @@ namespace Shipfaced.Game
             NetProp held = Held;
             if (s.Fix == FixKind.Jam) return held == null ? "E: pull it out" : "";
             if (!s.Leaking) return "";
-            if (held == null) return "Hold E: help fix it";
+            // Say what the host will actually do: help someone else's fix, refuse a fix the hole does not take, or fix.
+            var session = NetSession.Instance;
+            int fixer = sim.FixerOf(site);
+            bool someoneElse = fixer != -1 && (session == null || fixer != session.LocalId);
+            if (held == null) return someoneElse ? "Hold E: help" : "Bring a tool to fix this hole";
             if (!IsTool(held)) return "E: jam it in";
+            if (someoneElse) return "Hold E: help";
+            FixKind kind = ToolRules.FixFor(held.Tool.Kind);
+            if (!sim.Hull.CanApplyFix(site, kind)) return kind == FixKind.Bung && s.State == HoleState.Large ? "Too big for a bung" : "";
             return "Hold E: fix it (" + held.Tool.Kind + ")";
         }
 

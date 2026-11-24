@@ -17,10 +17,9 @@ namespace Shipfaced.Game
     //   fix-abandon:    the joiner starts a plank and leaves the session at 50%.
     //   fix-bad-input:  the joiner sends fix requests straight through NetSession.ToHost that must all be refused, then
     //                   one that must be accepted (the control).
-    //   carry-fling:    the joiner's held crate jumps 5.15 m in one pose update, through a bung on the floor (what a lag
-    //                   burst looks like to the host); the host's copy must not outrun PropSync.MaxHeldSpeed or fling it.
+    //   carry-fling:    a prop-sync test that needs the dinghy and these helpers; in FixScenarios.CarryFling.cs.
     // The two windows hand over through small files in the selftest folder (unity.ps1 empties it before each run).
-    sealed class FixScenarios
+    sealed partial class FixScenarios
     {
         public const string Scene = DinghyScenarios.Scene;
 
@@ -426,6 +425,37 @@ namespace Shipfaced.Game
             t.Report("unjamWithEmptyHands", hostJammed && pulled && crate2.Mode == PropMode.Free && SiteOf(1).Leaking
                 && !crate2.Body.isKinematic && carry.Fixes.JammedPropAt(1) == -1);
 
+            // Jam-slot changes inside one frame (messages arrive between physics steps): un-jam then jam, and hit then jam,
+            // each within one frame on site 1. The prop already parked there must come back both times.
+            NetProp a = crate2, b = crate;   // both lie by site 1 now
+            yield return Grab(a, g => grabbed = g);
+            yield return StandAt(1, WorkSpot[1]);
+            yield return null;
+            carry.PressUse();
+            yield return AutoTest.Until(() => carry.Fixes.JammedPropAt(1) == a.Id && SiteOf(1).Fix == FixKind.Jam, 1f);
+            bool aJammed = grabbed && carry.Fixes.JammedPropAt(1) == a.Id;
+            // One frame: pull A out with empty hands, pick up B, jam B (the host's own requests are handled at once).
+            carry.Fixes.RequestUse(1);
+            props.RequestGrab(b);
+            bool heldB = carry.Held == b;
+            carry.Fixes.RequestUse(1);
+            yield return new WaitForSeconds(0.3f);
+            t.Report("doubleJamReturnsFirstProp", aJammed && heldB && a.Mode == PropMode.Free && !a.Body.isKinematic
+                && carry.Fixes.JammedPropAt(1) == b.Id && b.Mode == PropMode.Jammed && SiteOf(1).Fix == FixKind.Jam);
+            // One frame: pick up A, knock B's jam loose with a hit, jam A.
+            props.RequestGrab(a);
+            bool heldA = carry.Held == a;
+            sim.HostHit(1);
+            carry.Fixes.RequestUse(1);
+            yield return new WaitForSeconds(0.3f);
+            t.Report("hitThenJamReturnsFirstProp", heldA && b.Mode == PropMode.Free && !b.Body.isKinematic
+                && carry.Fixes.JammedPropAt(1) == a.Id && a.Mode == PropMode.Jammed && SiteOf(1).Fix == FixKind.Jam);
+            t.Report("jamInvariantHolds", JamInvariant());
+            // Pull A out again, leaving site 1 leaking (Small) for the bung.
+            carry.Fixes.RequestUse(1);
+            yield return AutoTest.Until(() => a.Mode == PropMode.Free, 1f);
+            yield return new WaitForSeconds(0.3f);
+
             // A bung in site 1 (5 s), which uses the bung up.
             NetProp bung = Tool(ToolKind.Bung, 0);
             yield return Grab(bung, g => grabbed = g);
@@ -503,6 +533,27 @@ namespace Shipfaced.Game
             player.LookAt(new Vector3(0f, 0f, 0.4f));
             yield return new WaitForSeconds(0.6f);
             yield return t.Shot("fixed");
+        }
+
+        // Every site has a parked prop exactly when its fix is Jam, that prop is in the Jammed state, and no prop is Jammed
+        // without being some site's parked prop.
+        bool JamInvariant()
+        {
+            var fixes = carry.Fixes;
+            for (int i = 0; i < Sim.Hull.Sites.Count; i++)
+            {
+                int id = fixes.JammedPropAt(i);
+                if ((id != -1) != (SiteOf(i).Fix == FixKind.Jam)) return false;
+                if (id != -1 && !loose.Exists(p => p != null && p.Id == id && p.Mode == PropMode.Jammed)) return false;
+            }
+            foreach (var p in loose)
+            {
+                if (p == null || p.Mode != PropMode.Jammed) continue;
+                bool parked = false;
+                for (int i = 0; i < Sim.Hull.Sites.Count; i++) parked |= fixes.JammedPropAt(i) == p.Id;
+                if (!parked) return false;
+            }
+            return true;
         }
 
         // Host: a free prop back at its spawn point, at rest.
@@ -583,7 +634,19 @@ namespace Shipfaced.Game
         // the "claimed tool" case is a hold request from a player the host knows holds nothing.
 
         static readonly int[] Sites01 = { 0, 1 };
-        static readonly string[] BadPhases = { "far", "dry", "badid", "claim" };
+        static readonly int[] Sites013 = { 0, 1, 3 };
+        // In the order the joiner runs them (the host takes the last one signalled as current).
+        static readonly string[] BadPhases = { "far", "dry", "badid", "claim", "farunjam", "farjam", "intactjam" };
+        static readonly Vector3 FarFromSite1 = new(-1.1f, 0.1f, 1.75f), FarFromSite3 = new(-1.0f, 0.1f, -2.2f);
+
+        IEnumerator SendUses(int site, float seconds)
+        {
+            for (float end = Time.realtimeSinceStartup + seconds; Time.realtimeSinceStartup < end;)
+            {
+                session.ToHost(new SiteUseMsg { Site = site }, true);
+                yield return new WaitForSeconds(0.1f);
+            }
+        }
 
         IEnumerator SendHolds(int site, float seconds, bool alsoUse = false)
         {
@@ -603,6 +666,7 @@ namespace Shipfaced.Game
             bool ready = false;
             yield return JoinerSetup(t, Sites01, r => ready = r);
             if (!ready) { yield return LeaveSession(); yield break; }
+            yield return WaitSignal(t, "host-ready", 20f);   // the host has jammed a crate into site 3
             NetProp tape = Tool(ToolKind.TapeRoll, 0);
             bool grabbed = false;
             yield return Grab(tape, g => grabbed = g);
@@ -610,7 +674,7 @@ namespace Shipfaced.Game
 
             // Far: holding tape, at the far end of the boat from site 1 (on deck the boat is too small for 10 m).
             Signal(t, "far");
-            yield return StandAt(1, new Vector3(-1.1f, 0.1f, 1.75f));
+            yield return StandAt(1, FarFromSite1);
             yield return new WaitForSeconds(0.5f);
             t.Report("farDistanceM", Vector3.Distance(player.transform.position, SitePos(1)), FixSync.HostReachM + 0.3f, 100f);
             yield return SendHolds(1, 1.2f);
@@ -642,6 +706,30 @@ namespace Shipfaced.Game
             yield return new WaitForSeconds(0.3f);
             yield return SendHolds(0, 1.2f, true);
             yield return new WaitForSeconds(0.3f);
+
+            // Far un-jam: empty hands, out of reach of site 3, where the host has jammed a crate.
+            Signal(t, "farunjam");
+            yield return StandAt(3, FarFromSite3);
+            yield return new WaitForSeconds(0.5f);
+            t.Report("farUnjamDistanceM", Vector3.Distance(player.transform.position, SitePos(3)), FixSync.HostReachM + 0.3f, 100f);
+            yield return SendUses(3, 1.2f);
+
+            // Far jam: crate 0 in hand, out of reach of leaking site 1. Accepted, it would change the hull at once.
+            NetProp crate = Crate(0);
+            yield return Grab(crate, g => grabbed = g);
+            t.Report("grabbedCrate", grabbed);
+            Signal(t, "farjam");
+            yield return StandAt(1, FarFromSite1);
+            yield return new WaitForSeconds(0.5f);
+            yield return SendUses(1, 1.2f);
+
+            // Jam onto an intact site: crate in hand, in reach of site 2.
+            Signal(t, "intactjam");
+            yield return StandAt(2, WorkSpot[2]);
+            yield return new WaitForSeconds(0.5f);
+            yield return SendUses(2, 1.2f);
+            carry.Drop();
+            yield return new WaitForSeconds(0.4f);
 
             // Control: the same request with the tape in hand is accepted. Partway through, the joiner walks out of reach and
             // keeps sending (so only the distance check can stop the fix), then comes back and finishes.
@@ -687,13 +775,26 @@ namespace Shipfaced.Game
         IEnumerator FixBadInputHost(AutoTest t)
         {
             int joiner = -1;
-            yield return HostSetup(t, Sites01, j => joiner = j);
+            yield return HostSetup(t, Sites013, j => joiner = j);
             if (joiner <= 0) yield break;
             var sim = Sim;
+            // A crate jammed into site 3 by the host, for the joiner's out-of-reach un-jam.
+            NetProp jammedCrate = Crate(2);
+            bool grabbed = false;
+            yield return Grab(jammedCrate, g => grabbed = g);
+            yield return StandAt(3, WorkSpot[3]);
+            yield return null;
+            carry.PressUse();
+            yield return AutoTest.Until(() => SiteOf(3).Fix == FixKind.Jam, 2f);
+            t.Report("hostJammedSite3", grabbed && SiteOf(3).Fix == FixKind.Jam && carry.Fixes.JammedPropAt(3) == jammedCrate.Id);
+            player.TeleportToDeck(Dinghy.Spawn);
+            yield return new WaitForSeconds(0.3f);
             int n = sim.Hull.Sites.Count;
             var state0 = new HoleState[n];
             var fix0 = new FixKind[n];
-            for (int i = 0; i < n; i++) { state0[i] = SiteOf(i).State; fix0[i] = SiteOf(i).Fix; }
+            var jam0 = new int[n];
+            for (int i = 0; i < n; i++) { state0[i] = SiteOf(i).State; fix0[i] = SiteOf(i).Fix; jam0[i] = carry.Fixes.JammedPropAt(i); }
+            Signal(t, "host-ready");
 
             var violated = new Dictionary<string, bool>();
             var seen = new Dictionary<string, int>();
@@ -716,7 +817,7 @@ namespace Shipfaced.Game
                 {
                     seen[phase]++;
                     for (int i = 0; i < n; i++)
-                        if (sim.FixerOf(i) != -1 || sim.FixProgress01(i) != 0f || carry.Fixes.JammedPropAt(i) != -1) violated[phase] = true;
+                        if (sim.FixerOf(i) != -1 || sim.FixProgress01(i) != 0f || carry.Fixes.JammedPropAt(i) != jam0[i]) violated[phase] = true;
                 }
                 for (int i = 0; i < n; i++) hullUnchanged &= SiteOf(i).State == state0[i] && SiteOf(i).Fix == fix0[i];
                 yield return null;
@@ -727,6 +828,9 @@ namespace Shipfaced.Game
             t.Report("dryFixRefused", seen["dry"] > 30 && !violated["dry"]);
             t.Report("badSiteIdIgnored", seen["badid"] > 30 && !violated["badid"]);
             t.Report("claimedToolIgnored", seen["claim"] > 30 && !violated["claim"]);
+            t.Report("farUnjamRefused", seen["farunjam"] > 30 && !violated["farunjam"]);
+            t.Report("farJamRefused", seen["farjam"] > 30 && !violated["farjam"]);
+            t.Report("intactSiteJamRefused", seen["intactjam"] > 30 && !violated["intactjam"]);
             t.Report("hullUnchanged", HasSignal(t, "control") && hullUnchanged);
 
             // The control request is accepted, so the refusals above were the checks, not a dead pipe.
@@ -745,119 +849,6 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => SiteOf(0).Fix == FixKind.Tape, 6f);
             t.Report("controlFixAccepted", fixing && SiteOf(0).Fix == FixKind.Tape);
             yield return WaitForPlayerToLeave(joiner, 10f);
-        }
-
-        // ---- carry-fling -----------------------------------------------------------------------
-        // The joiner holds crate 0 at the stern, then its hold pose jumps 5.15 m diagonally to the bow in one update, through
-        // a bung resting mid-floor. Teleporting the joiner's body is not enough: the grabber's own hold spring is clamped to
-        // 12 m/s and the crate would follow at that speed. So the joiner moves the held crate's own body (and its hold point)
-        // in one step, which is exactly a pose burst as the host receives it.
-
-        static readonly Vector3 FlingFrom = new(-0.8f, 0.32f, -2.45f), FlingTo = new(0.8f, 0.32f, 2.45f);
-        static readonly Vector3 BystanderAt = new(0f, 0.08f, 0f);
-
-        IEnumerator CarryFling(AutoTest t)
-        {
-            if (t.IsHost) { yield return CarryFlingHost(t); yield break; }
-
-            bool ready = false;
-            yield return JoinerSetup(t, new int[0], r => ready = r);
-            if (!ready) { yield return LeaveSession(); yield break; }
-            yield return WaitSignal(t, "ready", 20f);
-            NetProp crate = Crate(0);
-            bool grabbed = false;
-            yield return Grab(crate, g => grabbed = g);
-            t.Report("grabbedCrate", grabbed);
-            var ownHold = props.LocalHoldPoint;
-            // Bring the crate to the start at a walking pace (a hold point that jumped there would drag it at the 12 m/s
-            // hold-spring speed past the bungs on the port side).
-            Vector3 hold = crate.Body.position, from = hold;
-            props.LocalHoldPoint = () => hold;
-            player.TeleportToDeck(new Vector3(1.0f, 0.1f, -1.0f));
-            player.LookAt(FlingFrom);
-            for (float k = 0f; k < 2f; k += Time.deltaTime)
-            {
-                hold = Vector3.Lerp(from, FlingFrom, k / 2f);
-                yield return null;
-            }
-            hold = FlingFrom;
-            yield return new WaitForSeconds(0.8f);
-            t.Report("crateAtStartM", Vector3.Distance(crate.Body.position, FlingFrom), 0f, 0.3f);
-            Signal(t, "armed");
-            yield return WaitSignal(t, "bystander-placed", 10f);
-            yield return new WaitForSeconds(0.3f);
-            yield return new WaitForFixedUpdate();
-            hold = FlingTo;
-            crate.Body.position = FlingTo;
-            crate.transform.position = FlingTo;
-            yield return new WaitForSeconds(1.5f);
-            t.Report("crateAtEndM", Vector3.Distance(crate.Body.position, FlingTo), 0f, 0.3f);
-            carry.Drop();
-            props.LocalHoldPoint = ownHold;
-            yield return new WaitForSeconds(0.5f);
-            Signal(t, "done");
-            yield return WaitSignal(t, "host-done", 10f);
-            yield return LeaveSession();
-        }
-
-        IEnumerator CarryFlingHost(AutoTest t)
-        {
-            int joiner = -1;
-            yield return HostSetup(t, new int[0], j => joiner = j);
-            if (joiner <= 0) yield break;
-            player.TeleportToDeck(new Vector3(1.0f, 0.1f, 0.5f));
-            // Clear the diagonal: the other two crates to the port bow, a bung alone in the middle of the floor.
-            Place(Crate(1), new Vector3(-1.0f, 0.3f, 1.95f));
-            Place(Crate(2), new Vector3(-1.0f, 0.3f, 1.2f));
-            yield return new WaitForSeconds(0.5f);
-            Signal(t, "ready");
-
-            // The bung goes down only once the crate is held at the start, so carrying it there cannot knock the bung away.
-            NetProp crate = Crate(0);
-            NetProp bung = Tool(ToolKind.Bung, 0);
-            yield return WaitSignal(t, "armed", 25f);
-            bool armed = HasSignal(t, "armed");
-            Place(bung, BystanderAt);
-            yield return new WaitForSeconds(0.4f);
-            float offset = bung != null ? Vector3.Distance(bung.Body.position, BystanderAt) : float.NaN;
-            t.Report("bystanderOffsetBeforeJumpM", offset);
-            t.Report("bystanderInPathBeforeJump", bung != null && bung.Mode == PropMode.Free && offset < 0.1f);
-            Signal(t, "bystander-placed");
-            Vector3 prev = crate.Body.position;
-            float heldPeak = 0f, bystanderPeak = 0f, crateTravel = 0f;
-            for (float end = Time.realtimeSinceStartup + 6f; armed && Time.realtimeSinceStartup < end && !HasSignal(t, "done");)
-            {
-                yield return new WaitForFixedUpdate();
-                Vector3 now = crate.Body.position;
-                if (crate.Holder == joiner)
-                {
-                    heldPeak = Mathf.Max(heldPeak, (now - prev).magnitude / Time.fixedDeltaTime);
-                    crateTravel = Mathf.Max(crateTravel, Vector3.Distance(now, FlingFrom));
-                }
-                prev = now;
-                if (bung != null && !bung.Body.isKinematic) bystanderPeak = Mathf.Max(bystanderPeak, bung.Body.linearVelocity.magnitude);
-            }
-            // The jump must really have reached the host, or the speed keys would pass by never seeing it.
-            t.Report("crateTravelledOnHostM", crateTravel, 4.5f, 6f);
-            t.Report("heldPropSpeedCapped", heldPeak, 0f, 15f);
-            // Up to 25: the capped crate itself hands a light prop about 14 m/s; uncapped it was 146 m/s or more.
-            t.Report("bystanderPeakSpeedMps", bystanderPeak, 0f, 25f);
-            t.Report("bystanderMovedM", bung != null ? Vector3.Distance(bung.Body.position, BystanderAt) : float.NaN);
-            yield return new WaitForSeconds(1.5f);
-            Vector3 b = bung != null ? bung.Body.position : Vector3.zero;
-            t.Report("bystanderStayedAboard", bung != null && bung.Mode == PropMode.Free && Dinghy.InFootprint(b) && b.y > -0.2f && b.y < 1f);
-            Signal(t, "host-done");
-            yield return WaitForPlayerToLeave(joiner, 10f);
-        }
-
-        // Host: a free prop placed at rest.
-        static void Place(NetProp p, Vector3 at)
-        {
-            if (p == null || p.Mode != PropMode.Free || p.Holder != -1) return;
-            p.Body.linearVelocity = Vector3.zero;
-            p.Body.angularVelocity = Vector3.zero;
-            p.Body.position = at;
-            p.Body.rotation = Quaternion.identity;
         }
     }
 }
