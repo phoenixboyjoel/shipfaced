@@ -101,11 +101,18 @@ namespace Shipfaced.Game
                 yield return AutoTest.Until(() => p == null || p.Mode == PropMode.Free, 3f);
                 yield return new WaitForSeconds(0.6f);
             }
-            for (int attempt = 0; attempt < 3 && !ok && p != null; attempt++)
+            // From the middle of the boat, then from the centre line, then the same from closer (a steeper look, over
+            // anything standing in front of it).
+            for (int attempt = 0; attempt < 4 && !ok && p != null; attempt++)
             {
+                if (carry.Held != null && carry.Held != p)
+                {
+                    carry.Drop(); // the ray hit something in front of it
+                    yield return new WaitForSeconds(0.4f);
+                }
                 Vector3 at = p.Body.position;
-                Vector3 dir = attempt == 1 ? new Vector3(-Mathf.Sign(at.x), 0f, 0f) : new Vector3(0f, 0f, at.z > 0f ? -1f : 1f);
-                Vector3 stand = at + dir * 1.1f;
+                Vector3 dir = attempt % 2 == 1 ? new Vector3(-Mathf.Sign(at.x), 0f, 0f) : new Vector3(0f, 0f, at.z > 0f ? -1f : 1f);
+                Vector3 stand = at + dir * (attempt < 2 ? 1.1f : 0.5f);
                 stand = new Vector3(Mathf.Clamp(stand.x, -1.05f, 1.05f), 0.1f, Mathf.Clamp(stand.z, -2.5f, 2.5f));
                 player.TeleportToDeck(stand);
                 yield return new WaitForSeconds(0.25f);
@@ -118,6 +125,7 @@ namespace Shipfaced.Game
                     Debug.Log("FixScenarios: grab of " + p.name + " at " + p.Body.position + " from " + stand + " failed (mode " + p.Mode
                         + ", holder " + p.Holder + ", held " + (carry.Held != null ? carry.Held.name : "nothing") + ")");
             }
+            if (!ok && carry.Held != null && carry.Held != p) carry.Drop();
             done(ok);
         }
 
@@ -309,8 +317,9 @@ namespace Shipfaced.Game
             if (joiner <= 0) yield break;
             var sim = Sim;
             int me = session.LocalId;
-            // The host runs at 30 frames a second, half its 60 Hz physics step, so progress counted per frame instead of
-            // per second of host time would take twice as long and fail tapeSeconds.
+            // For the tape timing the host runs at 30 frames a second, half its 60 Hz physics step, so progress counted per
+            // frame instead of per second of host time would take twice as long and fail tapeSeconds. Only for that: a slow
+            // host makes a client-held prop's kinematic follow jumpier (see the task 8 report), which knocks tools about.
             int vsync = QualitySettings.vSyncCount, targetFps = Application.targetFrameRate;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = 30;
@@ -329,6 +338,8 @@ namespace Shipfaced.Game
             for (float end = Time.realtimeSinceStartup + 5f; Time.realtimeSinceStartup < end && SiteOf(0).Fix != FixKind.Tape && sim.FixerOf(0) != -1; tapeFrames++)
                 yield return null;
             t.Report("hostFpsDuringTape", tapeFrames / Mathf.Max(1e-3f, Time.time - tapeStart), 20f, 40f);
+            QualitySettings.vSyncCount = vsync;
+            Application.targetFrameRate = targetFps;
             t.Report("tapeFixerWasJoiner", joinerFixing);
             t.Report("tapeSeconds", SiteOf(0).Fix == FixKind.Tape ? Time.time - tapeStart : float.NaN, 1.8f, 2.4f);
 
@@ -425,7 +436,13 @@ namespace Shipfaced.Game
                 && !crate2.Body.isKinematic && carry.Fixes.JammedPropAt(1) == -1);
 
             // A bung in site 1 (5 s), which uses the bung up.
+            // Whichever bung is still aboard (a light prop can be knocked over the side by a carried one).
             NetProp bung = Tool(ToolKind.Bung, 0);
+            for (int i = 0; i < 3; i++)
+            {
+                NetProp b = Tool(ToolKind.Bung, i);
+                if (b != null && b.Mode == PropMode.Free && Dinghy.InFootprint(b.Body.position)) { bung = b; break; }
+            }
             yield return Grab(bung, g => grabbed = g);
             t.Report("hostGrabbedBung", grabbed);
             yield return StandAt(1, WorkSpot[1]);
@@ -451,8 +468,6 @@ namespace Shipfaced.Game
             player.LookAt(new Vector3(0f, 0f, 0.4f));
             yield return new WaitForSeconds(0.6f);
             yield return t.Shot("fixed");
-            QualitySettings.vSyncCount = vsync;
-            Application.targetFrameRate = targetFps;
         }
 
         // Host: a free prop back at its spawn point, at rest.
