@@ -11,6 +11,7 @@
 #       the players are then killed n + 10 s (pair) or n + 40 s (selftest) after they start, instead of 90 s / 120 s.
 #   pwsh tools/unity.ps1 all [-BuildDir path]       every registered scenario once, each with the mode, lag, timeout and
 #       arguments it needs (the table below), one PASS or FAIL line each and a count. Takes about 15 minutes.
+#       [-TimeoutSec n] given to all replaces every run's own timeout.
 #   selftest, pair and all take [-BuildDir path]: the player folder to run (default game/Builds/Shipfaced), e.g. a
 #       packaged playtest copy. Results are read from <BuildDir>/selftest/.
 #
@@ -30,7 +31,8 @@ param(
     [string]$HostArgs,
     [string]$ExtraArgs,
     [int]$TimeoutSec = 0,
-    [string]$BuildDir
+    [string]$BuildDir,
+    [string]$Only        # all only: comma-separated scenario names to run instead of every one
 )
 
 $ErrorActionPreference = 'Stop'
@@ -229,16 +231,31 @@ switch ($Command) {
     }
     'all' {
         if (-not (Test-Path $PlayerExe)) { Write-Host "FAIL: no player at $PlayerExe, run 'build' first"; exit 1 }
+        $runs = $AllScenarios
+        if ($Only) {
+            $wanted = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+            $unknown = @($wanted | Where-Object { $_ -notin $AllScenarios.N })
+            if ($unknown.Count -gt 0) { Write-Host "FAIL: -Only names unknown scenario(s): $($unknown -join ', ')"; exit 1 }
+            $runs = @($AllScenarios | Where-Object { $_.N -in $wanted })
+        }
         $results = @()
-        foreach ($s in $AllScenarios) {
+        foreach ($s in $runs) {
             $label = if ($s.L) { $s.L } else { $s.N }
             $opts = if ($s.A) { $s.A.Clone() } else { @{} }
+            if ($TimeoutSec -gt 0) { $opts.TimeoutSec = $TimeoutSec }
             $started = [DateTime]::UtcNow
+            $why = ''
             # Each scenario runs as its own invocation of this script, so it keeps the exact selftest/pair verdict.
-            & $PSCommandPath -Command $s.M -Scenario $s.N -BuildDir $BuildDir @opts
-            $pass = ($LASTEXITCODE -eq 0)
+            # A throw inside it (e.g. the player fails to launch) is that scenario's FAIL, and the run carries on.
+            try {
+                & $PSCommandPath -Command $s.M -Scenario $s.N -BuildDir $BuildDir @opts
+                $pass = ($LASTEXITCODE -eq 0)
+            } catch {
+                $pass = $false
+                $why = ' threw: ' + ($_.Exception.Message -replace '\s+', ' ').Trim()
+            }
             $secs = [int]([DateTime]::UtcNow - $started).TotalSeconds
-            $line = "{0} {1} {2} ({3} s)" -f $(if ($pass) { 'PASS' } else { 'FAIL' }), $s.M, $label, $secs
+            $line = "{0} {1} {2} ({3} s){4}" -f $(if ($pass) { 'PASS' } else { 'FAIL' }), $s.M, $label, $secs, $why
             Write-Host "ALL: $line"
             $results += [pscustomobject]@{ Pass = $pass; Line = $line }
         }
