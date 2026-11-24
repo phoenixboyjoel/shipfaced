@@ -21,7 +21,8 @@ namespace Shipfaced.Net
     // Shared physics props. Whoever holds a prop simulates it:
     //   free props    the host simulates at 60 Hz and sends every prop's pose at 30 Hz; clients follow kinematically.
     //   held props    the grabber drives its own body toward its hold point and sends that pose at 30 Hz;
-    //                 the host moves a kinematic body to it (or simulates directly when the host is the grabber).
+    //                 the host moves a kinematic body toward it at most MaxHeldSpeed (or simulates directly when the
+    //                 host is the grabber).
     // Grabs: the host grants the first request it receives for a free prop. A client starts holding at once and
     // gives the prop back when host state says someone else holds it, or nobody does after the round trip.
     // A player who leaves frees what it held, non-kinematic, where it was.
@@ -35,6 +36,11 @@ namespace Shipfaced.Net
         const float DriveGain = 14f;          // 1/s, hold-point spring as velocity
         const float DriveMaxSpeed = 12f;
         const float MaxReleaseSpeed = 14f;
+        // Host: a prop held by a remote grabber moves toward the grabber's latest pose at most this fast (a little above
+        // DriveMaxSpeed) and turns at most this fast. A lag burst that delivers poses in a bunch would otherwise move the
+        // kinematic (infinitely heavy) body metres in one step and fling whatever it passes through.
+        public const float MaxHeldSpeed = 14f;      // m/s
+        const float MaxHeldTurnDegPerSec = 720f;
         const float FollowRate = 18f;         // 1/s, client smoothing toward host state
         const float GhostReleaseInterval = 0.5f;
 
@@ -171,8 +177,9 @@ namespace Shipfaced.Net
                 if (p.Mode != PropMode.Free || p.Holder == -1) continue; // FloaterSync moves props in the sea
                 if (p.Holder == session.LocalId) { Drive(p); continue; }
                 var tr = tracks[p];
-                p.Body.MovePosition(tr.Pose);
-                p.Body.MoveRotation(tr.PoseRot);
+                float dt = Time.fixedDeltaTime;
+                p.Body.MovePosition(Vector3.MoveTowards(p.Body.position, tr.Pose, MaxHeldSpeed * dt));
+                p.Body.MoveRotation(Quaternion.RotateTowards(p.Body.rotation, tr.PoseRot, MaxHeldTurnDegPerSec * dt));
             }
             if (!send) return;
             sendSeq++;
@@ -273,7 +280,9 @@ namespace Shipfaced.Net
             if (sender != session.LocalId)
             {
                 SetKinematic(p, false);
-                if (NearHand(sender, m.Pos)) // otherwise let go where the host already has it
+                // The release pose is honoured only within one capped step of where the host has the prop (and near the
+                // sender's hand); otherwise it lets go where the host already has it, with the clamped velocity below.
+                if (NearHand(sender, m.Pos) && PeerInput.Within(m.Pos, p.Body.position, MaxHeldSpeed * Time.fixedDeltaTime))
                 {
                     p.Body.position = m.Pos;
                     p.Body.rotation = m.Rot;
