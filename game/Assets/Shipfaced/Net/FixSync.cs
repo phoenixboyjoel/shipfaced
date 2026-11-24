@@ -18,8 +18,9 @@ namespace Shipfaced.Net
     //               from its holder and destroyed in every window.
     //   jam         A SiteUseMsg while holding a prop that is not a tool, on a leaking site in reach: the prop is taken from
     //               its holder and parked in the hole (PropMode.Jammed: kinematic, no collider, no slosh, not grabbable)
-    //               and the site gets FixKind.Jam at once. When the jam goes (a hit knocks it loose, a SiteUseMsg with empty
-    //               hands pulls it out, a hull reset) the prop comes back as a free prop just above the site.
+    //               and the site gets FixKind.Jam at once. When the jam goes the prop comes back as a free prop just above
+    //               the site: at once when it is pulled out (a SiteUseMsg with empty hands) or replaced by a new jam, and at
+    //               the next physics step when a hit knocks it loose or the hull is reset.
     // Every window sees the same progress, fixers and jammed props (FixStateMsg at 10 Hz and on change) and tool uses.
     public sealed class FixSync : MonoBehaviour
     {
@@ -164,7 +165,9 @@ namespace Shipfaced.Net
             NetProp held = props.HeldBy(sender);
             if (held == null)
             {
-                if (site.Fix == FixKind.Jam) sim.HostRemoveFix(s); // the jam check in FixedUpdate returns the prop
+                // Pulled out: the prop comes back now, not at the next physics step, so a jam that lands before that step
+                // cannot leave it parked.
+                if (site.Fix == FixKind.Jam && sim.HostRemoveFix(s) && jammed[s] != -1) ReturnJammed(s);
                 return;
             }
             if (ToolOf(held) != null || held.Mode != PropMode.Free || !sim.Hull.CanApplyFix(s, FixKind.Jam)) return;
@@ -173,6 +176,8 @@ namespace Shipfaced.Net
 
         void Jam(int s, NetProp p)
         {
+            // A jam knocked loose (a hit, a reset) since the last physics step has not been swept yet: return its prop first.
+            if (jammed[s] != -1) ReturnJammed(s);
             props.HostTakeFromHolder(p);
             if (!p.Body.isKinematic) { p.Body.linearVelocity = Vector3.zero; p.Body.angularVelocity = Vector3.zero; }
             PropSync.SetKinematic(p, true);
