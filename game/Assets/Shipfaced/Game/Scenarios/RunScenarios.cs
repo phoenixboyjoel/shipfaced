@@ -716,6 +716,9 @@ namespace Shipfaced.Game
             yield return t.Shot("payout");
             run.Leave();
             yield return null;
+            // The menu was up at the start and again now, asking whether to start Steam: an automated run never does.
+            yield return new WaitForSeconds(0.5f);
+            t.Report("steamNeverInitialised", menu.Visible && !SteamLobby.InitialisedThisProcess && SteamLobby.InitCalls == 0);
         }
     }
 }

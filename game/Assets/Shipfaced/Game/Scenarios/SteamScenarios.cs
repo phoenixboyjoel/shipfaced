@@ -11,7 +11,7 @@ namespace Shipfaced.Game
     // scenarios never call CreateFriendsLobby or OpenInviteOverlay, and SteamLobby refuses both under -autotest anyway.
     //   steam-init (single window, dinghy, run flow). Run twice:
     //     both runs: the menu's own start-Steam call (SteamLobby.MenuInit with automated = true, as this launch made it)
-    //       left Steam alone.
+    //       left Steam alone, though the menu asked every frame it was up.
     //     with Steam running: Steam is not initialised at launch; MenuInit as a normal launch calls it (automated = false)
     //       starts Steam (a 17-digit id), and a further EnsureSteam is a no-op; Host on Steam starts the relay host (lobby creation off, so the dock shows the Steam id, the
     //       copy button and "invites unavailable"), Leave goes back to the menu cleanly; then a LAN session still hosts.
@@ -64,6 +64,9 @@ namespace Shipfaced.Game
             yield return new WaitForSeconds(1f);
             t.Report("menuVisible", menu.Visible);
             t.Report("steamNotInitialisedAtLaunch", !SteamLobby.InitialisedThisProcess);
+            // The menu keeps asking while it is up (so a Steam client started after the game is picked up), and under
+            // -autotest every answer is no (steamNotInitialisedAtLaunch above).
+            t.Report("menuAsksWhileVisible", SteamLobby.MenuInitCalls, 10f, float.PositiveInfinity);
             // The decision says no for an automated launch, and the call changes nothing (judged on its own, so a Steam
             // started some other way at launch fails steamNotInitialisedAtLaunch, not this key).
             bool decided = SteamLobby.ShouldStartAtMenu(true, false, true);

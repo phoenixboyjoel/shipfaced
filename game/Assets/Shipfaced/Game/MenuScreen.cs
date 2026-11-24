@@ -47,16 +47,14 @@ namespace Shipfaced.Game
             FailureText = ok ? "" : Copy.StartFailure(Session.LastStartFailure);
         }
 
-        bool menuSeen;
-
-        // The first time the menu appears, a normal launch starts Steam so invites accepted from the overlay arrive
-        // (SteamLobby.MenuInit decides; automated runs and -nosteam skip it). Launching straight into an invite
-        // (+connect_lobby on the command line) is deferred until the game has its own Steam app id.
+        // While the menu is up, a normal launch starts Steam so invites accepted from the overlay arrive: at once if the Steam
+        // client is running, else as soon as it is started and has settled (SteamLobby.MenuInit decides, every frame: the
+        // client check itself runs every few seconds, Steam already up or an init that failed answers at once, and
+        // automated runs and -nosteam always say no). Launching straight into an invite (+connect_lobby on the command
+        // line) is deferred until the game has its own Steam app id.
         void Update()
         {
-            if (menuSeen || !Visible) return;
-            menuSeen = true;
-            SteamLobby.MenuInit(SteamLobby.Automated);
+            if (Visible) SteamLobby.MenuInit(SteamLobby.Automated);
         }
 
         void OnGUI()

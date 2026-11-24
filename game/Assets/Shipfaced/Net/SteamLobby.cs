@@ -10,8 +10,9 @@ namespace Shipfaced.Net
 {
     // The only place that talks to Steam itself: initialising and shutting down the Steam client, and the friends-only
     // lobby (SteamMatchmaking, SteamFriends). NetSession asks EnsureSteam before it creates the Steam relay transport.
-    //   init      once: on a normal launch (no -autotest, no -nosteam) when the menu first appears, if the Steam client is
-    //             running (MenuInit, decided by ShouldStartAtMenu), so an invite accepted from the overlay reaches the game;
+    //   init      once: on a normal launch (no -autotest, no -nosteam) while the menu is up, as soon as the Steam client is
+    //             running (at once if it was running at launch, ClientSettleSeconds after it appears if started later;
+    //             MenuInit, decided by ShouldStartAtMenu), so an invite accepted from the overlay reaches the game;
     //             otherwise the first time a Steam feature is used (HostSteam, JoinSteam, a scenario that asks). Automated runs
     //             start Steam only when the scenario asks. A second call is a no-op. A failed attempt is final for this
     //             process (the Steam buttons stay disabled). -nosteam on the command line forces "no Steam" without trying.
@@ -43,11 +44,17 @@ namespace Shipfaced.Net
         public static bool InitialisedThisProcess => InitCalls > 0 || SteamClient.IsValid;
         // How many times CreateFriendsLobby was called (scenarios check it stays 0).
         public static int CreateCalls { get; private set; }
+        // How many times MenuInit was called (by the menu, or by a scenario).
+        public static int MenuInitCalls { get; private set; }
 
         static bool initFailed;
         static bool? noSteamArg;
         static bool processSeen;
         static float processCheckedAt = -1000f;
+        static float clientAppearedAt = float.NegativeInfinity;
+        // A Steam client seen appearing gets this long to finish starting before the menu initialises Steam (an Init against
+        // a half-started client would fail, and a failed init is final).
+        const float ClientSettleSeconds = 6f;
 
         public bool SteamReady => SteamClient.IsValid;
         public string LocalSteamId => SteamClient.IsValid ? SteamClient.SteamId.Value.ToString() : "";
@@ -80,12 +87,19 @@ namespace Shipfaced.Net
                 if (SteamClient.IsValid) return true;
                 if (Time.realtimeSinceStartup - processCheckedAt >= ProcessCheckSeconds)
                 {
+                    bool firstCheck = processCheckedAt < 0f;
                     processCheckedAt = Time.realtimeSinceStartup;
-                    processSeen = SteamProcessRunning();
+                    bool seen = SteamProcessRunning();
+                    // Started after the game: note when, so the menu gives it time to finish starting before Init.
+                    if (seen && !processSeen && !firstCheck) clientAppearedAt = Time.realtimeSinceStartup;
+                    processSeen = seen;
                 }
                 return processSeen;
             }
         }
+
+        // The Steam client was already running at the first check, or appeared long enough ago to have finished starting.
+        static bool ClientSettled => Time.realtimeSinceStartup - clientAppearedAt >= ClientSettleSeconds;
 
         static bool SteamProcessRunning()
         {
@@ -106,12 +120,16 @@ namespace Shipfaced.Net
         // running. The one place this decision is made.
         public static bool ShouldStartAtMenu(bool automated, bool noSteam, bool steamClientRunning) => !automated && !noSteam && steamClientRunning;
 
-        // Called once when the menu first appears (MenuScreen, with automated = Automated). Starts Steam when
-        // ShouldStartAtMenu says so; quiet otherwise (nothing logged, the Steam buttons follow SteamAvailable). True when
-        // Steam is ready afterwards. Scenarios call it with automated = false to exercise the normal-launch path.
+        // Called every frame while the menu is up (MenuScreen, with automated = Automated). Starts Steam when
+        // ShouldStartAtMenu says so, the client counting as running once it has settled (at once if it was running when the
+        // game started); quiet otherwise (nothing logged, the Steam buttons follow SteamAvailable). Cheap when there is
+        // nothing to do: Steam already up, or an init that failed (final), answers at once. True when Steam is ready
+        // afterwards. Scenarios call it with automated = false to exercise the normal-launch path.
         public static bool MenuInit(bool automated)
         {
-            if (!ShouldStartAtMenu(automated, NoSteamArg, !NoSteamArg && SteamAvailable)) return SteamClient.IsValid;
+            MenuInitCalls++;
+            if (SteamClient.IsValid) return true;
+            if (!ShouldStartAtMenu(automated, NoSteamArg, !NoSteamArg && SteamAvailable && ClientSettled)) return false;
             return EnsureSteam();
         }
 
