@@ -9,6 +9,8 @@ namespace Shipfaced.Game
     // Every window's Scuttlers, beside the dinghy. The host spawns them (HostSpawn) as soon as it is hosting and again after
     // every SimSync.HostReset, and tells every window which exist (ScuttlerRosterMsg) and what each is doing
     // (ScuttlerStateMsg); a joiner hears both on join. A window leaving a session removes its Scuttlers.
+    // Reproducible: the crew has one seed (-seed n, or Seed set by a scenario, else drawn once and logged as "Scuttler seed n")
+    // and Scuttler i of a spawn owns new System.Random(seed + i); the crew steps the brains in spawn order every physics step.
     public sealed class ScuttlerCrew : MonoBehaviour
     {
         // Scuttler prop ids, far above the scene's props; a new id for every spawn. A client ignores ids outside the range.
@@ -29,7 +31,8 @@ namespace Shipfaced.Game
         internal FixSync Fixes;
         internal List<NetProp> Crates;     // the loose props; the ones that are not tools or buckets are crates
         internal PhysicsMaterial Material;
-        internal System.Random Rng { get; } = new System.Random();
+        // The seed every spawn uses; null until -seed, a scenario, or the first spawn (which draws one) sets it.
+        public int? Seed;
 
         readonly List<Scuttler> crew = new List<Scuttler>();
         int count, nextId = FirstId;
@@ -49,6 +52,8 @@ namespace Shipfaced.Game
         {
             Instance = this;
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-fast") >= 0) FastRest = true;
+            string seed = AutoTest.Arg("-seed");
+            if (seed != null && int.TryParse(seed, out int s)) Seed = s;
         }
 
         void Start()
@@ -64,6 +69,13 @@ namespace Shipfaced.Game
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
+        }
+
+        void FixedUpdate()
+        {
+            if (!Simulating) return;
+            float dt = Time.fixedDeltaTime;
+            for (int i = 0; i < crew.Count; i++) if (crew[i] != null) crew[i].HostStep(dt);
         }
 
         void Update()
@@ -94,6 +106,8 @@ namespace Shipfaced.Game
             if (!Simulating) return;
             count = Mathf.Clamp(n, 0, ScuttlerBrain.MaxCount);
             RemoveAll();
+            if (Seed == null) Seed = Environment.TickCount & int.MaxValue;
+            Debug.Log("Scuttler seed " + Seed.Value + " (" + count + " spawned)");
             var crates = CratesOnDeck();
             for (int i = 0; i < count; i++)
             {
@@ -101,15 +115,14 @@ namespace Shipfaced.Game
                 Physics.SyncTransforms();
                 Vector3 at = HidingSpotNear(near, null);
                 var s = Scuttler.Create(this, Props, Material, nextId++, at, true);
-                if (s != null) crew.Add(s);
+                if (s == null) continue;
+                s.HostInit(new System.Random(Seed.Value + i));
+                crew.Add(s);
             }
             Physics.SyncTransforms();
             Session.ToAll(Roster(), true);
             foreach (var s in crew) Session.ToAll(StateOf(s), true);
         }
-
-        internal float HostRestSeconds() =>
-            FastRest ? Scuttler.FastRestSeconds : ScuttlerBrain.RestMin + (float)Rng.NextDouble() * (ScuttlerBrain.RestMax - ScuttlerBrain.RestMin);
 
         internal void HostSendState(Scuttler s)
         {

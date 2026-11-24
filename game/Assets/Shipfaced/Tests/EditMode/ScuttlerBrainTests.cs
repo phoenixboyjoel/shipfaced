@@ -12,6 +12,19 @@ namespace Shipfaced.Sim.Tests
             for (int seed = 0; seed < 50; seed++) Assert.AreEqual(1, ScuttlerBrain.PickSite(s, new System.Random(seed))); }
         [Test] public void NeverStallsWhenEverythingIsWrecked() { var s = Sites((HoleState.Large, FixKind.None), (HoleState.Large, FixKind.None)); Assert.GreaterOrEqual(ScuttlerBrain.PickSite(s, new System.Random(1)), 0); }
         [Test] public void EmptyHullGivesMinusOne() => Assert.AreEqual(-1, ScuttlerBrain.PickSite(new List<HoleSite>(), new System.Random(1)));
+        static string Run(int seed, bool fast)
+        {
+            var sites = Sites((HoleState.Intact, FixKind.None), (HoleState.Cracked, FixKind.None), (HoleState.Small, FixKind.Tape), (HoleState.Intact, FixKind.None));
+            var rng = new System.Random(seed);
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < 20; i++) sb.Append(ScuttlerBrain.NextRest(rng, fast).ToString("R")).Append('/').Append(ScuttlerBrain.PickSite(sites, rng)).Append(' ');
+            return sb.ToString();
+        }
+        [Test] public void SameSeedSameRestsAndPicks() { Assert.AreEqual(Run(7, false), Run(7, false)); Assert.AreEqual(Run(7, true), Run(7, true)); }
+        [Test] public void NeighbouringSeedsDiffer() { Assert.AreNotEqual(Run(7, false), Run(8, false)); Assert.AreNotEqual(Run(7, true), Run(8, true)); }
+        [Test] public void RestsStayInRangeOrAreExactlyFast() { var rng = new System.Random(3);
+            for (int i = 0; i < 1000; i++) { float r = ScuttlerBrain.NextRest(rng, false); Assert.GreaterOrEqual(r, ScuttlerBrain.RestMin); Assert.LessOrEqual(r, ScuttlerBrain.RestMax);
+                Assert.AreEqual(ScuttlerBrain.FastRestSeconds, ScuttlerBrain.NextRest(rng, true)); } }
         [Test] public void HeadCountStaysWithinTheCap() { for (int p = 1; p <= 6; p++) { int n = ScuttlerBrain.CountFor(p); Assert.GreaterOrEqual(n, 1); Assert.LessOrEqual(n, ScuttlerBrain.MaxCount); } }
         [Test] public void HeadCount() { Assert.AreEqual(1, ScuttlerBrain.CountFor(2)); Assert.AreEqual(2, ScuttlerBrain.CountFor(3)); Assert.AreEqual(2, ScuttlerBrain.CountFor(6)); }
     }

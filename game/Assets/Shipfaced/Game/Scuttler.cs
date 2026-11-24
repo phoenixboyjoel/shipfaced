@@ -28,7 +28,7 @@ namespace Shipfaced.Game
     public sealed class Scuttler : MonoBehaviour
     {
         public const float Radius = 0.13f, Height = 0.5f, Mass = 3f;
-        public const float WalkSpeed = 1.6f, ReachM = 0.6f, BlockedSeconds = 3f, StunSeconds = 1f, FastRestSeconds = 3f;
+        public const float WalkSpeed = 1.6f, ReachM = 0.6f, BlockedSeconds = 3f, StunSeconds = 1f, FastRestSeconds = ScuttlerBrain.FastRestSeconds;
         const float SteerGain = 10f;            // 1/s, toward the wanted horizontal velocity
         const float ProgressM = 0.1f;           // closer to the standing point by this much counts as progress
         const float HopSpeed = 3.2f;
@@ -51,7 +51,8 @@ namespace Shipfaced.Game
         readonly Transform[] pupils = new Transform[2];
         static readonly Vector3 PupilRest = new(0f, 0f, 0.36f);   // in the eye's own space (radius 0.5)
 
-        // Host brain.
+        // Host brain, with its own generator (ScuttlerCrew seeds it), stepped by the crew in a fixed order.
+        System.Random rng;
         float rest, timer, stun, sinceProgress, bestDist;
         bool returning;
         Vector3 hideAt, standAt;
@@ -83,6 +84,16 @@ namespace Shipfaced.Game
             s.lastPos = at;
             s.PhaseSince = Time.time;
             return s;
+        }
+
+        // Host: a fresh Scuttler starts hiding where it spawned, with a rest drawn from its own generator.
+        internal void HostInit(System.Random generator)
+        {
+            rng = generator;
+            rest = ScuttlerBrain.NextRest(rng, ScuttlerCrew.FastRest);
+            hideAt = body.position;
+            bestDist = 0f;
+            sinceProgress = 0f;
         }
 
         // Primitives only: a purple capsule, two big white googly eyes with black pupils, a dark grin, and a red "!" overhead
@@ -241,12 +252,12 @@ namespace Shipfaced.Game
 
         // ---- brain (host only) -------------------------------------------------------------------
 
-        void FixedUpdate()
+        // One physics step of the brain. The crew calls it for each Scuttler in spawn order, so with a seed a run repeats.
+        internal void HostStep(float dt)
         {
-            if (crew == null || !crew.Simulating || Prop == null) return;
+            if (rng == null || Prop == null) return;
             var sim = SimSync.Instance;
             if (sim == null) return;
-            float dt = Time.fixedDeltaTime;
             bool sailing = sim.Sailing;
 
             // What the players and the sea have done to it comes first.
@@ -342,7 +353,7 @@ namespace Shipfaced.Game
         void EnterHiding()
         {
             Enter(ScuttlerPhase.Hiding, -1);
-            rest = crew.HostRestSeconds();
+            rest = ScuttlerBrain.NextRest(rng, ScuttlerCrew.FastRest);
             hideAt = crew.HidingSpotNear(body.position, this);
             bestDist = Flat(hideAt - body.position);
             sinceProgress = 0f;
@@ -351,7 +362,7 @@ namespace Shipfaced.Game
         void StartWalking()
         {
             var sim = SimSync.Instance;
-            int site = ScuttlerBrain.PickSite(sim.Hull.Sites, crew.Rng);
+            int site = ScuttlerBrain.PickSite(sim.Hull.Sites, rng);
             if (site < 0) { rest = 1f; return; }
             Enter(ScuttlerPhase.Walking, site);
             standAt = StandPoint(site);
@@ -392,8 +403,7 @@ namespace Shipfaced.Game
         void Hop()
         {
             if (body.isKinematic) return;
-            var r = crew.Rng;
-            body.linearVelocity = new Vector3((float)(r.NextDouble() - 0.5), HopSpeed, (float)(r.NextDouble() - 0.5));
+            body.linearVelocity = new Vector3((float)(rng.NextDouble() - 0.5), HopSpeed, (float)(rng.NextDouble() - 0.5));
         }
 
         int JammedSite()

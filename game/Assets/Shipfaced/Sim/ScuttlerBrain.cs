@@ -10,6 +10,7 @@ namespace Shipfaced.Sim
     public static class ScuttlerBrain
     {
         public const float WindUpSeconds = 1.5f, RestMin = 20f, RestMax = 30f, SwimBackSeconds = 30f;
+        public const float FastRestSeconds = 3f;   // the rest with -fast (scenarios)
         public const float JamSeconds = HullModel.JamScuttlerSeconds;
         // The most Scuttlers aboard at once; a client never holds more, whatever a roster message says.
         public const int MaxCount = 8;
@@ -23,6 +24,11 @@ namespace Shipfaced.Sim
             if (pick < 0) pick = PickWhere(sites, rng, s => s.Fix != FixKind.None);
             return pick >= 0 ? pick : sites[rng.Next(sites.Count)].Id;
         }
+
+        // The next rest between punches: uniform in [RestMin, RestMax], or exactly FastRestSeconds when fast (which draws
+        // nothing, so a fast run's site picks follow the same seed). Each Scuttler draws from its own generator.
+        public static float NextRest(System.Random rng, bool fast) =>
+            fast ? FastRestSeconds : RestMin + (float)rng.NextDouble() * (RestMax - RestMin);
 
         // 1 for 1 to 2 players, 2 for 3 to 6; never more than MaxCount.
         public static int CountFor(int players) => System.Math.Min(MaxCount, players >= 3 ? 2 : 1);
