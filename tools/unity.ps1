@@ -6,6 +6,8 @@
 #   pwsh tools/unity.ps1 selftest <scenario>        one window: Shipfaced.exe -autotest <scenario>
 #   pwsh tools/unity.ps1 pair <scenario> [-LagMs n] host window plus a joining window on 127.0.0.1
 #       [-HostArgs '...']   extra arguments for the host window only, e.g. -HostArgs '-maxplayers 1'
+#   selftest and pair also take [-TimeoutSec n]: the scenario's own time limit (AutoTest -timeout n, default 80 s);
+#       the players are then killed n + 10 s (pair) or n + 40 s (selftest) after they start, instead of 90 s / 120 s.
 #
 # The player builds the scene each scenario declares when it registers, so no scene is passed here.
 #
@@ -20,7 +22,8 @@ param(
     [string]$Scenario,
     [int]$LagMs = 0,
     [string]$Filter,
-    [string]$HostArgs
+    [string]$HostArgs,
+    [int]$TimeoutSec = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,8 +36,8 @@ $PlayerExe = Join-Path $Project 'Builds\Shipfaced\Shipfaced.exe'
 $SelftestDir = Join-Path $Project 'Builds\Shipfaced\selftest'
 
 $EditorTimeoutMs = 15 * 60 * 1000
-$SelftestTimeoutMs = 120 * 1000
-$PairTimeoutMs = 90 * 1000
+$SelftestTimeoutMs = if ($TimeoutSec -gt 0) { [Math]::Max(120, $TimeoutSec + 40) * 1000 } else { 120 * 1000 }
+$PairTimeoutMs = if ($TimeoutSec -gt 0) { [Math]::Max(90, $TimeoutSec + 10) * 1000 } else { 90 * 1000 }
 
 New-Item -ItemType Directory -Force $LogDir | Out-Null
 
@@ -124,6 +127,7 @@ function Start-Player([string]$role, [string[]]$roleArgs) {
     Remove-Item $log -ErrorAction SilentlyContinue
     $argv = $roleArgs + @('-autotest', $Scenario, '-screen-fullscreen', '0', '-screen-width', '1600', '-screen-height', '900', '-logFile', $log)
     if ($LagMs -gt 0) { $argv += @('-latency', "$LagMs") }
+    if ($TimeoutSec -gt 0) { $argv += @('-timeout', "$TimeoutSec") }
     Write-Host "player $role ... (log: $log)"
     Start-Tracked $PlayerExe $argv
 }

@@ -18,6 +18,16 @@ namespace Shipfaced.Game
     public sealed class AutoTest : MonoBehaviour
     {
         public const float TimeoutSeconds = 80f; // unity.ps1 pair kills both players at 90 s
+        // -timeout n on the command line (unity.ps1 -TimeoutSec n) gives a scenario that legitimately needs longer its own
+        // limit; unity.ps1 then kills the players n + 10 s after they start.
+        public static float Timeout
+        {
+            get
+            {
+                string v = Arg("-timeout");
+                return v != null && float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float s) && s > 0f ? s : TimeoutSeconds;
+            }
+        }
 
         static readonly Dictionary<string, Func<AutoTest, IEnumerator>> scenarios = new Dictionary<string, Func<AutoTest, IEnumerator>>();
         static readonly Dictionary<string, string> scenes = new Dictionary<string, string>();
@@ -121,7 +131,7 @@ namespace Shipfaced.Game
             Role = role;
             outDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "selftest");
             Directory.CreateDirectory(outDir);
-            deadline = Time.realtimeSinceStartup + TimeoutSeconds;
+            deadline = Time.realtimeSinceStartup + Timeout;
             if (!scenarios.TryGetValue(scenario, out var body))
             {
                 Debug.Log("AutoTest: no scenario named " + scenario);
@@ -158,7 +168,7 @@ namespace Shipfaced.Game
         void Update()
         {
             if (finished || Time.realtimeSinceStartup < deadline) return;
-            Debug.Log("AutoTest: " + Scenario + " timed out after " + TimeoutSeconds + " s");
+            Debug.Log("AutoTest: " + Scenario + " timed out after " + Timeout + " s");
             StopAllCoroutines();
             Finish(false);
         }
