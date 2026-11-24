@@ -53,7 +53,9 @@ namespace Shipfaced.Game
         float vy, farSince = -1f;
         bool jumpRequested;
         int lockedFrame = -1;
-        GUIStyle promptStyle;
+        GUIStyle promptStyle, hintStyle;
+        const string ControlsHint = "Click to play.  WASD move, mouse look, Space jump, Left Shift run\n"
+                                  + "Left mouse grab or drop, right mouse throw, E hook a floater or climb the ladder, Esc frees the mouse";
 
         void Awake()
         {
@@ -264,7 +266,12 @@ namespace Shipfaced.Game
             {
                 promptStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, alignment = TextAnchor.MiddleCenter };
                 promptStyle.normal.textColor = Color.white;
+                hintStyle = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.UpperCenter };
+                hintStyle.normal.textColor = Color.white;
             }
+            // While the mouse is free, a player with input sees how to play.
+            if (InputEnabled && Cursor.lockState != CursorLockMode.Locked)
+                GUI.Label(new Rect(0f, 16f, Screen.width, 48f), ControlsHint, hintStyle);
             GUI.Label(new Rect(Screen.width / 2f - 10f, Screen.height / 2f - 12f, 20f, 24f), "+", promptStyle);
             string prompt = CanClimb ? "E: climb the ladder" : Carry != null ? Carry.Prompt : "";
             if (!string.IsNullOrEmpty(prompt)) GUI.Label(new Rect(0f, Screen.height * 0.62f, Screen.width, 32f), prompt, promptStyle);

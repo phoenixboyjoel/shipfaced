@@ -42,6 +42,7 @@ namespace Shipfaced.Game
             AutoTest.Register("boot", "boot", BootScenario);
 
             string scene = AutoTest.SceneToBuild(DinghyScenarios.Scene);
+            Debug.Log("Boot: building scene " + scene);
             switch (scene)
             {
                 case "boot":

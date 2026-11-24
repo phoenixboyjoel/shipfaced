@@ -15,6 +15,7 @@ namespace Shipfaced.Game
     //                     and climbs it, throws crate 0 over the side and hooks it back, then is placed 45 m astern and
     //                     washed back aboard. The host watches and compares floater positions.
     //   slosh (one window, hosting): free crates slide and the idle player staggers in a rough sea; a calm sea moves nothing.
+    //   input-idle (one window): real input enabled, nobody touching anything, for 4 s.
     sealed class PlayerScenarios
     {
         public const string Scene = DinghyScenarios.Scene;
@@ -48,6 +49,7 @@ namespace Shipfaced.Game
         {
             AutoTest.Register("overboard", Scene, t => get().Overboard(t));
             AutoTest.Register("slosh", Scene, t => get().Slosh(t));
+            AutoTest.Register("input-idle", Scene, t => get().InputIdle(t));
         }
 
         static SimSync Sim => SimSync.Instance;
@@ -89,11 +91,11 @@ namespace Shipfaced.Game
             float behind = z0 - ocean.ToOcean(player.Eye).z;
             t.Report("sailingWhileSwimming", sim.Sailing);
             t.Report("leftBehindM", behind, 2.4f, 3.6f);
+            // Drift on until well clear of the ladder (looking back at the boat from astern for the screenshot), then swim
+            // straight at it while the boat stays under way.
+            yield return AutoTest.Until(() => LadderDistance() > 6f, 10f);
             player.LookAt(Vector3.up * 0.4f);
             yield return t.Shot("swimming");
-
-            // Drift on until well clear of the ladder, then swim straight at it while the boat stays under way.
-            yield return AutoTest.Until(() => LadderDistance() > 6f, 10f);
             float swimStart = Time.time, d0 = LadderDistance(), closing = float.NaN;
             bool climbed = false;
             while (!climbed && Time.time - swimStart < 25f)
@@ -233,7 +235,9 @@ namespace Shipfaced.Game
                 gap = Mathf.Max(gap, Vector3.Distance(h, j.Pos));
             }
             t.Report("floaterSamplesMatched", matched, 60f, float.PositiveInfinity);
-            t.Report("floaterPositionGapM", matched > 0 ? gap : float.NaN, 0f, 0.5f);
+            // 0.25 m sits between the gap with the client's drift prediction (0.01 to 0.08 m at -LagMs 100) and without it
+            // (0.42 m), so a lost prediction fails here (the brief's limit was 0.5).
+            t.Report("floaterPositionGapM", matched > 0 ? gap : float.NaN, 0f, 0.25f);
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
         }
 
@@ -360,5 +364,31 @@ namespace Shipfaced.Game
         }
 
         static float Horizontal(Vector3 v) => new Vector2(v.x, v.z).magnitude;
+
+        // ---- input-idle ----------------------------------------------------------------------
+        // The real input path (legacy Input polling, cursor handling, OnGUI) runs for 4 s with nobody touching anything.
+        // Keyboard and mouse are not pressed: this proves the path executes cleanly, not that the controls feel right.
+
+        IEnumerator InputIdle(AutoTest t)
+        {
+            int errors = 0;
+            Application.LogCallback count = (message, stack, type) =>
+            {
+                if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) errors++;
+            };
+            Application.logMessageReceived += count;
+            player.TeleportToDeck(Dinghy.Spawn);
+            player.Yaw = 0f;
+            player.Pitch = 10f;
+            Cursor.lockState = CursorLockMode.None;
+            player.InputEnabled = true;
+            yield return new WaitForSeconds(4f);
+            yield return t.Shot("input-idle");
+            Application.logMessageReceived -= count;
+            Vector3 at = player.transform.position;
+            t.Report("inputEnabled", player.InputEnabled);
+            t.Report("noErrorsWithInputEnabled", errors == 0);
+            t.Report("stillOnDeck", !player.Swimming && Dinghy.InFootprint(at) && at.y > -0.1f && at.y < 0.3f);
+        }
     }
 }
