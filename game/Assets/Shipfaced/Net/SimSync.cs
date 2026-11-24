@@ -11,6 +11,9 @@ namespace Shipfaced.Net
     // Sea time advances with Time.deltaTime everywhere; a client eases its own toward the host's.
     // Fixing holes (who is fixing what, progress, jammed props, tool uses) is FixSync's, on the same object; the three
     // fix calls here forward to it. Bailing (scoop and dump with buckets) is BailSync's, the same way.
+    // The host's voyage clock ticks at ClockScale times real time (the run flow's -fast); the hull always at real time.
+    // When a session ends, on the host and on every client alike, the hull and clock go back to a fresh dry hull at the
+    // dock, so a client's mirrored copy never carries on under host rules once it is the authority again.
     [DefaultExecutionOrder(-100)]
     public sealed class SimSync : MonoBehaviour
     {
@@ -28,6 +31,11 @@ namespace Shipfaced.Net
         public float SeaTime { get; private set; }
         public float SinkExtra { get; private set; }
         public float ListSide { get; private set; } = 1f;
+        // Host: the voyage clock ticks dt * ClockScale (1 normally; the run flow's -fast makes 300 s take 40 s).
+        public float ClockScale { get => clockScale; set => clockScale = value > 0f && !float.IsInfinity(value) ? value : 1f; }
+        // Host: while true the hull stops ticking once the voyage has ended (Arrived or Sunk), so the boat a crew brought in
+        // does not go on flooding under the payout screen. The run flow sets it; scenarios without it keep the old rule.
+        public bool HullRestsAfterVoyage { get; set; }
 
         public event Action<int> SiteChanged;
         public event Action<VoyagePhase> PhaseChanged;
@@ -41,6 +49,7 @@ namespace Shipfaced.Net
 
         NetSession session;
         float intensity;
+        float clockScale = 1f;
         float nextSend;
         bool dirty;
         float seaTimeError;
@@ -71,6 +80,7 @@ namespace Shipfaced.Net
             {
                 session.OnClient<SimSnapshot>(OnSnapshot);
                 session.PlayerJoined += _ => dirty = true;
+                session.SessionEnded += _ => LocalReset();
             }
         }
 
@@ -152,6 +162,18 @@ namespace Shipfaced.Net
             HostWasReset?.Invoke();
         }
 
+        // The session ended: a fresh hull and clock at the dock in this window, whoever it was. Sea time and intensity stay.
+        void LocalReset()
+        {
+            Hull = new HullModel(Dinghy.HoleSites);
+            Clock.Reset();
+            SinkExtra = 0f;
+            ListSide = 1f;
+            seaTimeError = 0f;
+            dirty = false;
+            RaiseEvents();
+        }
+
         // Whether a hole site is below the outside water surface.
         public bool SiteUnderWater(HoleSite site)
         {
@@ -163,8 +185,9 @@ namespace Shipfaced.Net
         {
             if (!Authority) return;
             float dt = Time.fixedDeltaTime;
-            Hull.Tick(dt, SiteUnderWater);
-            Clock.Tick(dt, Hull.Sunk);
+            bool ended = Clock.Phase == VoyagePhase.Arrived || Clock.Phase == VoyagePhase.Sunk;
+            if (!(ended && HullRestsAfterVoyage)) Hull.Tick(dt, SiteUnderWater);
+            Clock.Tick(dt * clockScale, Hull.Sunk);
             if (Hull.Sunk) SinkExtra = Mathf.Min(SinkExtraMax, SinkExtra + SinkExtraRate * dt);
             Changed();
 

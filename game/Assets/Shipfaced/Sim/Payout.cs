@@ -7,7 +7,8 @@ namespace Shipfaced.Sim
     // The crew delivers someone else's boat: every hole and every ugly repair costs pay.
     public static class Payout
     {
-        const int SmallCost = 8, LargeCost = 15, JamCost = 5, TapeCost = 3, PasteCost = 3, BungCost = 2, PlankCost = 1;
+        // Points of condition each item costs (FloodPoints cost one each).
+        public const int SmallCost = 8, LargeCost = 15, JamCost = 5, TapeCost = 3, PasteCost = 3, BungCost = 2, PlankCost = 1;
 
         public static ConditionReport Assess(HullModel hull)
         {

@@ -32,6 +32,7 @@ namespace Shipfaced.Net
             session.OnClient<BucketStateMsg>(ClientOnState);
             session.PlayerJoined += OnPlayerJoined;
             session.SessionEnded += _ => EmptyAllLocal();
+            props.ScenePropsReset += EmptyAllLocal;
         }
 
         static SimSync Sim => SimSync.Instance;

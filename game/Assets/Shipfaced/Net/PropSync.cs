@@ -17,6 +17,8 @@ namespace Shipfaced.Net
         public int Holder = -1;                 // -1 when free
         public PropMode Mode;                   // host state, mirrored on clients
         public bool Floating => Mode == PropMode.Floating;
+        // A scene prop (registered with PropSync.Register(rb)) goes back here, as it was, whenever the scene is reset.
+        public bool Respawns; public Vector3 SpawnPos; public Quaternion SpawnRot = Quaternion.identity;
     }
 
     // Shared physics props. Whoever holds a prop simulates it:
@@ -30,6 +32,10 @@ namespace Shipfaced.Net
     // A client drives a prop it asked for only once host state grants it (until then it follows host state).
     // Props that are not Free (in the sea, being hooked) are moved by FloaterSync; StatePosition and ClientStateReceived
     // are its hooks into the state message. Only Free props can be grabbed.
+    // Scene reset: every scene prop back at its spawn pose, free, held by nobody, at rest, a tool with its starting uses, and
+    // a scene prop that is gone (a used-up tool) built again through Rebuild with its old id. The host does it on
+    // HostResetScene (Sail Again) and tells every client to do the same (PropsResetMsg); every window does it when a session
+    // ends. ScenePropsReset then lets FloaterSync, FixSync and BailSync clear their own state for the props.
     // The host validates peer input (PeerInput): non-finite values and zero rotations are ignored, a grab needs
     // the prop within 6 m of the sender's last known body or hand, and a held pose more than 6 m from the hand is ignored.
     public sealed class PropSync : MonoBehaviour
@@ -47,6 +53,11 @@ namespace Shipfaced.Net
 
         public Func<Vector3> LocalHoldPoint;
         public event Action<NetProp, int> HolderChanged;
+        // Builds a fresh body for the scene prop with this id (at its spawn pose, with its ToolItem or Bucket), or null. The
+        // scene sets it; the body is registered with the same id and Rebuilt is raised.
+        public Func<int, Rigidbody> Rebuild;
+        public event Action<NetProp> Rebuilt;
+        internal event Action ScenePropsReset;   // after every scene reset (FloaterSync, FixSync and BailSync clear theirs)
         internal event Action<NetProp> Unregistered;   // just before the NetProp component goes (FloaterSync forgets it)
         public NetProp HeldByLocal { get; private set; }
         public IReadOnlyList<NetProp> All => props;
@@ -67,6 +78,8 @@ namespace Shipfaced.Net
         readonly List<NetProp> props = new List<NetProp>();
         readonly Dictionary<int, NetProp> byId = new Dictionary<int, NetProp>();
         readonly Dictionary<NetProp, Track> tracks = new Dictionary<NetProp, Track>();
+        readonly SortedDictionary<int, Pose> sceneSpawns = new SortedDictionary<int, Pose>();   // every scene prop ever registered
+        readonly List<int> missing = new List<int>();
         NetSession session;
         PlayerSync players; // looked up lazily: Boot adds it after this component
         int nextId, tick;
@@ -80,11 +93,27 @@ namespace Shipfaced.Net
             session.OnHost<HoldPoseMsg>(HostOnHoldPose);
             session.OnHost<ReleaseRequestMsg>(HostOnRelease);
             session.OnClient<PropStateMsg>(ClientOnState);
+            session.OnClient<PropsResetMsg>(_ => { if (!session.IsHost) ResetScene(true); });
             session.PlayerLeft += FreeHeldBy;
-            session.SessionEnded += _ => ResetAll();
+            session.SessionEnded += _ => ResetScene(false);
         }
 
-        public NetProp Register(Rigidbody rb) => Register(rb, nextId++);
+        // A scene prop: the next id, the same in every window when every window registers its scene props in one order.
+        // Its pose now is where a scene reset puts it back.
+        public NetProp Register(Rigidbody rb)
+        {
+            var p = Register(rb, nextId++);
+            if (p != null) MarkSpawn(p, new Pose(rb.transform.position, rb.transform.rotation));
+            return p;
+        }
+
+        void MarkSpawn(NetProp p, Pose at)
+        {
+            p.Respawns = true;
+            p.SpawnPos = at.position;
+            p.SpawnRot = at.rotation;
+            sceneSpawns[p.Id] = at;
+        }
 
         // Registers with an id the caller chose, the same in every window (props the host spawns at run time, such as
         // Scuttlers, take ids from their own range well above the scene's props). Null if the id is taken.
@@ -350,18 +379,50 @@ namespace Shipfaced.Net
         // How long a client waits for host state naming it holder before it gives a requested prop back.
         float GrantGrace() => Mathf.Clamp(session.RoundTripSeconds * 1.5f + 0.15f, 0.3f, 0.9f);
 
-        void ResetAll()
+        // Host: Sail Again. Every window puts its scene props back (see the class comment).
+        public void HostResetScene()
+        {
+            if (!session.IsHost || !session.InSession) return;
+            ResetScene(true);
+            session.ToAll(new PropsResetMsg(), true);
+        }
+
+        // inSession: a reset the host ordered (a client keeps following host state and its sequence numbers); otherwise the
+        // session has ended and every prop is this machine's own again.
+        void ResetScene(bool inSession)
         {
             HeldByLocal = null;
+            missing.Clear();
+            foreach (var kv in sceneSpawns) if (!byId.ContainsKey(kv.Key)) missing.Add(kv.Key);
+            foreach (int id in missing)
+            {
+                Rigidbody rb = Rebuild != null ? Rebuild(id) : null;
+                if (rb == null) continue;
+                var p = Register(rb, id);
+                if (p == null) { Destroy(rb.gameObject); continue; }
+                MarkSpawn(p, sceneSpawns[id]);
+                Rebuilt?.Invoke(p);
+            }
+            bool follow = inSession && !session.IsHost;   // a client's props follow host state, kinematic
             foreach (var p in props)
             {
-                SetKinematic(p, false);
                 var tr = tracks[p];
-                tr.HasState = false;
-                tr.Seq = 0;
                 tr.Granted = false;
+                tr.GhostReleaseAt = 0f;
+                if (!inSession) { tr.HasState = false; tr.Seq = 0; tr.Grant = 0; tr.GrantAtRequest = 0; }
                 SetHolder(p, -1);
+                if (!p.Respawns) { if (!inSession) SetKinematic(p, false); continue; }
+                if (!p.Body.isKinematic) { p.Body.linearVelocity = Vector3.zero; p.Body.angularVelocity = Vector3.zero; }
+                SetKinematic(p, follow);
+                p.Body.position = p.SpawnPos;
+                p.Body.rotation = p.SpawnRot;
+                p.transform.SetPositionAndRotation(p.SpawnPos, p.SpawnRot);
+                if (!follow) { p.Body.linearVelocity = Vector3.zero; p.Body.angularVelocity = Vector3.zero; }
+                tr.Pose = tr.NetPos = p.SpawnPos;
+                tr.PoseRot = tr.NetRot = p.SpawnRot;
+                if (p.Tool != null) p.Tool.Restore();
             }
+            ScenePropsReset?.Invoke();
         }
     }
 }

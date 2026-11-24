@@ -9,5 +9,8 @@ namespace Shipfaced.Net
     {
         public ToolKind Kind;
         public int UsesLeft;   // TapeRoll 5, PasteTub 4, Bung 1, Plank 1 (ToolRules.StartingUses)
+
+        // Back to a fresh tool's uses (a scene reset).
+        public void Restore() => UsesLeft = ToolRules.StartingUses(Kind);
     }
 }

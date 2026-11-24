@@ -15,7 +15,9 @@ namespace Shipfaced.Net
     // Player ids: the host is HostId (0) and does not run a FishNet client; a joiner is its FishNet ClientId + 1.
     // The host delivers its own messages to itself directly: ToHost on the host calls the host handlers with
     // sender HostId, and ToAll/To reaching HostId call the client handlers.
-    // A joiner is "in the session" once the host's roster lists it; a refused joiner never is.
+    // A joiner is "in the session" once the host's roster lists it; a refused joiner never is. The host refuses a joiner when
+    // the session is full or while it is not accepting joins (HostSetAcceptingJoins: the run flow closes joins while a voyage
+    // is under way); the joiner hears which (RefusedMsg) and its session ends with that kind.
     // Command line: -maxplayers n (host, default and cap 6), -latency n (added delay in ms, development builds).
     public sealed class NetSession : MonoBehaviour
     {
@@ -35,6 +37,15 @@ namespace Shipfaced.Net
         public int LocalId { get; private set; } = -1;
         public IReadOnlyCollection<int> PlayerIds => players;
         public int MaxPlayers { get; private set; } = DefaultMaxPlayers;
+
+        // Why the last session ended (None before any has). The menu words it; the SessionEnded text is for logs.
+        public enum EndKind : byte { None, Left, HostStopped, Disconnected, CouldNotJoin, RefusedFull, RefusedVoyage }
+        public EndKind LastEnd { get; private set; }
+        // Why the last HostLan / JoinLan / HostSteam / JoinSteam returned false (None when it did not). The menu words it.
+        public enum StartFailure : byte { None, AlreadyInSession, NotASteamId, SteamUnavailable, CouldNotStart }
+        public StartFailure LastStartFailure { get; private set; }
+        // Host: whether a new connection may join. True whenever a session starts; the player cap applies either way.
+        public bool AcceptingJoins { get; private set; } = true;
 
         public event Action<int> PlayerJoined, PlayerLeft;
         public event Action<string> SessionEnded;          // reason text
@@ -56,6 +67,7 @@ namespace Shipfaced.Net
         int lagMs;
         float nextPing;
         string refusedReason;
+        RefuseKind refusedKind;
         bool endPending;
         string endReason;
 
@@ -122,19 +134,33 @@ namespace Shipfaced.Net
         public bool JoinLan(string ip) => StartClient(false, ip);
 
         // Lobbies and invites are Task 12. These pick the Steam transport and fail softly without Steam.
-        public bool HostSteam() => TryInitSteam() && StartHost(true);
+        public bool HostSteam()
+        {
+            if (!ReadyToStart()) return false;
+            if (!TryInitSteam()) { LastStartFailure = StartFailure.SteamUnavailable; return false; }
+            return StartHost(true);
+        }
 
         public bool JoinSteam(string hostSteamId)
         {
+            if (!ReadyToStart()) return false;
             if (!ulong.TryParse(hostSteamId, out _))
             {
                 Debug.LogWarning("NetSession: '" + hostSteamId + "' is not a Steam id");
+                LastStartFailure = StartFailure.NotASteamId;
                 return false;
             }
-            return TryInitSteam() && StartClient(true, hostSteamId);
+            if (!TryInitSteam()) { LastStartFailure = StartFailure.SteamUnavailable; return false; }
+            return StartClient(true, hostSteamId);
         }
 
-        public void Leave() => EndSession("left the session");
+        public void Leave() => EndSession("left the session", EndKind.Left);
+
+        // Host: opens or closes the session to new joiners (the player cap still applies when open).
+        public void HostSetAcceptingJoins(bool accepting)
+        {
+            if (IsHost) AcceptingJoins = accepting;
+        }
 
         bool StartHost(bool steam)
         {
@@ -146,8 +172,10 @@ namespace Shipfaced.Net
             {
                 Debug.LogWarning("NetSession: could not start hosting");
                 DestroyManager();
+                LastStartFailure = StartFailure.CouldNotStart;
                 return false;
             }
+            AcceptingJoins = true;
             IsHost = true;
             InSession = true;
             LocalId = HostId;
@@ -163,6 +191,7 @@ namespace Shipfaced.Net
             {
                 Debug.LogWarning("NetSession: could not start joining " + address);
                 DestroyManager();
+                LastStartFailure = StartFailure.CouldNotStart;
                 return false;
             }
             IsClient = true;
@@ -172,9 +201,11 @@ namespace Shipfaced.Net
         bool ReadyToStart()
         {
             if (endPending) FlushEnd();
+            LastStartFailure = StartFailure.None;
             if (IsHost || IsClient)
             {
                 Debug.LogWarning("NetSession: already in a session; Leave() first");
+                LastStartFailure = StartFailure.AlreadyInSession;
                 return false;
             }
             return true;
@@ -197,9 +228,11 @@ namespace Shipfaced.Net
 
         // Ends the session at once for every reader, but tears FishNet down from Update: this can be called
         // from inside FishNet's own callbacks, where destroying the manager is not safe.
-        void EndSession(string reason)
+        void EndSession(string reason, EndKind kind)
         {
             if (!IsHost && !IsClient) return;
+            LastEnd = kind;
+            AcceptingJoins = true;
             IsHost = IsClient = InSession = false;
             LocalId = -1;
             players.Clear();
@@ -267,20 +300,14 @@ namespace Shipfaced.Net
 
         void OnServerState(ServerConnectionStateArgs a)
         {
-            if (a.ConnectionState == LocalConnectionState.Stopped && IsHost) EndSession("the host stopped");
+            if (a.ConnectionState == LocalConnectionState.Stopped && IsHost) EndSession("the host stopped", EndKind.HostStopped);
         }
 
         void OnAuthenticated(NetworkConnection conn, bool ok)
         {
             if (!ok || !IsHost) return;
-            if (players.Count >= MaxPlayers)
-            {
-                string why = "the session is full (" + MaxPlayers + " players)";
-                Debug.Log("NetSession: refused connection " + conn.ClientId + ": " + why);
-                nm.ServerManager.Broadcast(conn, new RefusedMsg { Reason = why }, true, Channel.Reliable);
-                refusing[conn] = Time.unscaledTime + RefusedLingerSeconds;
-                return;
-            }
+            if (players.Count >= MaxPlayers) { Refuse(conn, RefuseKind.Full, "the session is full (" + MaxPlayers + " players)"); return; }
+            if (!AcceptingJoins) { Refuse(conn, RefuseKind.VoyageUnderWay, "voyage under way, try again at the dock"); return; }
             int id = conn.ClientId + 1;
             joiners[id] = conn;
             joinerConns.Add(conn);
@@ -288,6 +315,14 @@ namespace Shipfaced.Net
             Debug.Log("NetSession: player " + id + " joined");
             PlayerJoined?.Invoke(id);
             SendRoster();
+        }
+
+        // why is log text; the joiner words the refusal from kind.
+        void Refuse(NetworkConnection conn, RefuseKind kind, string why)
+        {
+            Debug.Log("NetSession: refused connection " + conn.ClientId + ": " + why);
+            nm.ServerManager.Broadcast(conn, new RefusedMsg { Reason = why, Kind = (byte)kind }, true, Channel.Reliable);
+            refusing[conn] = Time.unscaledTime + RefusedLingerSeconds;
         }
 
         void OnRemoteState(NetworkConnection conn, RemoteConnectionStateArgs a)
@@ -315,9 +350,9 @@ namespace Shipfaced.Net
         void OnClientState(ClientConnectionStateArgs a)
         {
             if (a.ConnectionState != LocalConnectionState.Stopped || !IsClient) return;
-            if (refusedReason != null) EndSession("refused by the host: " + refusedReason);
-            else if (InSession) EndSession("disconnected from the host");
-            else EndSession("could not join the host");
+            if (refusedReason != null) EndSession("refused by the host: " + refusedReason, RefusedEnd());
+            else if (InSession) EndSession("disconnected from the host", EndKind.Disconnected);
+            else EndSession("could not join the host", EndKind.CouldNotJoin);
         }
 
         void OnClientAuthenticated()
@@ -344,9 +379,12 @@ namespace Shipfaced.Net
         void OnRefused(RefusedMsg m)
         {
             if (!IsClient || IsHost) return;
-            refusedReason = m.Reason;
-            EndSession("refused by the host: " + m.Reason);
+            refusedReason = m.Reason ?? "";
+            refusedKind = m.Kind == (byte)RefuseKind.VoyageUnderWay ? RefuseKind.VoyageUnderWay : RefuseKind.Full;
+            EndSession("refused by the host: " + refusedReason, RefusedEnd());
         }
+
+        EndKind RefusedEnd() => refusedKind == RefuseKind.VoyageUnderWay ? EndKind.RefusedVoyage : EndKind.RefusedFull;
 
         void SampleRoundTrip(float sentAt)
         {

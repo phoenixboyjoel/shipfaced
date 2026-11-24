@@ -44,7 +44,8 @@ namespace Shipfaced.Net
             props.ClientStateReceived += ClientOnState;
             props.Unregistered += p => entries.Remove(p);
             session.OnHost<HookRequestMsg>(HostOnHook);
-            session.SessionEnded += _ => { foreach (var p in props.All) SetMode(p, PropMode.Free); };
+            // A scene reset (Sail Again, or the session ending) leaves nothing in the sea or mid-arc.
+            props.ScenePropsReset += () => { foreach (var p in props.All) SetMode(p, PropMode.Free); };
         }
 
         PlayerSync Players => players != null ? players : players = GetComponent<PlayerSync>();

@@ -69,6 +69,8 @@ namespace Shipfaced.Net
             session.PlayerJoined += OnPlayerJoined;
             session.PlayerLeft += OnPlayerLeft;
             session.SessionEnded += _ => ClearAll();
+            // Every prop is back at its spawn (none parked in a hole) and every tool has its uses again.
+            props.ScenePropsReset += () => { ClearAll(); dirty = true; };
         }
 
         PlayerSync Players => players != null ? players : players = GetComponent<PlayerSync>();

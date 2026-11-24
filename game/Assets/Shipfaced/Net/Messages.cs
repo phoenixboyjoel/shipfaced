@@ -11,8 +11,9 @@ namespace Shipfaced.Net
     // Who is in the session, sent by the host to every accepted player after any join or leave.
     public struct RosterMsg : IBroadcast { public int[] Ids; }
 
-    // The host turned this connection away (session full). The client leaves on receipt.
-    public struct RefusedMsg : IBroadcast { public string Reason; }
+    // The host turned this connection away. Kind is a RefuseKind; Reason is log text. The client leaves on receipt.
+    public enum RefuseKind : byte { Full, VoyageUnderWay }
+    public struct RefusedMsg : IBroadcast { public string Reason; public byte Kind; }
 
     // Round-trip probe. Either side sends a ping; the other side echoes SentAt back as a pong.
     public struct PingMsg : IBroadcast { public float SentAt; }
@@ -43,6 +44,9 @@ namespace Shipfaced.Net
 
     // Client to host: hook this floating prop back aboard, landing near the sender.
     public struct HookRequestMsg : IBroadcast { public int Prop; }
+
+    // Host to all, reliable: every scene prop back at its spawn as it was (Sail Again). Each window resets its own copy.
+    public struct PropsResetMsg : IBroadcast { }
 
     // ---- hull, sea and voyage (SimSync) ----
 
@@ -93,4 +97,22 @@ namespace Shipfaced.Net
 
     // Host to all, reliable, whenever a bucket's litres change (and to a joiner for every bucket holding water).
     public struct BucketStateMsg : IBroadcast { public int Prop; public float Litres; }
+
+    // ---- the run (Game/RunFlow.cs) ----
+
+    // Client to host, reliable: this player is ready to sail (or no longer). Only counts at the dock.
+    public struct ReadyMsg : IBroadcast { public bool Ready; }
+
+    // Host to all, reliable, on every change and on join: who is ready, the purse and the voyages done.
+    public struct RunStateMsg : IBroadcast { public int[] Ready; public int Purse, Voyages; }
+
+    // Host to all, reliable: Sail Again. Every window puts its own player back at the spawn and clears the payout.
+    public struct DockResetMsg : IBroadcast { }
+
+    // Host to all, reliable, once when a voyage ends: the condition report, the fee, the pay and the purse after it.
+    public struct PayoutMsg : IBroadcast
+    {
+        public int Voyage, OpenSmall, OpenLarge, Jammed, Taped, Pasted, Bunged, Planked, FloodPoints, ConditionPct, Fee, Pay, Purse;
+        public bool Sunk;
+    }
 }
