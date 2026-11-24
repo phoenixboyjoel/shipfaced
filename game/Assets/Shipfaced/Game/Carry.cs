@@ -173,10 +173,10 @@ namespace Shipfaced.Game
             NetProp held = Held;
             if (sim == null || held == null || held.Bucket == null) return "";
             Vector3 at = held.Body.position;
-            if (held.Bucket.Litres > 0f) return BailSync.DumpLosesWater(at) ? "E: tip it out" : "E: pour it back in";
-            if (sim.Hull.PastTheLine) return "Too late to bail";
-            if (sim.Hull.Flood01 <= 0.001f) return "No water to scoop";
-            return BailSync.InBilge(sim.Pose, sim.Hull.Flood01, at) ? "E: scoop" : "Dip it in the water, then E";
+            if (held.Bucket.Litres > 0f) return BailSync.DumpLosesWater(at) ? Copy.TipOut : Copy.PourBack;
+            if (sim.Hull.PastTheLine) return Copy.TooLateToBail;
+            if (sim.Hull.Flood01 <= 0.001f) return Copy.NoWaterToScoop;
+            return BailSync.InBilge(sim.Pose, sim.Hull.Flood01, at) ? Copy.Scoop : Copy.DipFirst;
         }
 
         string SitePrompt()
@@ -186,18 +186,18 @@ namespace Shipfaced.Game
             if (sim == null || site < 0) return "";
             HoleSite s = sim.Hull.Sites[site];
             NetProp held = Held;
-            if (s.Fix == FixKind.Jam) return held == null ? "E: pull it out" : "";
+            if (s.Fix == FixKind.Jam) return held == null ? Copy.PullOut : "";
             if (!s.Leaking) return "";
             // Say what the host will actually do: help someone else's fix, refuse a fix the hole does not take, or fix.
             var session = NetSession.Instance;
             int fixer = sim.FixerOf(site);
             bool someoneElse = fixer != -1 && (session == null || fixer != session.LocalId);
-            if (held == null) return someoneElse ? "Hold E: help" : "Bring a tool to fix this hole";
-            if (!IsTool(held)) return "E: jam it in";
-            if (someoneElse) return "Hold E: help";
+            if (held == null) return someoneElse ? Copy.Help : Copy.BringATool;
+            if (!IsTool(held)) return Copy.JamIn;
+            if (someoneElse) return Copy.Help;
             FixKind kind = ToolRules.FixFor(held.Tool.Kind);
-            if (!sim.Hull.CanApplyFix(site, kind)) return kind == FixKind.Bung && s.State == HoleState.Large ? "Too big for a bung" : "";
-            return "Hold E: fix it (" + held.Tool.Kind + ")";
+            if (!sim.Hull.CanApplyFix(site, kind)) return kind == FixKind.Bung && s.State == HoleState.Large ? Copy.TooBigForBung : "";
+            return Copy.FixIt(held.Tool.Kind);
         }
 
         NetProp AimedFloater()
@@ -231,7 +231,7 @@ namespace Shipfaced.Game
             if (Props == null) return;
             UpdateHold();
             string use = UsePrompt();
-            Prompt = use != "" ? use : !player.Swimming && Held == null && AimedFloater() != null ? "E: hook it aboard" : "";
+            Prompt = use != "" ? use : !player.Swimming && Held == null && AimedFloater() != null ? Copy.HookAboard : "";
             if (!player.InputEnabled || Cursor.lockState != CursorLockMode.Locked || player.CursorJustLocked) return;
             if (Input.GetMouseButtonDown(0)) { if (Held != null) Drop(); else TryGrab(); }
             if (Input.GetMouseButtonDown(1)) Throw();

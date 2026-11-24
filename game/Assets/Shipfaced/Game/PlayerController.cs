@@ -57,10 +57,6 @@ namespace Shipfaced.Game
         GUIStyle promptStyle, hintStyle;
         readonly Dictionary<Rigidbody, Vector3> pendingShove = new Dictionary<Rigidbody, Vector3>();
         readonly List<Rigidbody> shoved = new List<Rigidbody>();
-        const string ControlsHint = "Click to play.  WASD move, mouse look, Space jump, Left Shift run\n"
-                                  + "Left mouse grab or drop, right mouse throw, Esc frees the mouse\n"
-                                  + "E use: hold on a hole to fix it with a tool (or to help), press to jam a crate in or pull it out, hook a floater, climb the ladder\n"
-                                  + "With a bucket: dip it in the water and press E to scoop, press E held out over the side to tip it out";
 
         void Awake()
         {
@@ -304,9 +300,9 @@ namespace Shipfaced.Game
             }
             // While the mouse is free, a player with input sees how to play.
             if (InputEnabled && Cursor.lockState != CursorLockMode.Locked)
-                GUI.Label(new Rect(0f, 16f, Screen.width, 72f), ControlsHint, hintStyle);
-            GUI.Label(new Rect(Screen.width / 2f - 10f, Screen.height / 2f - 12f, 20f, 24f), "+", promptStyle);
-            string prompt = CanClimb ? "E: climb the ladder" : Carry != null ? Carry.Prompt : "";
+                GUI.Label(new Rect(0f, 16f, Screen.width, 72f), Copy.ControlsHint, hintStyle);
+            GUI.Label(new Rect(Screen.width / 2f - 10f, Screen.height / 2f - 12f, 20f, 24f), Copy.Crosshair, promptStyle);
+            string prompt = CanClimb ? Copy.ClimbLadder : Carry != null ? Carry.Prompt : "";
             if (!string.IsNullOrEmpty(prompt)) GUI.Label(new Rect(0f, Screen.height * 0.62f, Screen.width, 32f), prompt, promptStyle);
         }
     }
