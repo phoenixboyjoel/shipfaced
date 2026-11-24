@@ -47,6 +47,7 @@ namespace Shipfaced.Net
 
         public Func<Vector3> LocalHoldPoint;
         public event Action<NetProp, int> HolderChanged;
+        internal event Action<NetProp> Unregistered;   // just before the NetProp component goes (FloaterSync forgets it)
         public NetProp HeldByLocal { get; private set; }
         public IReadOnlyList<NetProp> All => props;
 
@@ -109,6 +110,7 @@ namespace Shipfaced.Net
             props.Remove(p);
             byId.Remove(p.Id);
             if (HeldByLocal == p) HeldByLocal = null;
+            Unregistered?.Invoke(p);
             Destroy(p);
         }
 

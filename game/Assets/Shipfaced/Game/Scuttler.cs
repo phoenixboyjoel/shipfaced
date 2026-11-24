@@ -32,6 +32,7 @@ namespace Shipfaced.Game
         const float SteerGain = 10f;            // 1/s, toward the wanted horizontal velocity
         const float ProgressM = 0.1f;           // closer to the standing point by this much counts as progress
         const float HopSpeed = 3.2f;
+        const float ShovedAwayM = 0.5f;          // farther than ReachM + this from its site during a wind-up: no punch
         const float GiggleVolume = 0.35f;
 
         public NetProp Prop { get; private set; }
@@ -41,6 +42,12 @@ namespace Shipfaced.Game
         public int GiggleStarts { get; private set; }         // giggles this window has started
         public bool Giggling => voice != null && voice.isPlaying && voice.clip == GiggleClip;
         public event Action<Scuttler> PhaseChanged;           // every window, after Phase and TargetSite change
+        public int Punches { get; private set; }              // host: punches landed
+        // Host: the spot it is hiding at or heading for while Hiding (claimed: no other Scuttler picks it), else null.
+        public Vector3? HideClaim => rng != null && Phase == ScuttlerPhase.Hiding ? hideAt : (Vector3?)null;
+        // Host: the site it has claimed (walking to it or winding up on it), else -1. Claims end with the punch, an
+        // interruption, or a new pick.
+        public int ClaimedSite => Phase == ScuttlerPhase.Walking || Phase == ScuttlerPhase.WindUp ? TargetSite : -1;
 
         ScuttlerCrew crew;
         Rigidbody body;
@@ -301,7 +308,7 @@ namespace Shipfaced.Game
                     return;
                 case ScuttlerPhase.Jammed:
                     EnterHiding();
-                    Hop();
+                    if (sailing) Hop();   // no action at the dock
                     return;
                 case ScuttlerPhase.Overboard:
                     EnterHiding();
@@ -333,11 +340,17 @@ namespace Shipfaced.Game
                     if (sinceProgress >= BlockedSeconds) StartWalking(); // blocked: pick again
                     break;
                 case ScuttlerPhase.WindUp:
+                    if (Flat(Dinghy.HoleSites[TargetSite] - body.position) > ReachM + ShovedAwayM)
+                    {
+                        EnterHiding();   // pushed away from its site: the wind-up is lost, no punch
+                        break;
+                    }
                     Steer(body.position, 0f);
                     timer += dt;
                     if (timer >= ScuttlerBrain.WindUpSeconds)
                     {
                         sim.HostHit(TargetSite);
+                        Punches++;
                         EnterHiding();
                     }
                     break;
@@ -362,7 +375,7 @@ namespace Shipfaced.Game
         void StartWalking()
         {
             var sim = SimSync.Instance;
-            int site = ScuttlerBrain.PickSite(sim.Hull.Sites, rng);
+            int site = ScuttlerBrain.PickSite(sim.Hull.Sites, rng, crew.SitesClaimedByOthers(this));
             if (site < 0) { rest = 1f; return; }
             Enter(ScuttlerPhase.Walking, site);
             standAt = StandPoint(site);

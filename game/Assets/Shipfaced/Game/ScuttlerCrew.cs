@@ -156,7 +156,8 @@ namespace Shipfaced.Game
         }
 
         // A free spot on the floor beside the crate nearest `from`, preferring the side away from the middle of the boat (behind
-        // it, from where the players stand). Falls back to the next crate, then to where it is.
+        // it, from where the players stand), and not one another Scuttler has claimed. Falls back to the next crate, then to
+        // where it is.
         internal Vector3 HidingSpotNear(Vector3 from, Scuttler self)
         {
             var crates = CratesOnDeck();
@@ -174,10 +175,31 @@ namespace Shipfaced.Game
                     Vector3 spot = new Vector3(cp.x, 0f, cp.z) + o * side;
                     if (Mathf.Abs(spot.x) > InsideX || Mathf.Abs(spot.z) > InsideZ) continue;
                     spot.y = StandY;
-                    if (Free(spot, own)) return spot;
+                    if (!HideSpotClaimed(spot, self) && Free(spot, own)) return spot;
                 }
             }
             return ClampInside(from);
+        }
+
+        readonly HashSet<int> claimedSites = new HashSet<int>();
+
+        // Host: the sites the other Scuttlers have claimed (reused set; read it before the next call).
+        internal HashSet<int> SitesClaimedByOthers(Scuttler self)
+        {
+            claimedSites.Clear();
+            foreach (var s in crew) if (s != null && s != self && s.ClaimedSite >= 0) claimedSites.Add(s.ClaimedSite);
+            return claimedSites;
+        }
+
+        // Whether another Scuttler has claimed a hiding spot that overlaps this one.
+        bool HideSpotClaimed(Vector3 spot, Scuttler self)
+        {
+            foreach (var s in crew)
+            {
+                if (s == null || s == self || s.HideClaim == null) continue;
+                if (Flat(s.HideClaim.Value - spot) < Scuttler.Radius * 2f + 0.1f) return true;
+            }
+            return false;
         }
 
         static readonly Collider[] overlap = new Collider[8];

@@ -25,6 +25,19 @@ namespace Shipfaced.Sim.Tests
         [Test] public void RestsStayInRangeOrAreExactlyFast() { var rng = new System.Random(3);
             for (int i = 0; i < 1000; i++) { float r = ScuttlerBrain.NextRest(rng, false); Assert.GreaterOrEqual(r, ScuttlerBrain.RestMin); Assert.LessOrEqual(r, ScuttlerBrain.RestMax);
                 Assert.AreEqual(ScuttlerBrain.FastRestSeconds, ScuttlerBrain.NextRest(rng, true)); } }
+        [Test] public void AvoidsASiteAnotherHasClaimed() { var s = Sites((HoleState.Intact, FixKind.None), (HoleState.Intact, FixKind.None), (HoleState.Cracked, FixKind.None));
+            var claimed = new HashSet<int> { 0, 2 };
+            for (int seed = 0; seed < 50; seed++) Assert.AreEqual(1, ScuttlerBrain.PickSite(s, new System.Random(seed), claimed)); }
+        [Test] public void PrefersAnUnclaimedLowerGroupToSharing() { var s = Sites((HoleState.Intact, FixKind.None), (HoleState.Small, FixKind.Plank), (HoleState.Large, FixKind.None));
+            var claimed = new HashSet<int> { 0 };
+            for (int seed = 0; seed < 50; seed++) Assert.AreEqual(1, ScuttlerBrain.PickSite(s, new System.Random(seed), claimed));
+            claimed.Add(1);
+            for (int seed = 0; seed < 50; seed++) Assert.AreEqual(2, ScuttlerBrain.PickSite(s, new System.Random(seed), claimed)); }
+        [Test] public void SharesOnlyWhenEverySiteIsClaimed() { var s = Sites((HoleState.Intact, FixKind.None), (HoleState.Intact, FixKind.None));
+            var claimed = new HashSet<int> { 0, 1 };
+            for (int seed = 0; seed < 50; seed++) Assert.Contains(ScuttlerBrain.PickSite(s, new System.Random(seed), claimed), new[] { 0, 1 }); }
+        [Test] public void NoClaimsPicksAsBefore() { var s = Sites((HoleState.Intact, FixKind.None), (HoleState.Cracked, FixKind.None), (HoleState.Intact, FixKind.None));
+            for (int seed = 0; seed < 50; seed++) Assert.AreEqual(ScuttlerBrain.PickSite(s, new System.Random(seed)), ScuttlerBrain.PickSite(s, new System.Random(seed), new HashSet<int>())); }
         [Test] public void HeadCountStaysWithinTheCap() { for (int p = 1; p <= 6; p++) { int n = ScuttlerBrain.CountFor(p); Assert.GreaterOrEqual(n, 1); Assert.LessOrEqual(n, ScuttlerBrain.MaxCount); } }
         [Test] public void HeadCount() { Assert.AreEqual(1, ScuttlerBrain.CountFor(2)); Assert.AreEqual(2, ScuttlerBrain.CountFor(3)); Assert.AreEqual(2, ScuttlerBrain.CountFor(6)); }
     }

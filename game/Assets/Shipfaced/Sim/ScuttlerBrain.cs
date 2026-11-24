@@ -25,6 +25,18 @@ namespace Shipfaced.Sim
             return pick >= 0 ? pick : sites[rng.Next(sites.Count)].Id;
         }
 
+        // The same, avoiding sites other Scuttlers have claimed: the first preference group with an unclaimed site wins, so
+        // an unclaimed site in a lower group beats sharing a claimed one. Only when every site is claimed may it share.
+        public static int PickSite(IReadOnlyList<HoleSite> sites, System.Random rng, ICollection<int> claimedByOthers)
+        {
+            if (claimedByOthers == null || claimedByOthers.Count == 0) return PickSite(sites, rng);
+            if (sites == null || sites.Count == 0) return -1;
+            int pick = PickWhere(sites, rng, s => !claimedByOthers.Contains(s.Id) && s.Fix == FixKind.None && s.State < HoleState.Large);
+            if (pick < 0) pick = PickWhere(sites, rng, s => !claimedByOthers.Contains(s.Id) && s.Fix != FixKind.None);
+            if (pick < 0) pick = PickWhere(sites, rng, s => !claimedByOthers.Contains(s.Id));
+            return pick >= 0 ? pick : PickSite(sites, rng);
+        }
+
         // The next rest between punches: uniform in [RestMin, RestMax], or exactly FastRestSeconds when fast (which draws
         // nothing, so a fast run's site picks follow the same seed). Each Scuttler draws from its own generator.
         public static float NextRest(System.Random rng, bool fast) =>

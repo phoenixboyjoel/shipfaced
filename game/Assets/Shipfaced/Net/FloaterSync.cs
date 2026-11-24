@@ -42,6 +42,7 @@ namespace Shipfaced.Net
             props = GetComponent<PropSync>();
             props.StatePosition = p => p.Floating ? E(p).Local : p.Body.position;
             props.ClientStateReceived += ClientOnState;
+            props.Unregistered += p => entries.Remove(p);
             session.OnHost<HookRequestMsg>(HostOnHook);
             session.SessionEnded += _ => { foreach (var p in props.All) SetMode(p, PropMode.Free); };
         }

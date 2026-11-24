@@ -13,7 +13,7 @@ namespace Shipfaced.Game
     // Task 10 scenarios, paired, in the dinghy scene. The rest between punches is FastRestSeconds (ScuttlerCrew.FastRest, as
     // -fast would set it); the 30 s swim-back and the 20 s jam are real, so `scuttler` runs with unity.ps1 -TimeoutSec.
     //   scuttler:       host: nothing happens at the dock; the first punch lands at the end of the wind-up and raises the
-    //                   targeted site by exactly one step; a grab mid wind-up cancels the punch; let go, it is dazed about 1 s;
+    //                   targeted site by exactly one step; shoved away mid wind-up it does not punch; a grab mid wind-up cancels the punch; let go, it is dazed about 1 s;
     //                   thrown overboard it becomes a floater and is back aboard at the ladder after 30 s; jammed in a hole it
     //                   holds 20 s and hops out. joiner: sees the wind-up through the synced phase and hears the giggle start,
     //                   and its copy of the walking Scuttler stays within 0.5 m of the host's. First, at the dock, the host
@@ -28,6 +28,7 @@ namespace Shipfaced.Game
         {
             AutoTest.Register("scuttler", Scene, t => get().ScuttlerRun(t));
             AutoTest.Register("scuttler-loop", Scene, t => get().ScuttlerLoop(t));
+            AutoTest.Register("scuttler-two", Scene, t => get().ScuttlerTwo(t));   // in ScuttlerScenarios.Two.cs
         }
 
         static Scuttler TheScuttler()
@@ -161,6 +162,32 @@ namespace Shipfaced.Game
             bool oneStep = site >= 0 && after[site] == before[site] + 1;
             for (int i = 0; i < after.Length; i++) if (i != site) oneStep &= after[i] == before[i];
             t.Report("punchRaisedDamage", wound && oneStep);
+
+            // 1b. Shoved away mid wind-up (by velocity, on physics steps, as a bump would): the wind-up is lost, no punch.
+            yield return AutoTest.Until(() => s.Phase == ScuttlerPhase.WindUp, 25f);
+            bool woundS = s.Phase == ScuttlerPhase.WindUp;
+            float windStartS = s.PhaseSince;
+            int siteS = s.TargetSite;
+            int punchesS = s.Punches;
+            if (woundS)
+            {
+                Vector3 away = s.transform.position - SitePos(siteS);
+                away.y = 0f;
+                if (away.sqrMagnitude < 1e-4f) away = new Vector3(-SitePos(siteS).x, 0f, -SitePos(siteS).z);
+                away = away.normalized * 3f;
+                for (float end = Time.time + 0.6f; Time.time < end && s.Phase == ScuttlerPhase.WindUp;)
+                {
+                    yield return new WaitForFixedUpdate();
+                    var rb = s.Prop.Body;
+                    if (!rb.isKinematic) rb.linearVelocity = new Vector3(away.x, rb.linearVelocity.y, away.z);
+                }
+            }
+            float cancelledAt = s.Phase != ScuttlerPhase.WindUp ? s.PhaseSince : -1f;
+            float shovedTo = Horizontal(s.transform.position - SitePos(siteS >= 0 ? siteS : 0));
+            while (Time.time < windStartS + 3f) yield return null;
+            t.Report("shovedToM", shovedTo);
+            t.Report("shovedAwayCancelsPunch", woundS && cancelledAt >= 0f && cancelledAt - windStartS < ScuttlerBrain.WindUpSeconds
+                && s.Punches == punchesS && FirstChange(events, siteS, windStartS - 1e-3f) < 0f);
 
             // 2. A grab mid wind-up: the punch never lands.
             yield return AutoTest.Until(() => s.Phase == ScuttlerPhase.WindUp, 25f);
