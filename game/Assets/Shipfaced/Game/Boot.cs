@@ -15,7 +15,8 @@ namespace Shipfaced.Game
     //   netlab: a flat walled deck with 8 crates and the player (scenarios in NetScenarios)
     //   boot:   the Task 1 cube (scenario "boot")
     // In dinghy and netlab, -host starts a LAN session and -join <ip> joins one. The player takes keyboard and mouse
-    // input unless an -autotest scenario is running, which scripts it instead.
+    // input unless an -autotest scenario is running, which scripts it instead. Without -autotest, Unity's development console
+    // is turned off and kept hidden (the playtest build is a development build; an error would otherwise pop it up).
     public sealed class Boot : MonoBehaviour
     {
         Material crate;
@@ -37,8 +38,21 @@ namespace Shipfaced.Game
         readonly List<NetProp> crates = new List<NetProp>();
         readonly List<Vector3> crateSpawns = new List<Vector3>();
 
+        // Whether Unity's development console (which pops up with red text over the game when an error is logged in a
+        // development build) may show: only for automated runs, never over a tester's screen.
+        internal static bool DeveloperConsoleAllowed(bool automated) => automated;
+
+        bool consoleAllowed = true;
+
         void Awake()
         {
+            consoleAllowed = DeveloperConsoleAllowed(AutoTest.Arg("-autotest") != null);
+            if (!consoleAllowed)
+            {
+                Debug.developerConsoleEnabled = false;
+                Debug.developerConsoleVisible = false;
+            }
+
             NetScenarios.Register(() => netScenarios);
             DinghyScenarios.Register(() => dinghyScenarios);
             PlayerScenarios.Register(() => playerScenarios);
@@ -76,6 +90,12 @@ namespace Shipfaced.Game
                 else if (join != null) session.JoinLan(join);
             }
             AutoTest.StartFromCommandLine();
+        }
+
+        // And it stays hidden for a person playing, whatever opens it.
+        void LateUpdate()
+        {
+            if (!consoleAllowed && Debug.developerConsoleVisible) Debug.developerConsoleVisible = false;
         }
 
         void BuildScene()
@@ -248,6 +268,9 @@ namespace Shipfaced.Game
             yield return t.Shot("boot");
             t.Report("materialLoaded", crate != null);
             t.Report("rendered", true);
+            // Unity's on-screen development console: off for a person playing, kept as it was for automated runs.
+            t.Report("developerConsoleOffForTesters", !DeveloperConsoleAllowed(false));
+            t.Report("developerConsoleKeptForAutotest", DeveloperConsoleAllowed(true) && Debug.developerConsoleEnabled);
         }
     }
 }
