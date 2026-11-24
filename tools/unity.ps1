@@ -9,6 +9,10 @@
 #       [-HostArgs '...']   extra arguments for the host window only, e.g. -HostArgs '-maxplayers 1'
 #   selftest and pair also take [-TimeoutSec n]: the scenario's own time limit (AutoTest -timeout n, default 80 s);
 #       the players are then killed n + 10 s (pair) or n + 40 s (selftest) after they start, instead of 90 s / 120 s.
+#   pwsh tools/unity.ps1 all [-BuildDir path]       every registered scenario once, each with the mode, lag, timeout and
+#       arguments it needs (the table below), one PASS or FAIL line each and a count. Takes about 40 minutes.
+#   selftest, pair and all take [-BuildDir path]: the player folder to run (default game/Builds/Shipfaced), e.g. a
+#       packaged playtest copy. Results are read from <BuildDir>/selftest/.
 #
 # The player builds the scene each scenario declares when it registers, so no scene is passed here.
 #
@@ -17,7 +21,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('setup', 'test', 'build', 'selftest', 'pair')]
+    [ValidateSet('setup', 'test', 'build', 'selftest', 'pair', 'all')]
     [string]$Command,
     [Parameter(Position = 1)]
     [string]$Scenario,
@@ -25,7 +29,8 @@ param(
     [string]$Filter,
     [string]$HostArgs,
     [string]$ExtraArgs,
-    [int]$TimeoutSec = 0
+    [int]$TimeoutSec = 0,
+    [string]$BuildDir
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,8 +39,41 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $RepoRoot 'game'
 $LogDir = Join-Path $Project 'Logs'
 $UnityExe = if ($env:SHIPFACED_UNITY) { $env:SHIPFACED_UNITY } else { 'C:\Program Files\Unity\Hub\Editor\6000.3.21f1\Editor\Unity.exe' }
-$PlayerExe = Join-Path $Project 'Builds\Shipfaced\Shipfaced.exe'
-$SelftestDir = Join-Path $Project 'Builds\Shipfaced\selftest'
+$BuildDir = if ($BuildDir) { [IO.Path]::GetFullPath($BuildDir) } else { Join-Path $Project 'Builds\Shipfaced' }
+$PlayerExe = Join-Path $BuildDir 'Shipfaced.exe'
+$SelftestDir = Join-Path $BuildDir 'selftest'
+
+# Every registered scenario, as each was last run in the M1 task reports. Keep this in step with AutoTest.Register calls.
+$AllScenarios = @(
+    @{ N = 'boot'; M = 'selftest' }
+    @{ N = 'dinghy-look'; M = 'selftest' }
+    @{ N = 'slosh'; M = 'selftest' }
+    @{ N = 'input-idle'; M = 'selftest' }
+    @{ N = 'shove'; M = 'selftest' }
+    @{ N = 'menu-look'; M = 'selftest'; A = @{ TimeoutSec = 100 } }
+    @{ N = 'steam-init'; M = 'selftest' }
+    @{ N = 'steam-init'; M = 'selftest'; A = @{ ExtraArgs = '-nosteam' }; L = 'steam-init -nosteam' }
+    @{ N = 'sea-agrees'; M = 'pair' }
+    @{ N = 'net-carry'; M = 'pair'; A = @{ LagMs = 100 } }
+    @{ N = 'net-contend'; M = 'pair' }
+    @{ N = 'net-host-quits'; M = 'pair' }
+    @{ N = 'net-full'; M = 'pair'; A = @{ HostArgs = '-maxplayers 1' } }
+    @{ N = 'net-bad-input'; M = 'pair' }
+    @{ N = 'overboard'; M = 'pair'; A = @{ LagMs = 100 } }
+    @{ N = 'fixes'; M = 'pair'; A = @{ LagMs = 100 } }
+    @{ N = 'fix-abandon'; M = 'pair' }
+    @{ N = 'fix-bad-input'; M = 'pair' }
+    @{ N = 'carry-fling'; M = 'pair' }
+    @{ N = 'bail'; M = 'pair'; A = @{ LagMs = 100 } }
+    @{ N = 'bail-bad-input'; M = 'pair' }
+    @{ N = 'bail-reset'; M = 'pair'; A = @{ LagMs = 100 } }
+    @{ N = 'scuttler'; M = 'pair'; A = @{ TimeoutSec = 150 } }
+    @{ N = 'scuttler-loop'; M = 'pair'; A = @{ LagMs = 100 } }
+    @{ N = 'scuttler-two'; M = 'pair' }
+    @{ N = 'full-run'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 240 } }
+    @{ N = 'session-end-clean'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 130 } }
+    @{ N = 'steam-untouched'; M = 'pair' }
+)
 
 $EditorTimeoutMs = 15 * 60 * 1000
 $SelftestTimeoutMs = if ($TimeoutSec -gt 0) { [Math]::Max(120, $TimeoutSec + 40) * 1000 } else { 120 * 1000 }
@@ -188,6 +226,28 @@ switch ($Command) {
         $ok = (Test-SelftestResults @("$Scenario-host.json", "$Scenario-joiner.json")) -and $exited
         if (-not $ok) { Write-Host "FAIL: pair $Scenario"; exit 1 }
         Write-Host "OK: pair $Scenario"
+    }
+    'all' {
+        if (-not (Test-Path $PlayerExe)) { Write-Host "FAIL: no player at $PlayerExe, run 'build' first"; exit 1 }
+        $results = @()
+        foreach ($s in $AllScenarios) {
+            $label = if ($s.L) { $s.L } else { $s.N }
+            $opts = if ($s.A) { $s.A.Clone() } else { @{} }
+            $started = [DateTime]::UtcNow
+            # Each scenario runs as its own invocation of this script, so it keeps the exact selftest/pair verdict.
+            & $PSCommandPath -Command $s.M -Scenario $s.N -BuildDir $BuildDir @opts
+            $pass = ($LASTEXITCODE -eq 0)
+            $secs = [int]([DateTime]::UtcNow - $started).TotalSeconds
+            $line = "{0} {1} {2} ({3} s)" -f $(if ($pass) { 'PASS' } else { 'FAIL' }), $s.M, $label, $secs
+            Write-Host "ALL: $line"
+            $results += [pscustomobject]@{ Pass = $pass; Line = $line }
+        }
+        Write-Host ""
+        Write-Host "Scenarios against $BuildDir"
+        $results | ForEach-Object { Write-Host "  $($_.Line)" }
+        $passed = @($results | Where-Object Pass).Count
+        Write-Host "ALL DONE: passed=$passed failed=$($results.Count - $passed) total=$($results.Count)"
+        if ($passed -ne $results.Count) { exit 1 }
     }
 }
 exit 0
