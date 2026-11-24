@@ -64,7 +64,13 @@ namespace Shipfaced.Game
             yield return new WaitForSeconds(1f);
             t.Report("menuVisible", menu.Visible);
             t.Report("steamNotInitialisedAtLaunch", !SteamLobby.InitialisedThisProcess);
-            bool skipped = !SteamLobby.MenuInit(true) && SteamLobby.InitCalls == 0 && !SteamLobby.InitialisedThisProcess;
+            // The decision says no for an automated launch, and the call changes nothing (judged on its own, so a Steam
+            // started some other way at launch fails steamNotInitialisedAtLaunch, not this key).
+            bool decided = SteamLobby.ShouldStartAtMenu(true, false, true);
+            int callsBefore = SteamLobby.InitCalls;
+            bool initBefore = SteamLobby.InitialisedThisProcess;
+            SteamLobby.MenuInit(true);
+            bool skipped = !decided && SteamLobby.InitCalls == callsBefore && SteamLobby.InitialisedThisProcess == initBefore;
             t.Report("menuInitSkippedWhenAutomated", skipped);
 
             // Throughout: the guard flag stays off and no lobby ever exists.
@@ -92,7 +98,14 @@ namespace Shipfaced.Game
             t.Report("steamReadyOrCleanMessage", ready);
             string id = Lobby.LocalSteamId;
             t.Report("localSteamIdLooksValid", LooksLikeSteamId(id));
-            if (!ready) yield break;
+            if (!ready)
+            {
+                // The rest needs Steam: report it as failed rather than leave the keys out of the report.
+                t.Report("secondInitIsNoOp", false);
+                t.Report("dockShowsSteamFallback", false);
+                t.Report("steamHostStartsAndStops", false);
+                yield break;
+            }
 
             int calls = SteamLobby.InitCalls;
             bool second = false, threw = false;
@@ -124,10 +137,16 @@ namespace Shipfaced.Game
             t.Report("steamNotRunningMessageShown", message);
             yield return t.Shot("menu-nosteam");
 
-            int errors = AutoTest.LoggedErrors;
-            bool menuStarted = SteamLobby.MenuInit(false);
+            // Quiet: nothing at all is logged by the call (not even a warning), no init, buttons still disabled.
+            int logged = 0;
+            Application.LogCallback count = (msg, stack, type) => logged++;
+            Application.logMessageReceived += count;
+            bool menuStarted;
+            try { menuStarted = SteamLobby.MenuInit(false); }
+            finally { Application.logMessageReceived -= count; }
+            if (logged > 0) Debug.Log("steam-init: MenuInit logged " + logged + " line(s) under -nosteam");
             t.Report("menuInitQuietWithoutSteam", !menuStarted && SteamLobby.InitCalls == 0 && !Lobby.SteamReady
-                && AutoTest.LoggedErrors == errors && !menu.SteamButtonsEnabled);
+                && logged == 0 && !menu.SteamButtonsEnabled);
 
             bool hosted = session.HostSteam();
             bool clean = !hosted && session.LastStartFailure == NetSession.StartFailure.SteamUnavailable && !session.InSession
@@ -158,13 +177,15 @@ namespace Shipfaced.Game
         IEnumerator SteamUntouched(AutoTest t)
         {
             yield return AutoTest.Until(() => session.InSession && session.PlayerIds.Count >= 2, 25f);
-            t.Report("connected", session.InSession && session.PlayerIds.Count >= 2);
+            bool connected = session.InSession && session.PlayerIds.Count >= 2;
+            t.Report("connected", connected);
             if (t.IsHost)
             {
                 yield return AutoTest.Until(() => session.PlayerIds.Count <= 1, 30f);   // the joiner carries, then leaves
-                t.Report("joinerLeft", session.PlayerIds.Count == 1);
+                t.Report("joinerLeft", connected && session.InSession && session.PlayerIds.Count == 1);
             }
-            else if (session.InSession)
+            else if (!connected) t.Report("carried", false);
+            else
             {
                 yield return new WaitForSeconds(1f);
                 NetProp c = crates[0];
