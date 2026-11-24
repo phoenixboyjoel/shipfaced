@@ -11,7 +11,7 @@ namespace Shipfaced.Game
     // The scene is the one the -autotest scenario declares, else -scene <name>, else dinghy:
     //   dinghy: the static greybox dinghy at the origin, the moving sea and sky, the player, and the loose props on the floor
     //           (3 crates, the repair tools and 2 buckets, DinghyBuilder.SpawnLoose; scenarios in DinghyScenarios, PlayerScenarios
-    //           and FixScenarios)
+    //           and FixScenarios), and the Scuttler crew (DinghyBuilder.AddScuttlers; scenarios in ScuttlerScenarios)
     //   netlab: a flat walled deck with 8 crates and the player (scenarios in NetScenarios)
     //   boot:   the Task 1 cube (scenario "boot")
     // In dinghy and netlab, -host starts a LAN session and -join <ip> joins one. The player takes keyboard and mouse
@@ -174,6 +174,7 @@ namespace Shipfaced.Game
             };
             // Every loose prop (crates first), so the Task 7 scenarios slide, reset and shove all of them.
             DinghyBuilder.SpawnLoose(props, slippery, crates, crateSpawns);
+            DinghyBuilder.AddScuttlers(session.gameObject, props, floaters, fixes, slippery, crates);
 
             dinghyScenarios = new DinghyScenarios(ocean, rig, session, player);
             playerScenarios = new PlayerScenarios(player, carry, ocean, session, players, props, floaters, crates, crateSpawns);

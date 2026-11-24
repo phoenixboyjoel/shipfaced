@@ -10,6 +10,8 @@ namespace Shipfaced.Game
     //   the fix      a flat marker per FixKind: tape a grey cross, paste a cream smear, bung a red stub, plank a pale board,
     //                jam a yellow ring round the parked prop
     //   progress     a bar above the site, facing the camera, that fills with SimSync.FixProgress01
+    //   warning      while a Scuttler winds up to punch this site (ScuttlerCrew.Targeting): a pulsing red and white bullseye
+    //                on the surface round the hole (the "!" is on the Scuttler itself, which stands right by the site)
     public sealed class HoleView : MonoBehaviour
     {
         public int Site;
@@ -18,7 +20,7 @@ namespace Shipfaced.Game
         const float LargeMarkerScale = 1.6f;   // a fix marker on a Large hole grows across the surface so it covers the disc
         const float BarWidth = 0.5f, BarHeight = 0.06f, BarAboveM = 0.55f;
 
-        Transform hole, crack, jet, bar, barFill;
+        Transform hole, crack, jet, bar, barFill, warn;
         readonly GameObject[] markers = new GameObject[(int)FixKind.Plank + 1];
         readonly Vector3[] markerScale = new Vector3[(int)FixKind.Plank + 1];
         float jetPhase;
@@ -56,6 +58,14 @@ namespace Shipfaced.Game
             markers[(int)FixKind.Plank] = Part(PrimitiveType.Cube, "FixPlank", Load("Plank"), transform, new Vector3(0f, 0.02f, 0f), new Vector3(0.75f, 0.04f, 0.3f)).gameObject;
             markers[(int)FixKind.Jam] = Part(PrimitiveType.Cylinder, "FixJam", Load("Marker"), transform, new Vector3(0f, 0.003f, 0f), new Vector3(0.7f, 0.003f, 0.7f)).gameObject;
             for (int k = 0; k < markers.Length; k++) if (markers[k] != null) markerScale[k] = markers[k].transform.localScale;
+
+            // The Scuttler's target: a red and white bullseye round the site, hidden until a wind-up aims here. Under the hole
+            // disc's height so the hole (or crack) still shows in the middle.
+            warn = new GameObject("Warn").transform;
+            warn.SetParent(transform, false);
+            Part(PrimitiveType.Cylinder, "Outer", Scuttler.AlarmMaterial, warn, new Vector3(0f, -0.0012f, 0f), new Vector3(1f, 0.001f, 1f));
+            Part(PrimitiveType.Cylinder, "Gap", Load("Cloud"), warn, new Vector3(0f, -0.0006f, 0f), new Vector3(0.72f, 0.001f, 0.72f));
+            Part(PrimitiveType.Cylinder, "Inner", Scuttler.AlarmMaterial, warn, new Vector3(0f, 0f, 0f), new Vector3(0.46f, 0.001f, 0.46f));
 
             // Progress bar: its own unrotated object above the site, turned toward the camera each frame.
             bar = new GameObject("Progress" + Site).transform;
@@ -102,6 +112,14 @@ namespace Shipfaced.Game
                 bool on = s != null && (int)s.Fix == k;
                 if (markers[k].activeSelf != on) markers[k].SetActive(on);
                 if (on) markers[k].transform.localScale = Vector3.Scale(markerScale[k], new Vector3(grow, 1f, grow));
+            }
+
+            bool targeted = ScuttlerCrew.Targeting(Site);
+            SetActive(warn, targeted);
+            if (targeted)
+            {
+                float d = 0.75f + 0.3f * Mathf.Abs(Mathf.Sin(Time.time * 9f));
+                warn.localScale = new Vector3(d, 1f, d);
             }
 
             float progress = sim != null ? Mathf.Clamp01(sim.FixProgress01(Site)) : 0f;

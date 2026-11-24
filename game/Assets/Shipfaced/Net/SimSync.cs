@@ -31,6 +31,8 @@ namespace Shipfaced.Net
 
         public event Action<int> SiteChanged;
         public event Action<VoyagePhase> PhaseChanged;
+        // Host: raised at the end of HostReset (Scuttlers are removed and spawned afresh).
+        public event Action HostWasReset;
 
         public SeaInputs Inputs => new SeaInputs
         {
@@ -147,6 +149,7 @@ namespace Shipfaced.Net
             SinkExtra = 0f;
             if (Bailing != null) Bailing.HostEmptyAll();   // the hull's water is gone: so is what the buckets held
             Changed();
+            HostWasReset?.Invoke();
         }
 
         // Whether a hole site is below the outside water surface.

@@ -158,6 +158,21 @@ namespace Shipfaced.Net
             SetMode(p, PropMode.Hooking);
         }
 
+        // Host: flies a floater back aboard along the hook arc to `to` (a Scuttler swimming back up the ladder). It flies from
+        // where it floats when that is within HookMaxRangeM of `to`, else from the sea at the ladder foot (it swam back).
+        public void HostReturnAboard(NetProp p, Vector3 to)
+        {
+            if (p == null || !p.Floating || !session.IsHost) return;
+            var e = E(p);
+            Vector3 from = p.transform.position;
+            if (!PeerInput.Within(from, to, HookMaxRangeM)) from = Dinghy.LadderOutside + Vector3.down * 0.1f;
+            e.HookTo = to;
+            e.HookFrom = from;
+            e.HookT = 0f;
+            p.Body.position = from;
+            SetMode(p, PropMode.Hooking);
+        }
+
         // ---- both ------------------------------------------------------------------------------
 
         // Every machine places floaters from its own sea pose and sea time: a bob and a slow rock on the surface.

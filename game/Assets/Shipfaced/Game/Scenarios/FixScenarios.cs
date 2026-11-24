@@ -19,6 +19,7 @@ namespace Shipfaced.Game
     //                   one that must be accepted (the control).
     //   carry-fling:    a prop-sync test that needs the dinghy and these helpers; in FixScenarios.CarryFling.cs.
     //   bail, bail-bad-input: Task 9, bucket bailing; in BailScenarios.cs (and unlike the above, the host floods the hull).
+    //   scuttler, scuttler-loop: Task 10, the Scuttler; in ScuttlerScenarios.cs.
     // The two windows hand over through small files in the selftest folder (unity.ps1 empties it before each run).
     sealed partial class FixScenarios
     {
@@ -52,6 +53,7 @@ namespace Shipfaced.Game
             AutoTest.Register("fix-bad-input", Scene, t => get().FixBadInput(t));
             AutoTest.Register("carry-fling", Scene, t => get().CarryFling(t));
             RegisterBail(get);   // bail and bail-bad-input, in BailScenarios.cs
+            RegisterScuttler(get);   // scuttler and scuttler-loop, in ScuttlerScenarios.cs
         }
 
         static SimSync Sim => SimSync.Instance;

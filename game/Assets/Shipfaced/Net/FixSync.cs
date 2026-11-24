@@ -174,6 +174,16 @@ namespace Shipfaced.Net
             Jam(s, held);
         }
 
+        // Host: the jam in site s ends (a Scuttler pops itself out): the fix is removed through SimSync and the parked prop
+        // comes back above the site at once, as when a player pulls it out. False when the site holds no jam.
+        public bool HostPopJam(int s)
+        {
+            var sim = Sim;
+            if (!session.IsHost || sim == null || !ValidSite(s) || sim.Hull.Sites[s].Fix != FixKind.Jam || !sim.HostRemoveFix(s)) return false;
+            if (jammed[s] != -1) ReturnJammed(s);
+            return true;
+        }
+
         void Jam(int s, NetProp p)
         {
             // A jam knocked loose (a hit, a reset) since the last physics step has not been swept yet: return its prop first.

@@ -74,6 +74,16 @@ namespace Shipfaced.Net
     // used up and its prop is gone.
     public struct ToolUsesMsg : IBroadcast { public int Prop; public int Uses; }
 
+    // ---- Scuttlers (Game/Scuttler.cs) ----
+
+    // Host to all, reliable, whenever Scuttlers are spawned or removed (and to a joiner on join): the prop id and position of
+    // every live Scuttler. A window creates the ones it lacks and removes the ones not listed.
+    public struct ScuttlerRosterMsg : IBroadcast { public int[] Props; public Vector3[] At; }
+
+    // Host to all, reliable, when a Scuttler's phase or target site changes (and to a joiner on join), so every window shows
+    // the tell. Phase is a ScuttlerPhase; Site is -1 unless it is walking to or winding up on a site.
+    public struct ScuttlerStateMsg : IBroadcast { public int Prop; public byte Phase; public int Site; }
+
     // ---- bailing (BailSync) ----
 
     // Client to host: scoop water into the bucket prop the sender holds / tip it out. Only the bucket's prop id travels:

@@ -9,6 +9,7 @@ namespace Shipfaced.Game
     // Floor top at y = 0, walls up to the gunwale, a red stripe inside at the bilge height of the point of no return,
     // and a ladder marker outside the port wall by LadderOutside. A HoleView at every hole site.
     // SpawnLoose puts the loose props on the floor: 3 crates, then 2 tape rolls, 1 paste tub, 3 bungs, 3 planks and 2 buckets.
+    // AddScuttlers puts the Scuttler crew beside them: 1 Scuttler, spawned by the host once it is hosting (Game/Scuttler.cs).
     public static class DinghyBuilder
     {
         public const float WallThickness = Dinghy.WallThickness;
@@ -122,6 +123,21 @@ namespace Shipfaced.Game
                 spawned.Add(props.Register(rb));
                 spawns.Add(l.At);
             }
+        }
+
+        // The Scuttler crew on the Net object: one Scuttler for now, hidden beside a crate. The host spawns it when it starts
+        // hosting and respawns it after every hull reset; the other windows create theirs from the host's roster.
+        public static ScuttlerCrew AddScuttlers(GameObject net, PropSync props, FloaterSync floaters, FixSync fixes, PhysicsMaterial material, List<NetProp> loose)
+        {
+            var crew = net.AddComponent<ScuttlerCrew>();
+            crew.Session = net.GetComponent<NetSession>();
+            crew.Props = props;
+            crew.Floaters = floaters;
+            crew.Fixes = fixes;
+            crew.Material = material;
+            crew.Crates = loose;
+            crew.InitialCount = 1;
+            return crew;
         }
 
         static Material Load(string name) => Resources.Load<Material>("Mats/" + name);

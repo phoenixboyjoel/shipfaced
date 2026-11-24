@@ -83,10 +83,15 @@ namespace Shipfaced.Net
             session.SessionEnded += _ => ResetAll();
         }
 
-        public NetProp Register(Rigidbody rb)
+        public NetProp Register(Rigidbody rb) => Register(rb, nextId++);
+
+        // Registers with an id the caller chose, the same in every window (props the host spawns at run time, such as
+        // Scuttlers, take ids from their own range well above the scene's props). Null if the id is taken.
+        public NetProp Register(Rigidbody rb, int id)
         {
+            if (byId.ContainsKey(id)) return null;
             var p = rb.gameObject.AddComponent<NetProp>();
-            p.Id = nextId++;
+            p.Id = id;
             p.Body = rb;
             p.Collider = rb.GetComponent<Collider>();
             p.Tool = rb.GetComponent<ToolItem>();
