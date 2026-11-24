@@ -18,7 +18,8 @@ namespace Shipfaced.Game
     //                               at the dock. Arrival and the payout on the host; Sail Again resets everything; a second
     //                               voyage with both players where the host floods past the line and the boat sinks; a last
     //                               Sail Again that the joiner checks from its side.
-    //   session-end-clean (pair):   mid-voyage, a crate jammed in a hole, a crate floating, a bucket full (held by the host)
+    //   session-end-clean (pair):   a first fast voyage arrives and pays (so the purse is not zero), then mid-way through
+    //                               the second, a crate jammed in a hole, a crate floating, a bucket full (held by the host)
     //                               and the joiner holding a tape roll; the host quits. The joiner checks its clean slate,
     //                               then hosts a session of its own in the same process and casts off.
     //   menu-look (single window):  screenshots of the menu, the settings panel, the dock with the ready line, the voyage HUD
@@ -421,6 +422,7 @@ namespace Shipfaced.Game
 
         IEnumerator SessionEndClean(AutoTest t)
         {
+            RunFlow.FastVoyage = true;
             yield return null;
             if (t.IsHost) yield return SessionEndHost(t); else yield return SessionEndJoiner(t);
         }
@@ -433,6 +435,16 @@ namespace Shipfaced.Game
             int joiner = OtherPlayer();
             t.Report("clientJoined", joiner > 0);
             if (joiner <= 0) yield break;
+            // Voyage one: straight there, for a purse that is not zero.
+            run.RequestReady(true);
+            yield return AutoTest.Until(() => run.IsReady(joiner) && run.IsReady(NetSession.HostId), 15f);
+            run.HostCastOff();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Arrived, 50f);
+            yield return AutoTest.Until(() => payout.Visible, 3f);
+            t.Report("firstVoyagePaid", run.Purse > 0);
+            run.HostSailAgain();
+
+            // Voyage two, and the mess.
             run.RequestReady(true);
             yield return AutoTest.Until(() => run.IsReady(joiner) && run.IsReady(NetSession.HostId), 15f);
             run.HostCastOff();
@@ -482,6 +494,9 @@ namespace Shipfaced.Game
             t.Report("connected", session.InSession);
             if (!session.InSession) yield break;
             run.RequestReady(true);
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Arrived, 60f);
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Dock, 20f);
+            run.RequestReady(true);
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 30f);
             NetProp tape = fix.Tool(ToolKind.TapeRoll, 0);
             bool grabbed = false;
@@ -491,7 +506,7 @@ namespace Shipfaced.Game
 
             // Mirror state seen before the quit, so the cleanup has something to clean.
             yield return AutoTest.Until(() => sim.Hull.Sites[0].Fix == FixKind.Jam && fix.Crate(1).Floating && sim.Hull.Flood01 > 0f, 30f);
-            bool sawDirty = sim.Hull.Sites[0].Fix == FixKind.Jam && fix.Crate(1).Floating && sim.Hull.Flood01 > 0f;
+            bool sawDirty = sim.Hull.Sites[0].Fix == FixKind.Jam && fix.Crate(1).Floating && sim.Hull.Flood01 > 0f && run.Purse > 0;
             yield return AutoTest.Until(() => !session.InSession, 40f);
             yield return null;
             yield return new WaitForSeconds(0.5f);
