@@ -11,13 +11,14 @@ namespace Shipfaced.Game
 {
     // scuttler-two (pair): two Scuttlers at once, seed 7, the short rest, 40 s under way. They never claim the same site while
     // another is free, never hide at the same spot, punch at least 4 times between them, and the second cannot be jammed into
-    // the hole the first plugs. The first two targets are fixed by the seed (sameSeedSameFirstTargets). The joiner tracks
+    // the hole the first plugs. The first four targets are fixed by the seed (sameSeedSameFirstTargets). The joiner tracks
     // both within 0.5 m of the host.
     sealed partial class FixScenarios
     {
         const int TwoSeed = 7;
-        // The first two sites picked with seed 7 and the short rest (recorded from runs of this scenario).
-        static readonly int[] TwoSeedFirstTargets = { 1, 3 };
+        // The first four sites picked with seed 7 and the short rest (recorded from runs of this scenario). Four, not two:
+        // an unseeded run matches two picks by chance about one time in twelve.
+        static readonly int[] TwoSeedFirstTargets = { 1, 3, 0, 3 };
         const float TwoWatchSeconds = 40f;
 
         static string TwoSamplesFile(int id) => "scuttler-two-host-samples-" + id.ToString(CultureInfo.InvariantCulture) + ".txt";
@@ -99,9 +100,9 @@ namespace Shipfaced.Game
             var walkB = new List<ScuttlerSample>();
             t.StartCoroutine(RecordWalking(a, walkA));
             t.StartCoroutine(RecordWalking(b, walkB));
-            // The first two picks, in the order the brains make them (the crew steps them in spawn order).
+            // The first picks, in the order the brains make them (the crew steps them in spawn order).
             var first = new List<int>();
-            Action<Scuttler> onPhase = s => { if (s.Phase == ScuttlerPhase.Walking && first.Count < 2) first.Add(s.TargetSite); };
+            Action<Scuttler> onPhase = s => { if (s.Phase == ScuttlerPhase.Walking && first.Count < TwoSeedFirstTargets.Length) first.Add(s.TargetSite); };
             a.PhaseChanged += onPhase;
             b.PhaseChanged += onPhase;
 
@@ -132,9 +133,13 @@ namespace Shipfaced.Game
             t.Report("targetsDifferedWhileBothWalking", bothClaiming > 0 && sameClaim == 0);
             t.Report("hidAtDifferentSpots", bothHiding > 0 && sameHide == 0);
             t.Report("punchesLanded", a.Punches + b.Punches, 4f, float.PositiveInfinity);
-            t.Report("firstTarget0", first.Count > 0 ? first[0] : -1);
-            t.Report("firstTarget1", first.Count > 1 ? first[1] : -1);
-            t.Report("sameSeedSameFirstTargets", first.Count == 2 && first[0] == TwoSeedFirstTargets[0] && first[1] == TwoSeedFirstTargets[1]);
+            bool same = first.Count == TwoSeedFirstTargets.Length;
+            for (int i = 0; i < TwoSeedFirstTargets.Length; i++)
+            {
+                t.Report("firstTarget" + i, i < first.Count ? first[i] : -1);
+                same &= i < first.Count && first[i] == TwoSeedFirstTargets[i];
+            }
+            t.Report("sameSeedSameFirstTargets", same);
 
             // The second Scuttler cannot go into the hole the first plugs: by Use, and by the request sent straight to the host.
             int x = -1;
