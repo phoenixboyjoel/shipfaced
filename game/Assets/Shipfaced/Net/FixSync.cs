@@ -26,7 +26,10 @@ namespace Shipfaced.Net
     {
         public const float HostReachM = 3f;              // host check from the sender's last known body position
         public const float ClientReachM = 2f, ClientConeDeg = 30f;   // what a player's own window offers (Carry)
-        public const float HoldTimeoutSeconds = 0.3f;    // a hold with no request for this long has been let go
+        // A hold with no request for this long has been let go. Holds go unreliably at 10 Hz, so this rides out a few lost
+        // packets and one long host frame (capped at a third of a second); letting go on purpose is sent reliably and
+        // cancels at once, so the timeout only clears a holder that stalled or vanished.
+        public const float HoldTimeoutSeconds = 1f;
         const float SendInterval = 0.1f;
         const float ParkDepthM = 0.12f;                  // a jammed prop's centre this far out of the hole surface
         const float ReturnAboveFloorM = 0.5f;

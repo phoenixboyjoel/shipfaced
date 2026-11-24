@@ -14,7 +14,10 @@ namespace Shipfaced.Game
     //   fixes:          the joiner tapes site 0, jams a crate into site 1, starts a plank on site 2 alone and the host helps
     //                   finish it; both press Use on site 3 with tape at one wall-clock moment; the host knocks the jam out,
     //                   jams and pulls out a crate itself, and bungs site 1.
-    //   fix-abandon:    the joiner starts a plank and leaves the session at 50%.
+    //   fix-abandon:    the joiner starts a plank (sending its holds by hand): a 0.6 s gap in holds keeps the fix, a
+    //                   deliberate let-go cancels it at once, a holder gone silent is cleared after the hold timeout; then it
+    //                   holds again and leaves the session at 50%. Afterwards the host's own plank survives a 0.6 s host
+    //                   stall, and letting go cancels it.
     //   fix-bad-input:  the joiner sends fix requests straight through NetSession.ToHost that must all be refused, then
     //                   one that must be accepted (the control).
     //   carry-fling:    a prop-sync test that needs the dinghy and these helpers; in FixScenarios.CarryFling.cs.
@@ -588,12 +591,45 @@ namespace Shipfaced.Game
             yield return Grab(plank, g => grabbed = g);
             t.Report("grabbedPlank", grabbed);
             yield return StandAt(0, WorkSpot[0]);
-            carry.UseHeld = true;
-            yield return AutoTest.Until(() => sim.FixProgress01(0) >= 0.5f, 10f);
+            // Holds go to the host by hand here, at Carry's 10 Hz (as fix-bad-input sends them), so the joiner can go quiet
+            // without the reliable let-go Carry would send.
+            yield return HoldWhile(0, () => sim.FixProgress01(0) < 0.2f, 6f);
+            t.Report("progressBeforeGap", sim.FixProgress01(0), 0.2f, 0.35f);
+
+            // A short gap in holds (two or three lost packets, a hitch): 0.6 s with nothing sent, then holding again.
+            Signal(t, "gap");
+            yield return new WaitForSeconds(0.6f);
+            Signal(t, "gap-end");
+            yield return HoldWhile(0, () => sim.FixProgress01(0) < 0.35f, 6f);
+
+            // Letting go on purpose: the reliable let-go cancels the fix at once.
+            session.ToHost(new FixHoldMsg { Site = 0, Holding = false }, true);
+            Signal(t, "released");
+            yield return AutoTest.Until(() => sim.FixerOf(0) == -1 && sim.FixProgress01(0) == 0f, 2f);
+
+            // A holder who goes silent without letting go (vanished): cleared once the hold times out.
+            yield return HoldWhile(0, () => sim.FixProgress01(0) < 0.1f, 4f);
+            Signal(t, "silent");
+            yield return new WaitForSeconds(2f);
+            Signal(t, "resume");
+
+            yield return HoldWhile(0, () => sim.FixProgress01(0) < 0.5f, 10f);
             t.Report("progressSeenAtQuit", sim.FixProgress01(0), 0.5f, 0.7f);
             // Quit mid-fix, still holding Use and the plank.
             yield return LeaveSession();
         }
+
+        // Sends "holding Use on site" to the host at 10 Hz, unreliably as Carry does, while keepGoing holds (or until timeout).
+        IEnumerator HoldWhile(int site, Func<bool> keepGoing, float timeout)
+        {
+            for (float end = Time.realtimeSinceStartup + timeout; keepGoing() && Time.realtimeSinceStartup < end;)
+            {
+                session.ToHost(new FixHoldMsg { Site = site, Holding = true }, false);
+                yield return new WaitForSeconds(FixSendIntervalSeconds);
+            }
+        }
+
+        const float FixSendIntervalSeconds = 0.1f;   // Carry's pace
 
         IEnumerator FixAbandonHost(AutoTest t)
         {
@@ -604,6 +640,41 @@ namespace Shipfaced.Game
             NetProp plank = Tool(ToolKind.Plank, 0);
             yield return AutoTest.Until(() => sim.FixerOf(0) == joiner, 25f);
             t.Report("joinerWasFixing", sim.FixerOf(0) == joiner && plank.Holder == joiner);
+
+            // A 0.6 s gap in the joiner's holds: the fix carries on (same fixer, progress never falls) through the gap and
+            // for a moment after it.
+            yield return WaitSignal(t, "gap", 15f);
+            bool gapKept = HasSignal(t, "gap") && sim.FixerOf(0) == joiner;
+            float atGap = sim.FixProgress01(0), last = atGap;
+            float afterGapUntil = float.PositiveInfinity;
+            for (float end = Time.realtimeSinceStartup + 4f; Time.realtimeSinceStartup < end && Time.realtimeSinceStartup < afterGapUntil;)
+            {
+                float p = sim.FixProgress01(0);
+                gapKept &= sim.FixerOf(0) == joiner && p >= last;
+                last = p;
+                if (float.IsPositiveInfinity(afterGapUntil) && HasSignal(t, "gap-end")) afterGapUntil = Time.realtimeSinceStartup + 0.3f;
+                yield return null;
+            }
+            t.Report("progressAtGap", atGap);
+            t.Report("progressAfterGap", last);
+            t.Report("shortHoldGapKeepsFix", gapKept && HasSignal(t, "gap-end") && last > atGap);
+
+            // A deliberate let-go (reliable) cancels at once.
+            yield return WaitSignal(t, "released", 10f);
+            float releasedAt = Time.realtimeSinceStartup;
+            yield return AutoTest.Until(() => sim.FixerOf(0) == -1 && sim.FixProgress01(0) == 0f, 2f);
+            t.Report("letGoCancelSeconds", HasSignal(t, "released") && sim.FixerOf(0) == -1 ? Time.realtimeSinceStartup - releasedAt : float.NaN, 0f, 0.4f);
+
+            // A holder gone silent without letting go is cleared after the hold timeout, not before.
+            yield return WaitSignal(t, "silent", 10f);
+            bool fixingAtSilence = HasSignal(t, "silent") && sim.FixerOf(0) == joiner;
+            float silentAt = Time.realtimeSinceStartup;
+            yield return AutoTest.Until(() => sim.FixerOf(0) == -1, 3f);
+            t.Report("silentHolderClearedSeconds", fixingAtSilence && sim.FixerOf(0) == -1 ? Time.realtimeSinceStartup - silentAt : float.NaN,
+                0.7f, 1.4f);
+            yield return WaitSignal(t, "resume", 10f);
+            yield return AutoTest.Until(() => sim.FixerOf(0) == joiner, 5f);
+
             // The last progress seen before the leave (FixSync's own PlayerLeft handler runs before this scenario's).
             float progressAtLeave = 0f;
             bool left = false;
@@ -631,6 +702,27 @@ namespace Shipfaced.Game
             Vector3 at = plank != null ? plank.transform.position : Vector3.zero;
             t.Report("plankDroppedAsProp", plank != null && props.HasHostState(plank) && plank.Holder == -1 && plank.Mode == PropMode.Free
                 && !plank.Body.isKinematic && UsesOf(plank) == 1 && Dinghy.InFootprint(at) && at.y > -0.2f && at.y < 0.6f);
+
+            // The host's own fix survives one long host frame (a 0.6 s stall: the frame's time step is capped at a third of
+            // a second, and the catch-up physics steps run before this frame's holds are sent), then letting go cancels it.
+            bool grabbedPlank = false;
+            if (plank != null) yield return Grab(plank, g => grabbedPlank = g);
+            yield return StandAt(0, WorkSpot[0]);
+            carry.UseHeld = true;
+            int me = session.LocalId;
+            yield return AutoTest.Until(() => sim.FixerOf(0) == me && sim.FixProgress01(0) >= 0.1f, 4f);
+            bool hostFixing = grabbedPlank && sim.FixerOf(0) == me;
+            float beforeStall = sim.FixProgress01(0);
+            System.Threading.Thread.Sleep(600);
+            yield return null;
+            yield return null;
+            yield return new WaitForSeconds(0.1f);
+            t.Report("progressAfterHostStall", sim.FixProgress01(0));
+            t.Report("hostStallKeepsFix", hostFixing && sim.FixerOf(0) == me && sim.FixProgress01(0) > beforeStall);
+            carry.UseHeld = false;
+            yield return null;
+            yield return null;
+            t.Report("hostLetGoCancels", hostFixing && sim.FixerOf(0) == -1 && sim.FixProgress01(0) == 0f);
         }
 
         // ---- fix-bad-input ---------------------------------------------------------------------
