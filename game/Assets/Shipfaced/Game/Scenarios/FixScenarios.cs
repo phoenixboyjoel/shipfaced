@@ -439,6 +439,56 @@ namespace Shipfaced.Game
             yield return null;
             t.Report("bungUsedUp", bung == null && carry.Held == null);
 
+            // Paste on a Small hole: two hits knock the bung out of site 1 (still Small), then the paste tub (4 s, one use).
+            sim.HostHit(1);
+            sim.HostHit(1);
+            t.Report("site1SmallAndLeakingAgain", SiteOf(1).Leaking && SiteOf(1).State == HoleState.Small);
+            NetProp paste = Tool(ToolKind.PasteTub, 0);
+            yield return Grab(paste, g => grabbed = g);
+            t.Report("hostGrabbedPaste", grabbed);
+            yield return StandAt(1, WorkSpot[1]);
+            carry.UseHeld = true;
+            yield return AutoTest.Until(() => sim.FixerOf(1) == me, 2f);
+            float pasteStart = Time.time;
+            yield return AutoTest.Until(() => SiteOf(1).Fix == FixKind.Paste || sim.FixerOf(1) == -1, 6f);
+            carry.UseHeld = false;
+            t.Report("pasteSeconds", SiteOf(1).Fix == FixKind.Paste ? Time.time - pasteStart : float.NaN, 3.6f, 4.6f);
+            yield return AutoTest.Until(() => UsesOf(paste) == ToolRules.StartingUses(ToolKind.PasteTub) - 1, 1f);
+            t.Report("pasteSpentOneUse", UsesOf(paste) == ToolRules.StartingUses(ToolKind.PasteTub) - 1);
+            carry.Drop();
+            yield return new WaitForSeconds(0.3f);
+
+            // A Large hole: one hit takes the tape off site 3, one more makes it Large. A bung is refused there; tape works.
+            sim.HostHit(3);
+            sim.HostHit(3);
+            bool large = SiteOf(3).Leaking && SiteOf(3).State == HoleState.Large;
+            t.Report("site3LargeAndLeaking", large);
+            NetProp bung2 = Tool(ToolKind.Bung, 0);   // the first bung was used up
+            yield return Grab(bung2, g => grabbed = g);
+            t.Report("hostGrabbedSecondBung", grabbed && bung2 != bung);
+            yield return StandAt(3, WorkSpot[3]);
+            carry.UseHeld = true;
+            bool bungEverFixer = false;
+            for (float end = Time.realtimeSinceStartup + 1.5f; Time.realtimeSinceStartup < end;)
+            {
+                bungEverFixer |= sim.FixerOf(3) != -1 || sim.FixProgress01(3) > 0f;
+                yield return null;
+            }
+            carry.UseHeld = false;
+            t.Report("bungRefusedOnLarge", large && grabbed && !bungEverFixer && SiteOf(3).Leaking
+                && UsesOf(bung2) == 1);
+            carry.Drop();
+            yield return new WaitForSeconds(0.3f);
+            NetProp tapeLarge = Tool(ToolKind.TapeRoll, 1);
+            yield return Grab(tapeLarge, g => grabbed = g);
+            yield return StandAt(3, WorkSpot[3]);
+            carry.UseHeld = true;
+            yield return AutoTest.Until(() => SiteOf(3).Fix == FixKind.Tape, 4f);
+            carry.UseHeld = false;
+            t.Report("tapeAcceptedOnLarge", large && grabbed && SiteOf(3).Fix == FixKind.Tape && SiteOf(3).State == HoleState.Large);
+            carry.Drop();
+            yield return new WaitForSeconds(0.3f);
+
             int stillLeaking = 0;
             foreach (var s in sim.Hull.Sites) if (s.Leaking) stillLeaking++;
             t.Report("allSitesFixed", stillLeaking == 0);
@@ -446,7 +496,7 @@ namespace Shipfaced.Game
             Signal(t, "host-done");
             yield return WaitForPlayerToLeave(joiner, 10f);
 
-            // The hull after the fixes: tape (0), bung (1), plank (2), tape (3). The two crates that came out of site 1 go
+            // The hull after the fixes: tape (0), paste (1), plank (2), tape on a Large hole (3). The two crates that came out of site 1 go
             // back to where they started so they do not hide the bung, and the joiner has gone.
             foreach (var p in new[] { crate, crate2 }) PutBack(p);
             player.TeleportToDeck(new Vector3(0f, 0.1f, -2.6f));
@@ -790,7 +840,8 @@ namespace Shipfaced.Game
             // The jump must really have reached the host, or the speed keys would pass by never seeing it.
             t.Report("crateTravelledOnHostM", crateTravel, 4.5f, 6f);
             t.Report("heldPropSpeedCapped", heldPeak, 0f, 15f);
-            t.Report("bystanderPeakSpeedMps", bystanderPeak, 0f, 15f);
+            // Up to 25: the capped crate itself hands a light prop about 14 m/s; uncapped it was 146 m/s or more.
+            t.Report("bystanderPeakSpeedMps", bystanderPeak, 0f, 25f);
             t.Report("bystanderMovedM", bung != null ? Vector3.Distance(bung.Body.position, BystanderAt) : float.NaN);
             yield return new WaitForSeconds(1.5f);
             Vector3 b = bung != null ? bung.Body.position : Vector3.zero;
