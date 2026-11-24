@@ -10,7 +10,7 @@
 #   selftest and pair also take [-TimeoutSec n]: the scenario's own time limit (AutoTest -timeout n, default 80 s);
 #       the players are then killed n + 10 s (pair) or n + 40 s (selftest) after they start, instead of 90 s / 120 s.
 #   pwsh tools/unity.ps1 all [-BuildDir path]       every registered scenario once, each with the mode, lag, timeout and
-#       arguments it needs (the table below), one PASS or FAIL line each and a count. Takes about 40 minutes.
+#       arguments it needs (the table below), one PASS or FAIL line each and a count. Takes about 15 minutes.
 #   selftest, pair and all take [-BuildDir path]: the player folder to run (default game/Builds/Shipfaced), e.g. a
 #       packaged playtest copy. Results are read from <BuildDir>/selftest/.
 #
