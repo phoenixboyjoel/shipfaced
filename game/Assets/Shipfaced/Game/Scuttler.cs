@@ -47,6 +47,8 @@ namespace Shipfaced.Game
         AudioSource voice;
         Vector3 lastPos;
         float faceYaw;
+        readonly Transform[] pupils = new Transform[2];
+        static readonly Vector3 PupilRest = new(0f, 0f, 0.36f);   // in the eye's own space (radius 0.5)
 
         // Host brain.
         float rest, timer, stun, sinceProgress, bestDist;
@@ -82,18 +84,20 @@ namespace Shipfaced.Game
             return s;
         }
 
-        // Primitives only: a purple capsule, two big white eyes with black pupils, a dark grin, and a red "!" overhead
-        // that shows only during the wind-up. No colliders on any of it (the grab ray must hit the body's capsule).
+        // Primitives only: a purple capsule, two big white googly eyes with black pupils, a dark grin, and a red "!" overhead
+        // that shows only during the wind-up. The looks turn about the vertical axis to face where it goes (the body's own
+        // rotation stays frozen and upright). No colliders on any of it (the grab ray must hit the body's capsule).
         void BuildLooks()
         {
             visual = new GameObject("Looks").transform;
             visual.SetParent(transform, false);
             Material purple = Load("Scuttler"), white = Load("Cloud"), black = Load("Hole");
             Part(PrimitiveType.Capsule, "Body", purple, visual, Vector3.zero, new Vector3(Radius * 2f, Height * 0.5f, Radius * 2f));
+            // Googly eyes on the front upper half, standing proud of the body so they show from the side too.
             for (int side = -1; side <= 1; side += 2)
             {
-                var eye = Part(PrimitiveType.Sphere, "Eye", white, visual, new Vector3(side * 0.055f, 0.1f, Radius - 0.03f), Vector3.one * 0.11f);
-                Part(PrimitiveType.Sphere, "Pupil", black, eye, new Vector3(0f, 0f, 0.38f), Vector3.one * 0.45f);
+                var eye = Part(PrimitiveType.Sphere, "Eye", white, visual, new Vector3(side * 0.06f, 0.11f, Radius - 0.02f), Vector3.one * 0.13f);
+                pupils[(side + 1) / 2] = Part(PrimitiveType.Sphere, "Pupil", black, eye, PupilRest, Vector3.one * 0.42f);
             }
             Part(PrimitiveType.Sphere, "Grin", black, visual, new Vector3(0f, -0.02f, Radius - 0.015f), new Vector3(0.12f, 0.025f, 0.04f));
 
@@ -209,6 +213,12 @@ namespace Shipfaced.Game
             else if (Time.deltaTime > 0f && moved.magnitude / Time.deltaTime > 0.3f)
                 faceYaw = Mathf.MoveTowardsAngle(faceYaw, Quaternion.LookRotation(moved).eulerAngles.y, 540f * Time.deltaTime);
             visual.rotation = Quaternion.Euler(0f, faceYaw, 0f);
+
+            // The pupils swing against the way it moves, and rattle during the wind-up.
+            Vector3 lag = Time.deltaTime > 0f ? visual.InverseTransformDirection(-moved / Time.deltaTime) * 0.06f : Vector3.zero;
+            if (windUp) lag += new Vector3(0.08f * Mathf.Sin(Time.time * 41f), 0.08f * Mathf.Cos(Time.time * 37f), 0f);
+            Vector3 jiggle = Vector3.ClampMagnitude(new Vector3(lag.x, lag.y - lag.z * 0.5f, 0f), 0.14f);
+            foreach (var pupil in pupils) pupil.localPosition = PupilRest + jiggle;
 
             if (windUp)
             {

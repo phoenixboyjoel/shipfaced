@@ -371,7 +371,8 @@ namespace Shipfaced.Game
             {
                 // The tell, framed with the Scuttler and its target in view.
                 Vector3 mid = (s.transform.position + SitePos(x)) * 0.5f;
-                player.TeleportToDeck(ShotSpot(mid, players.AvatarOf(joiner), 2f));
+                Vector3 facing = SitePos(x) - s.transform.position;   // it faces its target: frame it from the front if the deck allows
+                player.TeleportToDeck(ShotSpot(mid, players.AvatarOf(joiner), 2f, new Vector3(facing.x, 0f, facing.z).normalized));
                 player.LookAt(mid + Vector3.up * 0.15f);
                 yield return new WaitForSeconds(0.35f);
                 if (s.Phase == ScuttlerPhase.WindUp) yield return t.Shot("windup");
@@ -405,7 +406,7 @@ namespace Shipfaced.Game
                 {
                     shot = true;
                     Vector3 hole = SitePos(x);
-                    player.TeleportToDeck(ShotSpot(hole, players.AvatarOf(joiner), 1.7f));
+                    player.TeleportToDeck(ShotSpot(hole, players.AvatarOf(joiner), 1.7f, Vector3.zero));
                     player.LookAt(hole + Vector3.up * 0.1f);
                     yield return new WaitForSeconds(0.3f);
                     yield return t.Shot("jammed");
@@ -430,8 +431,9 @@ namespace Shipfaced.Game
 
         static Vector3 ClampDeck(Vector3 p) => new Vector3(Mathf.Clamp(p.x, -1.05f, 1.05f), 0.1f, Mathf.Clamp(p.z, -2.6f, 2.6f));
 
-        // Host: a spot on deck about `distance` from target whose view of it passes furthest from the other player's avatar.
-        static Vector3 ShotSpot(Vector3 target, Transform avoid, float distance)
+        // Host: a spot on deck about `distance` from target whose view of it passes furthest from the other player's avatar,
+        // leaning toward the `prefer` side (a unit direction from the target, or zero for no preference).
+        static Vector3 ShotSpot(Vector3 target, Transform avoid, float distance, Vector3 prefer)
         {
             Vector3 best = ClampDeck(target + Vector3.back * distance);
             float bestClear = float.NegativeInfinity;
@@ -439,7 +441,8 @@ namespace Shipfaced.Game
             {
                 Vector3 spot = ClampDeck(target + Quaternion.Euler(0f, k * 22.5f, 0f) * Vector3.back * distance);
                 if (Horizontal(spot - target) < distance * 0.6f) continue;   // squeezed against a wall: too close
-                float clear = avoid == null ? 0f : DistanceToSegment(avoid.position, spot, target);
+                float clear = (avoid == null ? 0f : Mathf.Min(1f, DistanceToSegment(avoid.position, spot, target)))
+                    + Vector3.Dot(new Vector3(spot.x - target.x, 0f, spot.z - target.z).normalized, prefer);
                 if (clear > bestClear) { bestClear = clear; best = spot; }
             }
             return best;
