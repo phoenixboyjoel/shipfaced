@@ -10,7 +10,8 @@ using UnityEngine;
 
 namespace Shipfaced.Game
 {
-    // Task 7 scenarios, run in the dinghy scene with the player controller, carrying and 4 crates on the floor.
+    // Task 7 scenarios, run in the dinghy scene with the player controller, carrying and the loose props on the floor
+    // (3 crates and the repair tools since Task 8; crates come first in the list).
     //   overboard (pair): with the boat under way throughout, the joiner steps off, falls behind, swims back to the ladder
     //                     and climbs it, throws crate 0 over the side and hooks it back, then is placed 45 m astern and
     //                     washed back aboard. The host watches and compares floater positions.

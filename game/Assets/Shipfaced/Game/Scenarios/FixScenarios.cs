@@ -69,8 +69,7 @@ namespace Shipfaced.Game
             foreach (var p in loose)
             {
                 if (p == null) continue;
-                var item = p.GetComponent<ToolItem>();
-                if (item != null && item.Kind == kind && k++ == index) return p;
+                if (p.Tool != null && p.Tool.Kind == kind && k++ == index) return p;
             }
             return null;
         }
@@ -78,11 +77,11 @@ namespace Shipfaced.Game
         NetProp Crate(int index)
         {
             int k = 0;
-            foreach (var p in loose) if (p != null && p.GetComponent<ToolItem>() == null && k++ == index) return p;
+            foreach (var p in loose) if (p != null && p.Tool == null && k++ == index) return p;
             return null;
         }
 
-        static int UsesOf(NetProp p) => p != null && p.GetComponent<ToolItem>() != null ? p.GetComponent<ToolItem>().UsesLeft : -1;
+        static int UsesOf(NetProp p) => p != null && p.Tool != null ? p.Tool.UsesLeft : -1;
 
         static float Horizontal(Vector3 v) => new Vector2(v.x, v.z).magnitude;
 
@@ -90,6 +89,18 @@ namespace Shipfaced.Game
         IEnumerator Grab(NetProp p, Action<bool> done)
         {
             bool ok = false;
+            if (p != null && p.Floating)
+            {
+                // Knocked over the side by something else on deck: hook it back aboard first, as a player would.
+                Debug.Log("FixScenarios: " + p.name + " is in the sea at " + p.transform.position + ", hooking it back");
+                player.TeleportToDeck(Dinghy.Spawn);
+                yield return new WaitForSeconds(0.2f);
+                player.LookAt(p.transform.position);
+                yield return null;
+                carry.TryHook();
+                yield return AutoTest.Until(() => p == null || p.Mode == PropMode.Free, 3f);
+                yield return new WaitForSeconds(0.6f);
+            }
             for (int attempt = 0; attempt < 3 && !ok && p != null; attempt++)
             {
                 Vector3 at = p.Body.position;
@@ -637,11 +648,20 @@ namespace Shipfaced.Game
             var violated = new Dictionary<string, bool>();
             var seen = new Dictionary<string, int>();
             foreach (string p in BadPhases) { violated[p] = false; seen[p] = 0; }
+            // An error or exception the host logs while a phase runs counts against that phase (a bad site id that reaches
+            // an array would throw inside the message handler).
+            string current = null;
+            Application.LogCallback onLog = (message, stack, type) =>
+            {
+                if (current != null && (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)) violated[current] = true;
+            };
+            Application.logMessageReceived += onLog;
             bool hullUnchanged = true;
             for (float end = Time.realtimeSinceStartup + 60f; Time.realtimeSinceStartup < end && !HasSignal(t, "control");)
             {
                 string phase = null;
                 foreach (string p in BadPhases) if (HasSignal(t, p)) phase = p;
+                current = phase;
                 if (phase != null)
                 {
                     seen[phase]++;
@@ -651,6 +671,7 @@ namespace Shipfaced.Game
                 for (int i = 0; i < n; i++) hullUnchanged &= SiteOf(i).State == state0[i] && SiteOf(i).Fix == fix0[i];
                 yield return null;
             }
+            Application.logMessageReceived -= onLog;
             // Each phase must have been watched for a while, or its key would pass by never looking.
             t.Report("farFixRefused", seen["far"] > 30 && !violated["far"]);
             t.Report("dryFixRefused", seen["dry"] > 30 && !violated["dry"]);
