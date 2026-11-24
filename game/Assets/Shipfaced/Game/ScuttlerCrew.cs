@@ -9,8 +9,9 @@ namespace Shipfaced.Game
     // Every window's Scuttlers, beside the dinghy. The host spawns them (HostSpawn) as soon as it is hosting and again after
     // every SimSync.HostReset, and tells every window which exist (ScuttlerRosterMsg) and what each is doing
     // (ScuttlerStateMsg); a joiner hears both on join. A window leaving a session removes its Scuttlers.
-    // Reproducible: the crew has one seed (-seed n, or Seed set by a scenario, else drawn once and logged as "Scuttler seed n")
-    // and Scuttler i of a spawn owns new System.Random(seed + i); the crew steps the brains in spawn order every physics step.
+    // Reproducible when pinned: each spawn uses the pinned seed (-seed n, or Seed set by a scenario), else draws a fresh one,
+    // so voyages in one session do not replay each other; either way it is logged once per spawn as "Scuttler seed n".
+    // Scuttler i of a spawn owns new System.Random(seed + i); the crew steps the brains in spawn order every physics step.
     public sealed class ScuttlerCrew : MonoBehaviour
     {
         // Scuttler prop ids, far above the scene's props; a new id for every spawn. A client ignores ids outside the range.
@@ -31,8 +32,10 @@ namespace Shipfaced.Game
         internal FixSync Fixes;
         internal List<NetProp> Crates;     // the loose props; the ones that are not tools or buckets are crates
         internal PhysicsMaterial Material;
-        // The seed every spawn uses; null until -seed, a scenario, or the first spawn (which draws one) sets it.
+        // A pinned seed every spawn uses (-seed n, or a scenario); null (the default) draws a fresh seed for every spawn.
         public int? Seed;
+        // The seed the last spawn used (as logged); null before the first spawn.
+        public int? SeedInUse { get; private set; }
 
         readonly List<Scuttler> crew = new List<Scuttler>();
         int count, nextId = FirstId;
@@ -106,8 +109,9 @@ namespace Shipfaced.Game
             if (!Simulating) return;
             count = Mathf.Clamp(n, 0, ScuttlerBrain.MaxCount);
             RemoveAll();
-            if (Seed == null) Seed = Environment.TickCount & int.MaxValue;
-            Debug.Log("Scuttler seed " + Seed.Value + " (" + count + " spawned)");
+            int seed = Seed ?? (Guid.NewGuid().GetHashCode() & int.MaxValue);   // unpinned: a fresh one every spawn
+            SeedInUse = seed;
+            Debug.Log("Scuttler seed " + seed + " (" + count + " spawned)");
             var crates = CratesOnDeck();
             for (int i = 0; i < count; i++)
             {
@@ -116,7 +120,7 @@ namespace Shipfaced.Game
                 Vector3 at = HidingSpotNear(near, null);
                 var s = Scuttler.Create(this, Props, Material, nextId++, at, true);
                 if (s == null) continue;
-                s.HostInit(new System.Random(Seed.Value + i));
+                s.HostInit(new System.Random(seed + i));
                 crew.Add(s);
             }
             Physics.SyncTransforms();

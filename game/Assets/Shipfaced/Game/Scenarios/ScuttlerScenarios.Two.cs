@@ -85,11 +85,22 @@ namespace Shipfaced.Game
             if (joiner <= 0) yield break;
             var sim = Sim;
             var crew = ScuttlerCrew.Instance;
+            // Unpinned (no -seed, no scenario seed yet): every spawn draws its own seed, so voyages do not replay one another.
+            // The spawn made when hosting started is the first; two more follow at once.
+            yield return AutoTest.Until(() => crew.SeedInUse.HasValue, 5f);
+            int? u0 = crew.SeedInUse;
+            crew.HostSpawn(1);
+            int? u1 = crew.SeedInUse;
+            crew.HostSpawn(1);
+            int? u2 = crew.SeedInUse;
+            t.Report("unpinnedSeedFreshEachSpawn", crew.Seed == null && u0.HasValue && u1.HasValue && u2.HasValue && u0 != u1 && u1 != u2 && u0 != u2);
             ScuttlerCrew.FastRest = true;
             crew.Seed = TwoSeed;
             sim.HostSetSeaIntensity(0f);
             sim.HostReset();
+            bool pinnedOnReset = crew.SeedInUse == TwoSeed;
             crew.HostSpawn(2);
+            t.Report("pinnedSeedUsedEverySpawn", pinnedOnReset && crew.SeedInUse == TwoSeed);
             t.StartCoroutine(KeepDry());
             player.TeleportToDeck(Dinghy.Spawn);
             yield return new WaitForSeconds(0.5f);
