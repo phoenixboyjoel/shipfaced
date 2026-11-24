@@ -10,9 +10,11 @@ namespace Shipfaced.Net
 {
     // The only place that talks to Steam itself: initialising and shutting down the Steam client, and the friends-only
     // lobby (SteamMatchmaking, SteamFriends). NetSession asks EnsureSteam before it creates the Steam relay transport.
-    //   init      lazily, the first time a Steam feature is used (HostSteam, JoinSteam, a scenario that asks): never on a
-    //             launch that only plays on LAN. A second call is a no-op. A failed attempt is final for this process (the
-    //             Steam buttons stay disabled). -nosteam on the command line forces "no Steam" without trying.
+    //   init      once: on a normal launch (no -autotest, no -nosteam) when the menu first appears, if the Steam client is
+    //             running (MenuInit, decided by ShouldStartAtMenu), so an invite accepted from the overlay reaches the game;
+    //             otherwise the first time a Steam feature is used (HostSteam, JoinSteam, a scenario that asks). Automated runs
+    //             start Steam only when the scenario asks. A second call is a no-op. A failed attempt is final for this
+    //             process (the Steam buttons stay disabled). -nosteam on the command line forces "no Steam" without trying.
     //   shutdown  on application quit, after the session's transport is torn down (Steam must outlive it).
     //   lobby     hosting on Steam: CreateFriendsLobby(MaxPlayers) stores this host's Steam id under HostIdKey and keeps
     //             the lobby joinable exactly while NetSession.AcceptingJoins (closed while a voyage is under way). Accepting
@@ -26,6 +28,7 @@ namespace Shipfaced.Net
         public const uint AppId = 480;                    // Spacewar, the development app id, until the game has its own
         public const string HostIdKey = "hostSteamId";
         const float ProcessCheckSeconds = 3f;
+        const float HostIdWaitSeconds = 2f;                // lobby data may not be there the instant Join succeeds
 
         public enum InviteProblem : byte { AlreadyInSession, NoHostId, CouldNotJoinLobby }
 
@@ -64,7 +67,7 @@ namespace Shipfaced.Net
         bool wired;
 
         static bool NoSteamArg => noSteamArg ??= Array.IndexOf(Environment.GetCommandLineArgs(), "-nosteam") >= 0;
-        static bool Automated => Array.IndexOf(Environment.GetCommandLineArgs(), "-autotest") >= 0;
+        public static bool Automated => Array.IndexOf(Environment.GetCommandLineArgs(), "-autotest") >= 0;
         static bool LobbiesPermitted => AllowLobbies && !Automated;
 
         // Whether the Steam buttons can work: no -nosteam, no failed init, and Steam initialised or its client process seen
@@ -97,6 +100,19 @@ namespace Shipfaced.Net
                 Debug.LogWarning("SteamLobby: could not look for the Steam client (" + e.Message + ")");
                 return true;   // unknown: let the button try, EnsureSteam decides
             }
+        }
+
+        // Whether the menu appearing should start Steam: a normal launch (not automated, no -nosteam) with the Steam client
+        // running. The one place this decision is made.
+        public static bool ShouldStartAtMenu(bool automated, bool noSteam, bool steamClientRunning) => !automated && !noSteam && steamClientRunning;
+
+        // Called once when the menu first appears (MenuScreen, with automated = Automated). Starts Steam when
+        // ShouldStartAtMenu says so; quiet otherwise (nothing logged, the Steam buttons follow SteamAvailable). True when
+        // Steam is ready afterwards. Scenarios call it with automated = false to exercise the normal-launch path.
+        public static bool MenuInit(bool automated)
+        {
+            if (!ShouldStartAtMenu(automated, NoSteamArg, !NoSteamArg && SteamAvailable)) return SteamClient.IsValid;
+            return EnsureSteam();
         }
 
         // Initialises the Steam client once. True when Steam is ready. Never throws, never logs an error.
@@ -276,8 +292,16 @@ namespace Shipfaced.Net
                 }
                 lobby = requested;
                 lobbyIsMine = false;
+                // The XML doc does not say whether lobby data is present the moment Join succeeds: keep reading for a while.
                 string hostId = requested.GetData(HostIdKey);
-                if (string.IsNullOrWhiteSpace(hostId) || !ulong.TryParse(hostId, out _))
+                for (float until = Time.realtimeSinceStartup + HostIdWaitSeconds;
+                     !ValidHostId(hostId) && Time.realtimeSinceStartup < until && gen == generation;)
+                {
+                    await Task.Delay(100);
+                    hostId = requested.GetData(HostIdKey);
+                }
+                if (gen != generation) return;   // left (or the lobby was dropped) while waiting
+                if (!ValidHostId(hostId))
                 {
                     Debug.LogWarning("SteamLobby: lobby " + requested.Id.Value + " has no " + HostIdKey);
                     Leave();
@@ -294,5 +318,7 @@ namespace Shipfaced.Net
             }
             finally { JoiningFromInvite = false; }
         }
+
+        static bool ValidHostId(string id) => !string.IsNullOrWhiteSpace(id) && ulong.TryParse(id, out _);
     }
 }

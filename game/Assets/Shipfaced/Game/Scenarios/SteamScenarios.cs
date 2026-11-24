@@ -10,10 +10,12 @@ namespace Shipfaced.Game
     // rich presence: SteamLobby.AllowLobbies stays off under -autotest (RunFlow only sets it for a person playing), the
     // scenarios never call CreateFriendsLobby or OpenInviteOverlay, and SteamLobby refuses both under -autotest anyway.
     //   steam-init (single window, dinghy, run flow). Run twice:
-    //     with Steam running: Steam is not initialised at launch; EnsureSteam initialises it (a 17-digit id) and a second
-    //       call is a no-op; Host on Steam starts the relay host (lobby creation off, so the dock shows the Steam id, the
+    //     both runs: the menu's own start-Steam call (SteamLobby.MenuInit with automated = true, as this launch made it)
+    //       left Steam alone.
+    //     with Steam running: Steam is not initialised at launch; MenuInit as a normal launch calls it (automated = false)
+    //       starts Steam (a 17-digit id), and a further EnsureSteam is a no-op; Host on Steam starts the relay host (lobby creation off, so the dock shows the Steam id, the
     //       copy button and "invites unavailable"), Leave goes back to the menu cleanly; then a LAN session still hosts.
-    //     with -nosteam: the Steam buttons are disabled with "Steam is not running", HostSteam returns false without an
+    //     with -nosteam: MenuInit as a normal launch stays quiet (no init, no error); the Steam buttons are disabled with "Steam is not running", HostSteam returns false without an
     //       error, and a LAN session still hosts.
     //   steam-untouched (pair, netlab): an ordinary LAN host and join, the joiner carries a crate; Steam is never
     //     initialised in either window.
@@ -62,6 +64,8 @@ namespace Shipfaced.Game
             yield return new WaitForSeconds(1f);
             t.Report("menuVisible", menu.Visible);
             t.Report("steamNotInitialisedAtLaunch", !SteamLobby.InitialisedThisProcess);
+            bool skipped = !SteamLobby.MenuInit(true) && SteamLobby.InitCalls == 0 && !SteamLobby.InitialisedThisProcess;
+            t.Report("menuInitSkippedWhenAutomated", skipped);
 
             // Throughout: the guard flag stays off and no lobby ever exists.
             bool neverLobby = true, watching = true;
@@ -80,6 +84,9 @@ namespace Shipfaced.Game
             t.Report("steamButtonsEnabled", menu.SteamButtonsEnabled && menu.SteamButtonsDrawnEnabled);
             yield return t.Shot("menu-steam");
 
+            // The normal-launch path: the same call the menu makes on a launch without -autotest.
+            bool menuStarted = SteamLobby.MenuInit(false) && SteamLobby.InitCalls == 1 && Lobby.SteamReady;
+            t.Report("menuInitStartsSteam", menuStarted);
             bool ready = SteamLobby.EnsureSteam() && Lobby.SteamReady;
             t.Report("steamReady", ready);
             t.Report("steamReadyOrCleanMessage", ready);
@@ -116,6 +123,11 @@ namespace Shipfaced.Game
             bool message = menu.SteamNoticeShown == Copy.SteamNotRunning;
             t.Report("steamNotRunningMessageShown", message);
             yield return t.Shot("menu-nosteam");
+
+            int errors = AutoTest.LoggedErrors;
+            bool menuStarted = SteamLobby.MenuInit(false);
+            t.Report("menuInitQuietWithoutSteam", !menuStarted && SteamLobby.InitCalls == 0 && !Lobby.SteamReady
+                && AutoTest.LoggedErrors == errors && !menu.SteamButtonsEnabled);
 
             bool hosted = session.HostSteam();
             bool clean = !hosted && session.LastStartFailure == NetSession.StartFailure.SteamUnavailable && !session.InSession
