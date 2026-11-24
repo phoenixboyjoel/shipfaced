@@ -35,7 +35,12 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
 ## This project
 
 - One-liner: Co-op friendslop boat delivery: patch, plug and bail while Scuttlers punch holes in the hull. Design: docs/superpowers/specs/2026-11-22-shipfaced-design.md
-- Stage: M0 spikes (prototypes/, throwaway). No game project exists yet - kill criteria are in the vault note, and they were written
-  before anyone was attached to this.
+- Stage: M1 dinghy greybox is built (Unity project in `game/`, branch `m1/dinghy-greybox`) and is NOT passed: it passes only on
+  the human playtest in `docs/playtests/m1-protocol.md`. M0 spikes are in `prototypes/` (throwaway). Kill criteria are in design
+  section 11. The vault note above does not exist yet; a proposed one is at
+  `C:\PFS\vault\99-Agent\proposals\PRJ-shipfaced-project-note.md`.
+- Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all`. Every automated launch goes
+  through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or accept an invite.
+- Decisions agents made during the M1 build, for Joel to confirm or reverse: `docs/superpowers/plans/2026-11-23-m1-rulings.md`.
 - Run `pfs card stamp-audit` from the library after a harvest so `used_in` stays
   true.
