@@ -136,6 +136,9 @@ namespace Shipfaced.EditorTools
             Mat("Bung", LitShader, new Color(0.55f, 0.10f, 0.10f));
             Mat("Plank", LitShader, new Color(0.96f, 0.90f, 0.72f));
             Mat("Progress", UnlitShader, new Color(0.25f, 0.90f, 0.35f));
+            // Bucket (BucketView): the body and the fill disc.
+            Mat("Bucket", LitShader, new Color(0.18f, 0.50f, 0.28f));
+            Mat("BucketWater", UnlitShader, new Color(0.10f, 0.35f, 1.00f));
         }
 
         // Saved as assets under Resources so the build includes them, and with them their shaders.

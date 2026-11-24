@@ -8,10 +8,10 @@ namespace Shipfaced.Game
     // The greybox dinghy in ship space: static, level, at the world origin, with ordinary colliders.
     // Floor top at y = 0, walls up to the gunwale, a red stripe inside at the bilge height of the point of no return,
     // and a ladder marker outside the port wall by LadderOutside. A HoleView at every hole site.
-    // SpawnLoose puts the loose props on the floor: 3 crates, then 2 tape rolls, 1 paste tub, 3 bungs and 3 planks.
+    // SpawnLoose puts the loose props on the floor: 3 crates, then 2 tape rolls, 1 paste tub, 3 bungs, 3 planks and 2 buckets.
     public static class DinghyBuilder
     {
-        public const float WallThickness = 0.1f;
+        public const float WallThickness = Dinghy.WallThickness;
         const float Bottom = -0.2f;   // underside of the floor; the calm sea (y = 0.25) stands above the floor top
         const float CapDepth = 0.05f;
         const float StripeHalfHeight = 0.025f;
@@ -57,11 +57,11 @@ namespace Shipfaced.Game
 
         // ---- loose props ---------------------------------------------------------------------
 
-        struct Loose { public string Name; public PrimitiveType Shape; public Vector3 Size; public float Mass; public string Mat; public ToolKind Tool; public Vector3 At; }
+        struct Loose { public string Name; public PrimitiveType Shape; public Vector3 Size; public float Mass; public string Mat; public ToolKind Tool; public Vector3 At; public bool Bail; }
 
         // Kept clear of the hole sites, the spawn point, the ladder top and the middle of the floor. Each shape and colour
         // differs: a crate is a 0.6 m box, a tape roll a flat silver disc, a paste tub a cream drum, a bung a small red stub,
-        // a plank a long pale board.
+        // a plank a long pale board, a bucket a green drum with a blue disc on top when it holds water.
         static readonly Loose[] LooseProps =
         {
             new Loose { Name = "Crate", Shape = PrimitiveType.Cube, Size = new Vector3(0.6f, 0.6f, 0.6f), Mass = 12f, Mat = "Crate", At = new Vector3(-0.5f, 0.3f, 2.3f) },
@@ -76,6 +76,8 @@ namespace Shipfaced.Game
             new Loose { Name = "Plank", Shape = PrimitiveType.Cube, Size = new Vector3(0.25f, 0.05f, 1.1f), Mass = 4f, Mat = "Plank", Tool = ToolKind.Plank, At = new Vector3(1.15f, 0.045f, -2.25f) },
             new Loose { Name = "Plank", Shape = PrimitiveType.Cube, Size = new Vector3(0.25f, 0.05f, 1.1f), Mass = 4f, Mat = "Plank", Tool = ToolKind.Plank, At = new Vector3(0.85f, 0.045f, -2.25f) },
             new Loose { Name = "Plank", Shape = PrimitiveType.Cube, Size = new Vector3(0.25f, 0.05f, 1.1f), Mass = 4f, Mat = "Plank", Tool = ToolKind.Plank, At = new Vector3(0.55f, 0.045f, -2.25f) },
+            new Loose { Name = "Bucket", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.3f, 0.25f, 0.3f), Mass = 0.8f, Mat = "Bucket", Bail = true, At = new Vector3(1.05f, 0.14f, -0.2f) },
+            new Loose { Name = "Bucket", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.3f, 0.25f, 0.3f), Mass = 0.8f, Mat = "Bucket", Bail = true, At = new Vector3(1.05f, 0.14f, 0.3f) },
         };
 
         // Registers every loose prop with PropSync in a fixed order (prop ids must match in every window): crates first.
@@ -111,6 +113,11 @@ namespace Shipfaced.Game
                     var item = g.AddComponent<ToolItem>();
                     item.Kind = l.Tool;
                     item.UsesLeft = ToolRules.StartingUses(l.Tool);
+                }
+                if (l.Bail)
+                {
+                    g.AddComponent<Bucket>();
+                    g.AddComponent<BucketView>();
                 }
                 spawned.Add(props.Register(rb));
                 spawns.Add(l.At);

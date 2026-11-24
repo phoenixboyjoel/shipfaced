@@ -112,10 +112,20 @@ namespace Shipfaced.Sim
             Sunk = sunk;
         }
 
+        // Takes water out. Does nothing once past the line, or for an amount that is not positive and finite.
         public void Bail(float litres)
         {
-            if (PastTheLine || litres <= 0f) return;
+            if (PastTheLine || !(litres > 0f) || float.IsInfinity(litres)) return;
             _litres = Math.Max(0.0, _litres - litres);
+        }
+
+        // Water in from outside the leak model (a bucket tipped back in): ignored unless positive and finite, clamped at capacity.
+        // Like any inflow it can carry the hull past the line.
+        public void AddWater(float litres)
+        {
+            if (!(litres > 0f) || float.IsInfinity(litres)) return;   // not positive (NaN included), or not finite
+            _litres = Math.Min((double)CapacityLitres, _litres + litres);
+            if (!PastTheLine && _litres >= LineAt * CapacityLitres - Eps) Latch();
         }
 
         public float InflowLitresPerSecond(Func<HoleSite, bool> underWater)

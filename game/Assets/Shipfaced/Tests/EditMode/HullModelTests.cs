@@ -72,5 +72,17 @@ namespace Shipfaced.Sim.Tests
         [Test] public void MirrorStateCopiesWaterState() { var h = New(); h.MirrorState(0.4f, true, false);
             Assert.AreEqual(0.4f, h.Flood01, 1e-6f); Assert.True(h.PastTheLine); Assert.False(h.Sunk);
             h.MirrorState(1.5f, true, true); Assert.AreEqual(1f, h.Flood01, 1e-6f); Assert.True(h.Sunk); }
+        // Task 9: AddWater (a bucket tipped back into the hull) and Bail's input guard.
+        [Test] public void AddWaterAddsLitres() { var h = New(); h.AddWater(40); Assert.AreEqual(0.1f, h.Flood01, 1e-5f); h.AddWater(20); Assert.AreEqual(0.15f, h.Flood01, 1e-5f); Assert.False(h.PastTheLine); }
+        [Test] public void AddWaterClampsAtCapacity() { var h = New(); h.AddWater(HullModel.CapacityLitres * 3f); Assert.AreEqual(1f, h.Flood01, 1e-6f);
+            h.AddWater(50); Assert.AreEqual(1f, h.Flood01, 1e-6f); }
+        [Test] public void AddWaterIgnoresNonPositiveAndNonFinite() { var h = New(); h.AddWater(40);
+            foreach (float bad in new[] { 0f, -5f, float.NaN, float.PositiveInfinity, float.NegativeInfinity }) { h.AddWater(bad); Assert.AreEqual(0.1f, h.Flood01, 1e-5f, "AddWater(" + bad + ")"); }
+            Assert.False(h.PastTheLine); }
+        [Test] public void AddingEnoughWaterLatchesPastTheLine() { var h = New(); h.AddWater(270); Assert.False(h.PastTheLine);
+            h.AddWater(15); Assert.True(h.PastTheLine); Assert.False(h.Sunk);
+            h.Tick(26, Dry); Assert.True(h.Sunk); }
+        [Test] public void BailIgnoresNonFiniteInput() { var h = New(); h.AddWater(100);
+            foreach (float bad in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity, -3f, 0f }) { h.Bail(bad); Assert.AreEqual(0.25f, h.Flood01, 1e-5f, "Bail(" + bad + ")"); } }
     }
 }

@@ -10,7 +10,7 @@ namespace Shipfaced.Game
     // Entry point of the boot scene: registers every AutoTest scenario, then builds one scene from code.
     // The scene is the one the -autotest scenario declares, else -scene <name>, else dinghy:
     //   dinghy: the static greybox dinghy at the origin, the moving sea and sky, the player, and the loose props on the floor
-    //           (3 crates and the repair tools, DinghyBuilder.SpawnLoose; scenarios in DinghyScenarios, PlayerScenarios
+    //           (3 crates, the repair tools and 2 buckets, DinghyBuilder.SpawnLoose; scenarios in DinghyScenarios, PlayerScenarios
     //           and FixScenarios)
     //   netlab: a flat walled deck with 8 crates and the player (scenarios in NetScenarios)
     //   boot:   the Task 1 cube (scenario "boot")
@@ -113,6 +113,7 @@ namespace Shipfaced.Game
             floaters = net.AddComponent<FloaterSync>();
             players = net.AddComponent<PlayerSync>();
             if (withSea) fixes = net.AddComponent<FixSync>();
+            if (withSea) net.AddComponent<BailSync>();
         }
 
         void BuildPlayer(OceanRig ocean, Vector3 at)

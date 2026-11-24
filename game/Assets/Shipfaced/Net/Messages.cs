@@ -73,4 +73,14 @@ namespace Shipfaced.Net
     // Host to all, reliable, whenever a tool's uses change (and to a joiner for every changed tool). Uses 0: the tool is
     // used up and its prop is gone.
     public struct ToolUsesMsg : IBroadcast { public int Prop; public int Uses; }
+
+    // ---- bailing (BailSync) ----
+
+    // Client to host: scoop water into the bucket prop the sender holds / tip it out. Only the bucket's prop id travels:
+    // that the sender holds it, that it is a bucket, and where it is, are all the host's own state.
+    public struct ScoopRequestMsg : IBroadcast { public int Prop; }
+    public struct DumpRequestMsg : IBroadcast { public int Prop; }
+
+    // Host to all, reliable, whenever a bucket's litres change (and to a joiner for every bucket holding water).
+    public struct BucketStateMsg : IBroadcast { public int Prop; public float Litres; }
 }

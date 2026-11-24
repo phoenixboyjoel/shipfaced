@@ -13,6 +13,9 @@ namespace Shipfaced.Game
     // Held (UseHeld, E held or scripted) on a leaking site it sends SimSync.RequestFixProgress at 10 Hz: with a tool that
     // fixes, with empty hands it helps. Pressed (PressUse) with a prop that is not a tool it jams the prop in; pressed with
     // empty hands on a jammed site it pulls the prop out. The host checks everything again.
+    // With a bucket in hand and nothing to do at a hole, Use scoops (empty bucket) or tips it out (holding water), by
+    // SimSync.RequestScoop / RequestDump; the host decides from where it has the bucket. A bucket on a leaking hole in
+    // reach is still jammed in, like any prop that is not a tool.
     [DefaultExecutionOrder(20)]
     [RequireComponent(typeof(PlayerController))]
     public sealed class Carry : MonoBehaviour
@@ -105,7 +108,19 @@ namespace Shipfaced.Game
 
         // Use pressed: acts on the aimed site if there is anything to do there (jam, pull out, or start a fix or help,
         // which the hold carries on). False when there is no such site, so the press can hook a floater instead.
-        public bool PressUse()
+        public bool PressUse() => PressUseOnSite() || PressUseWithBucket();
+
+        // Use with a bucket in hand, away from any hole it could be jammed into: scoop when empty, tip out when it holds water.
+        bool PressUseWithBucket()
+        {
+            var sim = SimSync.Instance;
+            NetProp held = Held;
+            if (sim == null || held == null || held.Bucket == null) return false;
+            if (held.Bucket.Litres > 0f) sim.RequestDump(held.Id); else sim.RequestScoop(held.Id);
+            return true;
+        }
+
+        bool PressUseOnSite()
         {
             var sim = SimSync.Instance;
             int site = AimedSite();
@@ -146,6 +161,25 @@ namespace Shipfaced.Game
             sim.Hull.Sites[site].Leaking && Vector3.Distance(transform.position, sim.Hull.Sites[site].LocalPos) <= FixSync.ClientReachM;
 
         string UsePrompt()
+        {
+            string site = SitePrompt();
+            return site != "" ? site : BucketPrompt();
+        }
+
+        // What Use does with the bucket in hand, by this window's own view of the bucket and the hull (the host decides).
+        string BucketPrompt()
+        {
+            var sim = SimSync.Instance;
+            NetProp held = Held;
+            if (sim == null || held == null || held.Bucket == null) return "";
+            Vector3 at = held.Body.position;
+            if (held.Bucket.Litres > 0f) return BailSync.DumpLosesWater(at) ? "E: tip it out" : "E: pour it back in";
+            if (sim.Hull.PastTheLine) return "Too late to bail";
+            if (sim.Hull.Flood01 <= 0.001f) return "No water to scoop";
+            return BailSync.InBilge(sim.Pose, sim.Hull.Flood01, at) ? "E: scoop" : "Dip it in the water, then E";
+        }
+
+        string SitePrompt()
         {
             var sim = SimSync.Instance;
             int site = AimedSite();

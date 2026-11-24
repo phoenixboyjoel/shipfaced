@@ -59,7 +59,8 @@ namespace Shipfaced.Game
         readonly List<Rigidbody> shoved = new List<Rigidbody>();
         const string ControlsHint = "Click to play.  WASD move, mouse look, Space jump, Left Shift run\n"
                                   + "Left mouse grab or drop, right mouse throw, Esc frees the mouse\n"
-                                  + "E use: hold on a hole to fix it with a tool (or to help), press to jam a crate in or pull it out, hook a floater, climb the ladder";
+                                  + "E use: hold on a hole to fix it with a tool (or to help), press to jam a crate in or pull it out, hook a floater, climb the ladder\n"
+                                  + "With a bucket: dip it in the water and press E to scoop, press E held out over the side to tip it out";
 
         void Awake()
         {

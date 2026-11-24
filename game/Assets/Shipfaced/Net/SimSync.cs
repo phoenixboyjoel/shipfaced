@@ -10,7 +10,7 @@ namespace Shipfaced.Net
     // its hull: it rebuilds a read-only copy from each snapshot, so Hull, Clock and Pose read the same on both sides.
     // Sea time advances with Time.deltaTime everywhere; a client eases its own toward the host's.
     // Fixing holes (who is fixing what, progress, jammed props, tool uses) is FixSync's, on the same object; the three
-    // fix calls here forward to it.
+    // fix calls here forward to it. Bailing (scoop and dump with buckets) is BailSync's, the same way.
     [DefaultExecutionOrder(-100)]
     public sealed class SimSync : MonoBehaviour
     {
@@ -100,6 +100,23 @@ namespace Shipfaced.Net
             if (!Authority || !Hull.RemoveFix(siteId)) return false;
             Changed();
             return true;
+        }
+
+        // Takes water out of the hull / puts water back (a bucket scooped or tipped in); the host's BailSync calls these.
+        public void HostBail(float litres)
+        {
+            if (!Authority) return;
+            Hull.Bail(litres);
+            dirty = true;
+            Changed();
+        }
+
+        public void HostAddWater(float litres)
+        {
+            if (!Authority) return;
+            Hull.AddWater(litres);
+            dirty = true;
+            Changed();
         }
 
         public void HostSetSeaIntensity(float value)
@@ -201,6 +218,17 @@ namespace Shipfaced.Net
 
         // The player fixing a site, -1 when nobody.
         public int FixerOf(int siteId) => Fixes != null ? Fixes.FixerOf(siteId) : -1;
+
+        // ---- bailing (BailSync) ----------------------------------------------------------------------
+
+        BailSync bailing; // looked up lazily: Boot adds it after this component
+        BailSync Bailing => bailing != null ? bailing : bailing = GetComponent<BailSync>();
+
+        // Use with an empty bucket in hand: asks the host to scoop water into it. Only the prop id is sent.
+        public void RequestScoop(int bucketPropId) { if (Bailing != null) Bailing.RequestScoop(bucketPropId); }
+
+        // Use with a bucket holding water: asks the host to tip it out where the host has the bucket. Only the prop id is sent.
+        public void RequestDump(int bucketPropId) { if (Bailing != null) Bailing.RequestDump(bucketPropId); }
 
         // ---- client ------------------------------------------------------------------------------
 
