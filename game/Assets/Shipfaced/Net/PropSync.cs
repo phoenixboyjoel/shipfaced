@@ -5,8 +5,9 @@ using UnityEngine;
 namespace Shipfaced.Net
 {
     // Free: on deck or flying (held or not). Floating: in the sea, kinematic, placed in ocean space. Hooking: flying back
-    // aboard along the host's arc, kinematic. FloaterSync owns the last two; PropSync only grabs, holds and syncs Free props.
-    public enum PropMode : byte { Free, Floating, Hooking }
+    // aboard along the host's arc, kinematic. Jammed: parked in a hole as its fix, kinematic, no collider. FloaterSync owns
+    // Floating and Hooking, FixSync owns Jammed; PropSync only grabs, holds and syncs Free props (it sends every prop's pose).
+    public enum PropMode : byte { Free, Floating, Hooking, Jammed }
 
     public sealed class NetProp : MonoBehaviour
     {
@@ -97,6 +98,23 @@ namespace Shipfaced.Net
         }
 
         internal NetProp ById(int id) => byId.TryGetValue(id, out var p) ? p : null;
+
+        // Host: the prop a player holds by host state, or null.
+        internal NetProp HeldBy(int player)
+        {
+            if (player < 0) return null;
+            foreach (var p in props) if (p.Holder == player) return p;
+            return null;
+        }
+
+        // Host: takes a prop out of its holder's hands (it is jammed into a hole, or used up). The holder's window lets go
+        // when host state says it no longer holds it. The caller decides what the body does next.
+        internal void HostTakeFromHolder(NetProp p)
+        {
+            if (!session.IsHost || p == null || p.Holder == -1) return;
+            if (p.Holder == session.LocalId && HeldByLocal == p) HeldByLocal = null;
+            SetHolder(p, -1);
+        }
 
         // True once this machine has host state for the prop (always on the host).
         public bool HasHostState(NetProp p) => p != null && tracks.TryGetValue(p, out var tr) && (session.IsHost || tr.HasState);

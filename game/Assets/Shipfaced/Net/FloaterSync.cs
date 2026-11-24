@@ -92,7 +92,7 @@ namespace Shipfaced.Net
                     continue;
                 }
                 if (p.Mode == PropMode.Hooking) { HookStep(p, E(p), dt); continue; }
-                if (p.Holder != -1) continue; // held props are their grabber's, in the sea or not
+                if (p.Mode != PropMode.Free || p.Holder != -1) continue; // jammed in a hole (FixSync), or held // held props are their grabber's, in the sea or not
                 Vector3 at = p.Body.position;
                 if (at.y < RecoverBelowY || (sim != null && Dinghy.InSea(pose, at, FloatDepth))) { MakeFloater(p, pose); continue; }
                 if (sim == null || p.Body.isKinematic) continue;
@@ -186,8 +186,9 @@ namespace Shipfaced.Net
         }
 
         // Collider and interpolation follow the mode: a floater has no collider (it must not hit the hull) and is placed
-        // by transform every frame; a hooking prop flies through the gunwale on its arc.
-        void SetMode(NetProp p, PropMode mode)
+        // by transform every frame; a hooking prop flies through the gunwale on its arc; a jammed prop sits in its hole.
+        // FixSync sets Jammed and Free through this too.
+        internal void SetMode(NetProp p, PropMode mode)
         {
             if (p.Mode == mode) return;
             bool wasFloating = p.Floating;
@@ -203,7 +204,7 @@ namespace Shipfaced.Net
         // Called by PropSync for each fresh host state, before it applies position and holder.
         void ClientOnState(NetProp p, PropStateMsg m)
         {
-            var mode = (PropMode)Math.Min(m.Mode, (byte)PropMode.Hooking);
+            var mode = (PropMode)Math.Min(m.Mode, (byte)PropMode.Jammed);
             if (mode == PropMode.Floating)
             {
                 var e = E(p);

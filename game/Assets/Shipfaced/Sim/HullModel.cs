@@ -77,11 +77,18 @@ namespace Shipfaced.Sim
             if (s.State < HoleState.Large) s.State++;
         }
 
-        public bool ApplyFix(int siteId, FixKind kind)
+        // Whether ApplyFix(siteId, kind) would succeed now: a leaking hole, a real fix, and no bung in a large hole.
+        public bool CanApplyFix(int siteId, FixKind kind)
         {
             var s = Site(siteId);
-            if (s == null || kind == FixKind.None || !s.Leaking) return false;
-            if (kind == FixKind.Bung && s.State == HoleState.Large) return false;
+            if (s == null || kind <= FixKind.None || kind > FixKind.Plank || !s.Leaking) return false;
+            return !(kind == FixKind.Bung && s.State == HoleState.Large);
+        }
+
+        public bool ApplyFix(int siteId, FixKind kind)
+        {
+            if (!CanApplyFix(siteId, kind)) return false;
+            var s = _sites[siteId];
             s.Fix = kind; s.FixAge = 0f; s.FixHitsLeft = FixRules.Hits(kind);
             return true;
         }

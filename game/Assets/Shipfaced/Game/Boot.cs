@@ -9,25 +9,26 @@ namespace Shipfaced.Game
 {
     // Entry point of the boot scene: registers every AutoTest scenario, then builds one scene from code.
     // The scene is the one the -autotest scenario declares, else -scene <name>, else dinghy:
-    //   dinghy: the static greybox dinghy at the origin, the moving sea and sky, the player, 4 crates on the floor
-    //           (scenarios in DinghyScenarios and PlayerScenarios)
+    //   dinghy: the static greybox dinghy at the origin, the moving sea and sky, the player, and the loose props on the floor
+    //           (3 crates and the repair tools, DinghyBuilder.SpawnLoose; scenarios in DinghyScenarios, PlayerScenarios
+    //           and FixScenarios)
     //   netlab: a flat walled deck with 8 crates and the player (scenarios in NetScenarios)
     //   boot:   the Task 1 cube (scenario "boot")
     // In dinghy and netlab, -host starts a LAN session and -join <ip> joins one. The player takes keyboard and mouse
     // input unless an -autotest scenario is running, which scripts it instead.
     public sealed class Boot : MonoBehaviour
     {
-        static readonly Vector3[] DinghyCrates = { new(-0.5f, 0.3f, 1.1f), new(0.5f, 0.3f, 1.1f), new(-0.5f, 0.3f, 2.1f), new(0.5f, 0.3f, 2.1f) };
-
         Material crate;
         NetSession session;
         NetScenarios netScenarios;
         DinghyScenarios dinghyScenarios;
         PlayerScenarios playerScenarios;
+        FixScenarios fixScenarios;
 
         PlayerSync players;
         PropSync props;
         FloaterSync floaters;
+        FixSync fixes;
         PlayerController player;
         Carry carry;
         CameraRig rig;
@@ -39,6 +40,7 @@ namespace Shipfaced.Game
             NetScenarios.Register(() => netScenarios);
             DinghyScenarios.Register(() => dinghyScenarios);
             PlayerScenarios.Register(() => playerScenarios);
+            FixScenarios.Register(() => fixScenarios);
             AutoTest.Register("boot", "boot", BootScenario);
 
             string scene = AutoTest.SceneToBuild(DinghyScenarios.Scene);
@@ -100,8 +102,8 @@ namespace Shipfaced.Game
 
         // ---- the player (dinghy and netlab) -------------------------------------------------
 
-        // The session, props, floaters and player sync on one "Net" object, in this order (FloaterSync and PlayerSync read
-        // PropSync in Awake).
+        // The session, props, floaters, player sync and (with the sea) fixes on one "Net" object, in this order (FloaterSync
+        // and PlayerSync read PropSync in Awake).
         void BuildNet(bool withSea)
         {
             var net = new GameObject("Net");
@@ -110,6 +112,7 @@ namespace Shipfaced.Game
             props = net.AddComponent<PropSync>();
             floaters = net.AddComponent<FloaterSync>();
             players = net.AddComponent<PlayerSync>();
+            if (withSea) fixes = net.AddComponent<FixSync>();
         }
 
         void BuildPlayer(OceanRig ocean, Vector3 at)
@@ -126,6 +129,7 @@ namespace Shipfaced.Game
             player.InputEnabled = AutoTest.Arg("-autotest") == null;
             carry.Props = props;
             carry.Floaters = floaters;
+            carry.Fixes = fixes;
             players.LocalBody = body.transform;
             players.LocalHand = () => carry.HoldPoint;
             players.LocalSwimming = () => player.Swimming;
@@ -167,10 +171,12 @@ namespace Shipfaced.Game
             {
                 dynamicFriction = 0.12f, staticFriction = 0.15f, bounciness = 0.05f, frictionCombine = PhysicsMaterialCombine.Minimum,
             };
-            foreach (var at in DinghyCrates) SpawnCrate(at, slippery);
+            // Every loose prop (crates first), so the Task 7 scenarios slide, reset and shove all of them.
+            DinghyBuilder.SpawnLoose(props, slippery, crates, crateSpawns);
 
             dinghyScenarios = new DinghyScenarios(ocean, rig, session, player);
             playerScenarios = new PlayerScenarios(player, carry, ocean, session, players, props, floaters, crates, crateSpawns);
+            fixScenarios = new FixScenarios(player, carry, session, players, props, crates, crateSpawns);
         }
 
         // ---- netlab ------------------------------------------------------------------------

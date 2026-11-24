@@ -9,6 +9,8 @@ namespace Shipfaced.Net
     // FixedUpdate, and sends a SimSnapshot reliably at 10 Hz and on every discrete change. A client never mutates
     // its hull: it rebuilds a read-only copy from each snapshot, so Hull, Clock and Pose read the same on both sides.
     // Sea time advances with Time.deltaTime everywhere; a client eases its own toward the host's.
+    // Fixing holes (who is fixing what, progress, jammed props, tool uses) is FixSync's, on the same object; the three
+    // fix calls here forward to it.
     [DefaultExecutionOrder(-100)]
     public sealed class SimSync : MonoBehaviour
     {
@@ -82,6 +84,22 @@ namespace Shipfaced.Net
             if (!Authority) return;
             Hull.Hit(siteId);
             Changed();
+        }
+
+        // Applies a fix as the host's FixSync completes it (false when HullModel.ApplyFix refuses).
+        public bool HostApplyFix(int siteId, FixKind kind)
+        {
+            if (!Authority || !Hull.ApplyFix(siteId, kind)) return false;
+            Changed();
+            return true;
+        }
+
+        // Pulls a fix out (a jammed prop pulled free with Use).
+        public bool HostRemoveFix(int siteId)
+        {
+            if (!Authority || !Hull.RemoveFix(siteId)) return false;
+            Changed();
+            return true;
         }
 
         public void HostSetSeaIntensity(float value)
@@ -169,6 +187,20 @@ namespace Shipfaced.Net
             }
             session.ToAll(m, true);
         }
+
+        // ---- fixing (FixSync) ----------------------------------------------------------------------
+
+        FixSync fixes; // looked up lazily: Boot adds it after this component
+        FixSync Fixes => fixes != null ? fixes : fixes = GetComponent<FixSync>();
+
+        // Sent while Use is held on a site, 10 Hz (the caller paces it); holdingUse false once when it is let go.
+        public void RequestFixProgress(int siteId, bool holdingUse) { if (Fixes != null) Fixes.RequestFixProgress(siteId, holdingUse); }
+
+        // Host-owned fix progress on a site, 0 to 1, the same in every window.
+        public float FixProgress01(int siteId) => Fixes != null ? Fixes.Progress01(siteId) : 0f;
+
+        // The player fixing a site, -1 when nobody.
+        public int FixerOf(int siteId) => Fixes != null ? Fixes.FixerOf(siteId) : -1;
 
         // ---- client ------------------------------------------------------------------------------
 

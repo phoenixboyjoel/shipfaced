@@ -128,10 +128,18 @@ namespace Shipfaced.EditorTools
             Mat("Cloud", UnlitShader, Color.white);
             Mat("Ocean", OceanShader, new Color(0.05f, 0.27f, 0.45f));
             Mat("Bilge", BilgeShader, new Color(0.10f, 0.45f, 0.55f, 0.62f));
+            // Holes and the five fixes (HoleView), and the tool props.
+            Mat("Hole", LitShader, new Color(0.04f, 0.03f, 0.03f));
+            Mat("Jet", UnlitShader, new Color(0.60f, 0.85f, 1.00f, 0.55f), transparent: true);
+            Mat("Tape", LitShader, new Color(0.78f, 0.80f, 0.85f));
+            Mat("Paste", LitShader, new Color(0.96f, 0.95f, 0.88f));
+            Mat("Bung", LitShader, new Color(0.55f, 0.10f, 0.10f));
+            Mat("Plank", LitShader, new Color(0.96f, 0.90f, 0.72f));
+            Mat("Progress", UnlitShader, new Color(0.25f, 0.90f, 0.35f));
         }
 
         // Saved as assets under Resources so the build includes them, and with them their shaders.
-        static void Mat(string name, string shaderName, Color color)
+        static void Mat(string name, string shaderName, Color color, bool transparent = false)
         {
             var shader = Shader.Find(shaderName) ?? throw new Exception(shaderName + " shader not found");
             string path = MatDir + "/" + name + ".mat";
@@ -144,6 +152,20 @@ namespace Shipfaced.EditorTools
             else mat.shader = shader;
             mat.SetColor("_BaseColor", color);
             if (shaderName == LitShader) mat.SetFloat("_Smoothness", 0.2f);
+            if (transparent)
+            {
+                // URP's own transparent surface setup (what its material inspector writes), alpha blended, no depth write.
+                mat.SetFloat("_Surface", 1f);
+                mat.SetFloat("_Blend", 0f);
+                mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                mat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                mat.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+                mat.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
+                mat.SetFloat("_ZWrite", 0f);
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                mat.SetOverrideTag("RenderType", "Transparent");
+                mat.renderQueue = (int)RenderQueue.Transparent;
+            }
             EditorUtility.SetDirty(mat);
         }
 

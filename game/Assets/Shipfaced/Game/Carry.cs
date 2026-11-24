@@ -1,4 +1,5 @@
 using Shipfaced.Net;
+using Shipfaced.Sim;
 using UnityEngine;
 
 namespace Shipfaced.Game
@@ -8,15 +9,27 @@ namespace Shipfaced.Game
     // carrying a velocity; a hook is FloaterSync.RequestHook, which the host checks and flies. A swimmer cannot grab or
     // hook, and going overboard drops what was held. With input enabled: left mouse grabs or drops, right mouse throws (E, routed
     // through PlayerController, hooks).
+    // Use on a hole site (within FixSync.ClientReachM of the body and FixSync.ClientConeDeg of the view) comes before the hook.
+    // Held (UseHeld, E held or scripted) on a leaking site it sends SimSync.RequestFixProgress at 10 Hz: with a tool that
+    // fixes, with empty hands it helps. Pressed (PressUse) with a prop that is not a tool it jams the prop in; pressed with
+    // empty hands on a jammed site it pulls the prop out. The host checks everything again.
     [DefaultExecutionOrder(20)]
     [RequireComponent(typeof(PlayerController))]
     public sealed class Carry : MonoBehaviour
     {
         public const float ReachM = 3.2f, HoldDistanceM = 1.9f, ThrowSpeed = 10f;
         public const float HookRangeM = 16f, HookConeDeg = 9f;
+        const float FixSendInterval = 0.1f;
 
         internal PropSync Props;
         internal FloaterSync Floaters;
+        internal FixSync Fixes;
+
+        // True while Use is held: PlayerController sets it from E, or a scenario sets it directly.
+        public bool UseHeld;
+        // The site this player is holding Use on (-1 for none), as last sent to the host.
+        public int HoldingSite { get; private set; } = -1;
+        float nextFixSend;
 
         public NetProp Held => Props != null ? Props.HeldByLocal : null;
         public Vector3 HoldPoint => player.Eye + player.LookDirection * HoldDistanceM;
@@ -67,6 +80,86 @@ namespace Shipfaced.Game
             return true;
         }
 
+        // The hole site in reach and in front of the player: within ClientReachM of the body and ClientConeDeg of the view,
+        // the one nearest the crosshair. -1 for none (or while swimming).
+        public int AimedSite()
+        {
+            var sim = SimSync.Instance;
+            if (sim == null || player.Swimming) return -1;
+            int best = -1;
+            float bestAngle = FixSync.ClientConeDeg;
+            Vector3 eye = player.Eye, look = player.LookDirection, body = transform.position;
+            foreach (var s in sim.Hull.Sites)
+            {
+                if (Vector3.Distance(body, s.LocalPos) > FixSync.ClientReachM) continue;
+                float a = Vector3.Angle(look, s.LocalPos - eye);
+                if (a <= bestAngle) { bestAngle = a; best = s.Id; }
+            }
+            return best;
+        }
+
+        static bool IsTool(NetProp p)
+        {
+            var item = p != null ? p.GetComponent<ToolItem>() : null;
+            return item != null && item.Kind != ToolKind.None;
+        }
+
+        // Use pressed: acts on the aimed site if there is anything to do there (jam, pull out, or start a fix or help,
+        // which the hold carries on). False when there is no such site, so the press can hook a floater instead.
+        public bool PressUse()
+        {
+            var sim = SimSync.Instance;
+            int site = AimedSite();
+            if (sim == null || Fixes == null || site < 0) return false;
+            HoleSite s = sim.Hull.Sites[site];
+            NetProp held = Held;
+            if (s.Fix == FixKind.Jam && held == null) { Fixes.RequestUse(site); return true; }
+            if (!s.Leaking) return false;
+            if (held != null && !IsTool(held)) Fixes.RequestUse(site);
+            return true;
+        }
+
+        // While Use is held: keeps the site being held (while it stays in reach and leaking), or takes the aimed one, and
+        // tells the host at 10 Hz; tells it once when the hold ends or moves to another site.
+        void UpdateHold()
+        {
+            var sim = SimSync.Instance;
+            int site = -1;
+            if (sim != null && UseHeld && !player.Swimming)
+            {
+                site = HoldingSite >= 0 && StillHoldable(sim, HoldingSite) ? HoldingSite : AimedSite();
+                if (site >= 0 && !sim.Hull.Sites[site].Leaking) site = -1;
+            }
+            if (site != HoldingSite)
+            {
+                if (HoldingSite >= 0 && sim != null) sim.RequestFixProgress(HoldingSite, false);
+                HoldingSite = site;
+                nextFixSend = 0f;
+            }
+            if (site >= 0 && Time.time >= nextFixSend)
+            {
+                nextFixSend = Time.time + FixSendInterval;
+                sim.RequestFixProgress(site, true);
+            }
+        }
+
+        bool StillHoldable(SimSync sim, int site) =>
+            sim.Hull.Sites[site].Leaking && Vector3.Distance(transform.position, sim.Hull.Sites[site].LocalPos) <= FixSync.ClientReachM;
+
+        string UsePrompt()
+        {
+            var sim = SimSync.Instance;
+            int site = AimedSite();
+            if (sim == null || site < 0) return "";
+            HoleSite s = sim.Hull.Sites[site];
+            NetProp held = Held;
+            if (s.Fix == FixKind.Jam) return held == null ? "E: pull it out" : "";
+            if (!s.Leaking) return "";
+            if (held == null) return "Hold E: help fix it";
+            if (!IsTool(held)) return "E: jam it in";
+            return "Hold E: fix it (" + held.GetComponent<ToolItem>().Kind + ")";
+        }
+
         NetProp AimedFloater()
         {
             NetProp best = null;
@@ -96,7 +189,9 @@ namespace Shipfaced.Game
         void Update()
         {
             if (Props == null) return;
-            Prompt = !player.Swimming && Held == null && AimedFloater() != null ? "E: hook it aboard" : "";
+            UpdateHold();
+            string use = UsePrompt();
+            Prompt = use != "" ? use : !player.Swimming && Held == null && AimedFloater() != null ? "E: hook it aboard" : "";
             if (!player.InputEnabled || Cursor.lockState != CursorLockMode.Locked || player.CursorJustLocked) return;
             if (Input.GetMouseButtonDown(0)) { if (Held != null) Drop(); else TryGrab(); }
             if (Input.GetMouseButtonDown(1)) Throw();

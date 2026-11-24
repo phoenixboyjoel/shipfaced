@@ -55,4 +55,22 @@ namespace Shipfaced.Net
         public bool PastTheLine, Sunk;
         public byte[] SiteState, SiteFix, SiteHits;
     }
+
+    // ---- fixing holes (FixSync) ----
+
+    // Client to host at 10 Hz while the sender holds Use on a hole site; Holding false when it lets go. Which tool the
+    // sender holds, and whether it is close enough, is the host's own state: nothing else travels.
+    public struct FixHoldMsg : IBroadcast { public int Site; public bool Holding; }
+
+    // Client to host: Use pressed on a hole site. Holding a prop that is not a tool jams it into a leaking hole; with empty
+    // hands it pulls a jammed prop out. The host decides which from its own state.
+    public struct SiteUseMsg : IBroadcast { public int Site; }
+
+    // Host to all, reliable, at 10 Hz and on every change. Per-site arrays indexed by site id: fix progress 0 to 1, the
+    // fixer's player id (-1 for nobody), the id of the prop jammed in the hole (-1 for none).
+    public struct FixStateMsg : IBroadcast { public float[] Progress; public int[] Fixer; public int[] Jammed; }
+
+    // Host to all, reliable, whenever a tool's uses change (and to a joiner for every changed tool). Uses 0: the tool is
+    // used up and its prop is gone.
+    public struct ToolUsesMsg : IBroadcast { public int Prop; public int Uses; }
 }

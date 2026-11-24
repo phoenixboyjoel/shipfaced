@@ -13,7 +13,7 @@ namespace Shipfaced.Game
     // closes on it. A swimmer climbs back by the ladder (Use within 2.6 m of Dinghy.LadderOutside); one more than
     // SwimmerRescueDistance from the boat for 3 s is washed back aboard at LadderTop (ClimbedAboard fires for both).
     // Falling below y = -20 makes a swimmer at the surface (or, with no sea in the scene, puts the player back on deck).
-    // Input: legacy Input when InputEnabled (WASD, mouse look, Space jump, Left Shift run, E use; Carry has the mouse
+    // Input: legacy Input when InputEnabled (WASD, mouse look, Space jump, Left Shift run, E use (pressed and held, see Carry); Carry has the mouse
     // buttons; click locks the cursor and Escape frees it). With InputEnabled false it is scripted through Yaw, Pitch,
     // MoveInput, RunInput, Jump(), TeleportToDeck(), TryClimb() and LookAt().
     [DefaultExecutionOrder(10)]
@@ -58,7 +58,8 @@ namespace Shipfaced.Game
         readonly Dictionary<Rigidbody, Vector3> pendingShove = new Dictionary<Rigidbody, Vector3>();
         readonly List<Rigidbody> shoved = new List<Rigidbody>();
         const string ControlsHint = "Click to play.  WASD move, mouse look, Space jump, Left Shift run\n"
-                                  + "Left mouse grab or drop, right mouse throw, E hook a floater or climb the ladder, Esc frees the mouse";
+                                  + "Left mouse grab or drop, right mouse throw, Esc frees the mouse\n"
+                                  + "E use: hold on a hole to fix it with a tool (or to help), press to jam a crate in or pull it out, hook a floater, climb the ladder";
 
         void Awake()
         {
@@ -163,6 +164,7 @@ namespace Shipfaced.Game
             {
                 input = Vector3.zero;
                 run = false;
+                if (Carry != null) Carry.UseHeld = false;
                 return;
             }
             Yaw += Input.GetAxisRaw("Mouse X") * LookSensitivity;
@@ -171,11 +173,13 @@ namespace Shipfaced.Game
                                 (Input.GetKey(KeyCode.W) ? 1f : 0f) - (Input.GetKey(KeyCode.S) ? 1f : 0f));
             run = Input.GetKey(KeyCode.LeftShift);
             if (Input.GetKeyDown(KeyCode.Space)) jumpRequested = true;
+            // E is Use: climb the ladder when swimming; on deck a hole in reach comes first (Carry), else hook a floater.
             if (Input.GetKeyDown(KeyCode.E))
             {
                 if (Swimming) TryClimb();
-                else if (Carry != null) Carry.TryHook();
+                else if (Carry != null && !Carry.PressUse()) Carry.TryHook();
             }
+            if (Carry != null) Carry.UseHeld = !Swimming && Input.GetKey(KeyCode.E);
         }
 
         void Walk(Vector3 input, bool run, float dt)
@@ -299,7 +303,7 @@ namespace Shipfaced.Game
             }
             // While the mouse is free, a player with input sees how to play.
             if (InputEnabled && Cursor.lockState != CursorLockMode.Locked)
-                GUI.Label(new Rect(0f, 16f, Screen.width, 48f), ControlsHint, hintStyle);
+                GUI.Label(new Rect(0f, 16f, Screen.width, 72f), ControlsHint, hintStyle);
             GUI.Label(new Rect(Screen.width / 2f - 10f, Screen.height / 2f - 12f, 20f, 24f), "+", promptStyle);
             string prompt = CanClimb ? "E: climb the ladder" : Carry != null ? Carry.Prompt : "";
             if (!string.IsNullOrEmpty(prompt)) GUI.Label(new Rect(0f, Screen.height * 0.62f, Screen.width, 32f), prompt, promptStyle);
