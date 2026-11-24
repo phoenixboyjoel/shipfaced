@@ -25,11 +25,12 @@ namespace Shipfaced.Game
         readonly NetSession session;
         readonly PlayerSync players;
         readonly PropSync props;
+        readonly FloaterSync floaters;
         readonly List<NetProp> crates;
         readonly List<Vector3> crateSpawns;
 
         public PlayerScenarios(PlayerController player, Carry carry, OceanRig ocean, NetSession session, PlayerSync players,
-            PropSync props, List<NetProp> crates, List<Vector3> crateSpawns)
+            PropSync props, FloaterSync floaters, List<NetProp> crates, List<Vector3> crateSpawns)
         {
             this.player = player;
             this.carry = carry;
@@ -37,6 +38,7 @@ namespace Shipfaced.Game
             this.session = session;
             this.players = players;
             this.props = props;
+            this.floaters = floaters;
             this.crates = crates;
             this.crateSpawns = crateSpawns;
         }
@@ -287,8 +289,8 @@ namespace Shipfaced.Game
             t.Report("hosting", hosted && session.InSession && session.IsHost);
             if (!session.InSession) yield break;
             var sim = Sim;
-            int floaters = 0;
-            props.FloatingChanged += (p, floating) => { if (floating) floaters++; };
+            int converted = 0;
+            floaters.FloatingChanged += (p, floating) => { if (floating) converted++; };
 
             sim.HostSetSeaIntensity(2f);
             sim.HostCastOff();
@@ -327,7 +329,7 @@ namespace Shipfaced.Game
             t.Report("propsMovedCount", moved);
             t.Report("maxPropMoveM", maxMove);
             t.Report("propsMovedBySlosh", moved >= 2);
-            t.Report("noPropLeftTheBoatWhileDry", floaters == 0 && sim.Hull.Flood01 == 0f);
+            t.Report("noPropLeftTheBoatWhileDry", converted == 0 && sim.Hull.Flood01 == 0f);
             t.Report("playerStaggerDriftM", playerMax, 0.05f, 2f);
 
             // A calm sea, fresh hull and clock, crates back where they started: nothing moves.

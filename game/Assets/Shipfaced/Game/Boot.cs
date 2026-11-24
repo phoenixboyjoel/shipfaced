@@ -27,6 +27,7 @@ namespace Shipfaced.Game
 
         PlayerSync players;
         PropSync props;
+        FloaterSync floaters;
         PlayerController player;
         Carry carry;
         CameraRig rig;
@@ -98,13 +99,15 @@ namespace Shipfaced.Game
 
         // ---- the player (dinghy and netlab) -------------------------------------------------
 
-        // The session, props and player sync on one "Net" object, in this order (PlayerSync reads PropSync in Awake).
+        // The session, props, floaters and player sync on one "Net" object, in this order (FloaterSync and PlayerSync read
+        // PropSync in Awake).
         void BuildNet(bool withSea)
         {
             var net = new GameObject("Net");
             session = net.AddComponent<NetSession>();
             if (withSea) net.AddComponent<SimSync>();
             props = net.AddComponent<PropSync>();
+            floaters = net.AddComponent<FloaterSync>();
             players = net.AddComponent<PlayerSync>();
         }
 
@@ -121,6 +124,7 @@ namespace Shipfaced.Game
             player.Carry = carry;
             player.InputEnabled = AutoTest.Arg("-autotest") == null;
             carry.Props = props;
+            carry.Floaters = floaters;
             players.LocalBody = body.transform;
             players.LocalHand = () => carry.HoldPoint;
             players.LocalSwimming = () => player.Swimming;
@@ -165,7 +169,7 @@ namespace Shipfaced.Game
             foreach (var at in DinghyCrates) SpawnCrate(at, slippery);
 
             dinghyScenarios = new DinghyScenarios(ocean, rig, session, player);
-            playerScenarios = new PlayerScenarios(player, carry, ocean, session, players, props, crates, crateSpawns);
+            playerScenarios = new PlayerScenarios(player, carry, ocean, session, players, props, floaters, crates, crateSpawns);
         }
 
         // ---- netlab ------------------------------------------------------------------------

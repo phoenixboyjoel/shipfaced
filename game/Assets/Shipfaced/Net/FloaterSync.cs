@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Generic;
+using Shipfaced.Sim;
+using UnityEngine;
+
+namespace Shipfaced.Net
+{
+    // The sea's part of the shared props, beside PropSync on the same object (it uses PropSync's registry and state messages).
+    // Host: every free prop slides with Pose.Slosh(Dinghy.PropSlosh). A free prop in the sea (Dinghy.InSea), or anywhere
+    // below y = -20, becomes a floater: kinematic, no collider, an ocean-space position bobbing on the surface, kept off the
+    // hull while it floats, drifting aft at Dinghy.CruiseSpeed while the voyage is under way. A held prop stays its
+    // grabber's until released. A hook request (HookRequestMsg) from a player on deck within 20 m flies a floater along an
+    // arc to the floor near that player in 0.9 s, where it is a free prop again.
+    // Every machine places floaters from its own sea pose and sea time; a client extrapolates the drift over the time the
+    // state took to arrive. Runs before PropSync so conversions and drift are in the same step's state message.
+    [DefaultExecutionOrder(-10)]
+    public sealed class FloaterSync : MonoBehaviour
+    {
+        const float FloatDepth = 0.05f;          // a free prop this far under the sea surface becomes a floater
+        const float RecoverBelowY = -20f;        // and so does anything that falls below this
+        const float FloaterHullPad = 0.5f;       // floaters are kept this far outside the hull footprint while it floats
+        const float HookSeconds = 0.9f, HookArcM = 2.2f, HookLandAheadM = 1.2f, HookLandY = 0.5f;
+        public const float HookMaxRangeM = 20f;  // host check against the requester's last known position
+
+        public event Action<NetProp, bool> FloatingChanged;   // the prop, and whether it is now a floater
+
+        sealed class Entry
+        {
+            public Vector3 Local; public float LocalAt;               // ocean-space position (client: as received, and when)
+            public float HookT; public Vector3 HookFrom, HookTo;      // host: hook flight
+            public RigidbodyInterpolation Interpolation;              // the prop's own, restored when it leaves the sea
+        }
+
+        readonly Dictionary<NetProp, Entry> entries = new Dictionary<NetProp, Entry>();
+        NetSession session;
+        PropSync props;
+        PlayerSync players; // looked up lazily: Boot adds it after this component
+
+        void Awake()
+        {
+            session = GetComponent<NetSession>();
+            props = GetComponent<PropSync>();
+            props.StatePosition = p => p.Floating ? E(p).Local : p.Body.position;
+            props.ClientStateReceived += ClientOnState;
+            session.OnHost<HookRequestMsg>(HostOnHook);
+            session.SessionEnded += _ => { foreach (var p in props.All) SetMode(p, PropMode.Free); };
+        }
+
+        PlayerSync Players => players != null ? players : players = GetComponent<PlayerSync>();
+
+        // Created on first use, while the prop is still free, so it records the prop's own interpolation.
+        Entry E(NetProp p)
+        {
+            if (!entries.TryGetValue(p, out var e)) entries[p] = e = new Entry { Interpolation = p.Body.interpolation };
+            return e;
+        }
+
+        public void RequestHook(NetProp p)
+        {
+            if (p == null || !p.Floating || !session.InSession) return;
+            session.ToHost(new HookRequestMsg { Prop = p.Id }, true);
+        }
+
+        static SeaPose CurrentPose
+        {
+            get
+            {
+                var sim = SimSync.Instance;
+                return sim != null ? sim.Pose : SeaMath.Evaluate(default, Dinghy.SeaResponse);
+            }
+        }
+
+        static float SeaClock => SimSync.Instance != null ? SimSync.Instance.SeaTime : Time.time;
+
+        // ---- host ------------------------------------------------------------------------------
+
+        void FixedUpdate()
+        {
+            if (!session.InSession || !session.IsHost) return;
+            var sim = SimSync.Instance;
+            SeaPose pose = CurrentPose;
+            float dt = Time.fixedDeltaTime;
+            float drift = sim != null && sim.Sailing ? Dinghy.CruiseSpeed * dt : 0f;
+            Vector3 slosh = sim != null ? pose.Slosh(Dinghy.PropSlosh) : Vector3.zero;
+            foreach (var p in props.All)
+            {
+                if (p.Mode == PropMode.Floating)
+                {
+                    var e = E(p);
+                    e.Local.z -= drift; // aft, in ocean space before its tilt
+                    KeepOffHull(e, pose, sim);
+                    continue;
+                }
+                if (p.Mode == PropMode.Hooking) { HookStep(p, E(p), dt); continue; }
+                if (p.Holder != -1) continue; // held props are their grabber's, in the sea or not
+                Vector3 at = p.Body.position;
+                if (at.y < RecoverBelowY || (sim != null && Dinghy.InSea(pose, at, FloatDepth))) { MakeFloater(p, pose); continue; }
+                if (sim == null || p.Body.isKinematic) continue;
+                if (p.Body.IsSleeping()) p.Body.WakeUp();
+                p.Body.AddForce(slosh, ForceMode.Acceleration);
+            }
+        }
+
+        void MakeFloater(NetProp p, SeaPose pose)
+        {
+            if (!p.Body.isKinematic)
+            {
+                p.Body.linearVelocity = Vector3.zero;
+                p.Body.angularVelocity = Vector3.zero;
+            }
+            PropSync.SetKinematic(p, true);
+            var e = E(p);
+            e.Local = pose.ToOcean(p.Body.position);
+            e.Local.y = 0f;
+            KeepOffHull(e, pose, SimSync.Instance);
+            SetMode(p, PropMode.Floating);
+        }
+
+        // While the boat floats, a floater stays outside its footprint (pushed out sideways) rather than inside the hull.
+        static void KeepOffHull(Entry e, SeaPose pose, SimSync sim)
+        {
+            if (sim == null || sim.Hull.Sunk) return;
+            Vector3 w = pose.ToWorld(e.Local);
+            float hb = Dinghy.HalfBeam + FloaterHullPad;
+            if (Mathf.Abs(w.x) >= hb || Mathf.Abs(w.z) >= Dinghy.HalfLength + FloaterHullPad) return;
+            w.x = w.x >= 0f ? hb : -hb;
+            e.Local = pose.ToOcean(w);
+            e.Local.y = 0f;
+        }
+
+        void HookStep(NetProp p, Entry e, float dt)
+        {
+            e.HookT += dt / HookSeconds;
+            float u = Mathf.Clamp01(e.HookT);
+            p.Body.MovePosition(Vector3.Lerp(e.HookFrom, e.HookTo, u) + Vector3.up * (HookArcM * 4f * u * (1f - u)));
+            if (u < 1f) return;
+            SetMode(p, PropMode.Free);
+            PropSync.SetKinematic(p, false);
+            p.Body.linearVelocity = Vector3.zero;
+            p.Body.angularVelocity = Vector3.zero;
+        }
+
+        // A floater, a requester on deck within HookMaxRangeM of it: fly it to the floor just ahead of the requester.
+        void HostOnHook(int sender, HookRequestMsg m)
+        {
+            NetProp p = props.ById(m.Prop);
+            if (p == null || !p.Floating || Players == null) return;
+            if (!Players.TryGetLastState(sender, out Vector3 body, out float yaw, out bool swimming) || swimming) return;
+            Vector3 from = p.transform.position;
+            if (!PeerInput.Within(from, body, HookMaxRangeM)) return;
+            var e = E(p);
+            Vector3 to = body + Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * HookLandAheadM;
+            float mx = Dinghy.HalfBeam - 0.45f, mz = Dinghy.HalfLength - 0.45f;
+            e.HookTo = new Vector3(Mathf.Clamp(to.x, -mx, mx), HookLandY, Mathf.Clamp(to.z, -mz, mz));
+            e.HookFrom = from;
+            e.HookT = 0f;
+            p.Body.position = from;
+            SetMode(p, PropMode.Hooking);
+        }
+
+        // ---- both ------------------------------------------------------------------------------
+
+        // Every machine places floaters from its own sea pose and sea time: a bob and a slow rock on the surface.
+        void LateUpdate()
+        {
+            if (!session.InSession) return;
+            SeaPose pose = CurrentPose;
+            var sim = SimSync.Instance;
+            float st = SeaClock;
+            bool predict = !session.IsHost && sim != null && sim.Sailing;
+            foreach (var p in props.All)
+            {
+                if (!p.Floating) continue;
+                var e = E(p);
+                Vector3 local = e.Local;
+                // The state left the host about half a round trip ago, and has been drifting since.
+                if (predict) local.z -= Dinghy.CruiseSpeed * (session.RoundTripSeconds * 0.5f + Time.time - e.LocalAt);
+                float ph = p.Id * 1.37f;
+                local.y = -0.12f + 0.1f * Mathf.Sin(st * 1.7f + ph);
+                Vector3 w = pose.ToWorld(local);
+                Quaternion r = pose.TiltInv * Quaternion.Euler(8f * Mathf.Sin(st * 1.3f + ph), ph * 40f, 8f * Mathf.Sin(st * 1.1f + 2f * ph));
+                p.Body.position = w;
+                p.Body.rotation = r;
+                p.transform.SetPositionAndRotation(w, r);
+            }
+        }
+
+        // Collider and interpolation follow the mode: a floater has no collider (it must not hit the hull) and is placed
+        // by transform every frame; a hooking prop flies through the gunwale on its arc.
+        void SetMode(NetProp p, PropMode mode)
+        {
+            if (p.Mode == mode) return;
+            bool wasFloating = p.Floating;
+            var e = E(p);
+            p.Mode = mode;
+            if (p.Collider != null) p.Collider.enabled = mode == PropMode.Free;
+            p.Body.interpolation = mode == PropMode.Floating ? RigidbodyInterpolation.None : e.Interpolation;
+            if (wasFloating != p.Floating) FloatingChanged?.Invoke(p, p.Floating);
+        }
+
+        // ---- client ----------------------------------------------------------------------------
+
+        // Called by PropSync for each fresh host state, before it applies position and holder.
+        void ClientOnState(NetProp p, PropStateMsg m)
+        {
+            var mode = (PropMode)Math.Min(m.Mode, (byte)PropMode.Hooking);
+            if (mode == PropMode.Floating)
+            {
+                var e = E(p);
+                e.Local = new Vector3(m.Pos.x, 0f, m.Pos.z);
+                e.LocalAt = Time.time;
+            }
+            else if (p.Floating) { p.Body.position = m.Pos; p.transform.position = m.Pos; } // out of the sea: start from the host's pose
+            SetMode(p, mode);
+        }
+    }
+}

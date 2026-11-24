@@ -3,10 +3,10 @@ using UnityEngine;
 
 namespace Shipfaced.Game
 {
-    // Grab, hold, drop and throw shared props, and hook floaters back aboard. Everything goes through PropSync: a grab is
-    // a request (PropSync.RequestGrab) and the prop moves only once the host has granted it; drop and throw are release
-    // requests carrying a velocity; a hook is a request the host checks and flies. A swimmer cannot grab or hook, and
-    // going overboard drops what was held. With input enabled: left mouse grabs or drops, right mouse throws (E, routed
+    // Grab, hold, drop and throw shared props, and hook floaters back aboard. Everything is a request: a grab goes through
+    // PropSync.RequestGrab and the prop moves only once the host has granted it; drop and throw are release requests
+    // carrying a velocity; a hook is FloaterSync.RequestHook, which the host checks and flies. A swimmer cannot grab or
+    // hook, and going overboard drops what was held. With input enabled: left mouse grabs or drops, right mouse throws (E, routed
     // through PlayerController, hooks).
     [DefaultExecutionOrder(20)]
     [RequireComponent(typeof(PlayerController))]
@@ -16,6 +16,7 @@ namespace Shipfaced.Game
         public const float HookRangeM = 16f, HookConeDeg = 9f;
 
         internal PropSync Props;
+        internal FloaterSync Floaters;
 
         public NetProp Held => Props != null ? Props.HeldByLocal : null;
         public Vector3 HoldPoint => player.Eye + player.LookDirection * HoldDistanceM;
@@ -59,10 +60,10 @@ namespace Shipfaced.Game
         // Asks the host to hook the floater nearest the crosshair (within HookRangeM and HookConeDeg). False when there is none.
         public bool TryHook()
         {
-            if (Props == null || player.Swimming || Held != null) return false;
+            if (Props == null || Floaters == null || player.Swimming || Held != null) return false;
             NetProp f = AimedFloater();
             if (f == null) return false;
-            Props.RequestHook(f);
+            Floaters.RequestHook(f);
             return true;
         }
 
