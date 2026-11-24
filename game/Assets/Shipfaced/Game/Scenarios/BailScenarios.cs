@@ -277,22 +277,32 @@ namespace Shipfaced.Game
 
         // ---- bail-bad-input --------------------------------------------------------------------
 
+        // What one phase watches. Baseline() is taken BEFORE the host tells the joiner it may send (or, for the phases the
+        // joiner starts by itself, before the joiner can have anything to send), so a forged request accepted at once still
+        // moves something away from the baseline.
         sealed class Watch
         {
+            public float Flood0;
+            public readonly List<NetProp> Buckets = new List<NetProp>();
+            public readonly List<float> Litres0 = new List<float>();
             public int Frames;
             public bool Errors, FloodMoved, LitresMoved;
             public bool Seen => Frames > 30;
             public bool Clean => Seen && !Errors && !FloodMoved && !LitresMoved;
         }
 
-        // Watches the flood level and every bucket's litres, and the log, from the joiner's go signal to its end signal.
+        Watch Baseline()
+        {
+            var w = new Watch { Flood0 = Sim.Hull.Flood01 };
+            foreach (var p in loose) if (p != null && p.Bucket != null) { w.Buckets.Add(p); w.Litres0.Add(p.Bucket.Litres); }
+            return w;
+        }
+
+        // Compares the flood level and every bucket's litres with the baseline, and watches the log, from the joiner's go
+        // signal to its end signal and half a second beyond (a request still in flight when the joiner says it is done).
         IEnumerator WatchPhase(AutoTest t, string phase, Watch w)
         {
             yield return WaitSignal(t, "go-" + phase, 60f);
-            float flood0 = Sim.Hull.Flood01;
-            var buckets = new List<NetProp>();
-            var litres0 = new List<float>();
-            foreach (var p in loose) if (p != null && p.Bucket != null) { buckets.Add(p); litres0.Add(p.Bucket.Litres); }
             // An error or exception the host logs while the phase runs counts against it (a request that reached a null
             // would throw inside the message handler).
             Application.LogCallback onLog = (message, stack, type) =>
@@ -300,11 +310,17 @@ namespace Shipfaced.Game
                 if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) w.Errors = true;
             };
             Application.logMessageReceived += onLog;
-            for (float end = Time.realtimeSinceStartup + 20f; !HasSignal(t, "end-" + phase) && Time.realtimeSinceStartup < end;)
+            float over = -1f;
+            for (float end = Time.realtimeSinceStartup + 20f; Time.realtimeSinceStartup < end;)
             {
+                if (HasSignal(t, "end-" + phase))
+                {
+                    if (over < 0f) over = Time.realtimeSinceStartup + 0.5f;
+                    if (Time.realtimeSinceStartup >= over) break;
+                }
                 w.Frames++;
-                if (Sim.Hull.Flood01 != flood0) w.FloodMoved = true;
-                for (int i = 0; i < buckets.Count; i++) if (buckets[i].Bucket.Litres != litres0[i]) w.LitresMoved = true;
+                if (Sim.Hull.Flood01 != w.Flood0) w.FloodMoved = true;
+                for (int i = 0; i < w.Buckets.Count; i++) if (w.Buckets[i].Bucket.Litres != w.Litres0[i]) w.LitresMoved = true;
                 yield return null;
             }
             Application.logMessageReceived -= onLog;
@@ -410,23 +426,34 @@ namespace Shipfaced.Game
             BailAim(BailHostSpot, HostDipYaw, DipPitch);
             yield return BailWaitAt(bucket0, p => Dinghy.InFootprint(p) && InBilge(bucket0));
             t.Report("hostBucketDipped", grabbed && bucket0.Holder == me && InBilge(bucket0) && bucket0.Bucket.Litres == 0f);
-            var a = new Watch();
+            var a = Baseline();
             Signal(t, "host-ready-A");
             yield return WatchPhase(t, "A", a);
 
             // The host scoops it full itself (the host's own request goes the same way), and holds it over the water.
+            // Whatever phase A did to it, D starts from a known state: empty first (tipped back in), then scooped full.
+            if (bucket0.Bucket.Litres > 0f)
+            {
+                carry.PressUse();
+                yield return AutoTest.Until(() => bucket0.Bucket.Litres == 0f, 3f);
+                yield return new WaitForSeconds(0.3f);
+            }
             float f0 = sim.Hull.Flood01;
             carry.PressUse();
             yield return AutoTest.Until(() => bucket0.Bucket.Litres > 0f && sim.Hull.Flood01 < f0 - 0.001f, 3f);
             yield return new WaitForSeconds(0.5f);
             t.Report("hostScoopWorks", bucket0.Bucket.Litres > 0f && sim.Hull.Flood01 < f0 - 0.001f);
-            var d = new Watch();
+            var d = Baseline();
+            float litresD = bucket0.Bucket.Litres;
             Signal(t, "host-ready-D");
             yield return WatchPhase(t, "D", d);
+            t.Report("hostBucketStillHoldsItsLitres", litresD > 0f && bucket0.Bucket.Litres == litresD && bucket0.Holder == me);
 
-            var b = new Watch();
+            // The joiner has nothing to send for B until it holds a crate, seconds from now; C follows B at once, and nothing
+            // may have moved by then, so both baselines are taken here.
+            var b = Baseline();
+            var c = Baseline();
             yield return WatchPhase(t, "B", b);
-            var c = new Watch();
             yield return WatchPhase(t, "C", c);
 
             // The control: the joiner's own request for its own bucket is accepted.
