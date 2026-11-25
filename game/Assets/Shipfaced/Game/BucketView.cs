@@ -13,13 +13,18 @@ namespace Shipfaced.Game
     {
         const float EmptyDiameter = 0.5f, FullDiameter = 0.95f;   // fractions of the bucket's diameter
         const float DiscThicknessM = 0.012f, AboveTopM = 0.004f;
+        // With the Blender bucket drawn (an open pail, 0.248 m across inside its rim) the water rides inside it instead:
+        // 3 cm under the rim and never wider than the opening there.
+        const float ModelEmptyDiameter = 0.45f, ModelFullDiameter = 0.78f, ModelBelowTopM = 0.03f;
         const float MaxTiltCos = 0.5f;                            // cos 60 degrees
 
         Bucket bucket;
         Transform disc;
         float halfHeight, diameter;
+        bool modelled;
 
         public bool DiscVisible => disc != null && disc.gameObject.activeSelf;
+        internal Transform Disc => disc;
 
         void Awake()
         {
@@ -28,6 +33,7 @@ namespace Shipfaced.Game
             Vector3 ps = transform.localScale;
             halfHeight = ps.y;
             diameter = ps.x;
+            modelled = transform.Find("Model") != null;   // DinghyBuilder.MakeLoose attaches it before adding this
             var g = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             g.name = name + "FillDisc";
             Destroy(g.GetComponent<Collider>());
@@ -50,8 +56,9 @@ namespace Shipfaced.Game
             bool show = fill > 0.001f && upright > MaxTiltCos;
             if (disc.gameObject.activeSelf != show) disc.gameObject.SetActive(show);
             if (!show) return;
-            float d = diameter * Mathf.Lerp(EmptyDiameter, FullDiameter, fill);
-            disc.SetPositionAndRotation(transform.position + Vector3.up * (halfHeight * upright + AboveTopM + DiscThicknessM * 0.5f), Quaternion.identity);
+            float d = diameter * (modelled ? Mathf.Lerp(ModelEmptyDiameter, ModelFullDiameter, fill) : Mathf.Lerp(EmptyDiameter, FullDiameter, fill));
+            float rise = modelled ? -ModelBelowTopM : AboveTopM + DiscThicknessM * 0.5f;
+            disc.SetPositionAndRotation(transform.position + Vector3.up * (halfHeight * upright + rise), Quaternion.identity);
             disc.localScale = new Vector3(d, DiscThicknessM * 0.5f, d);   // a cylinder primitive is 2 tall
         }
     }

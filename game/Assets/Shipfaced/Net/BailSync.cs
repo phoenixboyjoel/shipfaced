@@ -114,6 +114,15 @@ namespace Shipfaced.Net
             if (!DumpLosesWater(prop.Body.position)) sim.HostAddWater(litres);
         }
 
+        // Test seam for scenarios only, never gameplay: the host sets what a bucket holds outright, so a full bucket can
+        // be looked at without flooding the hull. Does nothing unless the command line has -autotest.
+        public void ScenarioFill(NetProp prop, float litres)
+        {
+            if (!SteamLobby.Automated) return;
+            if (!session.IsHost || prop == null || prop.Bucket == null) return;
+            SetLitres(prop, Mathf.Clamp(litres, 0f, Bucket.Capacity));
+        }
+
         void SetLitres(NetProp prop, float litres)
         {
             prop.Bucket.Litres = litres;

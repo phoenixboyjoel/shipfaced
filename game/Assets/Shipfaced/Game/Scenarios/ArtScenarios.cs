@@ -89,6 +89,17 @@ namespace Shipfaced.Game
             t.Report("modelsInsideTheirBodies", inside);
             t.Report("modelsWearThePalette", palette);
 
+            // No part of a prop model arrives turned: the game places models and never has to undo a rotation.
+            bool unturned = true;
+            foreach (NetProp p in loose)
+            {
+                Transform model = p.transform.Find("Model");
+                if (model == null) continue;
+                foreach (Transform part in model.GetComponentsInChildren<Transform>(true))
+                    unturned &= Quaternion.Angle(part.localRotation, Quaternion.identity) < 0.01f;
+            }
+            t.Report("propModelPartsUnturned", unturned);
+
             // ---- the Scuttler: same root and capsule; the model faces the way the looks face ----
             Scuttler s = crew.All.Count > 0 ? crew.All[0] : null;
             t.Report("scuttlerSpawned", s != null);
@@ -145,6 +156,21 @@ namespace Shipfaced.Game
             yield return new WaitForSeconds(0.3f);
             yield return t.Shot("art-bucket");
 
+            // A full bucket: the water is inside the bucket that is drawn. On the model that means narrower than its
+            // opening (0.248 m) and below its rim; on the grey-box drum, the disc on its top as before.
+            var bailing = session.GetComponent<BailSync>();
+            bailing.ScenarioFill(bucket, Bucket.Capacity);
+            yield return null;
+            yield return null;
+            var fill = bucket.GetComponent<BucketView>();
+            Vector3 drum = DinghyBuilder.LooseSize(loose.IndexOf(bucket));
+            float rimY = bucket.transform.position.y + drum.y * 0.5f;
+            t.Report("fullBucketWaterShown", fill.DiscVisible);
+            t.Report("fullBucketWaterAcrossM", fill.Disc.lossyScale.x, art ? 0.15f : 0.28f, art ? 0.245f : 0.29f);
+            t.Report("fullBucketWaterBelowRimM", rimY - fill.Disc.position.y, art ? 0.015f : -0.02f, art ? 0.06f : 0f);
+            yield return t.Shot("art-bucket-full");
+            bailing.ScenarioFill(bucket, 0f);
+
             if (s != null)
             {
                 // Out on open floor, facing the camera.
@@ -161,11 +187,40 @@ namespace Shipfaced.Game
 
             // ---- the look: graded, and under way the sea slides aft and leaves a wake ----
             var cam = Camera.main;
+            var camData = UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(cam);
             var volume = UnityEngine.Object.FindFirstObjectByType<UnityEngine.Rendering.Volume>();
-            t.Report("gradedUnlessGreybox", cam != null
-                && UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(cam).renderPostProcessing == art
-                && (volume != null) == art);
+            bool toned = volume != null && volume.sharedProfile != null
+                && volume.sharedProfile.TryGet(out UnityEngine.Rendering.Universal.Tonemapping tone) && tone.active
+                && tone.mode.value != UnityEngine.Rendering.Universal.TonemappingMode.None;
+            t.Report("gradedUnlessGreybox", camData.renderPostProcessing == art && (volume != null) == art && toned == art);
+            // The grade reaches the picture: the same deck pixel with post-processing on and off. With -greybox it is
+            // off both times, so nothing changes.
+            player.TeleportToDeck(Dinghy.Spawn);
+            player.Yaw = 0f;
+            player.Pitch = 34f;
+            yield return new WaitForSeconds(0.2f);
+            var graded = new PixelProbe(cam, Vector3.zero);
+            yield return graded.Read();
+            bool postWas = camData.renderPostProcessing;
+            camData.renderPostProcessing = false;
+            var ungraded = new PixelProbe(cam, Vector3.zero);
+            yield return ungraded.Read();
+            camData.renderPostProcessing = postWas;
+            t.Report("gradeChangesDeckPixel", graded.AllOnScreen && ungraded.AllOnScreen ? PixelProbe.Distance(graded.Colours[0], ungraded.Colours[0]) : float.NaN,
+                art ? 0.02f : 0f, art ? 1f : 0.005f);
+
             t.Report("seaStillAtTheDockM", ocean.Scroll, 0f, 0f);
+            // The wake is drawn, not just counted: the sea astern, read from the frame at rest and again under way.
+            player.TeleportToDeck(new Vector3(0f, 0f, -1.2f));
+            player.Yaw = 180f;
+            player.Pitch = 16f;
+            yield return new WaitForSeconds(0.3f);
+            var astern = new List<Vector3>();
+            for (float z = -4f; z >= -9f; z -= 1f)
+                foreach (float x in new[] { -0.8f, 0f, 0.8f })
+                    astern.Add(new Vector3(x, sim.Pose.WaterHeightAt(x, z), z));
+            var atRest = new PixelProbe(cam, astern.ToArray());
+            yield return atRest.Read();
             sim.HostCastOff();
             float sailed = 0f;
             for (float s0 = Time.time; Time.time - s0 < 5f;)
@@ -177,10 +232,11 @@ namespace Shipfaced.Game
             float full = Dinghy.CruiseSpeed * sailed;
             t.Report("seaSlidAftUnderWayM", ocean.Scroll, art ? full * 0.6f : 0f, art ? full : 0f);
             t.Report("wakeUnderWay", ocean.Wake, art ? 0.99f : 0f, art ? 1f : 0f);
-            player.TeleportToDeck(new Vector3(0f, 0f, -1.2f));
-            player.Yaw = 180f;
-            player.Pitch = 16f;
-            yield return new WaitForSeconds(0.3f);
+            var underWay = new PixelProbe(cam, astern.ToArray());
+            yield return underWay.Read();
+            // Foam is near white on blue water; with -greybox the sea astern looks the same as at rest.
+            t.Report("wakeBrightensTheSeaAstern", atRest.AllOnScreen && underWay.AllOnScreen ? underWay.MeanBrightness - atRest.MeanBrightness : float.NaN,
+                art ? 0.06f : -0.04f, art ? 1f : 0.04f);
             yield return t.Shot("art-wake");
             player.TeleportToDeck(new Vector3(0f, 0f, 1.6f));
             player.Yaw = 35f;

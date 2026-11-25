@@ -45,6 +45,7 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
 - Art: a style slice is on branch `art/style-slice` (not merged, awaiting Joel's verdict; the playtest zip is still the grey
   box). Models are Python scripts run in headless Blender: `pwsh tools/art.ps1 build | validate | selftest`. Read
   `docs/art/style-sheet.md` and `docs/art/blender-processes.md` before making or changing a model. `-Greybox` on
-  `tools/unity.ps1` runs any scenario with primitives and the M1 look; after changing anything that draws, run `all` both ways.
+  `tools/unity.ps1` runs any scenario with primitives and the M1 sea, sky and light; after changing anything that draws, run
+  `all` both ways. Decisions made during the slice: `docs/superpowers/plans/2026-11-24-art-slice-rulings.md`.
 - Run `pfs card stamp-audit` from the library after a harvest so `used_in` stays
   true.

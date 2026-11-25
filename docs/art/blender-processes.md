@@ -17,7 +17,7 @@ passes with it in the game.
 
 | # | Process | What it produces | When | State |
 |---|---|---|---|---|
-| B0 | Rails | `tools/blender/sf_kit`, `tools/art.ps1`, validators, render sheets | Slice | Done |
+| B0 | Rails | `tools/blender/sf_kit`, `tools/art.ps1`, validators, render sheets | Slice | Done; the validator does not check pivots or facing |
 | B1 | Palette and style sheet | `sf_palette.png`, `docs/art/style-sheet.md` | Slice | Done, awaiting Joel |
 | B2 | Hard-surface props | crate, bucket; then plank, tape roll, paste tub, bung | Slice, then after the playtest | Crate and bucket done |
 | B3 | Rigid-part creature | the Scuttler | Slice | Three variants, awaiting Joel's pick |

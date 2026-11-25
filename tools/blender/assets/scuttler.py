@@ -1,5 +1,6 @@
-"""The Scuttler, the mascot. Rigid parts only: the game moves them (Game/Scuttler.cs). It stands inside the game's
-capsule for it (radius 0.13, height 0.5, centred on the origin), front toward -Y.
+"""The Scuttler, the mascot. Rigid parts only: the game moves them (Game/Scuttler.cs). It stands in the game's
+capsule for it (radius 0.13, height 0.5, centred on the origin), front toward -Y: its feet and head fit the capsule,
+its arms and ears reach outside it (the capsule is the body the rules use; the model is only drawn).
 
 Parts every variant has, by these exact names: Body, EyeL, EyeR, PupilL (child of EyeL), PupilR (child of EyeR),
 Jaw (hinge at its origin), ArmL, ArmR (shoulder at the origin). The game rattles the pupils, flaps the jaw and

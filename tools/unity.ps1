@@ -12,8 +12,9 @@
 #   pwsh tools/unity.ps1 all [-BuildDir path]       every registered scenario once, each with the mode, lag, timeout and
 #       arguments it needs (the table below), one PASS or FAIL line each and a count. Takes about 15 minutes.
 #       [-TimeoutSec n] given to all replaces every run's own timeout.
-#   selftest, pair and all take [-Greybox]: every player starts with -greybox, which draws the primitives and the M1
-#       look instead of the Blender models and the art look. Run 'all' both ways after changing anything that draws.
+#   selftest, pair and all take [-Greybox]: every player starts with -greybox, which draws the primitives with the M1
+#       sea, sky and light instead of the Blender models and the art look. Run 'all' both ways after changing anything
+#       that draws.
 #   selftest, pair and all take [-BuildDir path]: the player folder to run (default game/Builds/Shipfaced), e.g. a
 #       packaged playtest copy. Results are read from <BuildDir>/selftest/.
 #
@@ -35,7 +36,7 @@ param(
     [int]$TimeoutSec = 0,
     [string]$BuildDir,
     [string]$Only,       # all only: comma-separated scenario names to run instead of every one
-    [switch]$Greybox     # selftest, pair, all: start every player with -greybox (primitives and the M1 look, no models)
+    [switch]$Greybox     # selftest, pair, all: start every player with -greybox (primitives, M1 sea, sky and light; no models)
 )
 
 $ErrorActionPreference = 'Stop'
@@ -78,6 +79,7 @@ $AllScenarios = @(
     @{ N = 'full-run'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 240 } }
     @{ N = 'session-end-clean'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 130 } }
     @{ N = 'steam-untouched'; M = 'pair' }
+    @{ N = 'scuttler-loop'; M = 'pair'; A = @{ LagMs = 100; HostArgs = '-greybox' }; L = 'scuttler-loop host -greybox' }
     @{ N = 'art-slice'; M = 'selftest' }
     @{ N = 'art-slice'; M = 'selftest'; A = @{ ExtraArgs = '-greybox' }; L = 'art-slice -greybox' }
 )

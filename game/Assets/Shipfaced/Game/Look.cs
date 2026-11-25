@@ -5,7 +5,8 @@ using UnityEngine.Rendering.Universal;
 namespace Shipfaced.Game
 {
     // The art look's lighting and grade for the dinghy scene: daylight, a warm sun over a cool sky, soft tonemapping.
-    // With -greybox none of it is applied and the scene is lit as M1 was (flat ambient, no post-processing).
+    // With -greybox none of it is applied: flat ambient and no post-processing, as in M1. (Soft shadows and MSAA are
+    // project-wide, so a -greybox picture is close to the M1 build but not identical to it.)
     // The sea and sky of the look are in OceanRig; shadow quality is in the pipeline asset (Editor/BuildTools.cs).
     public static class Look
     {

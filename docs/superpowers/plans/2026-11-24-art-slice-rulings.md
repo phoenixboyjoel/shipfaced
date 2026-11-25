@@ -1,0 +1,95 @@
+# Art style slice: decisions made on Joel's behalf
+
+Written by the agent that built the slice (2026-11-24) on branch `art/style-slice`. The plan it worked from is
+`2026-11-24-art-style-slice.md` in this folder. Wherever the plan was silent, wrong, or not followed to the
+letter, the call was made on the spot. This is the full list, each with what it costs if it was the wrong call.
+Reverse any of them.
+
+## Look at these first
+
+1. **No model is registered in the media library, and no sidecar was written.** The library's rules let an agent
+   write a licence block only from facts the owner supplied, and the licence id for script-generated models is
+   yours to choose. The `.blend` files wait in `Q:\PFS-Media\source\_intake\shipfaced_art`.
+   Cost if wrong: one registration pass once you name the licence.
+2. **The Scuttler's arms stick out of its capsule.** Variant a is 0.37 m wide against a 0.26 m capsule, so its
+   arms pass through crates and walls it stands beside. Its feet and head do fit. The collider was not changed,
+   because the rules and the network depend on it. Cost if wrong: shorten the arms, or accept the clipping.
+3. **`-greybox` is not pixel-identical to the M1 build.** It draws the primitives, the M1 sea, sky, light colours
+   and no post-processing, but soft shadows, a larger shadow map and 4x edge smoothing are set once for the whole
+   project and apply either way. The `before-*.png` pictures were taken with `-greybox` on this branch, so they
+   are slightly kinder than what testers have in the playtest zip. Cost if wrong: none for the checks (31 of 31
+   pass that way); the pictures understate the difference a little.
+4. **The review pictures are committed in the repo** (`docs/art/review`, stored through Git LFS like every PNG
+   here) so you can open them from the project. Cost if wrong: move them to `Q:` and remove them from git.
+5. **A scenario-only switch was added to the network code**: `BailSync.ScenarioFill` sets what a bucket holds, and
+   does nothing unless the game was started with `-autotest`. It exists so a full bucket can be photographed.
+   Cost if wrong: one method to delete and one check to rewrite the long way.
+
+## Blender side
+
+6. Tangents are not exported, though the studio preset says to. Nothing in this game has a normal map.
+   Cost if wrong: one flag.
+7. Models carry no materials. The plan said one shared material; there are two, because clouds are drawn unlit
+   (`Palette` and `PaletteUnlit`, same texture). Cost if wrong: one material.
+8. Cloud shading is painted on by which way each face points, since unlit things have no other shading.
+   A swatch `cloud_mid` was added at the end of the palette for it. Cost if wrong: three swatch names.
+9. The "never perfectly square" rule is applied lightly: the crate's pieces are turned 0.8 degrees, clouds
+   1.5, Scuttler variants b and c 2 to 3. The bucket and variant a are not turned at all, because a turned
+   lathe or a turned smooth ball looked broken rather than hand-made. Cost if wrong: one number per model.
+10. The bucket has two rope lugs and no arched handle. A handle would stand above the collider, and the water
+    disc sits at the collider's top. Cost if wrong: remodel once the bucket's body is allowed to change.
+11. The Scuttler's feet are part of its body, not separate parts. Nothing moves them yet. Cost if wrong: split
+    them when walking gets feet.
+12. The validator checks size, centre, scale, rotation, triangle count, part names and palette UVs. It does not
+    check where a part's pivot is, which way a model faces, whether it is inside-out, or that it is not far
+    smaller than its collider. The in-game `art-slice` scenario covers facing and standing height for the
+    Scuttler only. Cost if wrong: a bad model could pass the Blender check and be caught later, or by eye.
+13. `tools/art.ps1` has `build`, `validate` and `selftest`. The plan also listed `render` and `all`; `build`
+    does both jobs. Cost if wrong: two verbs to add.
+14. The PNG tiling in `tools/blender/sf_kit/render.py` and the export settings in `export.py` follow Bellwrought's
+    pipeline closely and say so in a comment. They carry no `pfs:` stamp because Bellwrought is a project, not a
+    library card. Cost if wrong: add the stamp, or promote that code to a card first.
+15. `pfs` still pins Blender 4.5 (`C:\PFS\library\tools\pfs\config.py:61`) while the machine has 5.2. The slice
+    calls Blender directly and did not touch the library. Proposed: change that one line. Cost if wrong: none.
+
+## Unity side
+
+16. glTFast 6.20.0 was added, the version two other studio projects already run on this Unity version.
+    Cost if wrong: one line in the manifest.
+17. Models (`.glb`) live in the repo under `Resources/Models`, not in a `Q:` pack. Cost if wrong: move them into
+    a pack and change one load path.
+18. The library's model-postprocessor card is not used. Colliders stay code-built from the rules' numbers.
+    Cost if wrong: none.
+19. The post-processing volume is built in code when the scene starts, not saved as an asset. Bloom was added
+    to it beyond the plan's "tonemapping and gentle colour adjustment". Cost if wrong: delete three lines for
+    the bloom; make it an asset if post-processing shader stripping is ever switched on.
+20. The art sea and sky materials are reset to their shader's defaults on every setup, so tuning the look is an
+    edit to the shader file alone. Cost if wrong: one helper.
+21. Running setup again rewrites one unused legacy line in nine existing material files. Those rewrites were
+    not committed. Whether that started on this branch was not checked. Cost if wrong: they show as changed
+    after each setup until someone commits or fixes them.
+22. With the model drawn, a bucket's water rides 3 cm under the rim and is at most 0.234 m across, so it stays
+    inside the pail. On the grey box it is as it was. Cost if wrong: three numbers.
+23. The pixel-reading helper used by `dinghy-look` was moved to its own file so `art-slice` can use it too.
+    Cost if wrong: none; `dinghy-look` passes unchanged.
+
+## Not fixed, on purpose (small things the reviewer found)
+
+- The jaw and arms are set to absolute angles. Safe only while models arrive with no turned parts, which the
+  Blender validator enforces for props and `art-slice` checks for props, not for the Scuttler.
+- The pupil rattle is sized from the left eye. Variant b has unequal eyes, so its small eye rattles too far.
+- The sea's facet pattern repeats every 45 by 90 m, and may look coarser after about 25 minutes under way
+  because the distance sailed never resets. Reasoned, not seen.
+- `art.ps1 validate` reports the Scuttler variant sheet as fine without building variants b and c.
+- `looseBodiesAreTheGreyBoxBodies` does not check mass or stray child colliders.
+- Setup stops with an error if the palette PNG is missing. It is committed, so this needs a deletion to happen.
+- `docs/art/review/_tiles` is left behind if a Blender build fails. It is not git-ignored.
+- `all -Greybox` runs `art-slice` twice (both table rows become the same run).
+- Shadow edges still show small steps close up, although soft shadows are on. Not investigated.
+- Which way the sea slides was checked by reading the shader, not by a test.
+- **`sea-agrees` failed once in 14 runs with the art look** (the joiner's sea clock was 0.18 s off the host's for a
+  moment; the limit is 0.05 s). The other 13 runs measured about 0.01 s. It passed 2 of 2 with `-greybox` and in
+  every M1 run on record. Not reproduced, cause unknown; it could be the heavier picture or a hiccup on the PC.
+  Worth watching before the art look goes to players.
+- `scuttler.glb` is not byte-for-byte the same from one Blender build to the next (the other models are), so it
+  shows as changed in git after every `art.ps1 build`. The model itself is the same. Not investigated.
