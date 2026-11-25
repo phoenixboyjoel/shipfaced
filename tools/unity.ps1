@@ -75,6 +75,8 @@ $AllScenarios = @(
     @{ N = 'full-run'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 240 } }
     @{ N = 'session-end-clean'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 130 } }
     @{ N = 'steam-untouched'; M = 'pair' }
+    @{ N = 'art-slice'; M = 'selftest' }
+    @{ N = 'art-slice'; M = 'selftest'; A = @{ ExtraArgs = '-greybox' }; L = 'art-slice -greybox' }
 )
 
 $EditorTimeoutMs = 15 * 60 * 1000

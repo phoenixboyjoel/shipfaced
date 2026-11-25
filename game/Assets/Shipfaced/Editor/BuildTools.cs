@@ -17,6 +17,7 @@ namespace Shipfaced.EditorTools
         const string Root = "Assets/Shipfaced";
         const string ScenePath = Root + "/Scenes/Boot.unity";
         const string MatDir = Root + "/Resources/Mats";
+        const string PalettePath = Root + "/Art/sf_palette.png";   // written by tools/art.ps1 build
         const string PipelinePath = Root + "/Settings/ShipfacedURP.asset";
         const string RendererPath = Root + "/Settings/ShipfacedURP_Renderer.asset";
         const string PlayerPath = "Builds/Shipfaced/Shipfaced.exe";
@@ -30,6 +31,7 @@ namespace Shipfaced.EditorTools
             ConfigurePlayer();
             AssignPipeline(CreatePipeline());
             CreateMaterials();
+            CreatePalette();
             CreateBootScene();
             AssetDatabase.SaveAssets();
             Debug.Log("SHIPFACED_SETUP_DONE");
@@ -139,6 +141,29 @@ namespace Shipfaced.EditorTools
             // Bucket (BucketView): the body and the fill disc.
             Mat("Bucket", LitShader, new Color(0.18f, 0.50f, 0.28f));
             Mat("BucketWater", UnlitShader, new Color(0.10f, 0.35f, 1.00f));
+        }
+
+        // The one material every Blender model wears: lit, flat colour from the palette texture. The texture is read
+        // exactly as drawn (no smoothing between swatches, no mipmaps, no compression), since models' UVs sit on swatch centres.
+        static void CreatePalette()
+        {
+            AssetDatabase.ImportAsset(PalettePath);
+            var importer = AssetImporter.GetAtPath(PalettePath) as TextureImporter
+                ?? throw new Exception(PalettePath + " not found: run pwsh tools/art.ps1 build first");
+            importer.textureType = TextureImporterType.Default;
+            importer.sRGBTexture = true;
+            importer.filterMode = FilterMode.Point;
+            importer.mipmapEnabled = false;
+            importer.wrapMode = TextureWrapMode.Clamp;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.npotScale = TextureImporterNPOTScale.None;
+            importer.SaveAndReimport();
+            var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(PalettePath) ?? throw new Exception("palette texture did not import");
+            Mat("Palette", LitShader, Color.white);
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/Palette.mat");
+            mat.SetTexture("_BaseMap", texture);
+            mat.SetFloat("_Smoothness", 0.05f);
+            EditorUtility.SetDirty(mat);
         }
 
         // Saved as assets under Resources so the build includes them, and with them their shaders.

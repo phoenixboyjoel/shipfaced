@@ -27,6 +27,7 @@ namespace Shipfaced.Game
         FixScenarios fixScenarios;
         RunScenarios runScenarios;
         SteamScenarios steamScenarios;
+        ArtScenarios artScenarios;
 
         PlayerSync players;
         PropSync props;
@@ -59,6 +60,7 @@ namespace Shipfaced.Game
             FixScenarios.Register(() => fixScenarios);
             RunScenarios.Register(() => runScenarios);
             SteamScenarios.Register(() => steamScenarios);
+            ArtScenarios.Register(() => artScenarios);
             AutoTest.Register("boot", "boot", BootScenario);
 
             string scene = AutoTest.SceneToBuild(DinghyScenarios.Scene);
@@ -228,6 +230,7 @@ namespace Shipfaced.Game
             fixScenarios = new FixScenarios(player, carry, session, players, props, crates, crateSpawns);
             runScenarios = new RunScenarios(fixScenarios, player, carry, session, players, props, crates, crateSpawns, run, menu, hud, payout, crew);
             steamScenarios = new SteamScenarios(session, player, props, crates, run, menu, hud);
+            artScenarios = new ArtScenarios(session, player, ocean, crates);
         }
 
         // ---- netlab ------------------------------------------------------------------------

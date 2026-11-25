@@ -114,13 +114,24 @@ namespace Shipfaced.Game
             for (int i = 0; i < 16; i++)
             {
                 float az = (float)rng.NextDouble() * 360f, el = 6f + (float)rng.NextDouble() * 30f;
-                var c = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                float width = 200f + (float)rng.NextDouble() * 260f, height = 50f + (float)rng.NextDouble() * 30f;
+                string model = "cloud_" + (1 + i % 3);
+                bool modelled = ArtLibrary.Has(model);
+                // A Blender cloud is about 0.85 m long, flat underneath, its long side across the view.
+                var c = modelled ? new GameObject() : GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 c.name = "Cloud";
-                Destroy(c.GetComponent<Collider>());
                 c.transform.SetParent(Root, false);
                 c.transform.localPosition = Quaternion.Euler(-el, az, 0f) * Vector3.forward * CloudDistance;
                 c.transform.localRotation = Quaternion.Euler(0f, az, 0f);
-                c.transform.localScale = new Vector3(200f + (float)rng.NextDouble() * 260f, 50f + (float)rng.NextDouble() * 30f, 140f);
+                if (modelled)
+                {
+                    float k = width / 0.85f;
+                    c.transform.localScale = new Vector3(k, k * 0.8f, k);
+                    ArtLibrary.Attach(model, c.transform, realSize: false, shadows: false);
+                    continue;
+                }
+                Destroy(c.GetComponent<Collider>());
+                c.transform.localScale = new Vector3(width, height, 140f);
                 var r = c.GetComponent<Renderer>();
                 r.sharedMaterial = cloud;
                 r.shadowCastingMode = ShadowCastingMode.Off;

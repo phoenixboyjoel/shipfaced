@@ -57,6 +57,14 @@ namespace Shipfaced.Game
         float faceYaw;
         readonly Transform[] pupils = new Transform[2];
         static readonly Vector3 PupilRest = new(0f, 0f, 0.36f);   // in the eye's own space (radius 0.5)
+        // Where each pupil rests in its eye, and how long one unit of PupilRest's space is there: the grey-box eye is a
+        // sphere scaled to its diameter (unit 1); a model's eye is real size (unit = its diameter in metres).
+        readonly Vector3[] pupilRest = { PupilRest, PupilRest };
+        float pupilUnit = 1f;
+        // Model only (null on the grey box): the jaw flaps and the arms flail during the wind-up, and the arms swing as it walks.
+        Transform jaw;
+        readonly Transform[] arms = new Transform[2];
+        public bool Modelled { get; private set; }
 
         // Host brain, with its own generator (ScuttlerCrew seeds it), stepped by the crew in a fixed order.
         System.Random rng;
@@ -110,15 +118,18 @@ namespace Shipfaced.Game
         {
             visual = new GameObject("Looks").transform;
             visual.SetParent(transform, false);
-            Material purple = Load("Scuttler"), white = Load("Cloud"), black = Load("Hole");
-            Part(PrimitiveType.Capsule, "Body", purple, visual, Vector3.zero, new Vector3(Radius * 2f, Height * 0.5f, Radius * 2f));
-            // Googly eyes on the front upper half, standing proud of the body so they show from the side too.
-            for (int side = -1; side <= 1; side += 2)
+            if (!BuildModel())
             {
-                var eye = Part(PrimitiveType.Sphere, "Eye", white, visual, new Vector3(side * 0.06f, 0.11f, Radius - 0.02f), Vector3.one * 0.13f);
-                pupils[(side + 1) / 2] = Part(PrimitiveType.Sphere, "Pupil", black, eye, PupilRest, Vector3.one * 0.42f);
+                Material purple = Load("Scuttler"), white = Load("Cloud"), black = Load("Hole");
+                Part(PrimitiveType.Capsule, "Body", purple, visual, Vector3.zero, new Vector3(Radius * 2f, Height * 0.5f, Radius * 2f));
+                // Googly eyes on the front upper half, standing proud of the body so they show from the side too.
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var eye = Part(PrimitiveType.Sphere, "Eye", white, visual, new Vector3(side * 0.06f, 0.11f, Radius - 0.02f), Vector3.one * 0.13f);
+                    pupils[(side + 1) / 2] = Part(PrimitiveType.Sphere, "Pupil", black, eye, PupilRest, Vector3.one * 0.42f);
+                }
+                Part(PrimitiveType.Sphere, "Grin", black, visual, new Vector3(0f, -0.02f, Radius - 0.015f), new Vector3(0.12f, 0.025f, 0.04f));
             }
-            Part(PrimitiveType.Sphere, "Grin", black, visual, new Vector3(0f, -0.02f, Radius - 0.015f), new Vector3(0.12f, 0.025f, 0.04f));
 
             alarm = new GameObject("Alarm").transform;
             alarm.SetParent(transform, false);
@@ -136,6 +147,31 @@ namespace Shipfaced.Game
             voice.minDistance = 1.5f;
             voice.maxDistance = 30f;
             voice.dopplerLevel = 0f;
+        }
+
+        // The Blender model (tools/blender/assets/scuttler.py) under Looks, with its named parts found once. False, and
+        // nothing built, when there is no model or a part is missing; the primitives are built instead.
+        bool BuildModel()
+        {
+            if (!ArtLibrary.Has("scuttler")) return false;
+            Transform model = ArtLibrary.Attach("scuttler", visual);
+            Transform left = ArtLibrary.Part(model, "PupilL"), right = ArtLibrary.Part(model, "PupilR");
+            if (left == null || right == null)
+            {
+                Debug.LogWarning("Scuttler: the model has no PupilL or PupilR; using the grey box");
+                Destroy(model.gameObject);
+                return false;
+            }
+            pupils[0] = left;
+            pupils[1] = right;
+            pupilRest[0] = left.localPosition;
+            pupilRest[1] = right.localPosition;
+            pupilUnit = left.localPosition.magnitude / PupilRest.magnitude;
+            jaw = ArtLibrary.Part(model, "Jaw");
+            arms[0] = ArtLibrary.Part(model, "ArmL");
+            arms[1] = ArtLibrary.Part(model, "ArmR");
+            Modelled = true;
+            return true;
         }
 
         static Material Load(string name) => Resources.Load<Material>("Mats/" + name);
@@ -237,7 +273,19 @@ namespace Shipfaced.Game
             Vector3 lag = Time.deltaTime > 0f ? visual.InverseTransformDirection(-moved / Time.deltaTime) * 0.06f : Vector3.zero;
             if (windUp) lag += new Vector3(0.08f * Mathf.Sin(Time.time * 41f), 0.08f * Mathf.Cos(Time.time * 37f), 0f);
             Vector3 jiggle = Vector3.ClampMagnitude(new Vector3(lag.x, lag.y - lag.z * 0.5f, 0f), 0.14f);
-            foreach (var pupil in pupils) pupil.localPosition = PupilRest + jiggle;
+            for (int i = 0; i < pupils.Length; i++) pupils[i].localPosition = pupilRest[i] + jiggle * pupilUnit;
+
+            if (Modelled)
+            {
+                // The jaw chatters with the giggle. The arms flail during the wind-up and swing a little when it walks.
+                float t = Time.time - PhaseSince;
+                float speed = Time.deltaTime > 0f ? moved.magnitude / Time.deltaTime : 0f;
+                float open = windUp ? 28f * Mathf.Abs(Mathf.Sin(t * 26f)) : 0f;
+                float swing = windUp ? 75f * Mathf.Sin(t * 31f) : speed > 0.3f ? 28f * Mathf.Sin(Time.time * 14f) : 0f;
+                if (jaw != null) jaw.localRotation = Quaternion.Euler(open, 0f, 0f);
+                for (int i = 0; i < arms.Length; i++)
+                    if (arms[i] != null) arms[i].localRotation = Quaternion.Euler(i == 0 ? swing : -swing, 0f, 0f);
+            }
 
             if (windUp)
             {
@@ -256,6 +304,9 @@ namespace Shipfaced.Game
             }
             if (alarm.gameObject.activeSelf != windUp) alarm.gameObject.SetActive(windUp);
         }
+
+        // Scenarios: turn the looks to a heading at once (they otherwise turn only as it moves).
+        internal void FaceForTheCamera(float yawDegrees) => faceYaw = yawDegrees;
 
         // ---- brain (host only) -------------------------------------------------------------------
 

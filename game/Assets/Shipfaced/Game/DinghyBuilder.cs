@@ -58,16 +58,16 @@ namespace Shipfaced.Game
 
         // ---- loose props ---------------------------------------------------------------------
 
-        struct Loose { public string Name; public PrimitiveType Shape; public Vector3 Size; public float Mass; public string Mat; public ToolKind Tool; public Vector3 At; public bool Bail; }
+        struct Loose { public string Name; public PrimitiveType Shape; public Vector3 Size; public float Mass; public string Mat; public ToolKind Tool; public Vector3 At; public bool Bail; public string Model; }
 
         // Kept clear of the hole sites, the spawn point, the ladder top and the middle of the floor. Each shape and colour
         // differs: a crate is a 0.6 m box, a tape roll a flat silver disc, a paste tub a cream drum, a bung a small red stub,
         // a plank a long pale board, a bucket a green drum with a blue disc on top when it holds water.
         static readonly Loose[] LooseProps =
         {
-            new Loose { Name = "Crate", Shape = PrimitiveType.Cube, Size = new Vector3(0.6f, 0.6f, 0.6f), Mass = 12f, Mat = "Crate", At = new Vector3(-0.5f, 0.3f, 2.3f) },
-            new Loose { Name = "Crate", Shape = PrimitiveType.Cube, Size = new Vector3(0.6f, 0.6f, 0.6f), Mass = 12f, Mat = "Crate", At = new Vector3(0.5f, 0.3f, 2.3f) },
-            new Loose { Name = "Crate", Shape = PrimitiveType.Cube, Size = new Vector3(0.6f, 0.6f, 0.6f), Mass = 12f, Mat = "Crate", At = new Vector3(0.9f, 0.3f, 1.6f) },
+            new Loose { Name = "Crate", Shape = PrimitiveType.Cube, Size = new Vector3(0.6f, 0.6f, 0.6f), Mass = 12f, Mat = "Crate", Model = "crate", At = new Vector3(-0.5f, 0.3f, 2.3f) },
+            new Loose { Name = "Crate", Shape = PrimitiveType.Cube, Size = new Vector3(0.6f, 0.6f, 0.6f), Mass = 12f, Mat = "Crate", Model = "crate", At = new Vector3(0.5f, 0.3f, 2.3f) },
+            new Loose { Name = "Crate", Shape = PrimitiveType.Cube, Size = new Vector3(0.6f, 0.6f, 0.6f), Mass = 12f, Mat = "Crate", Model = "crate", At = new Vector3(0.9f, 0.3f, 1.6f) },
             new Loose { Name = "TapeRoll", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.24f, 0.1f, 0.24f), Mass = 0.5f, Mat = "Tape", Tool = ToolKind.TapeRoll, At = new Vector3(-1.15f, 0.07f, -1.75f) },
             new Loose { Name = "TapeRoll", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.24f, 0.1f, 0.24f), Mass = 0.5f, Mat = "Tape", Tool = ToolKind.TapeRoll, At = new Vector3(-1.15f, 0.07f, -1.45f) },
             new Loose { Name = "PasteTub", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.26f, 0.2f, 0.26f), Mass = 1.5f, Mat = "Paste", Tool = ToolKind.PasteTub, At = new Vector3(-1.15f, 0.12f, -1.1f) },
@@ -77,8 +77,8 @@ namespace Shipfaced.Game
             new Loose { Name = "Plank", Shape = PrimitiveType.Cube, Size = new Vector3(0.25f, 0.05f, 1.1f), Mass = 4f, Mat = "Plank", Tool = ToolKind.Plank, At = new Vector3(1.15f, 0.045f, -2.25f) },
             new Loose { Name = "Plank", Shape = PrimitiveType.Cube, Size = new Vector3(0.25f, 0.05f, 1.1f), Mass = 4f, Mat = "Plank", Tool = ToolKind.Plank, At = new Vector3(0.85f, 0.045f, -2.25f) },
             new Loose { Name = "Plank", Shape = PrimitiveType.Cube, Size = new Vector3(0.25f, 0.05f, 1.1f), Mass = 4f, Mat = "Plank", Tool = ToolKind.Plank, At = new Vector3(0.55f, 0.045f, -2.25f) },
-            new Loose { Name = "Bucket", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.3f, 0.25f, 0.3f), Mass = 0.8f, Mat = "Bucket", Bail = true, At = new Vector3(1.05f, 0.14f, -0.2f) },
-            new Loose { Name = "Bucket", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.3f, 0.25f, 0.3f), Mass = 0.8f, Mat = "Bucket", Bail = true, At = new Vector3(1.05f, 0.14f, 0.3f) },
+            new Loose { Name = "Bucket", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.3f, 0.25f, 0.3f), Mass = 0.8f, Mat = "Bucket", Model = "bucket", Bail = true, At = new Vector3(1.05f, 0.14f, -0.2f) },
+            new Loose { Name = "Bucket", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.3f, 0.25f, 0.3f), Mass = 0.8f, Mat = "Bucket", Model = "bucket", Bail = true, At = new Vector3(1.05f, 0.14f, 0.3f) },
         };
 
         // Registers every loose prop with PropSync in a fixed order (prop ids must match in every window): crates first.
@@ -93,6 +93,11 @@ namespace Shipfaced.Game
         }
 
         public static int LooseCount => LooseProps.Length;
+
+        // The model loose prop i is drawn with when art is on, or null if it has none yet (scenarios).
+        internal static string LooseModel(int i) => LooseProps[i].Model;
+        internal static Vector3 LooseSize(int i) => LooseProps[i].Size;
+        internal static bool LooseIsCylinder(int i) => LooseProps[i].Shape == PrimitiveType.Cylinder;
 
         // A fresh body for loose prop i (in SpawnLoose's order) at its spawn, with its ToolItem or Bucket; not registered.
         // PropSync.Rebuild uses it to bring back a used-up tool.
@@ -114,6 +119,9 @@ namespace Shipfaced.Game
                 g.AddComponent<BoxCollider>().size = new Vector3(1f, 2f, 1f);
             }
             g.GetComponent<Collider>().sharedMaterial = material;
+            // A Blender model, where there is one, hangs under the body at real size and the primitive stops drawing.
+            // The body itself (name, scale, collider) is the same either way.
+            if (ArtLibrary.Attach(l.Model, g.transform) != null) g.GetComponent<Renderer>().enabled = false;
             var rb = g.AddComponent<Rigidbody>();
             rb.mass = l.Mass;
             rb.linearDamping = 0.05f;
