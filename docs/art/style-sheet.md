@@ -65,6 +65,8 @@ The calls the agent made while building this are in `docs/superpowers/plans/2026
    were taken with `-greybox` on this branch, so their shadows are a little softer than the playtest build's.
 3. **Licence for scripted models.** Decided by Joel on 2026-11-24: `LicenseRef-PFS-Proprietary`. The six models
    are registered in the media library at status "review".
-4. **Still open: the human-authorship rule.** The library holds AI-generated assets at "review" until a human
-   pass is recorded. Every model here is script-generated with no human pass. That has to be settled before
-   anything ships.
+4. **The human pass.** Decided by Joel on 2026-11-24: he reviews each model himself, and that review is the
+   pass the library asks for before an AI-generated asset is "released". None is approved yet. To approve:
+   look at the model's sheet in `docs/art/review/` and in the game, then
+   `pwsh tools/art.ps1 approve -Only crate,bucket -Note 'what you thought'` (or tell the agent which ones).
+   Changing a model afterwards puts it back to "review".

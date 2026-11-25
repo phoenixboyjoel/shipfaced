@@ -9,10 +9,12 @@ pwsh tools/art.ps1 validate                     # checks only
 pwsh tools/art.ps1 selftest                     # proves each validator rule can fail
 pwsh tools/unity.ps1 setup                      # after a build: imports the models and the palette
 pwsh tools/art.ps1 register                     # writes each model's sidecar in Q:\PFS-Media (needs blake3, jsonschema)
+pwsh tools/art.ps1 approve -Only crate,bucket   # Joel only: records his review of these models, then registers
 ```
 
 A model is done when `art.ps1 build` says `failed=0`, its sheet has been looked at, and the `art-slice` scenario
-passes with it in the game.
+passes with it in the game. It can ship only after Joel has approved it: his review is the human pass the media
+library requires for AI-generated assets, and until then its sidecar says "review".
 
 ## The processes
 

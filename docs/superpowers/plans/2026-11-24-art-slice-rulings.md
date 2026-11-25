@@ -13,8 +13,8 @@ Reverse any of them.
    - `origin: self` with `ai_involvement: generated` (an agent wrote the generator scripts; no human modelled
      anything). Bellwrought's script-built models were filed as `assisted`; this is the stricter reading.
    - `status: review`, because the library's rule is that an AI-generated asset is not "released" until a human
-     authorship pass is recorded (`Q:\PFS-Media\LICENSING.md` section 6). **That rule and "agents script everything"
-     pull against each other for anything that ships.** It is yours to settle before Early Access.
+     authorship pass is recorded (`Q:\PFS-Media\LICENSING.md` section 6). Joel settled how that applies on
+     2026-11-24: he reviews each model himself, and that review is the human pass (item 36).
    - `commercial_use: true`, `redistributable: false`, `nft_or_ai_training_restricted: true`, as Bellwrought's.
    Cost if wrong: edit `LICENSE` in `tools/blender/register_art.py` and run `pwsh tools/art.ps1 register`.
 2. **The Scuttler is a little wider than its capsule.** After the polish pass, variant a is 0.30 m wide against
@@ -115,6 +115,16 @@ Reverse any of them.
     rewrites them.
 35. A sidecar's version goes up only when the `.glb` changes, because a `.blend` is not byte-stable between
     builds. Cost if wrong: one line.
+
+36. **Joel's review is the human pass** (his decision, 2026-11-24: "I'll review each one"). How it is recorded is
+    the agent's design: `pwsh tools/art.ps1 approve -Only <models> [-Note '...']` writes his approval of the model
+    as it is at that moment (the `.glb`'s hash, the date, his note) to `tools/blender/reviews.json`, and the
+    sidecar then says "released" and describes the pass. If the `.glb` changes afterwards, the model goes back to
+    "review" until he approves it again. No model has been approved yet. Two things to know:
+    - An agent must run `approve` only for a model Joel has named as approved in his own words.
+    - The library's text says "human-authorship pass". A review is not authorship. Whether reviewed, script-built
+      models are protected by copyright is a legal question this does not answer.
+    Cost if wrong: delete `reviews.json` and the models are all back at "review".
 
 ## Not fixed, on purpose (small things the reviewer found)
 

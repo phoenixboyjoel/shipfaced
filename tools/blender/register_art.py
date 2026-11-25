@@ -3,8 +3,15 @@ Q:\\PFS-Media\\source, written from tools/blender/models.json and the built file
 schema (Q:\\PFS-Media\\index\\schemas\\asset.schema.json). Plain Python, run by `pwsh tools/art.ps1 register` after a
 build. It does not touch the library's index: run `pfs asset index` for that.
 
-Re-running keeps each sidecar's uuid, created date and version; the version's patch number goes up when the .blend
+Re-running keeps each sidecar's uuid, created date and version; the version's patch number goes up when the .glb
 changed. The licence facts are the owner's (see LICENSE below); do not change them here without asking him.
+
+The owner's review is the human pass. The library holds an AI-generated asset at status "review" until a human pass
+is recorded, and Joel decided on 2026-11-24 that he reviews each model himself. `--approve <name>` records that he
+approved the model as it is now (the .glb's hash, the date, his note) in tools/blender/reviews.json; a model whose
+recorded hash matches its current .glb is filed as "released", and any later change to the .glb puts it back to
+"review" until he approves it again. An approval is a statement by Joel: an agent runs --approve only for a model
+Joel has named as approved, in his own words, and never on its own judgment.
 """
 
 import argparse
@@ -80,12 +87,39 @@ def unity_guid(meta_path):
     return None
 
 
-def sidecar_for(name, built, repo, media, today):
+REVIEWS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reviews.json")
+
+
+def load_reviews(path):
+    return json.load(open(path, encoding="utf-8")) if os.path.isfile(path) else {}
+
+
+def glb_path(repo, name):
+    return os.path.join(repo, "game", "Assets", "Shipfaced", "Resources", "Models", name + ".glb")
+
+
+def approve(names, repo, by, note, reviews_path, today):
+    """Records the owner's approval of each named model as its .glb is right now."""
+    reviews = load_reviews(reviews_path)
+    for name in names:
+        if name not in ABOUT:
+            raise SystemExit("no model named %r (have: %s)" % (name, ", ".join(sorted(ABOUT))))
+        glb = glb_path(repo, name)
+        if not os.path.isfile(glb):
+            raise SystemExit("missing %s: run `pwsh tools/art.ps1 build` first" % glb)
+        reviews[name] = {"by": by, "on": today, "glb": b3(glb), "note": note}
+        print("SF_APPROVE %s by %s on %s" % (name, by, today))
+    with open(reviews_path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(dict(sorted(reviews.items())), f, indent=2)
+        f.write("\n")
+
+
+def sidecar_for(name, built, repo, media, today, reviews):
     about = ABOUT[name]
     folder = built["folder"]
     blend_rel = "source/%s/%s" % (folder, built["blend"])
     blend = os.path.join(media, *blend_rel.split("/"))
-    glb = os.path.join(repo, "game", "Assets", "Shipfaced", "Resources", "Models", name + ".glb")
+    glb = glb_path(repo, name)
     for needed in (blend, glb):
         if not os.path.isfile(needed):
             raise SystemExit("missing %s: run `pwsh tools/art.ps1 build` first" % needed)
@@ -112,8 +146,20 @@ def sidecar_for(name, built, repo, media, today):
     license_block["ai_detail"] = (
         "The generator script was written by Claude Code (model claude-fable-5-2) on 2026-11-24 from the owner's brief "
         "(bright chunky low-poly in the family of How to Fish and R.E.P.O.; docs/art/style-sheet.md) and run in "
-        "%s. The build is seeded and repeatable; the script is the prompt. No human authorship pass has been recorded, "
-        "so this asset stays at status review." % built["blender"])
+        "%s. The build is seeded and repeatable; the script is the prompt." % built["blender"])
+    review = reviews.get(name)
+    passed = review is not None and review.get("glb") == glb_hash
+    if passed:
+        license_block["ai_detail"] += (
+            " Human pass: reviewed and approved as built by %s on %s (this .glb, %s)%s. The owner's review is the "
+            "studio's human pass for this project; nobody modelled it by hand."
+            % (review["by"], review["on"], glb_hash, (": " + review["note"]) if review.get("note") else ""))
+    elif review is not None:
+        license_block["ai_detail"] += (
+            " A review by %s on %s approved an earlier build; the .glb has changed since, so it is back at status "
+            "review until it is approved again." % (review["by"], review["on"]))
+    else:
+        license_block["ai_detail"] += " No human pass has been recorded, so this asset stays at status review."
     return path, {
         "$schema": "https://pfs.local/schemas/asset.v1.json",
         "schema_version": "1.0.0",
@@ -124,7 +170,7 @@ def sidecar_for(name, built, repo, media, today):
         "summary": about["summary"],
         "kind": "model",
         "subkind": about["subkind"],
-        "status": "review",
+        "status": "released" if passed else "review",
         "version": version,
         "pack": None,
         "created": created,
@@ -188,12 +234,20 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", required=True)
     ap.add_argument("--media", required=True)
+    ap.add_argument("--approve", default="", help="comma-separated models the owner has approved as they are now")
+    ap.add_argument("--by", default="Joel Z")
+    ap.add_argument("--note", default="")
+    ap.add_argument("--reviews", default=REVIEWS, help="where approvals are kept (tests point this elsewhere)")
+    ap.add_argument("--dry-run", action="store_true", help="check and print, write no sidecar")
     args = ap.parse_args()
     here = os.path.dirname(os.path.abspath(__file__))
     manifest = json.load(open(os.path.join(here, "models.json"), encoding="utf-8"))
     schema = json.load(open(os.path.join(args.media, "index", "schemas", "asset.schema.json"), encoding="utf-8"))
     checker = jsonschema.validators.validator_for(schema)(schema, format_checker=jsonschema.FormatChecker())
     today = datetime.date.today().isoformat()
+    if args.approve:
+        approve([n for n in args.approve.split(",") if n], args.repo, args.by, args.note, args.reviews, today)
+    reviews = load_reviews(args.reviews)
 
     failed = 0
     for name in sorted(manifest):
@@ -201,17 +255,19 @@ def main():
             print("SF_REGISTER %s FAIL no entry in ABOUT" % name)
             failed += 1
             continue
-        path, sidecar = sidecar_for(name, manifest[name], args.repo, args.media, today)
+        path, sidecar = sidecar_for(name, manifest[name], args.repo, args.media, today, reviews)
         errors = sorted(checker.iter_errors(sidecar), key=lambda e: list(e.path))
         if errors:
             failed += 1
             for e in errors:
                 print("SF_REGISTER %s FAIL %s: %s" % (name, "/".join(str(p) for p in e.path), e.message))
             continue
-        with open(path, "w", encoding="utf-8", newline="\n") as f:
-            json.dump(sidecar, f, indent=2)
-            f.write("\n")
-        print("SF_REGISTER %s ok %s v%s -> %s" % (name, sidecar["id"], sidecar["version"], path))
+        if not args.dry_run:
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                json.dump(sidecar, f, indent=2)
+                f.write("\n")
+        print("SF_REGISTER %s ok %s v%s %s -> %s%s" % (name, sidecar["id"], sidecar["version"], sidecar["status"], path,
+                                                       " (dry run, not written)" if args.dry_run else ""))
     print("SF_REGISTER_RESULT ok=%d failed=%d" % (len(manifest) - failed, failed))
     return failed == 0
 

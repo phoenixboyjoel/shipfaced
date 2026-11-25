@@ -47,5 +47,8 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   `docs/art/style-sheet.md` and `docs/art/blender-processes.md` before making or changing a model. `-Greybox` on
   `tools/unity.ps1` runs any scenario with primitives and the M1 sea, sky and light; after changing anything that draws, run
   `all` both ways. Decisions made during the slice: `docs/superpowers/plans/2026-11-24-art-slice-rulings.md`.
+- Never run `tools/art.ps1 approve` (or `register_art.py --approve`) on your own judgment. It records that Joel reviewed a
+  model, which is the human pass that lets an AI-generated model ship. Run it only for models Joel has named as approved, with
+  his words as the note.
 - Run `pfs card stamp-audit` from the library after a harvest so `used_in` stays
   true.
