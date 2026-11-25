@@ -22,6 +22,7 @@ SWATCHES = [
     # sea, sky, land
     ("water", "1a59ff"), ("foam", "f2fbff"), ("cloud", "ffffff"), ("cloud_shade", "d5e4f2"),
     ("sand", "ead9a0"), ("leaf", "5fae4b"), ("rock", "8a8f8c"), ("stripe", "d91a1a"),
+    ("cloud_mid", "e6eff8"),
 ]
 if len(SWATCHES) > GRID * GRID:
     raise RuntimeError("palette is full")

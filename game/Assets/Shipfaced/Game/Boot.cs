@@ -186,13 +186,13 @@ namespace Shipfaced.Game
         void BuildDinghy()
         {
             GameSettings.Load();
-            RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.45f, 0.50f, 0.58f);
+            Look.Ambient();
             DinghyBuilder.Build();
 
             BuildNet(true);
             var ocean = new GameObject("Ocean").AddComponent<OceanRig>();
             BuildPlayer(ocean, Dinghy.Spawn);
+            Look.Grade(rig.Camera);
             player.Pitch = 10f;
 
             // Free props must slide in a rough sea: low friction, and the lower friction wins against the floor.

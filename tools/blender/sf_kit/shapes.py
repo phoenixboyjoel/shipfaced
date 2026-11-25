@@ -143,6 +143,29 @@ class Part:
                 f[self.layer] = index
         return verts
 
+    def cut_below(self, z, swatch):
+        """Slices off everything under height z and closes the cut with a flat face in `swatch`."""
+        geom = self.bm.verts[:] + self.bm.edges[:] + self.bm.faces[:]
+        before = set(self.bm.faces)
+        bmesh.ops.bisect_plane(self.bm, geom=geom, plane_co=(0, 0, z), plane_no=(0, 0, 1), clear_inner=True)
+        rim = [e for e in self.bm.edges if e.is_boundary]
+        made = bmesh.ops.holes_fill(self.bm, edges=rim, sides=0)
+        index = palette.INDEX[swatch]
+        for f in made.get("faces", []):
+            f[self.layer] = index
+        for f in self.bm.faces:
+            if f not in before and f.calc_center_median().z <= z + 1e-5:
+                f[self.layer] = index
+
+    def shade_by_up(self, top, side, under):
+        """Repaints every face by which way it faces: up, sideways or down. For things drawn unlit (clouds), where
+        this is all the shading there is, and it holds whichever way the model is turned about the vertical."""
+        bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces[:])
+        for f in self.bm.faces:
+            f.normal_update()
+            name = top if f.normal.z > 0.35 else under if f.normal.z < -0.35 else side
+            f[self.layer] = palette.INDEX[name]
+
     # ---- finish --------------------------------------------------------------------------------
 
     def finish(self, parent, pivot=(0, 0, 0)):

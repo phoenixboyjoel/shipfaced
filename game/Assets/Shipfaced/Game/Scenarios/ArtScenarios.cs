@@ -158,6 +158,35 @@ namespace Shipfaced.Game
                 yield return new WaitForSeconds(0.2f);
                 yield return t.Shot("art-scuttler");
             }
+
+            // ---- the look: graded, and under way the sea slides aft and leaves a wake ----
+            var cam = Camera.main;
+            var volume = UnityEngine.Object.FindFirstObjectByType<UnityEngine.Rendering.Volume>();
+            t.Report("gradedUnlessGreybox", cam != null
+                && UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(cam).renderPostProcessing == art
+                && (volume != null) == art);
+            t.Report("seaStillAtTheDockM", ocean.Scroll, 0f, 0f);
+            sim.HostCastOff();
+            float sailed = 0f;
+            for (float s0 = Time.time; Time.time - s0 < 5f;)
+            {
+                sailed += Time.deltaTime;
+                yield return null;
+            }
+            // The wake takes 2.5 s to build, so the sea has slid a little less than speed x time.
+            float full = Dinghy.CruiseSpeed * sailed;
+            t.Report("seaSlidAftUnderWayM", ocean.Scroll, art ? full * 0.6f : 0f, art ? full : 0f);
+            t.Report("wakeUnderWay", ocean.Wake, art ? 0.99f : 0f, art ? 1f : 0f);
+            player.TeleportToDeck(new Vector3(0f, 0f, -1.2f));
+            player.Yaw = 180f;
+            player.Pitch = 16f;
+            yield return new WaitForSeconds(0.3f);
+            yield return t.Shot("art-wake");
+            player.TeleportToDeck(new Vector3(0f, 0f, 1.6f));
+            player.Yaw = 35f;
+            player.Pitch = 4f;
+            yield return new WaitForSeconds(0.3f);
+            yield return t.Shot("art-sea");
         }
 
         static bool Approx(Vector3 a, Vector3 b, float eps) => (a - b).sqrMagnitude <= eps * eps;

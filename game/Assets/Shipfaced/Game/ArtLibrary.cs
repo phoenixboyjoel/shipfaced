@@ -13,7 +13,7 @@ namespace Shipfaced.Game
     public static class ArtLibrary
     {
         static bool? greybox;
-        static Material palette;
+        static Material palette, paletteUnlit;
         static readonly Dictionary<string, GameObject> sources = new Dictionary<string, GameObject>();
 
         public static bool Greybox
@@ -27,6 +27,9 @@ namespace Shipfaced.Game
 
         public static Material Palette => palette != null ? palette : palette = Resources.Load<Material>("Mats/Palette");
 
+        // The same palette with no lighting: for things too far away to be lit by the scene (clouds).
+        public static Material PaletteUnlit => paletteUnlit != null ? paletteUnlit : paletteUnlit = Resources.Load<Material>("Mats/PaletteUnlit");
+
         public static bool Has(string model) => Source(model) != null;
 
         static GameObject Source(string model)
@@ -39,8 +42,8 @@ namespace Shipfaced.Game
 
         // The model as a child of parent, at parent's origin and facing its forward. With realSize (the default) it is
         // drawn at the size it was modelled, whatever scale parent has; without, it takes parent's scale. Null when
-        // there is no such model (or -greybox), and then nothing is changed.
-        public static Transform Attach(string model, Transform parent, bool realSize = true, bool shadows = true)
+        // there is no such model (or -greybox), and then nothing is changed. distant: unlit, and no part in shadows.
+        public static Transform Attach(string model, Transform parent, bool realSize = true, bool distant = false)
         {
             GameObject source = Source(model);
             if (source == null) return null;
@@ -53,9 +56,9 @@ namespace Shipfaced.Game
             t.localScale = realSize ? new Vector3(1f / s.x, 1f / s.y, 1f / s.z) : Vector3.one;
             foreach (var r in t.GetComponentsInChildren<Renderer>(true))
             {
-                r.sharedMaterial = Palette;
-                r.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
-                r.receiveShadows = shadows;
+                r.sharedMaterial = distant ? PaletteUnlit : Palette;
+                r.shadowCastingMode = distant ? ShadowCastingMode.Off : ShadowCastingMode.On;
+                r.receiveShadows = !distant;
             }
             // Bodies and grab rays belong to the grey-box object alone.
             foreach (var c in t.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.Destroy(c);

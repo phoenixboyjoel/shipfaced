@@ -16,9 +16,15 @@ namespace Shipfaced.Game
         const float OceanHalfSize = 3000f;
         const float SkyRadius = 2500f;
         const float CloudDistance = 2000f;
+        const float ScrollWrapM = 4096f;   // keeps the shader numbers small; the jump, once in 27 minutes, lasts one frame
 
         public Transform Root { get; private set; }
         internal Transform Bilge { get; private set; }
+        // Art look only: how far the sea pattern has slid aft (metres sailed) and how strong the wake is (0 at rest).
+        internal float Scroll { get; private set; }
+        internal float Wake { get; private set; }
+        Material seaArt;
+        static readonly int ScrollId = Shader.PropertyToID("_Scroll"), WakeId = Shader.PropertyToID("_Wake");
 
         void Awake()
         {
@@ -51,6 +57,16 @@ namespace Shipfaced.Game
             bool show = flood > 0.002f;
             if (Bilge.gameObject.activeSelf != show) Bilge.gameObject.SetActive(show);
             Bilge.SetPositionAndRotation(new Vector3(0f, Dinghy.BilgeHeight(flood), 0f), pose.TiltInv);
+
+            if (seaArt != null)
+            {
+                // Under way the sea slides aft at the boat's speed and a wake grows; at rest both ease off.
+                bool sailing = sim != null && sim.Sailing;
+                Wake = Mathf.MoveTowards(Wake, sailing ? 1f : 0f, Time.deltaTime / 2.5f);
+                Scroll = Mathf.Repeat(Scroll + Dinghy.CruiseSpeed * Wake * Time.deltaTime, ScrollWrapM);
+                seaArt.SetFloat(ScrollId, Scroll);
+                seaArt.SetFloat(WakeId, Wake);
+            }
         }
 
         // True when worldPos is at least depth below the sea surface, outside the hull, or inside it where the sea
@@ -79,9 +95,14 @@ namespace Shipfaced.Game
 
         void BuildSea()
         {
-            var mat = Instance("Ocean");
+            var mat = Instance(Look.Art ? "OceanArt" : "Ocean");
             // The shader hides the sea inside the hull footprint below the gunwale, in world space.
             mat.SetVector("_Clip", new Vector4(Dinghy.HalfBeam, Dinghy.HalfLength, Dinghy.Gunwale, 0f));
+            if (Look.Art)
+            {
+                mat.SetVector("_SunDir", TowardSun);
+                seaArt = mat;
+            }
             MeshObject("Sea", Quad(OceanHalfSize, OceanHalfSize), mat, Root);
         }
 
@@ -98,15 +119,17 @@ namespace Shipfaced.Game
 
         void BuildSky()
         {
-            MeshObject("Sky", SkyDome(32, 16), Resources.Load<Material>("Mats/Sky"), Root).transform.localScale = Vector3.one * SkyRadius;
+            Material sky = Look.Art ? Instance("SkyArt") : Resources.Load<Material>("Mats/Sky");
+            if (Look.Art) sky.SetVector("_SunDir", TowardSun);
+            MeshObject("Sky", SkyDome(32, 16), sky, Root).transform.localScale = Vector3.one * SkyRadius;
 
             var sun = new GameObject("Sun");
             sun.transform.SetParent(Root, false);
-            sun.transform.localRotation = Quaternion.Euler(50f, -30f, 0f);
+            sun.transform.localRotation = Look.SunRotation;
             var light = sun.AddComponent<Light>();
             light.type = LightType.Directional;
-            light.intensity = 1.2f;
-            light.color = new Color(1f, 0.97f, 0.92f);
+            light.intensity = Look.Art ? Look.SunIntensity : 1.2f;
+            light.color = Look.Art ? Look.SunColour : new Color(1f, 0.97f, 0.92f);
             light.shadows = LightShadows.Soft;
 
             var cloud = Resources.Load<Material>("Mats/Cloud");
@@ -127,7 +150,7 @@ namespace Shipfaced.Game
                 {
                     float k = width / 0.85f;
                     c.transform.localScale = new Vector3(k, k * 0.8f, k);
-                    ArtLibrary.Attach(model, c.transform, realSize: false, shadows: false);
+                    ArtLibrary.Attach(model, c.transform, realSize: false, distant: true);
                     continue;
                 }
                 Destroy(c.GetComponent<Collider>());
@@ -137,6 +160,9 @@ namespace Shipfaced.Game
                 r.shadowCastingMode = ShadowCastingMode.Off;
             }
         }
+
+        // The direction from the boat toward the sun, in ocean space (the sea and sky shaders light by it).
+        static Vector4 TowardSun => -(Look.SunRotation * Vector3.forward);
 
         // A flat quad in the local xz plane, facing up.
         static Mesh Quad(float halfX, float halfZ)

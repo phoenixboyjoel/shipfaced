@@ -46,5 +46,6 @@ def glb(root_ob, path):
 
 def blend(path):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    bpy.context.preferences.filepaths.save_version = 0   # no .blend1 beside it
     bpy.ops.wm.save_as_mainfile(filepath=path, check_existing=False, compress=True)
     return path

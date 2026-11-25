@@ -12,6 +12,8 @@
 #   pwsh tools/unity.ps1 all [-BuildDir path]       every registered scenario once, each with the mode, lag, timeout and
 #       arguments it needs (the table below), one PASS or FAIL line each and a count. Takes about 15 minutes.
 #       [-TimeoutSec n] given to all replaces every run's own timeout.
+#   selftest, pair and all take [-Greybox]: every player starts with -greybox, which draws the primitives and the M1
+#       look instead of the Blender models and the art look. Run 'all' both ways after changing anything that draws.
 #   selftest, pair and all take [-BuildDir path]: the player folder to run (default game/Builds/Shipfaced), e.g. a
 #       packaged playtest copy. Results are read from <BuildDir>/selftest/.
 #
@@ -32,7 +34,8 @@ param(
     [string]$ExtraArgs,
     [int]$TimeoutSec = 0,
     [string]$BuildDir,
-    [string]$Only        # all only: comma-separated scenario names to run instead of every one
+    [string]$Only,       # all only: comma-separated scenario names to run instead of every one
+    [switch]$Greybox     # selftest, pair, all: start every player with -greybox (primitives and the M1 look, no models)
 )
 
 $ErrorActionPreference = 'Stop'
@@ -172,6 +175,7 @@ function Start-Player([string]$role, [string[]]$roleArgs) {
     $argv = $roleArgs + @('-autotest', $Scenario, '-screen-fullscreen', '0', '-screen-width', '1600', '-screen-height', '900', '-logFile', $log)
     if ($LagMs -gt 0) { $argv += @('-latency', "$LagMs") }
     if ($TimeoutSec -gt 0) { $argv += @('-timeout', "$TimeoutSec") }
+    if ($Greybox -and $argv -notcontains '-greybox') { $argv += '-greybox' }
     Write-Host "player $role ... (log: $log)"
     Start-Tracked $PlayerExe $argv
 }
@@ -250,7 +254,7 @@ switch ($Command) {
             # Each scenario runs as its own invocation of this script, so it keeps the exact selftest/pair verdict.
             # A throw inside it (e.g. the player fails to launch) is that scenario's FAIL, and the run carries on.
             try {
-                & $PSCommandPath -Command $s.M -Scenario $s.N -BuildDir $BuildDir @opts
+                & $PSCommandPath -Command $s.M -Scenario $s.N -BuildDir $BuildDir -Greybox:$Greybox @opts
                 $pass = ($LASTEXITCODE -eq 0)
             } catch {
                 $pass = $false

@@ -25,11 +25,14 @@ namespace Shipfaced.EditorTools
         const string UnlitShader = "Universal Render Pipeline/Unlit";
         const string OceanShader = "Shipfaced/Ocean";
         const string BilgeShader = "Shipfaced/Bilge";
+        const string OceanArtShader = "Shipfaced/OceanArt";
+        const string SkyArtShader = "Shipfaced/SkyArt";
+        const string PostDataPath = "Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset";
 
         public static void Setup()
         {
             ConfigurePlayer();
-            AssignPipeline(CreatePipeline());
+            AssignPipeline(TunePipeline(CreatePipeline()));
             CreateMaterials();
             CreatePalette();
             CreateBootScene();
@@ -94,6 +97,38 @@ namespace Shipfaced.EditorTools
             return pipeline;
         }
 
+        // Shadow and edge quality, and the data post-processing needs. Applied on every setup, to a new asset or an old one.
+        // Soft shadows over a short distance in two cascades (the deck is 6 m long; nothing past 30 m casts a shadow that
+        // matters), 4x MSAA for the hard edges of flat-shaded models. Post-processing itself is switched on per camera by
+        // Game/Look.cs, and only for the art look.
+        static UniversalRenderPipelineAsset TunePipeline(UniversalRenderPipelineAsset pipeline)
+        {
+            var so = new SerializedObject(pipeline);
+            Set(so, "m_SoftShadowsSupported", 1);
+            Set(so, "m_MainLightShadowmapResolution", 4096);
+            Set(so, "m_ShadowCascadeCount", 2);
+            Set(so, "m_MSAA", 4);
+            var distance = so.FindProperty("m_ShadowDistance") ?? throw new Exception("m_ShadowDistance not found");
+            distance.floatValue = 30f;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(pipeline);
+
+            var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererPath) ?? throw new Exception("renderer asset not found");
+            var post = AssetDatabase.LoadAssetAtPath<PostProcessData>(PostDataPath) ?? throw new Exception(PostDataPath + " not found");
+            if (renderer.postProcessData != post)
+            {
+                renderer.postProcessData = post;
+                EditorUtility.SetDirty(renderer);
+            }
+            return pipeline;
+        }
+
+        static void Set(SerializedObject so, string name, int value)
+        {
+            var p = so.FindProperty(name) ?? throw new Exception(name + " not found");
+            p.intValue = value;
+        }
+
         // Without this on Graphics and on every Quality level, URP materials render magenta.
         static void AssignPipeline(UniversalRenderPipelineAsset pipeline)
         {
@@ -130,6 +165,9 @@ namespace Shipfaced.EditorTools
             Mat("Cloud", UnlitShader, Color.white);
             Mat("Ocean", OceanShader, new Color(0.05f, 0.27f, 0.45f));
             Mat("Bilge", BilgeShader, new Color(0.10f, 0.45f, 0.55f, 0.62f));
+            // The art look's sea and sky (Game/OceanRig.cs picks them unless the game is started with -greybox).
+            ShaderDefaults("OceanArt", OceanArtShader);
+            ShaderDefaults("SkyArt", SkyArtShader);
             // Holes and the five fixes (HoleView), and the tool props.
             Mat("Hole", LitShader, new Color(0.04f, 0.03f, 0.03f));
             Mat("Jet", UnlitShader, new Color(0.60f, 0.85f, 1.00f, 0.55f), transparent: true);
@@ -163,6 +201,32 @@ namespace Shipfaced.EditorTools
             var mat = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/Palette.mat");
             mat.SetTexture("_BaseMap", texture);
             mat.SetFloat("_Smoothness", 0.05f);
+            EditorUtility.SetDirty(mat);
+            // The same swatches with no lighting, for the clouds.
+            Mat("PaletteUnlit", UnlitShader, Color.white);
+            var unlit = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/PaletteUnlit.mat");
+            unlit.SetTexture("_BaseMap", texture);
+            EditorUtility.SetDirty(unlit);
+        }
+
+        // A material that is exactly its shader's defaults. The art shaders hold their own colours and sizes, so tuning
+        // one is an edit to the shader file alone; a saved material would otherwise keep the values it was first made with.
+        static void ShaderDefaults(string name, string shaderName)
+        {
+            Mat(name, shaderName, Color.white);
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + name + ".mat");
+            Shader shader = mat.shader;
+            for (int i = 0; i < shader.GetPropertyCount(); i++)
+            {
+                int id = shader.GetPropertyNameId(i);
+                switch (shader.GetPropertyType(i))
+                {
+                    case ShaderPropertyType.Color: mat.SetColor(id, shader.GetPropertyDefaultVectorValue(i)); break;
+                    case ShaderPropertyType.Vector: mat.SetVector(id, shader.GetPropertyDefaultVectorValue(i)); break;
+                    case ShaderPropertyType.Float:
+                    case ShaderPropertyType.Range: mat.SetFloat(id, shader.GetPropertyDefaultFloatValue(i)); break;
+                }
+            }
             EditorUtility.SetDirty(mat);
         }
 

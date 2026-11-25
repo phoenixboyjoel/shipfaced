@@ -4,7 +4,9 @@
     "references": [
         "Shipfaced.Sim",
         "Shipfaced.Net",
-        "FishNet.Runtime"
+        "FishNet.Runtime",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
