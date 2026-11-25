@@ -79,6 +79,115 @@
     ],
     "blender": "5.2.0 LTS fbe6228777e7"
   },
+  "hat_bandana": {
+    "library_id": "shipfaced.hat.bandana",
+    "folder": "props/shipfaced_hats",
+    "blend": "shipfaced_hat_bandana.blend",
+    "tris": 290,
+    "verts": 163,
+    "bounds_m": [
+      0.414,
+      0.235,
+      0.482
+    ],
+    "parts": [
+      "Body"
+    ],
+    "blender": "5.2.0 LTS fbe6228777e7"
+  },
+  "hat_bucket": {
+    "library_id": "shipfaced.hat.bucket",
+    "folder": "props/shipfaced_hats",
+    "blend": "shipfaced_hat_bucket.blend",
+    "tris": 300,
+    "verts": 170,
+    "bounds_m": [
+      0.4598,
+      0.3425,
+      0.438
+    ],
+    "parts": [
+      "Body"
+    ],
+    "blender": "5.2.0 LTS fbe6228777e7"
+  },
+  "hat_cap": {
+    "library_id": "shipfaced.hat.cap",
+    "folder": "props/shipfaced_hats",
+    "blend": "shipfaced_hat_cap.blend",
+    "tris": 296,
+    "verts": 152,
+    "bounds_m": [
+      0.452,
+      0.388,
+      0.452
+    ],
+    "parts": [
+      "Body"
+    ],
+    "blender": "5.2.0 LTS fbe6228777e7"
+  },
+  "hat_pot": {
+    "library_id": "shipfaced.hat.pot",
+    "folder": "props/shipfaced_hats",
+    "blend": "shipfaced_hat_pot.blend",
+    "tris": 216,
+    "verts": 122,
+    "bounds_m": [
+      0.4941,
+      0.232,
+      0.456
+    ],
+    "parts": [
+      "Body"
+    ],
+    "blender": "5.2.0 LTS fbe6228777e7"
+  },
+  "hat_tricorn": {
+    "library_id": "shipfaced.hat.tricorn",
+    "folder": "props/shipfaced_hats",
+    "blend": "shipfaced_hat_tricorn.blend",
+    "tris": 300,
+    "verts": 192,
+    "bounds_m": [
+      0.4644,
+      0.2426,
+      0.4969
+    ],
+    "parts": [
+      "Body"
+    ],
+    "blender": "5.2.0 LTS fbe6228777e7"
+  },
+  "sailor": {
+    "library_id": "shipfaced.character.sailor",
+    "folder": "characters/shipfaced_sailor",
+    "blend": "shipfaced_sailor.blend",
+    "tris": 1892,
+    "verts": 984,
+    "bounds_m": [
+      0.7238,
+      1.695,
+      0.5201
+    ],
+    "parts": [
+      "ArmL",
+      "ArmR",
+      "Body",
+      "EyeL",
+      "EyeR",
+      "FootL",
+      "FootR",
+      "ForearmL",
+      "ForearmR",
+      "HandR",
+      "HatSocket",
+      "Jaw",
+      "PupilL",
+      "PupilR"
+    ],
+    "blender": "5.2.0 LTS fbe6228777e7"
+  },
   "scuttler": {
     "library_id": "shipfaced.creature.scuttler",
     "folder": "creatures/shipfaced_scuttler",

@@ -20,7 +20,7 @@ if HERE not in sys.path:
 import bpy  # noqa: E402
 
 from sf_kit import export, palette, render, shapes, validate  # noqa: E402
-from assets import props, scuttler, sky  # noqa: E402
+from assets import hats, props, sailor, scuttler, sky  # noqa: E402
 
 # name -> (builder, spec, exported to the game, folder under Q:\PFS-Media\source that holds its .blend and sidecar)
 MODELS = {
@@ -30,7 +30,12 @@ MODELS = {
     "cloud_1": (sky.cloud(1), sky.CLOUD, True, "environments/sky/shipfaced_cloud"),
     "cloud_2": (sky.cloud(2), sky.CLOUD, True, "environments/sky/shipfaced_cloud"),
     "cloud_3": (sky.cloud(3), sky.CLOUD, True, "environments/sky/shipfaced_cloud"),
+    "sailor": (sailor.build, sailor.SPEC, True, "characters/shipfaced_sailor"),
 }
+for _hat in hats.ORDER:
+    MODELS["hat_" + _hat] = (hats.BUILDERS[_hat], hats.SPEC, True, "props/shipfaced_hats")
+# Render-only sheets, a row per variant, for the owner to pick from: sheet name -> the module with VARIANTS and SPEC.
+VARIANT_SHEETS = {"scuttler_variants": scuttler, "sailor_variants": sailor}
 MANIFEST = os.path.join(HERE, "models.json")
 
 
@@ -91,20 +96,22 @@ def build_one(name, opts, write):
     return True
 
 
-def scuttler_variants(opts):
-    """Not exported: one sheet, a row per variant, for the owner to pick from."""
+def variant_sheet(sheet, opts):
+    """Not exported: one sheet, a row per variant of the sheet's module, for the owner to pick from."""
+    module = VARIANT_SHEETS[sheet]
+    stem = sheet[:-len("_variants")]
     tiles = []
-    for key in sorted(scuttler.VARIANTS):
+    for key in sorted(module.VARIANTS):
         shapes.reset_scene()
-        root = scuttler.VARIANTS[key]()
-        problems = validate.check(root, scuttler.SPEC)
-        print("SF_ART scuttler_%s tris=%d problems=%d" % (key, validate.triangles(root), len(problems)))
+        root = module.VARIANTS[key]()
+        problems = validate.check(root, module.SPEC)
+        print("SF_ART %s_%s tris=%d problems=%d" % (stem, key, validate.triangles(root), len(problems)))
         for p in problems:
-            print("SF_ART_PROBLEM scuttler_%s: %s" % (key, p))
+            print("SF_ART_PROBLEM %s_%s: %s" % (stem, key, p))
         if problems:
             return False
-        tiles += render.stills(root, opts["review"], "scuttler_" + key)
-    render.sheet(tiles, os.path.join(opts["review"], "scuttler_variants.png"), cols=len(render.VIEWS))
+        tiles += render.stills(root, opts["review"], "%s_%s" % (stem, key))
+    render.sheet(tiles, os.path.join(opts["review"], sheet + ".png"), cols=len(render.VIEWS))
     return True
 
 
@@ -202,7 +209,7 @@ def main():
     verb, opts = args_after_dashes()
     if verb == "selftest":
         return selftest()
-    names = [n for n in opts.get("only", "").split(",") if n] or list(MODELS) + ["scuttler_variants"]
+    names = [n for n in opts.get("only", "").split(",") if n] or list(MODELS) + list(VARIANT_SHEETS)
     write = verb == "build"
     if write:
         for key in ("glb", "media", "review", "palette"):
@@ -212,12 +219,12 @@ def main():
         palette.write_png(opts["palette"])
     passed = failed = 0
     for name in names:
-        if name == "scuttler_variants":
-            good = scuttler_variants(opts) if write else True
+        if name in VARIANT_SHEETS:
+            good = variant_sheet(name, opts) if write else True
         elif name in MODELS:
             good = build_one(name, opts, write)
         else:
-            raise SystemExit("no model named %r (have: %s)" % (name, ", ".join(MODELS)))
+            raise SystemExit("no model named %r (have: %s)" % (name, ", ".join(list(MODELS) + list(VARIANT_SHEETS))))
         passed += good
         failed += not good
     print("SF_ART_RESULT blender=%s ok=%d failed=%d" % (bpy.app.version_string, passed, failed))

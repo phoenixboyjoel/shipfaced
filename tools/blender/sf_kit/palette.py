@@ -23,6 +23,14 @@ SWATCHES = [
     ("water", "1a59ff"), ("foam", "f2fbff"), ("cloud", "ffffff"), ("cloud_shade", "d5e4f2"),
     ("sand", "ead9a0"), ("leaf", "5fae4b"), ("rock", "8a8f8c"), ("stripe", "d91a1a"),
     ("cloud_mid", "e6eff8"), ("crate_light", "e8c97f"),
+    # crew colours, one per player (Sim/Look.cs colour 0 to 7). Models paint the player's parts crew_0 and the game
+    # swaps that UV for crew_<colour>; nothing else may use a crew_* swatch. Picked to differ in lightness as well
+    # as hue, so they stay apart for red-green colour-blind players as far as eight colours can.
+    ("crew_0", "d7261e"), ("crew_1", "2463eb"), ("crew_2", "ffe033"), ("crew_3", "6ad14a"),
+    ("crew_4", "ff8c1a"), ("crew_5", "ff4f9e"), ("crew_6", "7fe8f5"), ("crew_7", "1c2c78"),
+    # the sailor and the hats
+    ("skin", "f0c49a"), ("skin_dark", "c98f62"), ("canvas", "f1ead6"), ("felt", "2f2a35"),
+    ("tin", "b8c2cc"),
 ]
 if len(SWATCHES) > GRID * GRID:
     raise RuntimeError("palette is full")
