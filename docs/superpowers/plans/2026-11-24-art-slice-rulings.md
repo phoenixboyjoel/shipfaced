@@ -120,7 +120,8 @@ Reverse any of them.
     the agent's design: `pwsh tools/art.ps1 approve -Only <models> [-Note '...']` writes his approval of the model
     as it is at that moment (the `.glb`'s hash, the date, his note) to `tools/blender/reviews.json`, and the
     sidecar then says "released" and describes the pass. If the `.glb` changes afterwards, the model goes back to
-    "review" until he approves it again. No model has been approved yet. Two things to know:
+    "review" until he approves it again. Joel approved all six models of the slice on 2026-11-24 ("Approve all
+    six"); the note stored with each approval is his words and the question he was answering. Two things to know:
     - An agent must run `approve` only for a model Joel has named as approved in his own words.
     - The library's text says "human-authorship pass". A review is not authorship. Whether reviewed, script-built
       models are protected by copyright is a legal question this does not answer.
