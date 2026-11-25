@@ -177,6 +177,16 @@ namespace Shipfaced.Game
             players.LocalHand = () => carry.HoldPoint;
             players.LocalSwimming = () => player.Swimming;
             props.LocalHoldPoint = () => carry.HoldPoint;
+            AddSailors();
+        }
+
+        // What draws the players (their sailors), once the Net object and the local body exist.
+        void AddSailors()
+        {
+            var sailors = new GameObject("Sailors").AddComponent<Sailors>();
+            sailors.Players = players;
+            sailors.Looks = session.GetComponent<LookSync>();
+            sailors.Session = session;
         }
 
         void SpawnCrate(Vector3 at, PhysicsMaterial material)
@@ -245,7 +255,7 @@ namespace Shipfaced.Game
             runScenarios = new RunScenarios(fixScenarios, player, carry, session, players, props, crates, crateSpawns, run, menu, hud, payout, crew);
             steamScenarios = new SteamScenarios(session, player, props, crates, run, menu, hud);
             artScenarios = new ArtScenarios(session, player, ocean, crates);
-            tavernScenarios = new TavernScenarios(session, player);
+            tavernScenarios = new TavernScenarios(session, player, players, carry, fixScenarios);
         }
 
         // ---- netlab ------------------------------------------------------------------------

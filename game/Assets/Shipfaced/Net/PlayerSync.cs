@@ -17,6 +17,11 @@ namespace Shipfaced.Net
         public Func<Vector3> LocalHand;
         public Func<bool> LocalSwimming;
 
+        // A remote player's capsule and hand sphere were made (id, body capsule, hand sphere), or are about to be destroyed.
+        // Whatever draws players (Game's Sailors) listens; nothing here changes for it.
+        public event Action<int, Transform, Transform> AvatarCreated;
+        public event Action<int> AvatarRemoved;
+
         sealed class Avatar { public Transform Body, Hand; public PlayerStateMsg Target; }
 
         readonly Dictionary<int, PlayerStateMsg> relay = new Dictionary<int, PlayerStateMsg>();   // host: what each player sent
@@ -45,6 +50,27 @@ namespace Shipfaced.Net
         {
             if (id == session.LocalId && session.InSession) return LocalBody;
             return avatars.TryGetValue(id, out var a) ? a.Body : null;
+        }
+
+        // The hand position this window draws for a player (the local hold point, or a remote player's smoothed hand) and
+        // whether that player holds something. False for an id with no avatar.
+        public bool TryGetShown(int id, out Vector3 handTarget, out bool holding)
+        {
+            if (id == session.LocalId && LocalBody != null)
+            {
+                handTarget = LocalHand != null ? LocalHand() : LocalBody.position;
+                holding = HeldPropOf(id) >= 0;
+                return true;
+            }
+            if (avatars.TryGetValue(id, out var a))
+            {
+                handTarget = a.Hand.position;
+                holding = a.Target.HeldProp >= 0;
+                return true;
+            }
+            handTarget = Vector3.zero;
+            holding = false;
+            return false;
         }
 
         // Host: a player's last known body and hand position in world space (the host's own from LocalBody). False if none yet.
@@ -146,6 +172,8 @@ namespace Shipfaced.Net
                 a.Body.position = WorldPos(m, m.Pos) + Vector3.up * BodyHalfHeight;
                 a.Hand.position = WorldPos(m, m.Hand);
                 avatars[m.Id] = a;
+                a.Target = m;
+                AvatarCreated?.Invoke(m.Id, a.Body, a.Hand);
             }
             a.Target = m;
         }
@@ -190,6 +218,7 @@ namespace Shipfaced.Net
             relay.Remove(id);
             seen.Remove(id);
             if (!avatars.TryGetValue(id, out var a)) return;
+            AvatarRemoved?.Invoke(id);
             Destroy(a.Body.gameObject);
             Destroy(a.Hand.gameObject);
             avatars.Remove(id);
@@ -199,7 +228,12 @@ namespace Shipfaced.Net
         {
             relay.Clear();
             seen.Clear();
-            foreach (var a in avatars.Values) { Destroy(a.Body.gameObject); Destroy(a.Hand.gameObject); }
+            foreach (var kv in avatars)
+            {
+                AvatarRemoved?.Invoke(kv.Key);
+                Destroy(kv.Value.Body.gameObject);
+                Destroy(kv.Value.Hand.gameObject);
+            }
             avatars.Clear();
         }
     }

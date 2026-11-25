@@ -1,0 +1,421 @@
+using System.Collections.Generic;
+using Shipfaced.Net;
+using Shipfaced.Sim;
+using UnityEngine;
+
+namespace Shipfaced.Game
+{
+    // Draws every player as the sailor (tools/blender/assets/sailor.py) in the colour and hat the host settled for them
+    // (LookSync). The capsule PlayerSync makes stays the body that rules and scenarios read; the sailor only hangs under it
+    // (ArtLibrary.Attach, real size) and the capsule's own renderer and the hand sphere are switched off. With -greybox, or
+    // without the model, the capsule is drawn as before, tinted the player's colour, with a primitive for the hat.
+    //   colour  every mesh of the sailor and its hat is drawn as PaletteSwap.Recoloured(mesh, Crew0, Crew0 + colour). A colour
+    //           of 8 or more draws as 0 and a hat of 6 or more as none (the host's bytes are not range-checked on arrival).
+    //   hat     HatModels[hat] under HatSocket; none for 0. Rebuilt whenever LookSync changes.
+    //   motion  per window and cosmetic, nothing sent: a walk bob (up to 3 cm, at a rate set by ground speed), the feet
+    //           alternating, both arms hanging as damped pendulums pushed by the body's acceleration, the pupils lagging as
+    //           the Scuttler's do. While a player holds something ArmR and ForearmR turn so HandR points at the hand target.
+    // This window's own sailor is built the same way under the local body and stays hidden until ShowLocal(true).
+    public sealed class Sailors : MonoBehaviour
+    {
+        // The model for each hat number (Sim Looks: 1 bandana, 2 tricorn, 3 cap, 4 pot, 5 bucket; 0 is none).
+        internal static readonly string[] HatModels = { null, "hat_bandana", "hat_tricorn", "hat_cap", "hat_pot", "hat_bucket" };
+
+        const float CentreAboveFeet = 0.85f;      // the capsule's centre, which is the sailor's origin
+        const float BobM = 0.03f, StrideM = 0.9f, FullStrideSpeed = 1.5f, FootSwingDeg = 22f, FootLiftM = 0.03f;
+        const float ArmLength = 0.5f, ArmOmega2 = 20f, ArmDamping = 3.6f, ArmWalkRad = 0.3f, ArmMaxRad = 1.2f, ForearmLag = 0.5f;
+        const float ArmInwardRad = 0.08f;        // an arm hangs outside the body: it barely swings in through it
+        const float PointRate = 5f;               // 1/s, how fast the arm comes up to point and drops again
+        const float MaxAcceleration = 25f, TeleportSpeed = 15f;
+        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+
+        public static Sailors Instance { get; private set; }
+
+        internal PlayerSync Players;
+        internal LookSync Looks;
+        internal NetSession Session;
+
+        sealed class Sailor
+        {
+            public Transform Root;                 // the capsule (remote) or the local anchor
+            public Renderer Capsule;               // drawn in grey box, off under a model
+            public float InvScaleY = 1f;
+            public Transform Model, Body, HatSocket, ArmL, ArmR, ForearmL, ForearmR, HandR, FootL, FootR;
+            public readonly Transform[] Eyes = new Transform[2], Pupils = new Transform[2];
+            public readonly Vector3[] PupilRest = new Vector3[2];
+            public float PupilUnit = 1f;
+            public Quaternion ArmLRest, ArmRRest, ForeLRest, ForeRRest, FootLRest, FootRRest;
+            public Vector3 FootLPos, FootRPos;
+            public MeshFilter BodyFilter;
+            public readonly List<MeshFilter> Filters = new List<MeshFilter>();
+            public readonly List<Mesh> Sources = new List<Mesh>();
+            public int SailorFilters;              // Filters[0, SailorFilters) are the sailor's; the rest the hat's
+            public Transform Hat;
+            public int HatShown = -1, ColourShown = -1;
+            public MaterialPropertyBlock Tint;
+            // Motion.
+            public Vector3 LastPos, Vel, PrevVel;
+            public float Phase, Point, Seat;
+            public readonly Vector2[] Swing = new Vector2[2], SwingVel = new Vector2[2];
+            public readonly float[] Side = new float[2];   // which way out from the body each arm hangs (body x), +1 or -1
+        }
+
+        readonly Dictionary<int, Sailor> sailors = new Dictionary<int, Sailor>();
+        readonly List<Vector2> uvs = new List<Vector2>();
+        Sailor local;
+        Material avatarMat;
+
+        void Awake()
+        {
+            Instance = this;
+            avatarMat = Resources.Load<Material>("Mats/Avatar");
+        }
+
+        void Start()
+        {
+            if (Players != null)
+            {
+                Players.AvatarCreated += OnAvatarCreated;
+                Players.AvatarRemoved += OnAvatarRemoved;
+            }
+            if (Looks != null) Looks.Changed += OnLooksChanged;
+            BuildLocal();
+        }
+
+        void OnDestroy()
+        {
+            if (Players != null)
+            {
+                Players.AvatarCreated -= OnAvatarCreated;
+                Players.AvatarRemoved -= OnAvatarRemoved;
+            }
+            if (Looks != null) Looks.Changed -= OnLooksChanged;
+            if (Instance == this) Instance = null;
+        }
+
+        // ---- queries --------------------------------------------------------------------------
+
+        Sailor Find(int id)
+        {
+            if (Session != null && id == Session.LocalId && !sailors.ContainsKey(id)) return local;
+            return sailors.TryGetValue(id, out var s) ? s : null;
+        }
+
+        // A sailor model is drawn for this player.
+        public bool Modelled(int id)
+        {
+            Sailor s = Find(id);
+            return s != null && s.Model != null;
+        }
+
+        // The hat drawn on this player, null for none.
+        public Transform HatOf(int id) => Find(id)?.Hat;
+
+        // The colour this player is drawn in, read from what is drawn: the crew swatch the body mesh's UVs sit on, or in
+        // grey box the capsule's tint. Clear when it cannot be read.
+        public Color ColourOf(int id)
+        {
+            Sailor s = Find(id);
+            if (s == null) return Color.clear;
+            if (s.Model == null)
+            {
+                if (s.Capsule == null) return Color.clear;
+                s.Capsule.GetPropertyBlock(s.Tint);
+                return s.Tint.GetColor(BaseColor);
+            }
+            Mesh mesh = s.BodyFilter != null ? s.BodyFilter.sharedMesh : null;
+            if (mesh == null || !mesh.isReadable) return Color.clear;
+            mesh.GetUVs(0, uvs);
+            foreach (Vector2 uv in uvs)
+            {
+                int swatch = PaletteSwap.SwatchAt(uv);
+                if (swatch >= PaletteSwap.Crew0 && swatch < PaletteSwap.Crew0 + Shipfaced.Sim.Looks.Colours) return PaletteSwap.Swatch(swatch);
+            }
+            return Color.clear;
+        }
+
+        // This window's own sailor; hidden unless shown.
+        internal Transform LocalSailor => local?.Root;
+
+        internal void ShowLocal(bool show)
+        {
+            if (local != null && local.Root.gameObject.activeSelf != show) local.Root.gameObject.SetActive(show);
+        }
+
+        // ---- building -------------------------------------------------------------------------
+
+        void OnAvatarCreated(int id, Transform body, Transform hand)
+        {
+            if (sailors.ContainsKey(id)) return;
+            var s = new Sailor { Root = body, Capsule = body.GetComponent<Renderer>(), Seat = id * 1.7f };
+            Build(s);
+            // The hand sphere is drawn by PlayerSync while holding; under a model the arm shows the hold instead.
+            if (s.Model != null && hand != null)
+            {
+                var r = hand.GetComponent<Renderer>();
+                if (r != null) r.enabled = false;
+            }
+            sailors[id] = s;
+            ApplyLook(s, Looks != null ? Looks.LookOf(id) : default);
+        }
+
+        void OnAvatarRemoved(int id) => sailors.Remove(id);
+
+        void OnLooksChanged()
+        {
+            foreach (var kv in sailors) ApplyLook(kv.Value, Looks.LookOf(kv.Key));
+            if (local != null && Session != null) ApplyLook(local, Looks.LookOf(Session.LocalId));
+        }
+
+        // The local sailor: an anchor at the capsule's centre under the local body, built as a remote one is, and hidden.
+        void BuildLocal()
+        {
+            if (Players == null || Players.LocalBody == null) return;
+            var anchor = new GameObject("LocalSailor").transform;
+            anchor.SetParent(Players.LocalBody, false);
+            anchor.localPosition = Vector3.up * CentreAboveFeet;
+            local = new Sailor { Root = anchor, Seat = -1.3f };
+            Build(local);
+            if (local.Model == null)
+            {
+                // Grey box: a capsule like the remote ones, to tint.
+                var g = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                g.name = "Capsule";
+                DestroyImmediate(g.GetComponent<Collider>());
+                g.transform.SetParent(anchor, false);
+                g.transform.localScale = new Vector3(0.6f, CentreAboveFeet, 0.6f);
+                local.Capsule = g.GetComponent<Renderer>();
+                if (avatarMat != null) local.Capsule.sharedMaterial = avatarMat;
+            }
+            ApplyLook(local, Looks != null && Session != null ? Looks.LookOf(Session.LocalId) : default);
+            anchor.gameObject.SetActive(false);
+        }
+
+        void Build(Sailor s)
+        {
+            s.Tint = new MaterialPropertyBlock();
+            s.InvScaleY = 1f / Mathf.Max(1e-4f, s.Root.lossyScale.y);
+            s.LastPos = s.Root.position;
+            if (!ArtLibrary.Has("sailor")) return;
+            Transform m = ArtLibrary.Attach("sailor", s.Root);
+            s.Body = ArtLibrary.Part(m, "Body");
+            s.HatSocket = ArtLibrary.Part(m, "HatSocket");
+            s.ArmL = ArtLibrary.Part(m, "ArmL");
+            s.ArmR = ArtLibrary.Part(m, "ArmR");
+            s.ForearmL = ArtLibrary.Part(m, "ForearmL");
+            s.ForearmR = ArtLibrary.Part(m, "ForearmR");
+            s.HandR = ArtLibrary.Part(m, "HandR");
+            s.FootL = ArtLibrary.Part(m, "FootL");
+            s.FootR = ArtLibrary.Part(m, "FootR");
+            s.Eyes[0] = ArtLibrary.Part(m, "EyeL");
+            s.Eyes[1] = ArtLibrary.Part(m, "EyeR");
+            s.Pupils[0] = ArtLibrary.Part(m, "PupilL");
+            s.Pupils[1] = ArtLibrary.Part(m, "PupilR");
+            if (s.Body == null || s.HatSocket == null || s.ArmL == null || s.ArmR == null || s.ForearmL == null || s.ForearmR == null
+                || s.HandR == null || s.FootL == null || s.FootR == null || s.Eyes[0] == null || s.Eyes[1] == null
+                || s.Pupils[0] == null || s.Pupils[1] == null)
+            {
+                Debug.LogWarning("Sailors: the sailor model lacks a named part; drawing the grey box");
+                Destroy(m.gameObject);
+                s.Body = s.HatSocket = s.ArmL = s.ArmR = s.ForearmL = s.ForearmR = s.HandR = s.FootL = s.FootR = null;
+                return;
+            }
+            s.Model = m;
+            s.ArmLRest = s.ArmL.localRotation;
+            s.ArmRRest = s.ArmR.localRotation;
+            s.ForeLRest = s.ForearmL.localRotation;
+            s.ForeRRest = s.ForearmR.localRotation;
+            s.FootLRest = s.FootL.localRotation;
+            s.FootRRest = s.FootR.localRotation;
+            s.FootLPos = s.FootL.localPosition;
+            s.FootRPos = s.FootR.localPosition;
+            s.Side[0] = s.Root.InverseTransformPoint(s.ArmL.position).x >= 0f ? 1f : -1f;
+            s.Side[1] = s.Root.InverseTransformPoint(s.ArmR.position).x >= 0f ? 1f : -1f;
+            for (int i = 0; i < 2; i++) s.PupilRest[i] = s.Pupils[i].localPosition;
+            // The pupil rests 0.72 of the eye's radius out, as the Scuttler's does at 0.36 of its unit (the eye's diameter).
+            s.PupilUnit = s.PupilRest[0].magnitude / 0.36f;
+            s.BodyFilter = s.Body.GetComponent<MeshFilter>();
+            foreach (var f in m.GetComponentsInChildren<MeshFilter>(true))
+            {
+                s.Filters.Add(f);
+                s.Sources.Add(f.sharedMesh);
+            }
+            s.SailorFilters = s.Filters.Count;
+            if (s.Capsule != null) s.Capsule.enabled = false;
+        }
+
+        // Shows a look: the hat (rebuilt when it changes), then the colour on everything.
+        void ApplyLook(Sailor s, Look look)
+        {
+            int colour = look.Colour < Shipfaced.Sim.Looks.Colours ? look.Colour : 0;
+            int hat = look.Hat < Shipfaced.Sim.Looks.Hats ? look.Hat : 0;
+            bool hatChanged = hat != s.HatShown;
+            if (hatChanged) BuildHat(s, hat);
+            if (!hatChanged && colour == s.ColourShown) return;
+            s.ColourShown = colour;
+            if (s.Model != null)
+            {
+                for (int i = 0; i < s.Filters.Count; i++)
+                    if (s.Filters[i] != null) s.Filters[i].sharedMesh = PaletteSwap.Recoloured(s.Sources[i], PaletteSwap.Crew0, PaletteSwap.Crew0 + colour);
+                return;
+            }
+            Color c = PaletteSwap.Swatch(PaletteSwap.Crew0 + colour);
+            if (s.Capsule != null)
+            {
+                s.Tint.SetColor(BaseColor, c);
+                s.Capsule.SetPropertyBlock(s.Tint);
+            }
+            if (s.Hat != null)
+            {
+                var block = new MaterialPropertyBlock();
+                block.SetColor(BaseColor, c * 0.6f);
+                s.Hat.GetComponent<Renderer>().SetPropertyBlock(block);
+            }
+        }
+
+        // Grey-box hats, one primitive each, standing on the capsule's top: shape and size in metres.
+        static readonly PrimitiveType[] GreyHatShape = { PrimitiveType.Sphere, PrimitiveType.Sphere, PrimitiveType.Cylinder, PrimitiveType.Sphere, PrimitiveType.Cylinder, PrimitiveType.Cube };
+        static readonly Vector3[] GreyHatSize = { Vector3.zero, new(0.4f, 0.22f, 0.4f), new(0.5f, 0.05f, 0.5f), new(0.36f, 0.3f, 0.36f), new(0.4f, 0.1f, 0.4f), new(0.3f, 0.3f, 0.3f) };
+
+        void BuildHat(Sailor s, int hat)
+        {
+            if (s.Hat != null) Destroy(s.Hat.gameObject);
+            s.Hat = null;
+            s.HatShown = hat;
+            if (s.Filters.Count > s.SailorFilters)
+            {
+                s.Filters.RemoveRange(s.SailorFilters, s.Filters.Count - s.SailorFilters);
+                s.Sources.RemoveRange(s.SailorFilters, s.Sources.Count - s.SailorFilters);
+            }
+            if (hat <= 0) return;
+            if (s.Model != null)
+            {
+                Transform h = ArtLibrary.Attach(HatModels[hat], s.HatSocket);
+                if (h == null) return;
+                h.name = HatModels[hat];
+                foreach (var f in h.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    s.Filters.Add(f);
+                    s.Sources.Add(f.sharedMesh);
+                }
+                s.Hat = h;
+                return;
+            }
+            // Grey box: a primitive on the capsule's top (or where it would be, for the local anchor).
+            var g = GameObject.CreatePrimitive(GreyHatShape[hat]);
+            g.name = "Hat" + hat;
+            DestroyImmediate(g.GetComponent<Collider>());
+            if (avatarMat != null) g.GetComponent<Renderer>().sharedMaterial = avatarMat;
+            Transform t = g.transform;
+            t.SetParent(s.Root, false);
+            Vector3 size = GreyHatSize[hat], scale = s.Root.lossyScale;
+            t.localPosition = new Vector3(0f, (CentreAboveFeet + size.y * 0.4f) / scale.y, 0f);
+            t.localScale = new Vector3(size.x / scale.x, (GreyHatShape[hat] == PrimitiveType.Cylinder ? size.y * 0.5f : size.y) / scale.y, size.z / scale.z);
+            s.Hat = t;
+        }
+
+        // ---- motion (every window, cosmetic) ----------------------------------------------------
+
+        void LateUpdate()
+        {
+            float dt = Time.deltaTime;
+            if (dt <= 0f) return;
+            foreach (var kv in sailors) Move(kv.Value, kv.Key, dt);
+            if (local != null && local.Root.gameObject.activeInHierarchy && Session != null) Move(local, Session.LocalId, dt);
+        }
+
+        void Move(Sailor s, int id, float dt)
+        {
+            if (s.Root == null) return;
+            Vector3 pos = s.Root.position;
+            Vector3 vel = (pos - s.LastPos) / dt;
+            s.LastPos = pos;
+            if (vel.sqrMagnitude > TeleportSpeed * TeleportSpeed) vel = s.Vel;   // a teleport, not a step
+            s.PrevVel = s.Vel;
+            s.Vel = Vector3.Lerp(s.Vel, vel, 1f - Mathf.Exp(-12f * dt));
+            if (s.Model == null) return;
+
+            Quaternion yaw = Quaternion.Euler(0f, s.Root.eulerAngles.y, 0f), unyaw = Quaternion.Inverse(yaw);
+            Vector3 acc = Vector3.ClampMagnitude((s.Vel - s.PrevVel) / dt, MaxAcceleration);
+            Vector3 accLocal = unyaw * acc, velLocal = unyaw * s.Vel;
+            float speed = new Vector2(s.Vel.x, s.Vel.z).magnitude;
+            float stride = Mathf.Clamp01(speed / FullStrideSpeed);
+            s.Phase = Mathf.Repeat(s.Phase + dt * speed / StrideM * 2f * Mathf.PI, 2f * Mathf.PI);
+            float step = Mathf.Sin(s.Phase);
+
+            // The bob: up on each step, at most 3 cm.
+            s.Model.localPosition = new Vector3(0f, BobM * stride * Mathf.Abs(step) * s.InvScaleY, 0f);
+
+            // Feet: swing forward and back from the hip, opposite each other, the forward one lifted a little.
+            Pose(s.FootL, s.FootLRest, yaw, -FootSwingDeg * stride * step, 0f);
+            Pose(s.FootR, s.FootRRest, yaw, FootSwingDeg * stride * step, 0f);
+            s.FootL.localPosition = s.FootLPos;
+            s.FootR.localPosition = s.FootRPos;
+            s.FootL.position += Vector3.up * (FootLiftM * stride * Mathf.Max(0f, step));
+            s.FootR.position += Vector3.up * (FootLiftM * stride * Mathf.Max(0f, -step));
+
+            // Arms: damped pendulums. Forward acceleration swings the hands back (+x), sideways swings them the other way
+            // (z); walking drives them opposite the feet.
+            float h = Mathf.Min(dt, 1f / 30f);
+            for (int i = 0; i < 2; i++)
+            {
+                float walk = (i == 0 ? ArmWalkRad : -ArmWalkRad) * stride * step;
+                Vector2 a = s.Swing[i], v = s.SwingVel[i];
+                v.x += h * (-ArmOmega2 * (a.x - walk) - ArmDamping * v.x + accLocal.z / ArmLength);
+                v.y += h * (-ArmOmega2 * a.y - ArmDamping * v.y - accLocal.x / ArmLength);
+                a += v * h;
+                a.x = Mathf.Clamp(a.x, -ArmMaxRad, ArmMaxRad);
+                a.y = s.Side[i] > 0f ? Mathf.Clamp(a.y, -ArmInwardRad, ArmMaxRad) : Mathf.Clamp(a.y, -ArmMaxRad, ArmInwardRad);
+                s.Swing[i] = a;
+                s.SwingVel[i] = v;
+            }
+            PoseArm(s.ArmL, s.ArmLRest, s.ForearmL, s.ForeLRest, yaw, s.Swing[0]);
+            PoseArm(s.ArmR, s.ArmRRest, s.ForearmR, s.ForeRRest, yaw, s.Swing[1]);
+
+            // Holding: the right arm comes up straight so HandR points at the hand target.
+            bool holding = false;
+            Vector3 target = Vector3.zero;
+            if (Players != null) Players.TryGetShown(id, out target, out holding);
+            s.Point = Mathf.MoveTowards(s.Point, holding ? 1f : 0f, PointRate * dt);
+            if (s.Point > 0f)
+            {
+                Quaternion armSwing = s.ArmR.localRotation, foreSwing = s.ForearmR.localRotation;
+                s.ArmR.localRotation = s.ArmRRest;
+                s.ForearmR.localRotation = s.ForeRRest;
+                Vector3 upper = s.ForearmR.position - s.ArmR.position, lower = s.HandR.position - s.ForearmR.position;
+                s.ForearmR.rotation = Quaternion.FromToRotation(lower, upper) * s.ForearmR.rotation;
+                Vector3 toHand = s.HandR.position - s.ArmR.position, toTarget = target - s.ArmR.position;
+                if (toTarget.sqrMagnitude > 1e-6f) s.ArmR.rotation = Quaternion.FromToRotation(toHand, toTarget) * s.ArmR.rotation;
+                s.ArmR.localRotation = Quaternion.Slerp(armSwing, s.ArmR.localRotation, s.Point);
+                s.ForearmR.localRotation = Quaternion.Slerp(foreSwing, s.ForearmR.localRotation, s.Point);
+            }
+
+            // Pupils: they swing against the way it moves, as the Scuttler's; standing still they drift and dart about.
+            Vector3 lag = -velLocal * 0.06f;
+            if (lag.sqrMagnitude < 1e-6f)
+            {
+                float dart = Mathf.Floor(Time.time * 0.45f + s.Seat);
+                lag += new Vector3(0.07f * Mathf.Sin(dart * 12.9898f) + 0.02f * Mathf.Sin(Time.time * 0.9f + s.Seat),
+                    0.04f * Mathf.Sin(dart * 78.233f) + 0.015f * Mathf.Sin(Time.time * 1.3f + s.Seat), 0f);
+            }
+            Vector3 jiggle = Vector3.ClampMagnitude(new Vector3(lag.x, lag.y - lag.z * 0.5f, 0f), 0.14f);
+            Vector3 world = yaw * (jiggle * s.PupilUnit);
+            for (int i = 0; i < 2; i++) s.Pupils[i].localPosition = s.PupilRest[i] + s.Eyes[i].InverseTransformVector(world);
+        }
+
+        // A part at its rest, then turned about the body's own axes (degrees: x pitches, z rolls) around its pivot.
+        static void Pose(Transform part, Quaternion rest, Quaternion yaw, float xDeg, float zDeg)
+        {
+            part.localRotation = rest;
+            part.rotation = yaw * Quaternion.Euler(xDeg, 0f, zDeg) * Quaternion.Inverse(yaw) * part.rotation;
+        }
+
+        // An arm at its pendulum angles (radians), the forearm trailing further behind.
+        static void PoseArm(Transform arm, Quaternion armRest, Transform fore, Quaternion foreRest, Quaternion yaw, Vector2 swing)
+        {
+            Pose(arm, armRest, yaw, swing.x * Mathf.Rad2Deg, swing.y * Mathf.Rad2Deg);
+            fore.localRotation = foreRest;
+            fore.rotation = yaw * Quaternion.Euler(swing.x * ForearmLag * Mathf.Rad2Deg, 0f, 0f) * Quaternion.Inverse(yaw) * fore.rotation;
+        }
+    }
+}

@@ -13,7 +13,11 @@ namespace Shipfaced.Game
     sealed class ArtScenarios
     {
         public const string Scene = DinghyScenarios.Scene;
-        static readonly string[] SliceModels = { "crate", "bucket", "scuttler", "cloud_1", "cloud_2", "cloud_3" };
+        static readonly string[] SliceModels =
+        {
+            "crate", "bucket", "scuttler", "cloud_1", "cloud_2", "cloud_3",
+            "sailor", "hat_bandana", "hat_tricorn", "hat_cap", "hat_pot", "hat_bucket",
+        };
         const float InsideSlackM = 0.02f;
 
         readonly NetSession session;

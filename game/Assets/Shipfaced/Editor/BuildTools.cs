@@ -199,6 +199,7 @@ namespace Shipfaced.EditorTools
             importer.wrapMode = TextureWrapMode.Clamp;
             importer.textureCompression = TextureImporterCompression.Uncompressed;
             importer.npotScale = TextureImporterNPOTScale.None;
+            importer.isReadable = true;   // Game/PaletteSwap.cs reads swatch colours from it
             importer.SaveAndReimport();
             var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(PalettePath) ?? throw new Exception("palette texture did not import");
             Mat("Palette", LitShader, Color.white);
