@@ -7,7 +7,8 @@ Parts every variant has, by these exact names: Body, EyeL, EyeR, PupilL (child o
 Jaw (hinge at its origin), ArmL, ArmR (shoulder at the origin). The game rattles the pupils, flaps the jaw and
 flails the arms during the wind-up.
 
-Three variants for the owner to choose between. PICK is the one the game gets.
+Three variants were made for the owner to choose between; Joel picked a, the bean, on 2026-11-24. PICK is the one
+the game gets. b and c are kept for the review sheet only.
 """
 
 import math

@@ -59,8 +59,8 @@ The calls the agent made while building this are in `docs/superpowers/plans/2026
 
 ## Open choices for Joel
 
-1. **Which Scuttler.** `docs/art/review/scuttler_variants.png` has three: a (bean, the one in the game now),
-   b (gremlin with bat ears and one big eye), c (stalk-eyed crab). Pick one, mix them, or reject all three.
+1. **Which Scuttler.** Decided by Joel on 2026-11-24: variant a, the bean. Variants b (gremlin) and c (stalk-eyed
+   crab) stay in the script and on `docs/art/review/scuttler_variants.png` for reference; the game does not use them.
 2. **Is this the look.** Compare `before-*.png` with `after-*.png` in `docs/art/review/`. The "before" pictures
    were taken with `-greybox` on this branch, so their shadows are a little softer than the playtest build's.
 3. **Licence for scripted models.** The media library needs a licence id on every registered asset, and that is

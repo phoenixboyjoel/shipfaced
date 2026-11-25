@@ -20,7 +20,7 @@ passes with it in the game.
 | B0 | Rails | `tools/blender/sf_kit`, `tools/art.ps1`, validators, render sheets | Slice | Done; the validator does not check pivots or facing |
 | B1 | Palette and style sheet | `sf_palette.png`, `docs/art/style-sheet.md` | Slice | Done, awaiting Joel |
 | B2 | Hard-surface props | crate, bucket; then plank, tape roll, paste tub, bung | Slice, then after the playtest | Crate and bucket done |
-| B3 | Rigid-part creature | the Scuttler | Slice | Three variants, awaiting Joel's pick |
+| B3 | Rigid-part creature | the Scuttler | Slice | Done: Joel picked variant a, the bean |
 | B4 | Rigid-part sailor | bean body, head, eyes, jaw, floppy two-part arms, hands, cosmetic sockets | After the playtest | Not started |
 | B5 | Hole and fix kit | splintered hole, crack, tape cross, paste splat, bung in place, plank patch | After the playtest | Not started |
 | B6 | Dinghy hull | pram-style hull round the existing collision box, painted line, ladder | After the playtest | Not started |
