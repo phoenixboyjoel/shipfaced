@@ -1,0 +1,61 @@
+# Blender processes for Shipfaced
+
+Every model is a Python script, run in a fresh background Blender by `tools/art.ps1`. Nobody models by hand
+(Joel's choice, 2026-11-24); Joel approves the render sheets in `docs/art/review/`.
+
+```
+pwsh tools/art.ps1 build [-Only crate,bucket]   # validate, export .glb, save .blend, render the sheet
+pwsh tools/art.ps1 validate                     # checks only
+pwsh tools/art.ps1 selftest                     # proves each validator rule can fail
+pwsh tools/unity.ps1 setup                      # after a build: imports the models and the palette
+```
+
+A model is done when `art.ps1 build` says `failed=0`, its sheet has been looked at, and the `art-slice` scenario
+passes with it in the game.
+
+## The processes
+
+| # | Process | What it produces | When | State |
+|---|---|---|---|---|
+| B0 | Rails | `tools/blender/sf_kit`, `tools/art.ps1`, validators, render sheets | Slice | Done |
+| B1 | Palette and style sheet | `sf_palette.png`, `docs/art/style-sheet.md` | Slice | Done, awaiting Joel |
+| B2 | Hard-surface props | crate, bucket; then plank, tape roll, paste tub, bung | Slice, then after the playtest | Crate and bucket done |
+| B3 | Rigid-part creature | the Scuttler | Slice | Three variants, awaiting Joel's pick |
+| B4 | Rigid-part sailor | bean body, head, eyes, jaw, floppy two-part arms, hands, cosmetic sockets | After the playtest | Not started |
+| B5 | Hole and fix kit | splintered hole, crack, tape cross, paste splat, bung in place, plank patch | After the playtest | Not started |
+| B6 | Dinghy hull | pram-style hull round the existing collision box, painted line, ladder | After the playtest | Not started |
+| B7 | Boat authoring kit | each boat from one spec file shared with Unity | M2 | Not started |
+| B8 | Sea-space dressing | clouds; then islands, rocks, buoys, dock and port kit, seagull | Clouds in the slice; rest M2 | Clouds done |
+| B9 | Cosmetics factory | hats, eyepatches, peg legs, hooks, beards, shoulder birds, shop icons | M3 and M5 | Not started |
+| B10 | Threat creatures | shark, kraken tentacle, pirate boat and crew | M3 | Not started |
+| B11 | Loot, cargo, shop goods | prop variants | M2 | Not started |
+| B12 | Marketing renders | Steam capsule and key art from the same models | M4 | Not started |
+| B13 | Registration | sidecars and the media index | Every process | Blocked on a licence decision |
+
+## What each later process must respect
+
+- **B4 sailor.** The design wants wobble simulated on each player's own machine (spec line 312) and the player's
+  own body visible in first person (spec line 222). Both are code, not Blender. The jaw is its own part so it can
+  flap with voice loudness once voice chat exists.
+- **B5 holes and fixes.** `Game/HoleView.cs` places every marker from `Sim/Dinghy.cs`. Models go in at the
+  marker sizes used today.
+- **B6 hull.** The sea and bilge shaders hide water inside an axis-aligned box, and physics, hole placement and
+  the scenarios all use that box. The inside of the hull must keep the floor at y = 0 and the inner walls at
+  x = +/-1.4 and z = +/-2.9. A pointed bow would show sea through the corners; a pram (blunt both ends) does not.
+- **B7 boats.** Needs the M1 reviewer's advice done first: turn the fixed `Dinghy` numbers into a boat
+  description, and replace the box clip with a mask mesh exported with the hull.
+- **B8 islands.** The sea pattern now slides aft under way, but nothing else in sea space moves yet. Islands need
+  the ocean root (or their own root) to travel.
+- **Loose props in general.** `DinghyBuilder.LooseProps` order is the prop ids on the network. Art replaces
+  shapes; it never inserts or reorders entries.
+
+## Adding a model
+
+1. Write a builder in `tools/blender/assets/` using `sf_kit.shapes` (`box`, `cyl`, `ico`, `ball`, `lathe`,
+   `cut_below`). Colours are swatch names from `sf_kit/palette.py`; add a swatch only at the end of the list.
+2. Give it a spec: triangle budget, the size it must fit in, where its centre sits, the part names the game needs.
+3. Register it in `MODELS` in `tools/blender/build_art.py`.
+4. `pwsh tools/art.ps1 build -Only <name>`, look at `docs/art/review/<name>.png`.
+5. `pwsh tools/unity.ps1 setup`, then attach it with `ArtLibrary.Attach` at the place the primitive is built, and
+   switch the primitive's renderer off.
+6. Extend `Game/Scenarios/ArtScenarios.cs`, build, and run `art-slice` with and without `-Greybox`.

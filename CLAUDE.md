@@ -42,5 +42,9 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
 - Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all`. Every automated launch goes
   through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or accept an invite.
 - Decisions agents made during the M1 build, for Joel to confirm or reverse: `docs/superpowers/plans/2026-11-23-m1-rulings.md`.
+- Art: a style slice is on branch `art/style-slice` (not merged, awaiting Joel's verdict; the playtest zip is still the grey
+  box). Models are Python scripts run in headless Blender: `pwsh tools/art.ps1 build | validate | selftest`. Read
+  `docs/art/style-sheet.md` and `docs/art/blender-processes.md` before making or changing a model. `-Greybox` on
+  `tools/unity.ps1` runs any scenario with primitives and the M1 look; after changing anything that draws, run `all` both ways.
 - Run `pfs card stamp-audit` from the library after a harvest so `used_in` stays
   true.
