@@ -151,7 +151,7 @@ namespace Shipfaced.Game
         // What this window asks the host for on joining: its saved look (a colour of -1 is sent as 255, "first free").
         static void WantSavedLook()
         {
-            LookSync.Instance.Wanted = new Shipfaced.Sim.Look
+            LookSync.Instance.Wanted = new Look
             {
                 Colour = GameSettings.LookColour < 0 ? (byte)255 : (byte)GameSettings.LookColour,
                 Hat = (byte)GameSettings.LookHat,
@@ -199,14 +199,14 @@ namespace Shipfaced.Game
         void BuildDinghy()
         {
             GameSettings.Load();
-            Look.Ambient();
+            SceneLook.Ambient();
             DinghyBuilder.Build();
 
             BuildNet(true);
             WantSavedLook();
             var ocean = new GameObject("Ocean").AddComponent<OceanRig>();
             BuildPlayer(ocean, Dinghy.Spawn);
-            Look.Grade(rig.Camera);
+            SceneLook.Grade(rig.Camera);
             player.Pitch = 10f;
 
             // Free props must slide in a rough sea: low friction, and the lower friction wins against the floor.

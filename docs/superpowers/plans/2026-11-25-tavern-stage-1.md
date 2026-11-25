@@ -288,10 +288,10 @@ namespace Shipfaced.Sim.Tests
 
 ### Task 6: The room
 
-**Files:** Create `tools/blender/assets/tavern.py`, `Game/TavernBuilder.cs`, `Game/Tavern.cs`. Modify `tools/blender/build_art.py`, `tools/blender/register_art.py`, `Game/PlayerController.cs`, `Game/CameraRig.cs`, `Game/Look.cs`, `Game/Boot.cs`, `Game/Scenarios/TavernScenarios.cs`, `tools/unity.ps1`.
+**Files:** Create `tools/blender/assets/tavern.py`, `Game/TavernBuilder.cs`, `Game/Tavern.cs`. Modify `tools/blender/build_art.py`, `tools/blender/register_art.py`, `Game/PlayerController.cs`, `Game/CameraRig.cs`, `Game/SceneLook.cs`, `Game/Boot.cs`, `Game/Scenarios/TavernScenarios.cs`, `tools/unity.ps1`.
 
 **Interfaces:**
-- Consumes: `ArtLibrary`, `Look.Art`.
+- Consumes: `ArtLibrary`, `SceneLook.Art`.
 - Produces:
   ```csharp
   // Game/TavernBuilder.cs
@@ -319,7 +319,7 @@ namespace Shipfaced.Sim.Tests
   internal Bounds AshoreBounds;
   // Game/CameraRig.cs
   public bool Ashore;                                   // HorizonRotation is identity while true
-  // Game/Look.cs
+  // Game/SceneLook.cs
   public static void Ambient(bool ashore = false);      // the tavern's warm fill when ashore and Art; unchanged otherwise
   ```
 - Bodies (`TavernBuilder`, all boxes with colliders unless said): floor, four walls, ceiling, a door slab on the +z wall, two window panels (no collider), the bar counter (3.2 x 1.1 x 0.7 m) along the -x wall with a shelf slab behind it, three round tables as short cylinders with box colliders, four barrels, the notice board (1.6 x 1.1 m slab on the -z wall), the looks chest (0.9 x 0.6 x 0.6 m) in the +x, -z corner, four lanterns (no collider) each with a point light. The ceiling, walls and floor cast shadows so the sun does not light the room.
@@ -341,9 +341,9 @@ namespace Shipfaced.Sim.Tests
   - Pictures: `tavern-door` (from the door looking in), `tavern-bar`, `tavern-board`, `tavern-chest`.
 - [ ] **Step 2: Build and run and see it fail.** Expected: compile errors naming `Tavern`.
 - [ ] **Step 3: Write `tavern.py`, register the models** (folder `environments/tavern/shipfaced_tavern`), build them, look at each sheet and describe it.
-- [ ] **Step 4: Implement** `TavernBuilder`, `Tavern`, the `Ashore` paths in `PlayerController` (`Walk` skips the slosh and the swim entry and applies `AshoreBounds`; `TryClimb` and the wash-back do nothing) and `CameraRig`, and `Look.Ambient(bool)`.
+- [ ] **Step 4: Implement** `TavernBuilder`, `Tavern`, the `Ashore` paths in `PlayerController` (`Walk` skips the slosh and the swim entry and applies `AshoreBounds`; `TryClimb` and the wash-back do nothing) and `CameraRig`, and `SceneLook.Ambient(bool)`.
 - [ ] **Step 5: Setup, build, run both ways.** `pwsh tools/unity.ps1 setup`, `build`, `selftest tavern-room`, `selftest tavern-room -Greybox`. Expected: both OK. Open the four pictures from the art run and describe them: is it a bright, warm room; can the board and the chest be told apart.
-- [ ] **Step 6: Show the keys can fail.** Break build 1: `Origin` at (20, 2, 0) and `PlayerController` ignoring `Ashore`. Expected FAIL on `floorAboveAnySeaM_ok`, `playerHeldStillM_ok` or `notSwimming`, `cameraLevel_ok`, `strayPlayerReturned`. Break build 2: the ceiling casts no shadow, the root left on at the menu, `Look.Ambient` ignoring its argument. Expected FAIL on `sunDoesNotReachTheFloor`, `offAtTheMenu`, `warmFillAshoreUnlessGreybox`. Restore, rebuild.
+- [ ] **Step 6: Show the keys can fail.** Break build 1: `Origin` at (20, 2, 0) and `PlayerController` ignoring `Ashore`. Expected FAIL on `floorAboveAnySeaM_ok`, `playerHeldStillM_ok` or `notSwimming`, `cameraLevel_ok`, `strayPlayerReturned`. Break build 2: the ceiling casts no shadow, the root left on at the menu, `SceneLook.Ambient` ignoring its argument. Expected FAIL on `sunDoesNotReachTheFloor`, `offAtTheMenu`, `warmFillAshoreUnlessGreybox`. Restore, rebuild.
 - [ ] **Step 7: Regressions.** `pwsh tools/unity.ps1 test`; `pwsh tools/unity.ps1 all -Only tavern-room,looks,dinghy-look,slosh,overboard,menu-look,steam-init,full-run,session-end-clean`. Expected: all PASS.
 - [ ] **Step 8: Register the models** as in Task 4 Step 6. Commit `feat(game): the tavern room, on while a player is ashore`.
 

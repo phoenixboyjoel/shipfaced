@@ -101,7 +101,7 @@ namespace Shipfaced.EditorTools
         // Soft shadows over a short distance in four cascades, the first ending 3 m from the eye so what is at a player's
         // feet gets the finest map (the deck is 6 m long; nothing past 30 m casts a shadow that matters), filtered at the
         // high setting; 4x MSAA for the hard edges of flat-shaded models. Post-processing itself is switched on per camera by
-        // Game/Look.cs, and only for the art look.
+        // Game/SceneLook.cs, and only for the art look.
         static UniversalRenderPipelineAsset TunePipeline(UniversalRenderPipelineAsset pipeline)
         {
             var so = new SerializedObject(pipeline);

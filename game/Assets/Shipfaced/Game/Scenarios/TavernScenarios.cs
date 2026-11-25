@@ -1,8 +1,8 @@
 using System;
 using System.Collections;
 using Shipfaced.Net;
+using Shipfaced.Sim;
 using UnityEngine;
-using SimLook = Shipfaced.Sim.Look;
 
 namespace Shipfaced.Game
 {
@@ -33,7 +33,7 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => GameObject.Find("NetworkManager") == null, 3f);
         }
 
-        static SimLook L(byte colour, byte hat) => new SimLook { Colour = colour, Hat = hat };
+        static Look L(byte colour, byte hat) => new Look { Colour = colour, Hat = hat };
 
         IEnumerator Looks(AutoTest t)
         {
@@ -105,7 +105,7 @@ namespace Shipfaced.Game
                 t.Report("tableSizeIs2", sync.Count == 2);
                 FixScenarios.Signal(t, "host-checked");
                 yield return AutoTest.Until(() => session.PlayerIds.Count == 1 && sync.Count == 1, 10f);
-                t.Report("leaverDropped", sync.LookOf(joinerId) == default(SimLook) && sync.Count == 1);
+                t.Report("leaverDropped", sync.LookOf(joinerId) == default(Look) && sync.Count == 1);
             }
             else
             {

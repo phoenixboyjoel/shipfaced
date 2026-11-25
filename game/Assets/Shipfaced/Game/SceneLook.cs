@@ -8,7 +8,7 @@ namespace Shipfaced.Game
     // With -greybox none of it is applied: flat ambient and no post-processing, as in M1. (Soft shadows and MSAA are
     // project-wide, so a -greybox picture is close to the M1 build but not identical to it.)
     // The sea and sky of the look are in OceanRig; shadow quality is in the pipeline asset (Editor/BuildTools.cs).
-    public static class Look
+    public static class SceneLook
     {
         public static readonly Color SunColour = new Color(1f, 0.95f, 0.84f);
         public const float SunIntensity = 1.35f;

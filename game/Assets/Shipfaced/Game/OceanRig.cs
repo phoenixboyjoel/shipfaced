@@ -95,10 +95,10 @@ namespace Shipfaced.Game
 
         void BuildSea()
         {
-            var mat = Instance(Look.Art ? "OceanArt" : "Ocean");
+            var mat = Instance(SceneLook.Art ? "OceanArt" : "Ocean");
             // The shader hides the sea inside the hull footprint below the gunwale, in world space.
             mat.SetVector("_Clip", new Vector4(Dinghy.HalfBeam, Dinghy.HalfLength, Dinghy.Gunwale, 0f));
-            if (Look.Art)
+            if (SceneLook.Art)
             {
                 mat.SetVector("_SunDir", TowardSun);
                 seaArt = mat;
@@ -119,17 +119,17 @@ namespace Shipfaced.Game
 
         void BuildSky()
         {
-            Material sky = Look.Art ? Instance("SkyArt") : Resources.Load<Material>("Mats/Sky");
-            if (Look.Art) sky.SetVector("_SunDir", TowardSun);
+            Material sky = SceneLook.Art ? Instance("SkyArt") : Resources.Load<Material>("Mats/Sky");
+            if (SceneLook.Art) sky.SetVector("_SunDir", TowardSun);
             MeshObject("Sky", SkyDome(32, 16), sky, Root).transform.localScale = Vector3.one * SkyRadius;
 
             var sun = new GameObject("Sun");
             sun.transform.SetParent(Root, false);
-            sun.transform.localRotation = Look.SunRotation;
+            sun.transform.localRotation = SceneLook.SunRotation;
             var light = sun.AddComponent<Light>();
             light.type = LightType.Directional;
-            light.intensity = Look.Art ? Look.SunIntensity : 1.2f;
-            light.color = Look.Art ? Look.SunColour : new Color(1f, 0.97f, 0.92f);
+            light.intensity = SceneLook.Art ? SceneLook.SunIntensity : 1.2f;
+            light.color = SceneLook.Art ? SceneLook.SunColour : new Color(1f, 0.97f, 0.92f);
             light.shadows = LightShadows.Soft;
 
             var cloud = Resources.Load<Material>("Mats/Cloud");
@@ -162,7 +162,7 @@ namespace Shipfaced.Game
         }
 
         // The direction from the boat toward the sun, in ocean space (the sea and sky shaders light by it).
-        static Vector4 TowardSun => -(Look.SunRotation * Vector3.forward);
+        static Vector4 TowardSun => -(SceneLook.SunRotation * Vector3.forward);
 
         // A flat quad in the local xz plane, facing up.
         static Mesh Quad(float halfX, float halfZ)
