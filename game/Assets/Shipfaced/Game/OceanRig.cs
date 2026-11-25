@@ -149,7 +149,7 @@ namespace Shipfaced.Game
                 if (modelled)
                 {
                     float k = width / 0.85f;
-                    c.transform.localScale = new Vector3(k, k * 0.8f, k);
+                    c.transform.localScale = new Vector3(k, k, k);
                     ArtLibrary.Attach(model, c.transform, realSize: false, distant: true);
                     continue;
                 }

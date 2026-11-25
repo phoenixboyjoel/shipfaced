@@ -11,13 +11,18 @@ def cloud(seed):
     def build():
         root = shapes.root("cloud_%d" % seed, "shipfaced.sky.cloud.%d" % seed)
         rng = random.Random(seed)
-        p = shapes.Part("Body", seed=seed, wonk_deg=6.0)
+        p = shapes.Part("Body", seed=seed, wonk_deg=10.0)
+        # A row of big puffs, tallest near the middle, with a smaller one riding on top of each pair.
         puffs = 4 + seed % 2
         for i in range(puffs):
             t = (i + 0.5) / puffs
+            hump = 1.0 - abs(t - 0.5) * 2.0
             x = -0.3 + 0.6 * t + rng.uniform(-0.03, 0.03)
-            r = 0.13 + 0.09 * (1.0 - abs(t - 0.5) * 2.0) + rng.uniform(0.0, 0.03)
-            p.ico((r * 1.15, r * 0.95, r * 0.9), at=(x, rng.uniform(-0.04, 0.04), r * 0.38), swatch="cloud", detail=1)
+            r = 0.13 + 0.08 * hump + rng.uniform(0.0, 0.03)
+            p.ico((r * 1.1, r * 0.9, r * 1.05), at=(x, rng.uniform(-0.04, 0.04), r * 0.45), swatch="cloud", detail=2)
+            if i % 2 == 0 and hump > 0.2:
+                top = r * 0.6
+                p.ico((top, top * 0.9, top), at=(x + rng.uniform(-0.05, 0.05), rng.uniform(-0.03, 0.03), r * 1.15), swatch="cloud", detail=2)
         p.cut_below(0.0, "cloud_shade")
         p.shade_by_up("cloud", "cloud_mid", "cloud_shade")
         p.finish(root)
@@ -25,4 +30,4 @@ def cloud(seed):
     return build
 
 
-CLOUD = dict(budget=700, size=(1.0, 0.5, 0.45), centre="base", centre_slack=0.06, parts=["Body"])
+CLOUD = dict(budget=1200, size=(1.0, 0.55, 0.6), centre="base", centre_slack=0.08, parts=["Body"])

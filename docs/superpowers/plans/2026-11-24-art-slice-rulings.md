@@ -11,9 +11,10 @@ Reverse any of them.
    write a licence block only from facts the owner supplied, and the licence id for script-generated models is
    yours to choose. The `.blend` files wait in `Q:\PFS-Media\source\_intake\shipfaced_art`.
    Cost if wrong: one registration pass once you name the licence.
-2. **The Scuttler's arms stick out of its capsule.** Variant a is 0.37 m wide against a 0.26 m capsule, so its
-   arms pass through crates and walls it stands beside. Its feet and head do fit. The collider was not changed,
-   because the rules and the network depend on it. Cost if wrong: shorten the arms, or accept the clipping.
+2. **The Scuttler is a little wider than its capsule.** After the polish pass, variant a is 0.30 m wide against
+   a 0.26 m capsule, so its hands can dip about 2 cm into a crate or wall it stands against. (It was 0.37 m.)
+   Variants b and c, not in the game, reach further with ears and pincers. The collider was not changed, because
+   the rules and the network depend on it. Cost if wrong: thin the arms further, or accept it.
 3. **`-greybox` is not pixel-identical to the M1 build.** It draws the primitives, the M1 sea, sky, light colours
    and no post-processing, but soft shadows, a larger shadow map and 4x edge smoothing are set once for the whole
    project and apply either way. The `before-*.png` pictures were taken with `-greybox` on this branch, so they
@@ -73,19 +74,36 @@ Reverse any of them.
 23. The pixel-reading helper used by `dinghy-look` was moved to its own file so `art-slice` can use it too.
     Cost if wrong: none; `dinghy-look` passes unchanged.
 
+## Polish pass (2026-11-24, after Joel said "a little unpolished, but it's getting there")
+
+24. Foam became a second, finer grid of flecks (0.3 m) instead of whole sea facets: lapping round the hull, churn
+    behind the stern, and a V-shaped wake that is brightest along its two edges. Cost if wrong: one block of the
+    sea shader.
+25. Shadows use four cascades, the first ending 3 m from the eye, with the high soft filter. This is project-wide,
+    so it applies with `-greybox` too. Cost if wrong: three numbers; a little more GPU time.
+26. Clouds are rounder and taller (544 to 562 triangles each; budget raised to 1,200) and are no longer flattened
+    in the game. Cost if wrong: one script.
+27. The crate has slatted sides in two tones, a darker inside showing through the gaps, and iron nails on its
+    braces (516 triangles; small-prop budget raised from 600 to 900). A swatch `crate_light` was added.
+    Cost if wrong: one script.
+28. The Scuttler breathes (a 3% swell) and its eyes drift and dart when it stands still. Model only; nothing a
+    rule or the network reads. Cost if wrong: a dozen lines.
+29. The wake check now reads a band 6 m wide astern (0.082 measured over four runs, 0.024 with the wake
+    deliberately broken, limit 0.05). Cost if wrong: one number.
+
 ## Not fixed, on purpose (small things the reviewer found)
 
 - The jaw and arms are set to absolute angles. Safe only while models arrive with no turned parts, which the
   Blender validator enforces for props and `art-slice` checks for props, not for the Scuttler.
 - The pupil rattle is sized from the left eye. Variant b has unequal eyes, so its small eye rattles too far.
-- The sea's facet pattern repeats every 45 by 90 m, and may look coarser after about 25 minutes under way
-  because the distance sailed never resets. Reasoned, not seen.
+- The sea's facet pattern repeats every 460 m (512 facets) and the foam flecks every 154 m. The earlier worry
+  that it coarsens on a long voyage is fixed by wrapping the grid before the arithmetic; a long voyage has still
+  not been watched.
 - `art.ps1 validate` reports the Scuttler variant sheet as fine without building variants b and c.
 - `looseBodiesAreTheGreyBoxBodies` does not check mass or stray child colliders.
 - Setup stops with an error if the palette PNG is missing. It is committed, so this needs a deletion to happen.
 - `docs/art/review/_tiles` is left behind if a Blender build fails. It is not git-ignored.
 - `all -Greybox` runs `art-slice` twice (both table rows become the same run).
-- Shadow edges still show small steps close up, although soft shadows are on. Not investigated.
 - Which way the sea slides was checked by reading the shader, not by a test.
 - **`sea-agrees` failed once in 14 runs with the art look** (the joiner's sea clock was 0.18 s off the host's for a
   moment; the limit is 0.05 s). The other 13 runs measured about 0.01 s. It passed 2 of 2 with `-greybox` and in

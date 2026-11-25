@@ -1,6 +1,7 @@
 """The Scuttler, the mascot. Rigid parts only: the game moves them (Game/Scuttler.cs). It stands in the game's
 capsule for it (radius 0.13, height 0.5, centred on the origin), front toward -Y: its feet and head fit the capsule,
-its arms and ears reach outside it (the capsule is the body the rules use; the model is only drawn).
+the hands of the variant in the game (a) reach about 2 cm past it, and the ears and pincers of b and c further
+(the capsule is the body the rules use; the model is only drawn).
 
 Parts every variant has, by these exact names: Body, EyeL, EyeR, PupilL (child of EyeL), PupilR (child of EyeR),
 Jaw (hinge at its origin), ArmL, ArmR (shoulder at the origin). The game rattles the pupils, flaps the jaw and
@@ -36,14 +37,14 @@ def _eyes(root, at_x, at_y, at_z, radius_l, radius_r=None):
 def _arm(root, name, side, shoulder, length, swatch, hand, faceted=False):
     arm = shapes.Part("Arm" + name, smooth=not faceted)
     sx, sy, sz = shoulder
-    mid = (side * (abs(sx) + 0.02), sy, sz - length * 0.5)
-    tip = (side * (abs(sx) + 0.03), sy - 0.01, sz - length)
+    mid = (side * (abs(sx) + 0.01), sy, sz - length * 0.5)
+    tip = (side * (abs(sx) + 0.014), sy - 0.012, sz - length)
     if faceted:
         arm.box((0.045, 0.045, length), at=mid, swatch=swatch, taper=0.8)
         arm.ico((0.045, 0.045, 0.04), at=tip, swatch=hand, detail=1)
     else:
-        arm.ball((0.03, 0.03, length * 0.55), at=mid, swatch=swatch, u=8, v=5)
-        arm.ball((0.04, 0.04, 0.035), at=tip, swatch=hand, u=8, v=5)
+        arm.ball((0.028, 0.03, length * 0.55), at=mid, swatch=swatch, u=8, v=5)
+        arm.ball((0.033, 0.038, 0.033), at=tip, swatch=hand, u=8, v=5)
     arm.finish(root, pivot=(side * abs(sx), sy, sz))
 
 
@@ -67,7 +68,7 @@ def variant_a():
         j.box((0.024, 0.016, 0.034), at=(x, -0.142, -0.012), swatch="tooth", taper=0.6)
     j.finish(root, pivot=hinge)
     for name, side in (("L", -1), ("R", 1)):
-        _arm(root, name, side, (0.118, -0.01, 0.0), 0.11, "scuttler", "scuttler_dark")
+        _arm(root, name, side, (0.104, -0.02, 0.0), 0.11, "scuttler", "scuttler_dark")
     return root
 
 

@@ -28,16 +28,17 @@ Shipfaced borrows the family resemblance only. No character, prop or layout is c
 | Colour | One palette, one texture (`tools/blender/sf_kit/palette.py`). A face is one swatch. Two materials use it: lit for everything near, unlit for the clouds. No other textures, no normal maps. |
 | Learned colours | Players already know these from the grey box, so they stay: tape silver, paste cream, bung red, bucket green, Scuttler purple, crate tan. |
 | Light | Warm sun, cool sky light, soft shadows, gentle tonemapping. No pixel filter. |
-| Sea | Faceted and sun-lit, foam where it meets the hull, a wake under way. The facets are shading on a flat plane, because the flat plane is what the rules use. |
+| Sea | Faceted and sun-lit. Foam is small flecks: lapping at the hull, churn behind the stern, a V-shaped wake under way. All of it is shading on a flat plane, because the flat plane is what the rules use. |
 | Far things | Clouds are drawn unlit; their shading is painted on by which way each face points. |
 
 ## Triangle budgets
 
 | Kind | Budget | Built so far |
 |---|---|---|
-| Small prop | 100 to 600 | crate 204, bucket 168 |
+| Small prop | 100 to 600 | bucket 168 |
 | Scuttler | 1,500 | variant a 1,244, b 540, c 624 |
-| Cloud | 700 | 128 to 160 |
+| Crate | 900 | 516 |
+| Cloud | 1,200 | 544 to 562 |
 | Sailor | 2,000 | not built |
 | Dinghy | 4,000 | not built |
 | Island | 3,000 | not built |

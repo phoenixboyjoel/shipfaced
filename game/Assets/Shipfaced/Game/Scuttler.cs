@@ -272,6 +272,15 @@ namespace Shipfaced.Game
             // The pupils swing against the way it moves, and rattle during the wind-up.
             Vector3 lag = Time.deltaTime > 0f ? visual.InverseTransformDirection(-moved / Time.deltaTime) * 0.06f : Vector3.zero;
             if (windUp) lag += new Vector3(0.08f * Mathf.Sin(Time.time * 41f), 0.08f * Mathf.Cos(Time.time * 37f), 0f);
+            // Standing still it looks about: a slow drift of the eyes with a quick dart now and then (model only).
+            bool idle = Modelled && !windUp && lag.sqrMagnitude < 1e-6f;
+            if (idle)
+            {
+                float seat = Prop != null ? Prop.Id * 1.7f : 0f;
+                float dart = Mathf.Floor(Time.time * 0.45f + seat);
+                lag += new Vector3(0.07f * Mathf.Sin(dart * 12.9898f) + 0.02f * Mathf.Sin(Time.time * 0.9f + seat),
+                    0.04f * Mathf.Sin(dart * 78.233f) + 0.015f * Mathf.Sin(Time.time * 1.3f + seat), 0f);
+            }
             Vector3 jiggle = Vector3.ClampMagnitude(new Vector3(lag.x, lag.y - lag.z * 0.5f, 0f), 0.14f);
             for (int i = 0; i < pupils.Length; i++) pupils[i].localPosition = pupilRest[i] + jiggle * pupilUnit;
 
@@ -296,6 +305,14 @@ namespace Shipfaced.Game
                 visual.localScale = new Vector3(1f / Mathf.Sqrt(squash), squash, 1f / Mathf.Sqrt(squash));
                 alarm.localScale = Vector3.one * (1f + 0.25f * Mathf.Abs(Mathf.Sin(t * 9f)));
                 alarm.rotation = Quaternion.identity;
+            }
+            else if (Modelled)
+            {
+                // It breathes: a slow 3% swell, feet kept on the floor.
+                float breath = 1f + 0.03f * Mathf.Sin(Time.time * 3.1f + (Prop != null ? Prop.Id : 0));
+                float thin = 1f / Mathf.Sqrt(breath);
+                visual.localPosition = new Vector3(0f, (breath - 1f) * Height * 0.5f, 0f);
+                visual.localScale = new Vector3(thin, breath, thin);
             }
             else
             {

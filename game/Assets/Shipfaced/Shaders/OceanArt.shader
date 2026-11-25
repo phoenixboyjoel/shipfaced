@@ -1,9 +1,10 @@
 // The sea of the art look. Still one flat plane under the ocean root (the plane is the truth the rules use:
 // Sim/SeaMath.cs), so nothing here moves geometry. The low-poly look is shading only: the plane is cut into a grid of
 // triangles in the fragment shader, each corner gets a small moving height, and every triangle is lit flat by the sun
-// from the normal of its three corners. Whole triangles turn to foam round the hull and in the wake.
-// The pattern slides aft by _Scroll metres (OceanRig adds the boat's speed while under way), so sailing shows.
-// Inside the hull footprint below the gunwale nothing is drawn, as in Shipfaced/Ocean.
+// from the normal of its three corners. Foam is a second, finer grid of triangles: small flecks lapping round the hull,
+// churned water right behind the stern, and a V-shaped wake whose two edges are the brightest part.
+// The pattern slides aft by _Scroll metres (OceanRig adds the boat's speed while under way), so sailing shows and the
+// foam drifts astern. Inside the hull footprint below the gunwale nothing is drawn, as in Shipfaced/Ocean.
 Shader "Shipfaced/OceanArt"
 {
     Properties
@@ -15,6 +16,7 @@ Shader "Shipfaced/OceanArt"
         _Clip ("Hull clip (half beam, half length, gunwale)", Vector) = (1.5, 3, 0.8, 0)
         _SunDir ("Toward the sun, ocean space", Vector) = (0.3, 0.77, 0.56, 0)
         _Cell ("Facet size m", Float) = 0.9
+        _Fleck ("Foam fleck size m", Float) = 0.3
         _Scroll ("Metres sailed", Float) = 0
         _Wake ("Wake 0..1", Float) = 0
     }
@@ -40,6 +42,7 @@ Shader "Shipfaced/OceanArt"
                 float4 _Clip;
                 float4 _SunDir;
                 float _Cell;
+                float _Fleck;
                 float _Scroll;
                 float _Wake;
             CBUFFER_END
@@ -67,14 +70,35 @@ Shader "Shipfaced/OceanArt"
                 return o;
             }
 
+            // A number from 0 to 1 for a grid point. The point is wrapped every 512 cells first, so the arithmetic
+            // stays exact however far the boat has sailed (the pattern repeats every 512 cells, far beyond one view).
             float hash21(float2 p)
             {
-                p = frac(p * float2(123.34, 456.21));
-                p += dot(p, p + 45.32);
-                return frac(p.x * p.y);
+                p -= 512.0 * floor(p / 512.0);
+                float3 p3 = frac(p.xyx * 0.1031);
+                p3 += dot(p3, p3.yzx + 33.33);
+                return frac((p3.x + p3.y) * p3.z);
             }
 
-            // A corner of the grid, in pattern space: where it is and how high it stands just now.
+            // Which triangle of a square grid holds the point u (in cells): each cell is cut along one diagonal or
+            // the other, picked per cell. Gives the triangle's three corners as grid points.
+            void facet(float2 u, out float2 a, out float2 b, out float2 c)
+            {
+                float2 g = floor(u);
+                float2 f = u - g;
+                if (hash21(g + 17.0) < 0.5)
+                {
+                    if (f.x + f.y < 1.0) { a = g; b = g + float2(1, 0); c = g + float2(0, 1); }
+                    else { a = g + float2(1, 1); b = g + float2(0, 1); c = g + float2(1, 0); }
+                }
+                else
+                {
+                    if (f.x > f.y) { a = g; b = g + float2(1, 0); c = g + float2(1, 1); }
+                    else { a = g; b = g + float2(1, 1); c = g + float2(0, 1); }
+                }
+            }
+
+            // A corner of the facet grid, in pattern space: where it is and how high it stands just now.
             float3 corner(float2 g, float t)
             {
                 float r = hash21(g);
@@ -95,21 +119,8 @@ Shader "Shipfaced/OceanArt"
                 float d = distance(_WorldSpaceCameraPos, w);
                 float t = _Time.y;
 
-                // Which triangle of the grid this pixel is in: each square cell is cut along one diagonal or the other.
-                float2 u = q / _Cell;
-                float2 g = floor(u);
-                float2 f = u - g;
                 float2 a, b, c;
-                if (hash21(g + 17.0) < 0.5)
-                {
-                    if (f.x + f.y < 1.0) { a = g; b = g + float2(1, 0); c = g + float2(0, 1); }
-                    else { a = g + float2(1, 1); b = g + float2(0, 1); c = g + float2(1, 0); }
-                }
-                else
-                {
-                    if (f.x > f.y) { a = g; b = g + float2(1, 0); c = g + float2(1, 1); }
-                    else { a = g; b = g + float2(1, 1); c = g + float2(0, 1); }
-                }
+                facet(q / _Cell, a, b, c);
                 float3 pa = corner(a, t), pb = corner(b, t), pc = corner(c, t);
                 float3 n = normalize(cross(pb - pa, pc - pa));
                 n = n.y < 0.0 ? -n : n;
@@ -127,18 +138,24 @@ Shader "Shipfaced/OceanArt"
                 float graze = pow(1.0 - saturate(dot(n, V)), 4.0);
                 col = lerp(col, _HazeColor.rgb, graze * 0.3);
 
-                // Foam is whole triangles, chosen where the triangle's middle is: lapping round the hull, and a
-                // spreading wake behind the stern while under way.
-                float3 mid = (pa + pb + pc) / 3.0;
-                float2 midOS = mul(mid.xz, turn);
-                float3 mw = TransformObjectToWorld(float3(midOS.x, 0.0, midOS.y - _Scroll));
-                float id = hash21(a + b * 1.7 + c * 2.3);
+                // Foam: whole flecks of the finer grid, each judged where its middle is in the world.
+                float2 fa, fb, fc;
+                facet(q / _Fleck, fa, fb, fc);
+                float2 fleckOS = mul((fa + fb + fc) / 3.0 * _Fleck, turn);
+                float3 mw = TransformObjectToWorld(float3(fleckOS.x, 0.0, fleckOS.y - _Scroll));
+                float id = hash21(fa + fb * 1.7 + fc * 2.3);
+                // Lapping round the hull: solid at the planks, thinning out over half a metre, breathing a little.
                 float fromHull = length(max(abs(mw.xz) - _Clip.xy, 0.0));
-                float foam = step(fromHull, 0.1 + 0.5 * id * (0.6 + 0.4 * sin(t * 2.0 + id * 40.0)));
+                float lap = saturate(1.0 - fromHull / 0.55) * (0.75 + 0.25 * sin(t * 2.2 + id * 40.0));
+                // Under way: churn right behind the stern, then a V whose two edges carry most of the foam.
                 float aft = -mw.z - _Clip.y;
-                float inWake = step(0.0, aft) * step(abs(mw.x), _Clip.x * 0.7 + aft * 0.3) * saturate(1.0 - aft / 34.0);
-                foam = max(foam, step(1.0 - 0.42 * inWake * _Wake, id));
-                col = lerp(col, _FoamColor.rgb, foam);
+                float half_ = _Clip.x * 0.75 + aft * 0.32;
+                float inside = step(abs(mw.x), half_);
+                float edge = saturate(1.0 - abs(abs(mw.x) - half_) / 0.4);
+                float churn = saturate(1.0 - aft / 2.5) * inside;
+                float wake = step(0.0, aft) * saturate(1.0 - aft / 38.0) * _Wake * max(max(edge * 0.8, inside * 0.2), churn * 0.7);
+                float foam = step(1.0 - max(lap, wake), id) * (1.0 - calm);
+                col = lerp(col, _FoamColor.rgb, foam * 0.94);
 
                 col = lerp(col, _HazeColor.rgb, saturate(d / 2600.0) * 0.9);
                 return half4(col, 1);

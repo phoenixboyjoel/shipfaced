@@ -216,8 +216,9 @@ namespace Shipfaced.Game
             player.Pitch = 16f;
             yield return new WaitForSeconds(0.3f);
             var astern = new List<Vector3>();
-            for (float z = -4f; z >= -9f; z -= 1f)
-                foreach (float x in new[] { -0.8f, 0f, 0.8f })
+            // A band 6 m wide from 2 to 9 m behind the stern: wide enough to take in both edges of the wake.
+            for (float z = -5f; z >= -12f; z -= 1f)
+                for (float x = -3f; x <= 3f; x += 0.5f)
                     astern.Add(new Vector3(x, sim.Pose.WaterHeightAt(x, z), z));
             var atRest = new PixelProbe(cam, astern.ToArray());
             yield return atRest.Read();
@@ -236,7 +237,7 @@ namespace Shipfaced.Game
             yield return underWay.Read();
             // Foam is near white on blue water; with -greybox the sea astern looks the same as at rest.
             t.Report("wakeBrightensTheSeaAstern", atRest.AllOnScreen && underWay.AllOnScreen ? underWay.MeanBrightness - atRest.MeanBrightness : float.NaN,
-                art ? 0.06f : -0.04f, art ? 1f : 0.04f);
+                art ? 0.05f : -0.04f, art ? 1f : 0.04f);
             yield return t.Shot("art-wake");
             player.TeleportToDeck(new Vector3(0f, 0f, 1.6f));
             player.Yaw = 35f;

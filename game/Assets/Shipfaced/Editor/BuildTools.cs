@@ -98,15 +98,19 @@ namespace Shipfaced.EditorTools
         }
 
         // Shadow and edge quality, and the data post-processing needs. Applied on every setup, to a new asset or an old one.
-        // Soft shadows over a short distance in two cascades (the deck is 6 m long; nothing past 30 m casts a shadow that
-        // matters), 4x MSAA for the hard edges of flat-shaded models. Post-processing itself is switched on per camera by
+        // Soft shadows over a short distance in four cascades, the first ending 3 m from the eye so what is at a player's
+        // feet gets the finest map (the deck is 6 m long; nothing past 30 m casts a shadow that matters), filtered at the
+        // high setting; 4x MSAA for the hard edges of flat-shaded models. Post-processing itself is switched on per camera by
         // Game/Look.cs, and only for the art look.
         static UniversalRenderPipelineAsset TunePipeline(UniversalRenderPipelineAsset pipeline)
         {
             var so = new SerializedObject(pipeline);
             Set(so, "m_SoftShadowsSupported", 1);
             Set(so, "m_MainLightShadowmapResolution", 4096);
-            Set(so, "m_ShadowCascadeCount", 2);
+            Set(so, "m_ShadowCascadeCount", 4);
+            Set(so, "m_SoftShadowQuality", 3);
+            var split = so.FindProperty("m_Cascade4Split") ?? throw new Exception("m_Cascade4Split not found");
+            split.vector3Value = new Vector3(0.1f, 0.25f, 0.5f);
             Set(so, "m_MSAA", 4);
             var distance = so.FindProperty("m_ShadowDistance") ?? throw new Exception("m_ShadowDistance not found");
             distance.floatValue = 30f;

@@ -26,6 +26,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _Cell: 0.9
+    - _Fleck: 0.3
     - _Scroll: 0
     - _Wake: 0
     m_Colors:
