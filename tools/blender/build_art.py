@@ -1,12 +1,14 @@
 """Builds Shipfaced's models. Run by tools/art.ps1 in a fresh background Blender:
 
-    blender -b --factory-startup -P tools/blender/build_art.py -- <verb> [--only a,b] --glb DIR --blend DIR --review DIR --palette FILE
+    blender -b --factory-startup -P tools/blender/build_art.py -- <verb> [--only a,b] --glb DIR --media DIR --review DIR --palette FILE
 
-Verbs: build (validate, export .glb, save .blend, render the review sheet), validate (no files written),
+Verbs: build (validate, export .glb, save .blend into the media library's source tree, render the review sheet, and
+write tools/blender/models.json, the facts tools/blender/register_art.py files each model under), validate (no files written),
 selftest (proves each validator rule catches a model built to break it).
 Prints one SF_ART line per model and a final SF_ART_RESULT line; exits 1 if anything failed.
 """
 
+import json
 import os
 import sys
 import traceback
@@ -20,15 +22,16 @@ import bpy  # noqa: E402
 from sf_kit import export, palette, render, shapes, validate  # noqa: E402
 from assets import props, scuttler, sky  # noqa: E402
 
-# name -> (builder, spec, exported to the game)
+# name -> (builder, spec, exported to the game, folder under Q:\PFS-Media\source that holds its .blend and sidecar)
 MODELS = {
-    "crate": (props.crate, props.CRATE, True),
-    "bucket": (props.bucket, props.BUCKET, True),
-    "scuttler": (scuttler.build, scuttler.SPEC, True),
-    "cloud_1": (sky.cloud(1), sky.CLOUD, True),
-    "cloud_2": (sky.cloud(2), sky.CLOUD, True),
-    "cloud_3": (sky.cloud(3), sky.CLOUD, True),
+    "crate": (props.crate, props.CRATE, True, "props/shipfaced_crate"),
+    "bucket": (props.bucket, props.BUCKET, True, "props/shipfaced_bucket"),
+    "scuttler": (scuttler.build, scuttler.SPEC, True, "creatures/shipfaced_scuttler"),
+    "cloud_1": (sky.cloud(1), sky.CLOUD, True, "environments/sky/shipfaced_cloud"),
+    "cloud_2": (sky.cloud(2), sky.CLOUD, True, "environments/sky/shipfaced_cloud"),
+    "cloud_3": (sky.cloud(3), sky.CLOUD, True, "environments/sky/shipfaced_cloud"),
 }
+MANIFEST = os.path.join(HERE, "models.json")
 
 
 def args_after_dashes():
@@ -45,8 +48,25 @@ def args_after_dashes():
     return verb, opts
 
 
+def facts(name, root, folder):
+    """What the media library's sidecar needs to know about a built model. Nothing here changes from run to run."""
+    lo, hi = validate.bounds(root)
+    size = hi - lo
+    return {
+        "library_id": root["library_id"],
+        "folder": folder,
+        "blend": "shipfaced_%s.blend" % name,
+        "tris": validate.triangles(root),
+        "verts": sum(len(o.data.vertices) for o in shapes.meshes(root)),
+        # glTF axes: x across, y up, z along (Blender's x, z, y).
+        "bounds_m": [round(size.x, 4), round(size.z, 4), round(size.y, 4)],
+        "parts": sorted(o.name for o in shapes.family(root) if o is not root),
+        "blender": "%s %s" % (bpy.app.version_string, bpy.app.build_hash.decode()),
+    }
+
+
 def build_one(name, opts, write):
-    builder, spec, exported = MODELS[name]
+    builder, spec, exported, folder = MODELS[name]
     shapes.reset_scene()
     root = builder()
     problems = validate.check(root, spec)
@@ -59,7 +79,13 @@ def build_one(name, opts, write):
         return not problems
     if exported:
         export.glb(root, os.path.join(opts["glb"], name + ".glb"))
-    export.blend(os.path.join(opts["blend"], "shipfaced_%s.blend" % name))
+    built = facts(name, root, folder)
+    export.blend(os.path.join(opts["media"], *folder.split("/"), built["blend"]))
+    manifest = json.load(open(MANIFEST, encoding="utf-8")) if os.path.isfile(MANIFEST) else {}
+    manifest[name] = built
+    with open(MANIFEST, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(dict(sorted(manifest.items())), f, indent=2)
+        f.write("\n")
     tiles = render.stills(root, opts["review"], name)
     render.sheet(tiles, os.path.join(opts["review"], name + ".png"), cols=len(tiles))
     return True
@@ -179,7 +205,7 @@ def main():
     names = [n for n in opts.get("only", "").split(",") if n] or list(MODELS) + ["scuttler_variants"]
     write = verb == "build"
     if write:
-        for key in ("glb", "blend", "review", "palette"):
+        for key in ("glb", "media", "review", "palette"):
             if key not in opts:
                 raise SystemExit("build needs --" + key)
         os.makedirs(os.path.dirname(os.path.abspath(opts["palette"])), exist_ok=True)

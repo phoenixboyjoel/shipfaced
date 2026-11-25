@@ -7,10 +7,16 @@ Reverse any of them.
 
 ## Look at these first
 
-1. **No model is registered in the media library, and no sidecar was written.** The library's rules let an agent
-   write a licence block only from facts the owner supplied, and the licence id for script-generated models is
-   yours to choose. The `.blend` files wait in `Q:\PFS-Media\source\_intake\shipfaced_art`.
-   Cost if wrong: one registration pass once you name the licence.
+1. **The models are registered as proprietary, AI-generated, and held at "review".** Joel chose the licence id
+   (`LicenseRef-PFS-Proprietary`) on 2026-11-24. The six models now have sidecars under `Q:\PFS-Media\source` and
+   are in the media index. The rest of the licence block was filled by the agent:
+   - `origin: self` with `ai_involvement: generated` (an agent wrote the generator scripts; no human modelled
+     anything). Bellwrought's script-built models were filed as `assisted`; this is the stricter reading.
+   - `status: review`, because the library's rule is that an AI-generated asset is not "released" until a human
+     authorship pass is recorded (`Q:\PFS-Media\LICENSING.md` section 6). **That rule and "agents script everything"
+     pull against each other for anything that ships.** It is yours to settle before Early Access.
+   - `commercial_use: true`, `redistributable: false`, `nft_or_ai_training_restricted: true`, as Bellwrought's.
+   Cost if wrong: edit `LICENSE` in `tools/blender/register_art.py` and run `pwsh tools/art.ps1 register`.
 2. **The Scuttler is a little wider than its capsule.** After the polish pass, variant a is 0.30 m wide against
    a 0.26 m capsule, so its hands can dip about 2 cm into a crate or wall it stands against. (It was 0.37 m.)
    Variants b and c, not in the game, reach further with ears and pincers. The collider was not changed, because
@@ -91,6 +97,25 @@ Reverse any of them.
 29. The wake check now reads a band 6 m wide astern (0.082 measured over four runs, 0.024 with the wake
     deliberately broken, limit 0.05). Cost if wrong: one number.
 
+## Registration (2026-11-24, after Joel chose the licence)
+
+30. Sidecars are written by `tools/blender/register_art.py` straight against the library's schema, because
+    `pfs asset new` cannot place these ids and `pfs asset validate` and `export` do not exist in the installed
+    `pfs`. The index was rebuilt with `pfs asset index` (1,207 to 1,213 assets). Cost if wrong: six JSON files.
+31. Ids are `shipfaced.prop.crate`, `shipfaced.prop.bucket`, `shipfaced.creature.scuttler` and
+    `shipfaced.sky.cloud.1` to `.3`. The library says ids are permanent. Clouds are filed as `prop` under
+    `source/environments/sky/` because the schema has no sky kind. Cost if wrong: deprecate and re-file.
+32. Each sidecar's export path points into this repo (`C:/PFS/projects/shipfaced/...`), not a pack, and its Unity
+    block is empty, because the schema's Unity block only describes studio packages. Cost if wrong: move the
+    models into a pack.
+33. No thumbnails and no vault registry notes were made. The sidecars name a registry note path because the
+    schema requires one; the notes do not exist. Cost if wrong: two small follow-ups.
+34. The six `.blend` copies the agent had parked in `source/_intake/shipfaced_art` were deleted after the new ones
+    were written to their proper folders. They were the agent's own build outputs. Cost if wrong: none; a build
+    rewrites them.
+35. A sidecar's version goes up only when the `.glb` changes, because a `.blend` is not byte-stable between
+    builds. Cost if wrong: one line.
+
 ## Not fixed, on purpose (small things the reviewer found)
 
 - The jaw and arms are set to absolute angles. Safe only while models arrive with no turned parts, which the
@@ -110,4 +135,9 @@ Reverse any of them.
   every M1 run on record. Not reproduced, cause unknown; it could be the heavier picture or a hiccup on the PC.
   Worth watching before the art look goes to players.
 - `scuttler.glb` is not byte-for-byte the same from one Blender build to the next (the other models are), so it
-  shows as changed in git after every `art.ps1 build`. The model itself is the same. Not investigated.
+  shows as changed in git after every `art.ps1 build`, and re-registering then raises its version. Only the order
+  of triangles in its smooth parts differs; the shape is the same. Forcing fixed triangulation did not cure it.
+  Rebuild it only when its script changes.
+- `pwsh tools/art.ps1 register` failed in the agent's sandboxed PowerShell with "No module named jsonschema"
+  although the module is installed for that Python; the same script ran from Git Bash. Whether it runs from
+  Joel's own PowerShell was not checked.

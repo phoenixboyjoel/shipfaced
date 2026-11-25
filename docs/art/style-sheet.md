@@ -63,6 +63,8 @@ The calls the agent made while building this are in `docs/superpowers/plans/2026
    crab) stay in the script and on `docs/art/review/scuttler_variants.png` for reference; the game does not use them.
 2. **Is this the look.** Compare `before-*.png` with `after-*.png` in `docs/art/review/`. The "before" pictures
    were taken with `-greybox` on this branch, so their shadows are a little softer than the playtest build's.
-3. **Licence for scripted models.** The media library needs a licence id on every registered asset, and that is
-   the owner's call. Until then the `.blend` files wait in `Q:\PFS-Media\source\_intake\shipfaced_art` and nothing is
-   registered.
+3. **Licence for scripted models.** Decided by Joel on 2026-11-24: `LicenseRef-PFS-Proprietary`. The six models
+   are registered in the media library at status "review".
+4. **Still open: the human-authorship rule.** The library holds AI-generated assets at "review" until a human
+   pass is recorded. Every model here is script-generated with no human pass. That has to be settled before
+   anything ships.

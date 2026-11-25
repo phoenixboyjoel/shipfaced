@@ -1,0 +1,220 @@
+"""Files Shipfaced's scripted models in the studio media library: one *.asset.json sidecar beside each .blend under
+Q:\\PFS-Media\\source, written from tools/blender/models.json and the built files, and checked against the library's
+schema (Q:\\PFS-Media\\index\\schemas\\asset.schema.json). Plain Python, run by `pwsh tools/art.ps1 register` after a
+build. It does not touch the library's index: run `pfs asset index` for that.
+
+Re-running keeps each sidecar's uuid, created date and version; the version's patch number goes up when the .blend
+changed. The licence facts are the owner's (see LICENSE below); do not change them here without asking him.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import sys
+import uuid
+
+try:
+    import blake3
+    import jsonschema
+except ImportError as missing:
+    raise SystemExit("register_art.py needs the blake3 and jsonschema modules in this Python (%s): "
+                     "python -m pip install blake3 jsonschema" % missing)
+
+# Joel chose the licence id on 2026-11-24 ("PFS proprietary"). The models are made by generator scripts an AI agent
+# wrote, with no human modelling pass, so they are filed as AI-generated and held at status "review": the library's
+# rule is that such an asset is not "released" until a human-authorship pass is recorded (LICENSING.md section 6).
+LICENSE = {
+    "spdx": "LicenseRef-PFS-Proprietary",
+    "origin": "self",
+    "source_url": None,
+    "acquired": "2026-11-24",
+    "order_ref": None,
+    "seat_bound": False,
+    "commercial_use": True,
+    "modification_allowed": True,
+    "redistributable": False,
+    "attribution_required": False,
+    "attribution_text": None,
+    "engine_restrictions": [],
+    "nft_or_ai_training_restricted": True,
+    "ai_involvement": "generated",
+    "evidence": [],
+    "reviewed_by": "pfs",
+    "reviewed_on": "2026-11-24",
+}
+
+# What a person searching the library should read about each model.
+ABOUT = {
+    "crate": dict(name="Shipfaced Cargo Crate", subkind="prop", pivot="center", script="props.py",
+                  summary="Chunky 0.6 m cargo crate for Shipfaced: slatted two-tone sides, darker frame, diagonal braces with iron nails.",
+                  tags=["model", "prop", "stylized-low-poly", "lowpoly", "crate", "wood", "container", "shipfaced"]),
+    "bucket": dict(name="Shipfaced Bailing Bucket", subkind="prop", pivot="center", script="props.py",
+                   summary="Open green pail for Shipfaced, 0.30 m across and 0.25 m tall: tapered, dark inside, iron band, two rope lugs.",
+                   tags=["model", "prop", "stylized-low-poly", "lowpoly", "bucket", "tool", "shipfaced"]),
+    "scuttler": dict(name="Shipfaced Scuttler", subkind="creature", pivot="center", script="scuttler.py",
+                     summary="Shipfaced's mascot saboteur (variant a, the bean): purple pear body, googly eyes, underbite, rigid parts moved by code.",
+                     tags=["model", "creature", "stylized-low-poly", "lowpoly", "mascot", "rigid-parts", "shipfaced"]),
+    "cloud_1": dict(name="Shipfaced Cloud 1", subkind="prop", pivot="base-center", script="sky.py",
+                    summary="Faceted low-poly cloud for Shipfaced's sky, flat underneath, shading painted on by face direction; drawn unlit.",
+                    tags=["model", "prop", "stylized-low-poly", "lowpoly", "cloud", "sky", "shipfaced"]),
+}
+for n in (2, 3):
+    ABOUT["cloud_%d" % n] = dict(ABOUT["cloud_1"], name="Shipfaced Cloud %d" % n)
+
+
+def b3(path):
+    h = blake3.blake3()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return "blake3:" + h.hexdigest()
+
+
+def unity_guid(meta_path):
+    if not os.path.isfile(meta_path):
+        return None
+    for line in open(meta_path, encoding="utf-8"):
+        if line.startswith("guid:"):
+            return line.split(":", 1)[1].strip()
+    return None
+
+
+def sidecar_for(name, built, repo, media, today):
+    about = ABOUT[name]
+    folder = built["folder"]
+    blend_rel = "source/%s/%s" % (folder, built["blend"])
+    blend = os.path.join(media, *blend_rel.split("/"))
+    glb = os.path.join(repo, "game", "Assets", "Shipfaced", "Resources", "Models", name + ".glb")
+    for needed in (blend, glb):
+        if not os.path.isfile(needed):
+            raise SystemExit("missing %s: run `pwsh tools/art.ps1 build` first" % needed)
+    path = os.path.join(media, "source", *folder.split("/"), "shipfaced_%s.asset.json" % name)
+    old = json.load(open(path, encoding="utf-8")) if os.path.isfile(path) else None
+
+    source_hash, glb_hash = b3(blend), b3(glb)
+    version, created, updated = "0.1.0", today, today
+    ident = str(uuid.uuid4())
+    if old is not None:
+        ident, created, version, updated = old["uuid"], old["created"], old["version"], old["updated"]
+        if old["hashes"]["glb_blake3"] != glb_hash:   # the .glb is what the game gets; a .blend is not byte-stable
+            major, minor, patch = (int(x) for x in version.split("."))
+            version, updated = "%d.%d.%d" % (major, minor, patch + 1), today
+
+    script = "tools/blender/assets/" + about["script"]
+    exported_at = datetime.datetime.fromtimestamp(os.path.getmtime(glb), datetime.timezone.utc).replace(microsecond=0).isoformat()
+    guid = unity_guid(glb + ".meta")
+    license_block = dict(LICENSE)
+    license_block["origin_detail"] = (
+        "Generated in-house for Shipfaced by a deterministic Blender Python script (%s in the shipfaced repo, on the "
+        "shared kit tools/blender/sf_kit); no external asset, reference image or generative mesh model was used. "
+        "Licence id chosen by the owner, Joel Z, on 2026-11-24." % script)
+    license_block["ai_detail"] = (
+        "The generator script was written by Claude Code (model claude-fable-5-2) on 2026-11-24 from the owner's brief "
+        "(bright chunky low-poly in the family of How to Fish and R.E.P.O.; docs/art/style-sheet.md) and run in "
+        "%s. The build is seeded and repeatable; the script is the prompt. No human authorship pass has been recorded, "
+        "so this asset stays at status review." % built["blender"])
+    return path, {
+        "$schema": "https://pfs.local/schemas/asset.v1.json",
+        "schema_version": "1.0.0",
+        "id": built["library_id"],
+        "uuid": ident,
+        "slug": "sm_shipfaced_" + name,
+        "name": about["name"],
+        "summary": about["summary"],
+        "kind": "model",
+        "subkind": about["subkind"],
+        "status": "review",
+        "version": version,
+        "pack": None,
+        "created": created,
+        "updated": updated,
+        "author": "pfs",
+        "tags": about["tags"],
+        "reuse": ["none"],
+        "style": {"family": "stylized-low-poly", "palette": "sf_palette", "target_texel_density_px_per_m": 256},
+        "source": {
+            "dcc": "blender",
+            "dcc_version": built["blender"],
+            "path": blend_rel,
+            "collection": name,
+            "content_hash": source_hash,
+        },
+        "geometry": {
+            "tris": built["tris"],
+            "verts": built["verts"],
+            "uv_sets": 1,
+            "lightmap_uv": False,
+            "bounds_m": built["bounds_m"],
+            "pivot": about["pivot"],
+            "up_axis": "Y",
+            "front_axis": "+Z",
+            "units": "meters",
+            "triangulated": True,
+            "lod_strategy": "none",
+            "collision": {"type": "none", "objects": []},
+            "rig": None,
+        },
+        "textures": None,
+        "exports": {
+            "gltf": {
+                "path": glb.replace("\\", "/"),
+                "hash": glb_hash,
+                "exported_with": "Blender %s / io_scene_gltf2" % built["blender"],
+                "exported_at": exported_at,
+            },
+            "unity": None,
+            "godot": None,
+            "roblox": None,
+        },
+        "license": license_block,
+        "thumbnails": {"hero": None, "wire": None, "turntable": None},
+        "hashes": {"source_blake3": source_hash, "glb_blake3": glb_hash, "phash_hero": None, "geom_fingerprint": None},
+        "relations": {"depends_on": [], "variant_of": None, "deprecated_by": None, "replaces": []},
+        "last_verified": today,
+        "verify_every": "180d",
+        "vault_note": "50-Registry/assets/%s.md" % built["library_id"],
+        "notes": (
+            "Project asset for Shipfaced, not in a pack: the .glb lives in the game repo and is imported there by glTFast"
+            "%s. The .blend is a build output of the generator script and is rewritten by `tools/art.ps1 build`; the "
+            "script is the real source. Colour is palette UVs only (game/Assets/Shipfaced/Art/sf_palette.png); the .glb "
+            "carries no materials, textures, colliders, rig or animation. The game draws it under a code-built collider. "
+            "Parts: %s. Review sheet: docs/art/review/%s.png in the repo. No thumbnail in the library index yet."
+            % ((" (Unity guid %s)" % guid) if guid else "", ", ".join(built["parts"]), name)),
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", required=True)
+    ap.add_argument("--media", required=True)
+    args = ap.parse_args()
+    here = os.path.dirname(os.path.abspath(__file__))
+    manifest = json.load(open(os.path.join(here, "models.json"), encoding="utf-8"))
+    schema = json.load(open(os.path.join(args.media, "index", "schemas", "asset.schema.json"), encoding="utf-8"))
+    checker = jsonschema.validators.validator_for(schema)(schema, format_checker=jsonschema.FormatChecker())
+    today = datetime.date.today().isoformat()
+
+    failed = 0
+    for name in sorted(manifest):
+        if name not in ABOUT:
+            print("SF_REGISTER %s FAIL no entry in ABOUT" % name)
+            failed += 1
+            continue
+        path, sidecar = sidecar_for(name, manifest[name], args.repo, args.media, today)
+        errors = sorted(checker.iter_errors(sidecar), key=lambda e: list(e.path))
+        if errors:
+            failed += 1
+            for e in errors:
+                print("SF_REGISTER %s FAIL %s: %s" % (name, "/".join(str(p) for p in e.path), e.message))
+            continue
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(sidecar, f, indent=2)
+            f.write("\n")
+        print("SF_REGISTER %s ok %s v%s -> %s" % (name, sidecar["id"], sidecar["version"], path))
+    print("SF_REGISTER_RESULT ok=%d failed=%d" % (len(manifest) - failed, failed))
+    return failed == 0
+
+
+if __name__ == "__main__":
+    sys.exit(0 if main() else 1)

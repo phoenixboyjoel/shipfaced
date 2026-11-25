@@ -3,22 +3,31 @@
 #   pwsh tools/art.ps1 build [-Only crate,bucket]   validate, export .glb, save .blend, render the review sheet
 #   pwsh tools/art.ps1 validate [-Only name]        validate only, nothing written
 #   pwsh tools/art.ps1 selftest                     prove each validator rule catches a model built to break it
+#   pwsh tools/art.ps1 register                     write or update each model's sidecar in the media library
+#                                                   (run after build; then run 'pfs asset index' to rebuild the index)
 #
 # Outputs of build:
 #   game/Assets/Shipfaced/Resources/Models/<name>.glb   what the game loads
 #   game/Assets/Shipfaced/Art/sf_palette.png            the one palette texture
 #   docs/art/review/<name>.png                          the sheet a person judges the model from
-#   <BlendDir>/shipfaced_<name>.blend                   to open in Blender; never read by the game or the build
+#   <Media>/source/<kind>/shipfaced_<name>/*.blend      to open in Blender; never read by the game or the build
+#   tools/blender/models.json                           what was built (triangles, size, parts), for the sidecars
 # Run in the foreground, one at a time. Passes only if the last line says failed=0.
 param(
-    [Parameter(Position = 0)][ValidateSet('build', 'validate', 'selftest')][string]$Verb = 'build',
+    [Parameter(Position = 0)][ValidateSet('build', 'validate', 'selftest', 'register')][string]$Verb = 'build',
     [string[]]$Only = @(),
     [string]$Blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe',
-    # .blend files never live on C: (studio rule). Unregistered, so they wait in the media intake folder.
-    [string]$BlendDir = 'Q:\PFS-Media\source\_intake\shipfaced_art'
+    # .blend files never live on C: (studio rule): they go into the media library's source tree, beside their sidecars.
+    [string]$Media = 'Q:\PFS-Media'
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
+if ($Verb -eq 'register') {
+    # Plain Python, not Blender: reads models.json and the built files, writes sidecars, checks them against the schema.
+    & python (Join-Path $repo 'tools\blender\register_art.py') --repo $repo --media $Media
+    if ($LASTEXITCODE -ne 0) { Write-Host 'ART FAIL'; exit 1 }
+    Write-Host 'ART PASS'; exit 0
+}
 if (-not (Test-Path $Blender)) { throw "Blender not found at $Blender (pass -Blender)" }
 
 $script = Join-Path $repo 'tools\blender\build_art.py'
@@ -27,7 +36,7 @@ if ($Only.Count -gt 0) { $argv += @('--only', ($Only -join ',')) }
 if ($Verb -eq 'build') {
     $argv += @(
         '--glb', (Join-Path $repo 'game\Assets\Shipfaced\Resources\Models'),
-        '--blend', $BlendDir,
+        '--media', (Join-Path $Media 'source'),
         '--review', (Join-Path $repo 'docs\art\review'),
         '--palette', (Join-Path $repo 'game\Assets\Shipfaced\Art\sf_palette.png')
     )

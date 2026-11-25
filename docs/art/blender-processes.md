@@ -8,6 +8,7 @@ pwsh tools/art.ps1 build [-Only crate,bucket]   # validate, export .glb, save .b
 pwsh tools/art.ps1 validate                     # checks only
 pwsh tools/art.ps1 selftest                     # proves each validator rule can fail
 pwsh tools/unity.ps1 setup                      # after a build: imports the models and the palette
+pwsh tools/art.ps1 register                     # writes each model's sidecar in Q:\PFS-Media (needs blake3, jsonschema)
 ```
 
 A model is done when `art.ps1 build` says `failed=0`, its sheet has been looked at, and the `art-slice` scenario
@@ -30,7 +31,7 @@ passes with it in the game.
 | B10 | Threat creatures | shark, kraken tentacle, pirate boat and crew | M3 | Not started |
 | B11 | Loot, cargo, shop goods | prop variants | M2 | Not started |
 | B12 | Marketing renders | Steam capsule and key art from the same models | M4 | Not started |
-| B13 | Registration | sidecars and the media index | Every process | Blocked on a licence decision |
+| B13 | Registration | sidecars and the media index | Every process | Working: `pwsh tools/art.ps1 register`, then `pfs asset index` |
 
 ## What each later process must respect
 
@@ -59,3 +60,5 @@ passes with it in the game.
 5. `pwsh tools/unity.ps1 setup`, then attach it with `ArtLibrary.Attach` at the place the primitive is built, and
    switch the primitive's renderer off.
 6. Extend `Game/Scenarios/ArtScenarios.cs`, build, and run `art-slice` with and without `-Greybox`.
+7. Give it a library folder in `MODELS` and an entry in `ABOUT` in `tools/blender/register_art.py`, run
+   `pwsh tools/art.ps1 register`, then `pfs asset index`. Commit the `.glb` you registered: the sidecar holds its hash.
