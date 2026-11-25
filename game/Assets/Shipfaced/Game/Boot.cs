@@ -28,6 +28,7 @@ namespace Shipfaced.Game
         RunScenarios runScenarios;
         SteamScenarios steamScenarios;
         ArtScenarios artScenarios;
+        TavernScenarios tavernScenarios;
 
         PlayerSync players;
         PropSync props;
@@ -61,6 +62,7 @@ namespace Shipfaced.Game
             RunScenarios.Register(() => runScenarios);
             SteamScenarios.Register(() => steamScenarios);
             ArtScenarios.Register(() => artScenarios);
+            TavernScenarios.Register(() => tavernScenarios);
             AutoTest.Register("boot", "boot", BootScenario);
 
             string scene = AutoTest.SceneToBuild(DinghyScenarios.Scene);
@@ -141,8 +143,19 @@ namespace Shipfaced.Game
             props = net.AddComponent<PropSync>();
             floaters = net.AddComponent<FloaterSync>();
             players = net.AddComponent<PlayerSync>();
+            net.AddComponent<LookSync>();
             if (withSea) fixes = net.AddComponent<FixSync>();
             if (withSea) net.AddComponent<BailSync>();
+        }
+
+        // What this window asks the host for on joining: its saved look (a colour of -1 is sent as 255, "first free").
+        static void WantSavedLook()
+        {
+            LookSync.Instance.Wanted = new Shipfaced.Sim.Look
+            {
+                Colour = GameSettings.LookColour < 0 ? (byte)255 : (byte)GameSettings.LookColour,
+                Hat = (byte)GameSettings.LookHat,
+            };
         }
 
         void BuildPlayer(OceanRig ocean, Vector3 at)
@@ -190,6 +203,7 @@ namespace Shipfaced.Game
             DinghyBuilder.Build();
 
             BuildNet(true);
+            WantSavedLook();
             var ocean = new GameObject("Ocean").AddComponent<OceanRig>();
             BuildPlayer(ocean, Dinghy.Spawn);
             Look.Grade(rig.Camera);
@@ -231,6 +245,7 @@ namespace Shipfaced.Game
             runScenarios = new RunScenarios(fixScenarios, player, carry, session, players, props, crates, crateSpawns, run, menu, hud, payout, crew);
             steamScenarios = new SteamScenarios(session, player, props, crates, run, menu, hud);
             artScenarios = new ArtScenarios(session, player, ocean, crates);
+            tavernScenarios = new TavernScenarios(session, player);
         }
 
         // ---- netlab ------------------------------------------------------------------------
@@ -257,6 +272,7 @@ namespace Shipfaced.Game
             Box("WallW", new Vector3(-7f, 0f, -7f), new Vector3(-6.8f, 1.2f, 7f), rail);
 
             BuildNet(false);
+            WantSavedLook();
             bool isHost = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-host") >= 0;
             BuildPlayer(null, isHost ? new Vector3(3.5f, 0f, -4f) : new Vector3(0f, 0f, -3f));
             player.LookAt(new Vector3(-1f, 0.5f, 1f));

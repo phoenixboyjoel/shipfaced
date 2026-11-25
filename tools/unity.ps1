@@ -82,6 +82,7 @@ $AllScenarios = @(
     @{ N = 'scuttler-loop'; M = 'pair'; A = @{ LagMs = 100; HostArgs = '-greybox' }; L = 'scuttler-loop host -greybox' }
     @{ N = 'art-slice'; M = 'selftest' }
     @{ N = 'art-slice'; M = 'selftest'; A = @{ ExtraArgs = '-greybox' }; L = 'art-slice -greybox' }
+    @{ N = 'looks'; M = 'pair' }
 )
 
 $EditorTimeoutMs = 15 * 60 * 1000

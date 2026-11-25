@@ -25,6 +25,16 @@ namespace Shipfaced.Net
     // While Swimming, Pos and Hand are in ocean space (SeaPose.ToOcean), so the swimmer rides the sea in every window.
     public struct PlayerStateMsg : IBroadcast { public int Id; public Vector3 Pos; public float Yaw; public Vector3 Hand; public int HeldProp; public bool Swimming; }
 
+    // ---- looks (LookSync) ----
+
+    // Client to host, reliable: the look this player asks for. Colour 255 (or any value past Looks.Colours) means "give me the
+    // first free one". The host settles it; the sender is the session's sender id, never a field here.
+    public struct LookRequestMsg : IBroadcast { public byte Colour, Hat; }
+
+    // Host to all, reliable: the whole look table, three arrays of one length (player id, colour, hat). A window that
+    // receives one with arrays of different lengths, or longer than LookSync.MaxEntries, ignores it.
+    public struct LooksMsg : IBroadcast { public int[] Ids; public byte[] Colours, Hats; }
+
     // ---- props (PropSync) ----
 
     // Host to all at 30 Hz, one per prop. Seq drops out-of-order arrivals. Holder is -1 when free.

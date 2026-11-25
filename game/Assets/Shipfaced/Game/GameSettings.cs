@@ -10,6 +10,7 @@ namespace Shipfaced.Game
         public static float SloshExaggeration = 2f;
         public static float Fov = 75f;
         public static bool CameraShake = true;       // no shake source exists yet (jolts come with later tasks)
+        public static int LookColour = -1, LookHat = 0;   // the look this window asks for; -1: no saved colour, take the first free one
 
         const string Prefix = "shipfaced.";
 
@@ -19,6 +20,8 @@ namespace Shipfaced.Game
             SloshExaggeration = Mathf.Max(0f, PlayerPrefs.GetFloat(Prefix + "slosh", 2f));
             Fov = Mathf.Clamp(PlayerPrefs.GetFloat(Prefix + "fov", 75f), 50f, 110f);
             CameraShake = PlayerPrefs.GetInt(Prefix + "cameraShake", 1) != 0;
+            LookColour = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "lookColour", -1), -1, Shipfaced.Sim.Looks.Colours - 1);
+            LookHat = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "lookHat", 0), 0, Shipfaced.Sim.Looks.Hats - 1);
         }
 
         public static void Save()
@@ -27,6 +30,8 @@ namespace Shipfaced.Game
             PlayerPrefs.SetFloat(Prefix + "slosh", SloshExaggeration);
             PlayerPrefs.SetFloat(Prefix + "fov", Fov);
             PlayerPrefs.SetInt(Prefix + "cameraShake", CameraShake ? 1 : 0);
+            PlayerPrefs.SetInt(Prefix + "lookColour", LookColour);
+            PlayerPrefs.SetInt(Prefix + "lookHat", LookHat);
             PlayerPrefs.Save();
         }
     }
