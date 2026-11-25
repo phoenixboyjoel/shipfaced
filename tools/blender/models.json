@@ -83,12 +83,12 @@
     "library_id": "shipfaced.hat.bandana",
     "folder": "props/shipfaced_hats",
     "blend": "shipfaced_hat_bandana.blend",
-    "tris": 290,
-    "verts": 163,
+    "tris": 264,
+    "verts": 140,
     "bounds_m": [
-      0.414,
-      0.235,
-      0.482
+      0.5482,
+      0.231,
+      0.4809
     ],
     "parts": [
       "Body"
@@ -147,12 +147,12 @@
     "library_id": "shipfaced.hat.tricorn",
     "folder": "props/shipfaced_hats",
     "blend": "shipfaced_hat_tricorn.blend",
-    "tris": 300,
-    "verts": 192,
+    "tris": 208,
+    "verts": 122,
     "bounds_m": [
-      0.4644,
-      0.2426,
-      0.4969
+      0.8181,
+      0.2461,
+      0.6534
     ],
     "parts": [
       "Body"

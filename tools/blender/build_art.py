@@ -33,7 +33,7 @@ MODELS = {
     "sailor": (sailor.build, sailor.SPEC, True, "characters/shipfaced_sailor"),
 }
 for _hat in hats.ORDER:
-    MODELS["hat_" + _hat] = (hats.BUILDERS[_hat], hats.SPEC, True, "props/shipfaced_hats")
+    MODELS["hat_" + _hat] = (hats.BUILDERS[_hat], hats.SPECS.get(_hat, hats.SPEC), True, "props/shipfaced_hats")
 # Render-only sheets, a row per variant, for the owner to pick from: sheet name -> the module with VARIANTS and SPEC.
 VARIANT_SHEETS = {"scuttler_variants": scuttler, "sailor_variants": sailor}
 MANIFEST = os.path.join(HERE, "models.json")

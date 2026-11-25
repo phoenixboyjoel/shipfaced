@@ -18,6 +18,11 @@ from sf_kit import shapes
 
 ROOM = (0.19, 0.22)
 SPEC = dict(budget=300, size=(0.5, 0.5, 0.4), centre="base", parts=["Body"])
+# The tricorn's three-sided brim cannot hold the head inside 0.5 m: a triangle round a 0.19 m head with its point
+# forward is about 0.75 m across, and its bounds sit forward of the head.
+TRICORN = dict(SPEC, size=(0.84, 0.67, 0.4), centre_slack=0.1)
+# The bandana's tails must reach past the cloth's 0.45 m width to be seen from the front.
+BANDANA = dict(SPEC, size=(0.6, 0.5, 0.4))
 ORDER = ["bandana", "tricorn", "cap", "pot", "bucket"]   # hat number 1 to 5
 
 
@@ -33,56 +38,69 @@ def _bar(part, a, b, thick, swatch):
 
 
 def bandana():
-    """A pirate's head scarf in the player's colour with pale spots, knotted at the back with two short tails flying."""
+    """A pirate's head scarf in the player's colour: a close skullcap with a rolled band across the forehead and a
+    pale stripe above it, knotted at the back, two long tails flaring out sideways past the cloth so they show from the front.
+    Wider than the cap (BANDANA) for those tails."""
     root = shapes.root("hat_bandana", "shipfaced.hat.bandana")
     p = shapes.Part("Body", smooth=True)
-    rx, ry, rz, fwd = 0.207, 0.222, 0.235, -0.02
-    p.ball((rx, ry, rz), at=(0, fwd, 0), swatch="crew_0", u=12, v=8)
-    p.cut_below(0.0, "crew_0")
-    for az, el in ((-90, 35), (-40, 62), (-140, 62), (0, 25), (180, 25)):
-        a, e = math.radians(az), math.radians(el)
-        n = Vector((math.cos(e) * math.cos(a) / rx, math.cos(e) * math.sin(a) / ry, math.sin(e) / rz))
-        at = Vector((rx * math.cos(e) * math.cos(a), ry * math.cos(e) * math.sin(a) + fwd, rz * math.sin(e)))
-        p.ico((0.026, 0.026, 0.009), at=at, rot=_rot_to(n), swatch="canvas", detail=1)
-    p.ball((0.055, 0.042, 0.048), at=(0, 0.198, 0.07), swatch="crew_0", u=8, v=4)
+    p.lathe([
+        (0.0, 0.0, "crew_0"),
+        (0.214, 0.0, "crew_0"),      # the rolled band round the brow
+        (0.224, 0.022, "crew_0"),
+        (0.214, 0.046, "canvas"),    # a pale stripe
+        (0.208, 0.062, "crew_0"),    # the cloth over the crown: broad shoulders, a flat top
+        (0.2, 0.12, "crew_0"),
+        (0.178, 0.172, "crew_0"),
+        (0.135, 0.208, "crew_0"),
+        (0.07, 0.226, "crew_0"),
+        (0.0, 0.231, "crew_0"),
+    ], sides=12)
+    knot = Vector((0, 0.205, 0.06))
+    p.ball((0.05, 0.04, 0.045), at=knot, swatch="crew_0", u=8, v=4)
     for side in (-1, 1):
-        p.box((0.065, 0.012, 0.11), at=(side * 0.12, 0.17, 0.05), rot=(0.75, 0, side * 1.2), swatch="crew_0", taper=0.5)
+        tip = Vector((side * 0.272, 0.245, 0.058))
+        d = tip - knot
+        p.box((0.012, 0.05, d.length), at=(knot + tip) * 0.5, rot=_rot_to(d), swatch="crew_0", taper=2.0)
     p.finish(root)
     return root
 
 
 def tricorn():
-    """A dark felt three-cornered hat, one corner forward, its band, top trim and cockade in the player's colour."""
+    """A dark felt three-cornered hat: a low round crown and a wide brim folded up on three sides into solid flaps,
+    one point forward, the flaps' top edges trimmed and a cockade on the front-left flap in the player's colour.
+    Wider than the other hats (TRICORN), because a triangle that holds the head is that wide."""
     root = shapes.root("hat_tricorn", "shipfaced.hat.tricorn")
-    p = shapes.Part("Body", seed=31, wonk_deg=0.6)
-    p.cyl(0.2, 0.16, at=(0, 0, 0.08), swatch="felt", sides=10, top=0.168)              # the crown
-    p.ball((0.168, 0.168, 0.08), at=(0, 0, 0.16), swatch="felt", u=10, v=4)
-    p.cyl(0.182, 0.03, at=(0, 0, 0.13), swatch="crew_0", sides=10, top=0.176, caps=False)  # its band
-    # The brim turned up into three walls, each bowed a little and dipping in the middle so the corners curl up,
-    # one corner pointing forward (-y), trimmed along the top in the player's colour. Shifted back a touch so the
-    # bounds stay centred on the crown.
-    corner_r, mid_r, height, lean, curl = 0.232, 0.204, 0.11, math.radians(16), math.radians(15)
-    back = Vector((0, 0.012, 0))
-    corners = [Vector((corner_r * math.cos(math.radians(a)), corner_r * math.sin(math.radians(a)), 0)) + back
-               for a in (-90, 30, 150)]
+    p = shapes.Part("Body", seed=31, wonk_deg=0.0)
+    p.lathe([
+        (0.0, 0.0, "felt"),
+        (0.2, 0.0, "felt"),          # the crown, low and round
+        (0.19, 0.13, "felt"),
+        (0.165, 0.192, "felt"),
+        (0.1, 0.232, "felt"),
+        (0.0, 0.24, "felt"),
+    ], sides=12)
+    # The flaps stand on the brim's three edges, leaning out. The head sits nearer the back edge than the front
+    # point, as on a real tricorn; each flap's outer face clears the crown.
+    height, thick, lean, overrun = 0.14, 0.03, math.radians(24), 0.03
+    corners = [Vector((0.0, -0.325, 0.0)), Vector((0.33, 0.188, 0.0)), Vector((-0.33, 0.188, 0.0))]
     cockade = None
     for i in range(3):
         a, b = corners[i], corners[(i + 1) % 3]
-        normal = math.radians(-30 + 120 * i)
-        mid = Vector((mid_r * math.cos(normal), mid_r * math.sin(normal), 0)) + back
-        for start, end, tilt in ((a, mid, curl), (mid, b, -curl)):
-            d = end - start
-            rot = (lean, tilt, math.atan2(d.y, d.x))
-            turn = Euler(rot, "XYZ").to_matrix()
-            centre = (start + end) * 0.5 + Vector((0, 0, 0.004 + height * 0.5 + d.length * 0.5 * math.sin(curl)))
-            p.box((d.length + 0.016, 0.022, height), at=centre, rot=rot, swatch="felt")
-            p.box((d.length + 0.022, 0.03, 0.02), at=centre + turn @ Vector((0, 0, height * 0.5)), rot=rot,
-                  swatch="crew_0")
-            if i == 2 and end is b:     # the front-left wall, near the front corner
-                cockade = (centre + turn @ Vector((0.02, -0.011, 0.0)), turn @ Vector((0, -1, 0)))
+        d = b - a
+        yaw = math.atan2(d.y, d.x)
+        rot = (lean, 0.0, yaw)
+        turn = Euler(rot, "XYZ").to_matrix()
+        outward = Vector((math.sin(yaw), -math.cos(yaw), 0.0))
+        centre = (a + b) * 0.5 + outward * (math.sin(lean) * height * 0.5) + Vector((0, 0, math.cos(lean) * height * 0.5))
+        length = d.length + 2 * overrun
+        p.box((length, thick, height), at=centre, rot=rot, swatch="felt")
+        p.box((length, thick + 0.008, 0.026), at=centre + turn @ Vector((0, 0, height * 0.5 - 0.012)), rot=rot,
+              swatch="crew_0")
+        if i == 2:                   # the front-left flap, near the front point
+            cockade = (centre + turn @ Vector((length * 0.5 - 0.1, -thick * 0.5, -0.005)), turn @ Vector((0, -1, 0)))
     at, out = cockade
-    p.ico((0.042, 0.042, 0.014), at=at + out * 0.006, rot=_rot_to(out), swatch="crew_0", detail=1)
-    p.ico((0.015, 0.015, 0.008), at=at + out * 0.018, rot=_rot_to(out), swatch="canvas", detail=1)
+    p.ico((0.045, 0.045, 0.014), at=at + out * 0.006, rot=_rot_to(out), swatch="crew_0", detail=1)
+    p.ico((0.016, 0.016, 0.008), at=at + out * 0.018, rot=_rot_to(out), swatch="canvas", detail=1)
     p.finish(root)
     return root
 
@@ -159,4 +177,5 @@ def bucket():
     return root
 
 
+SPECS = {"bandana": BANDANA, "tricorn": TRICORN}   # any hat not named here uses SPEC
 BUILDERS = {"bandana": bandana, "tricorn": tricorn, "cap": cap, "pot": pot, "bucket": bucket}
