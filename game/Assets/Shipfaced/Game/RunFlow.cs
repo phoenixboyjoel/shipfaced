@@ -92,9 +92,6 @@ namespace Shipfaced.Game
         internal SteamLobby Lobby;
         internal PlayerSync Players;
 
-        // How many departures this window has answered by dropping what it held (scenarios: handsEmptyAtSea).
-        internal int DepartDrops { get; private set; }
-
         // The board's state as the host last sent it; the host's own state on the host.
         public SignOnState Sign => Session.IsHost ? signOn.State : shownSign;
         // The seconds left on the board's clock (real seconds), counted down locally between host updates.
@@ -114,7 +111,9 @@ namespace Shipfaced.Game
         ComeTo comeTo;
         int comePlace;
         float blackSince;
-        bool wasInSession;
+        // This window has yet to go ashore in the current session: set at launch and whenever a session ends, cleared on
+        // the first frame in a session the clock reads Dock and nobody is departing (not just the frame it arrived).
+        bool arrivalDue = true;
         bool settingsOpen, payoutSent;
         float sunkSeenAt = -1f;
         string notice = "";
@@ -398,7 +397,6 @@ namespace Shipfaced.Game
                 Carry.UseHeld = false;
                 Carry.Drop();
             }
-            DepartDrops++;
             int place = Array.IndexOf(m.Ids, Session.LocalId);
             comePlace = place >= 0 ? place : m.Ids.Length;
             comeTo = ComeTo.FadingOut;
@@ -434,11 +432,16 @@ namespace Shipfaced.Game
         // departure's fade and coming to.
         void UpdateWindow()
         {
-            bool inSession = Session.InSession;
-            bool arrived = inSession && !wasInSession;
-            wasInSession = inSession;
-            if (!inSession) return;
-            if (arrived && Sim.Clock.Phase == VoyagePhase.Dock && !Departing && Tavern.Instance != null) Tavern.Instance.GoAshore();
+            if (!Session.InSession)
+            {
+                arrivalDue = true;
+                return;
+            }
+            if (arrivalDue && Sim.Clock.Phase == VoyagePhase.Dock && !Departing && Tavern.Instance != null)
+            {
+                Tavern.Instance.GoAshore();
+                arrivalDue = false;
+            }
             if (!Session.IsHost && Departing && Sim.Clock.Phase != VoyagePhase.Dock) Departing = false;
             if (shownSign == SignOnState.LastCall || shownSign == SignOnState.Countdown) shownLeft = Mathf.Max(0f, shownLeft - Time.unscaledDeltaTime);
 
@@ -481,6 +484,7 @@ namespace Shipfaced.Game
             shownLeft = 0f;
             Departing = false;
             comeTo = ComeTo.None;
+            arrivalDue = true;
             if (ScreenFade.Instance != null) ScreenFade.Instance.Clear();
             Payout = null;
             payoutSent = false;

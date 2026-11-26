@@ -538,6 +538,7 @@ namespace Shipfaced.Game
             t.Report(host ? "ashoreByItselfAfterHosting" : "ashoreByItselfAfterJoining", joined && AtOwnSpot());
             if (!joined) yield break;
             yield return AutoTest.Until(() => session.PlayerIds.Count >= 2, 40f);
+            float bothInAt = Time.realtimeSinceStartup;
             int other = fix.OtherPlayer();
             if (other < 0) { t.Report("bothInSession", false); yield break; }
             yield return AutoTest.Until(() => tavern.Ashore && OtherAshore(other) && OtherAtTheirSpot(other), 3f);
@@ -546,11 +547,21 @@ namespace Shipfaced.Game
             if (!spots)
             {
                 Transform a = players.AvatarOf(other);
-                Debug.Log("tavern-signon: spots, mine " + tavern.SpotIndexOf(session.LocalId) + " at " + player.transform.position.ToString("F3")
+                bool relayed = players.TryGetLastState(other, out Vector3 last, out _, out bool swimming);
+                Debug.Log("tavern-signon: spots, " + (Time.realtimeSinceStartup - bothInAt).ToString("F2", CultureInfo.InvariantCulture)
+                    + " s after both in, ashore " + tavern.Ashore + ", ids " + string.Join(",", session.PlayerIds)
+                    + ", mine " + tavern.SpotIndexOf(session.LocalId) + " at " + player.transform.position.ToString("F3")
                     + " (spot " + OwnSpot.ToString("F3") + "), theirs " + tavern.SpotIndexOf(other) + " drawn at "
-                    + (a != null ? a.position.ToString("F3") : "nowhere") + " (spot " + TavernBuilder.Spot(tavern.SpotIndexOf(other)).ToString("F3") + ")");
+                    + (a != null ? a.position.ToString("F3") : "nowhere") + ", last pose " + (relayed ? last.ToString("F3") + (swimming ? " swimming" : "") : "none")
+                    + " (spot " + TavernBuilder.Spot(tavern.SpotIndexOf(other)).ToString("F3") + ")");
             }
             t.Report("spotsDiffer", spots);
+            // Neither window moves on until both have checked, so the other is still standing at its spot while this one
+            // looks. The 3 s bound above covers the joiner arriving (the roster over the 100 ms lag, GoAshore the next frame),
+            // its pose relayed at 30 Hz over the lag, and the drawn avatar following at rate 18 (0.3 s from 60 m away): about
+            // 1 s, so 3 s is three times that.
+            FixScenarios.Signal(t, (host ? "host" : "joiner") + "-spots-checked");
+            yield return FixScenarios.WaitSignal(t, (host ? "joiner" : "host") + "-spots-checked", 10f);
 
             // The joiner signs far from the board: refused. (It unsigns afterwards, which changes nothing here; in a build
             // that wrongly accepted the sign it stops the last call before it runs out.)
@@ -596,7 +607,6 @@ namespace Shipfaced.Game
             var d1 = new Departure();
             bool watch1 = true;
             t.StartCoroutine(WatchDeparture(d1, () => watch1));
-            int dropsBefore = run.DepartDrops;
             if (host)
             {
                 yield return StandAtBoard(HostSide, AtBoard);
@@ -633,13 +643,15 @@ namespace Shipfaced.Game
             t.Report("atSeaOnTheDinghy", !tavern.Ashore && Dinghy.InFootprint(me) && !player.Swimming);
             t.Report("deckSpotsDiffer", oa != null && Flat(me, oa.position) > 0.4f);
             t.Report("voyageUnderWay", sailing && sim.Clock.Phase == VoyagePhase.Sailing);
-            // Weak in stage 1: nothing can be held ashore, so this only shows the drop was called and nothing is held.
-            t.Report("handsEmptyAtSea", run.DepartDrops > dropsBefore && carry.Held == null);
             if (host)
             {
                 int want = ScuttlerBrain.CountFor(2);
                 t.Report("scuttlersAboard", crew.All.Count, want, want);
-                t.Report("clockStartedAfterTheBlack", d1.UnderWayAtFadeIn, 0f, 0.999f);
+                // Read once the fade back in has begun (up to 3 s after sailing), so a cast-off at the wrong time reads as
+                // a number. The right build casts off at the end of the black and fades in that frame: a frame or two.
+                yield return AutoTest.Until(() => d1.FadingIn, Mathf.Max(0f, sailedAt + 3f - Time.realtimeSinceStartup));
+                Debug.Log("tavern-signon: under way at fade-in " + d1.UnderWayAtFadeIn.ToString("F4", CultureInfo.InvariantCulture) + " s");
+                t.Report("clockStartedAfterTheBlack", d1.UnderWayAtFadeIn, 0f, 0.2999f);
                 t.Report("joinsClosed", !session.AcceptingJoins);
                 // A number, so that "false" (0) is the passing value: 1 if the host took joins while departing.
                 t.Report("acceptingJoinsDuringFade", d1.SawDeparting ? (d1.AcceptedWhileDeparting ? 1f : 0f) : float.NaN, 0f, 0f);
