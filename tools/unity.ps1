@@ -84,6 +84,7 @@ $AllScenarios = @(
     @{ N = 'art-slice'; M = 'selftest'; A = @{ ExtraArgs = '-greybox' }; L = 'art-slice -greybox' }
     @{ N = 'looks'; M = 'pair' }
     @{ N = 'tavern-room'; M = 'selftest' }
+    @{ N = 'tavern-signon'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 150 } }
 )
 
 $EditorTimeoutMs = 15 * 60 * 1000

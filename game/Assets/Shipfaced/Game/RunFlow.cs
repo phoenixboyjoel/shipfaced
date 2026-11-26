@@ -10,8 +10,14 @@ namespace Shipfaced.Game
     // Everything is host-authoritative; the phase itself is the voyage clock's (SimSync), so every window shows the same.
     //   menu      not in a session (MenuScreen). There is no offline mode: Host starts a LAN session, also to play alone.
     //   dock      in a session, the clock at Dock. The boat is moored (no drift, which follows the clock), the sea at
-    //             DockIntensity, no Scuttlers, joins open. Each player toggles ready (ReadyKey, RequestReady); the host casts
-    //             off (CastOffKey, HostCastOff) once at least the host is ready.
+    //             DockIntensity, no Scuttlers, joins open. The crew is ashore in the tavern (Tavern): a window that finds
+    //             itself in a session at the dock goes ashore by itself. Each player signs on at the notice board or takes it
+    //             back (RequestSign); the host takes a sign only from a player it has within BoardReachM + HostBoardSlackM
+    //             of the board, and ticks a SignOn with the signed count and the crew (10 times as fast with FastSignOn).
+    //   departing the SignOn says Go: the host closes joins and sends DepartMsg. Every window drops what it holds, fades to
+    //             black (ScreenFade, FadeOutSeconds), comes to on the dinghy at its own deck point (DeckPoint of its place
+    //             in the message), and fades back in (FadeInSeconds) once BlackSeconds have passed and the clock has left
+    //             the dock. The host casts off FadeOutSeconds + BlackSeconds after sending; HostCastOff does nothing else.
     //   sailing   SimSync.HostCastOff; joins closed; the sea ramps linearly from CastOffIntensity at cast-off to
     //             ArrivalIntensity at arrival; ScuttlerBrain.CountFor(players at cast-off) Scuttlers aboard. The host's clock
     //             runs at VoyageClock.Seconds / FastVoyageSeconds with FastVoyage (-fast), else at real time.
@@ -19,8 +25,10 @@ namespace Shipfaced.Game
     //             rises and the crew ends up swimming; the payout appears SunkPayoutDelaySeconds later). At that moment the
     //             host assesses the hull once (Payout.Assess, Payout.Pay with DeliveryFee), adds the pay to Purse and sends
     //             the result to every window (PayoutMsg), so all show identical numbers (PayoutScreen).
-    //   again     the host presses Sail Again (HostSailAgain): a fresh hull and clock, every prop back at its spawn with its
-    //             uses, every player at Dinghy.Spawn, the sea back at DockIntensity, no Scuttlers, joins open.
+    //   again     the host presses Sail Again, or ReturnAfterPayoutSeconds pass after the host's view first reads Payout
+    //             (10 times as fast with FastSignOn) (HostSailAgain): a fresh hull and clock, every prop back at its spawn
+    //             with its uses, every player ashore at their spot, nobody signed, the sea back at DockIntensity, no
+    //             Scuttlers, joins open.
     // Purse and VoyagesDone are host state (clients show the synced values) and go back to zero when the session ends; so
     // does everything else (the Net components clean the hull and props; this puts the player back and words the reason).
     // Steam (SteamLobby): Host on Steam also makes a friends-only lobby for invites, but only for a person playing (this sets
@@ -35,13 +43,23 @@ namespace Shipfaced.Game
         public const float DockIntensity = 0.4f, CastOffIntensity = 1f, ArrivalIntensity = 2f;
         public const float FastVoyageSeconds = 40f;
         public const float SunkPayoutDelaySeconds = 5f;
-        public const KeyCode ReadyKey = KeyCode.R, CastOffKey = KeyCode.Return, SailAgainKey = KeyCode.Return, SettingsKey = KeyCode.Tab;
+        public const float BoardReachM = 2.2f, HostBoardSlackM = 1.5f;
+        public const float FadeOutSeconds = 0.6f, BlackSeconds = 0.5f, FadeInSeconds = 0.8f, ReturnAfterPayoutSeconds = 15f;
+        public const KeyCode SailAgainKey = KeyCode.Return, SettingsKey = KeyCode.Tab;
+        // Deck points: three across (the middle, then this far to one side, then the other), further rows this far forward.
+        // Three across keeps a 0.3 m capsule inside the 0.1 m sides: 1.5 - 0.1 - 0.3 = 1.1 m from the centre line.
+        const float DeckStepM = 0.6f, DeckRowM = 0.7f;
+        const int DeckAcross = 3;
+        const float SignSendSeconds = 1f;
+        const float FastSignOnFactor = 10f;
 
         public enum View { Menu, Joining, Dock, Sailing, Sinking, Payout }
 
         public static RunFlow Instance { get; private set; }
         // The voyage takes FastVoyageSeconds instead of VoyageClock.Seconds: -fast on the command line, or a scenario.
         public static bool FastVoyage;
+        // Scenarios: the board's clocks (SignOn) and ReturnAfterPayoutSeconds run 10 times as fast. Nothing else does.
+        public static bool FastSignOn;
 
         public int Purse { get; private set; }
         public int VoyagesDone { get; private set; }
@@ -72,15 +90,38 @@ namespace Shipfaced.Game
         internal PlayerController Player;
         internal Carry Carry;
         internal SteamLobby Lobby;
+        internal PlayerSync Players;
 
-        readonly HashSet<int> ready = new HashSet<int>();      // host truth
-        readonly HashSet<int> shownReady = new HashSet<int>(); // what the host last sent (the host's own window included)
+        // How many departures this window has answered by dropping what it held (scenarios: handsEmptyAtSea).
+        internal int DepartDrops { get; private set; }
+
+        // The board's state as the host last sent it; the host's own state on the host.
+        public SignOnState Sign => Session.IsHost ? signOn.State : shownSign;
+        // The seconds left on the board's clock (real seconds), counted down locally between host updates.
+        public float SignSecondsLeft => Session.IsHost ? signOn.SecondsLeft / SignSpeed : shownLeft;
+        // Between the board's Go and the cast-off (on a joiner: from the DepartMsg until the clock leaves the dock).
+        public bool Departing { get; private set; }
+
+        enum ComeTo { None, FadingOut, Black }
+
+        readonly HashSet<int> signed = new HashSet<int>();      // host truth
+        readonly HashSet<int> shownSigned = new HashSet<int>(); // what the host last sent (the host's own window included)
+        readonly SignOn signOn = new SignOn();                  // host
+        readonly List<int> idList = new List<int>();
+        SignOnState shownSign;
+        float shownLeft;
+        float nextSignSend, departSentAt = -1f, payoutSeenAt = -1f;
+        ComeTo comeTo;
+        int comePlace;
+        float blackSince;
+        bool wasInSession;
         bool settingsOpen, payoutSent;
         float sunkSeenAt = -1f;
         string notice = "";
         float noticeUntil = -1f;
 
         static SimSync Sim => SimSync.Instance;
+        static float SignSpeed => FastSignOn ? FastSignOnFactor : 1f;
 
         void Awake()
         {
@@ -98,12 +139,13 @@ namespace Shipfaced.Game
 
         void Start()
         {
-            Session.OnHost<ReadyMsg>(HostOnReady);
+            Session.OnHost<ReadyMsg>(HostOnSign);
             Session.OnClient<RunStateMsg>(OnRunState);
             Session.OnClient<PayoutMsg>(OnPayout);
             Session.OnClient<DockResetMsg>(OnDockReset);
+            Session.OnClient<DepartMsg>(OnDepart);
             Session.PlayerJoined += _ => { if (Session.IsHost && Active) SendState(); };
-            Session.PlayerLeft += id => { if (Session.IsHost && Active && ready.Remove(id)) SendState(); };
+            Session.PlayerLeft += id => { if (Session.IsHost && Active && signed.Remove(id)) SendState(); };
             Session.SessionEnded += OnSessionEnded;
             Sim.PhaseChanged += OnPhase;
             Sim.HullRestsAfterVoyage = Active;
@@ -132,16 +174,16 @@ namespace Shipfaced.Game
             }
         }
 
-        // Whether this window shows the player as ready at the dock (the host's synced ready set).
-        public bool IsReady(int id) => shownReady.Contains(id);
+        // Whether this window shows the player as signed on at the board (the host's synced set).
+        public bool HasSigned(int id) => shownSigned.Contains(id);
 
         // ---- requests ------------------------------------------------------------------------------------
 
-        // Ready (or not) at the dock: a request the host decides.
-        public void RequestReady(bool isReady)
+        // Sign on at the board (or take it back): a request the host decides.
+        public void RequestSign(bool isSigned)
         {
             if (!Active || !Session.InSession) return;
-            Session.ToHost(new ReadyMsg { Ready = isReady }, true);
+            Session.ToHost(new ReadyMsg { Ready = isSigned }, true);
         }
 
         public void Leave()
@@ -185,11 +227,12 @@ namespace Shipfaced.Game
 
         // ---- host ----------------------------------------------------------------------------------------
 
-        // At the dock, once the host is ready: under way.
+        // Under way, once the board said go and the crew has had its fade to black. Nothing else starts a voyage.
         public void HostCastOff()
         {
             var sim = Sim;
-            if (!Active || !Session.IsHost || !Session.InSession || sim.Clock.Phase != VoyagePhase.Dock || !ready.Contains(NetSession.HostId)) return;
+            if (!Active || !Session.IsHost || !Session.InSession || sim.Clock.Phase != VoyagePhase.Dock || !Departing) return;
+            if (Time.unscaledTime - departSentAt < FadeOutSeconds + BlackSeconds) return;
             int crew = Session.PlayerIds.Count;
             Session.HostSetAcceptingJoins(false);
             payoutSent = false;
@@ -197,7 +240,9 @@ namespace Shipfaced.Game
             sim.HostSetSeaIntensity(CastOffIntensity);
             sim.HostCastOff();
             Crew.HostSpawn(ScuttlerBrain.CountFor(crew));
-            ready.Clear();
+            signed.Clear();
+            signOn.Reset();
+            Departing = false;
             SendState();
         }
 
@@ -214,25 +259,38 @@ namespace Shipfaced.Game
             Props.HostResetScene();
             sim.HostSetSeaIntensity(DockIntensity);
             Session.HostSetAcceptingJoins(true);
-            ready.Clear();
+            signed.Clear();
+            signOn.Reset();
+            Departing = false;
             payoutSent = false;
+            payoutSeenAt = -1f;
             Session.ToAll(new DockResetMsg { Epoch = sim.Epoch }, true);
             SendState();
         }
 
         static float ClockScale => FastVoyage ? VoyageClock.Seconds / FastVoyageSeconds : 1f;
 
-        void HostOnReady(int sender, ReadyMsg m)
+        // A sign or unsign counts only at the dock, before the departure, from a player standing at the board.
+        void HostOnSign(int sender, ReadyMsg m)
         {
-            if (!Active || Sim.Clock.Phase != VoyagePhase.Dock) return;
-            if (m.Ready ? ready.Add(sender) : ready.Remove(sender)) SendState();
+            if (!Active || Sim.Clock.Phase != VoyagePhase.Dock || Departing || !AtBoard(sender)) return;
+            if (m.Ready ? signed.Add(sender) : signed.Remove(sender)) SendState();
         }
+
+        // Where the host last had the player: within reach of the board, with slack for the pose's age.
+        bool AtBoard(int id) =>
+            Players != null && Players.TryGetLastState(id, out Vector3 at, out _, out _)
+            && Vector3.Distance(at, TavernBuilder.BoardCentre) <= BoardReachM + HostBoardSlackM;
 
         void SendState()
         {
-            var ids = new int[ready.Count];
-            ready.CopyTo(ids);
-            Session.ToAll(new RunStateMsg { Ready = ids, Purse = Purse, Voyages = VoyagesDone }, true);
+            var ids = new int[signed.Count];
+            signed.CopyTo(ids);
+            nextSignSend = Time.unscaledTime + SignSendSeconds;
+            Session.ToAll(new RunStateMsg
+            {
+                Ready = ids, Purse = Purse, Voyages = VoyagesDone, Sign = (byte)signOn.State, SignLeft = signOn.SecondsLeft / SignSpeed,
+            }, true);
         }
 
         void HostUpdate()
@@ -243,7 +301,9 @@ namespace Shipfaced.Game
             {
                 case VoyagePhase.Dock:
                     sim.HostSetSeaIntensity(DockIntensity);
-                    Session.HostSetAcceptingJoins(true);
+                    Session.HostSetAcceptingJoins(!Departing);
+                    if (Departing) HostCastOff();
+                    else HostTickBoard();
                     break;
                 case VoyagePhase.Sailing:
                     sim.HostSetSeaIntensity(Mathf.Lerp(CastOffIntensity, ArrivalIntensity, sim.Clock.Progress01));
@@ -251,8 +311,39 @@ namespace Shipfaced.Game
                     break;
                 default:
                     Session.HostSetAcceptingJoins(false);
+                    HostReturnAfterPayout();
                     break;
             }
+        }
+
+        void HostTickBoard()
+        {
+            SignOnState before = signOn.State;
+            signOn.Tick(Time.deltaTime * SignSpeed, signed.Count, Session.PlayerIds.Count);
+            if (signOn.State == SignOnState.Go) { HostDepart(); return; }
+            bool running = signOn.State == SignOnState.LastCall || signOn.State == SignOnState.Countdown;
+            if (signOn.State != before || (running && Time.unscaledTime >= nextSignSend)) SendState();
+        }
+
+        // The board said go: joins close and every window fades and comes to on the dinghy.
+        void HostDepart()
+        {
+            Departing = true;
+            departSentAt = Time.unscaledTime;
+            Session.HostSetAcceptingJoins(false);
+            idList.Clear();
+            idList.AddRange(Session.PlayerIds);
+            idList.Sort();
+            Session.ToAll(new DepartMsg { Epoch = Sim.Epoch, Ids = idList.ToArray() }, true);
+            SendState();
+        }
+
+        // The payout stays until Sail Again, or until ReturnAfterPayoutSeconds after this view first read Payout.
+        void HostReturnAfterPayout()
+        {
+            if (Current != View.Payout) return;
+            if (payoutSeenAt < 0f) payoutSeenAt = Time.unscaledTime;
+            if (Time.unscaledTime - payoutSeenAt >= ReturnAfterPayoutSeconds / SignSpeed) HostSailAgain();
         }
 
         // The voyage just ended: assess once, pay, and tell everyone.
@@ -285,8 +376,10 @@ namespace Shipfaced.Game
 
         void OnRunState(RunStateMsg m)
         {
-            shownReady.Clear();
-            if (m.Ready != null) foreach (int id in m.Ready) shownReady.Add(id);
+            shownSigned.Clear();
+            if (m.Ready != null) foreach (int id in m.Ready) shownSigned.Add(id);
+            shownSign = (SignOnState)Math.Min(m.Sign, (byte)SignOnState.Go);
+            shownLeft = float.IsNaN(m.SignLeft) || float.IsInfinity(m.SignLeft) ? 0f : Mathf.Clamp(m.SignLeft, 0f, SignOn.LastCallSeconds);
             if (Session.IsHost) return;
             Purse = m.Purse;
             VoyagesDone = m.Voyages;
@@ -294,14 +387,78 @@ namespace Shipfaced.Game
 
         void OnPayout(PayoutMsg m) => Payout = m;
 
+        // The board said go: let go of anything held, fade to black, and come to at this window's place on the dinghy.
+        void OnDepart(DepartMsg m)
+        {
+            if (!Active || !Session.InSession || m.Ids == null) return;
+            if (!Session.IsHost && m.Epoch < Sim.Epoch) return;
+            Departing = true;
+            if (Carry != null)
+            {
+                Carry.UseHeld = false;
+                Carry.Drop();
+            }
+            DepartDrops++;
+            int place = Array.IndexOf(m.Ids, Session.LocalId);
+            comePlace = place >= 0 ? place : m.Ids.Length;
+            comeTo = ComeTo.FadingOut;
+            if (ScreenFade.Instance != null) ScreenFade.Instance.Out(FadeOutSeconds);
+        }
+
+        // Where the player at this place in the departure comes to: rows of three across the dinghy from Dinghy.Spawn (the
+        // middle, then DeckStepM to one side, then the other), each further row DeckRowM toward the bow, never past the bow's
+        // inner face less a capsule radius.
+        internal static Vector3 DeckPoint(int place)
+        {
+            int p = Mathf.Max(0, place);
+            int col = p % DeckAcross, row = p / DeckAcross;
+            float side = col == 0 ? 0f : col == 1 ? DeckStepM : -DeckStepM;
+            float forwardRoom = Dinghy.HalfLength - Dinghy.WallThickness - 0.3f - Dinghy.Spawn.z;
+            return Dinghy.Spawn + new Vector3(side, 0f, Mathf.Min(row * DeckRowM, forwardRoom));
+        }
+
         void OnDockReset(DockResetMsg m)
         {
             // The fresh hull first (a joiner's copy may still be the sunk one: the host's next snapshot can arrive after
-            // this message), so the player put back aboard is not standing in the old hull's water.
+            // this message), so nothing reads the old hull's water while the player goes back ashore.
             Sim.ClientResetToDock(m.Epoch);
             Payout = null;
             sunkSeenAt = -1f;
-            PutPlayerAtSpawn();
+            payoutSeenAt = -1f;
+            Departing = false;
+            if (Carry != null) Carry.UseHeld = false;
+            if (Tavern.Instance != null) Tavern.Instance.GoAshore();
+        }
+
+        // Every window, every frame in a session: ashore on arriving, the board's clock between host updates, and the
+        // departure's fade and coming to.
+        void UpdateWindow()
+        {
+            bool inSession = Session.InSession;
+            bool arrived = inSession && !wasInSession;
+            wasInSession = inSession;
+            if (!inSession) return;
+            if (arrived && Sim.Clock.Phase == VoyagePhase.Dock && !Departing && Tavern.Instance != null) Tavern.Instance.GoAshore();
+            if (!Session.IsHost && Departing && Sim.Clock.Phase != VoyagePhase.Dock) Departing = false;
+            if (shownSign == SignOnState.LastCall || shownSign == SignOnState.Countdown) shownLeft = Mathf.Max(0f, shownLeft - Time.unscaledDeltaTime);
+
+            var fade = ScreenFade.Instance;
+            if (comeTo == ComeTo.FadingOut && (fade == null || fade.Alpha >= 1f))
+            {
+                if (Tavern.Instance != null) Tavern.Instance.GoToSea(DeckPoint(comePlace));
+                if (Player != null)
+                {
+                    Player.Yaw = 0f;
+                    Player.Pitch = 10f;
+                }
+                comeTo = ComeTo.Black;
+                blackSince = Time.unscaledTime;
+            }
+            if (comeTo == ComeTo.Black && Time.unscaledTime - blackSince >= BlackSeconds && Sim.Clock.Phase != VoyagePhase.Dock)
+            {
+                if (fade != null) fade.In(FadeInSeconds);
+                comeTo = ComeTo.None;
+            }
         }
 
         void PutPlayerAtSpawn()
@@ -317,10 +474,17 @@ namespace Shipfaced.Game
         {
             Purse = 0;
             VoyagesDone = 0;
-            ready.Clear();
-            shownReady.Clear();
+            signed.Clear();
+            shownSigned.Clear();
+            signOn.Reset();
+            shownSign = SignOnState.Waiting;
+            shownLeft = 0f;
+            Departing = false;
+            comeTo = ComeTo.None;
+            if (ScreenFade.Instance != null) ScreenFade.Instance.Clear();
             Payout = null;
             payoutSent = false;
+            payoutSeenAt = -1f;
             sunkSeenAt = -1f;
             var kind = Session.LastEnd;
             EndReasonText = kind == NetSession.EndKind.Left || kind == NetSession.EndKind.None ? "" : Copy.EndReason(kind);
@@ -334,6 +498,7 @@ namespace Shipfaced.Game
             if (!Active) return;
             if (Session.IsHost && Session.InSession) HostUpdate();
             else if (!Session.IsClient) Sim.HostSetSeaIntensity(DockIntensity);   // the calm sea behind the menu
+            UpdateWindow();
             if (HumanInput) ReadKeys();
             ApplyBlocking();
         }
@@ -343,10 +508,7 @@ namespace Shipfaced.Game
             if (!Session.InSession) return;
             if (Input.GetKeyDown(SettingsKey)) SettingsOpen = !SettingsOpen;
             if (SettingsOpen) return;
-            View v = Current;
-            if (v == View.Dock && Input.GetKeyDown(ReadyKey)) RequestReady(!IsReady(Session.LocalId));
-            if (v == View.Dock && Input.GetKeyDown(CastOffKey)) HostCastOff();
-            else if (v == View.Payout && Input.GetKeyDown(SailAgainKey)) HostSailAgain();
+            if (Current == View.Payout && Input.GetKeyDown(SailAgainKey)) HostSailAgain();
         }
 
         // A full screen or the settings panel takes the mouse: the player stops reading input and the cursor is freed.

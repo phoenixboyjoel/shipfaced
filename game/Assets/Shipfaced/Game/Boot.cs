@@ -247,10 +247,13 @@ namespace Shipfaced.Game
             run.Crew = hud.Crew = crew;
             run.Player = player;
             run.Carry = carry;
+            run.Players = players;
             run.Lobby = SteamLobby.Instance;
+            flow.AddComponent<ScreenFade>();   // the departure's fade to black and back, over everything
             if (run.Active) crew.InitialCount = 0;
 
-            // The tavern (switched off) and the switch that puts this window's player in it: only with the run flow.
+            // The tavern (switched off) and the switch that puts this window's player in it: only with the run flow, which
+            // sends the player ashore on arriving in a session and after each payout, and to sea at each departure.
             if (run.Active)
             {
                 var tavern = flow.AddComponent<Tavern>();
@@ -265,7 +268,7 @@ namespace Shipfaced.Game
             runScenarios = new RunScenarios(fixScenarios, player, carry, session, players, props, crates, crateSpawns, run, menu, hud, payout, crew);
             steamScenarios = new SteamScenarios(session, player, props, crates, run, menu, hud);
             artScenarios = new ArtScenarios(session, player, ocean, crates);
-            tavernScenarios = new TavernScenarios(session, player, players, carry, fixScenarios, menu);
+            tavernScenarios = new TavernScenarios(session, player, players, carry, fixScenarios, menu, run, crew);
         }
 
         // ---- netlab ------------------------------------------------------------------------

@@ -88,7 +88,8 @@ namespace Shipfaced.Net
         }
 
         // Host: a player's last known body position (world), facing and whether it is swimming. False if none yet.
-        internal bool TryGetLastState(int id, out Vector3 bodyPos, out float yaw, out bool swimming)
+        // Public for the run flow (Game), which takes a sign at the notice board only from a player standing at it.
+        public bool TryGetLastState(int id, out Vector3 bodyPos, out float yaw, out bool swimming)
         {
             if (session.IsHost && id == NetSession.HostId && LocalBody != null)
             {

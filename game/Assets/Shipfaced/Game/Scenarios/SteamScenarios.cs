@@ -14,7 +14,8 @@ namespace Shipfaced.Game
     //       left Steam alone, though the menu asked every frame it was up.
     //     with Steam running: Steam is not initialised at launch; MenuInit as a normal launch calls it (automated = false)
     //       starts Steam (a 17-digit id), and a further EnsureSteam is a no-op; Host on Steam starts the relay host (lobby creation off, so the dock shows the Steam id, the
-    //       copy button and "invites unavailable"), Leave goes back to the menu cleanly; then a LAN session still hosts.
+    //       copy button and "invites unavailable", and the player is ashore in the tavern by itself), Leave goes back to the
+    //       menu cleanly; then a LAN session still hosts.
     //     with -nosteam: MenuInit as a normal launch stays quiet (no init, no error); the Steam buttons are disabled with "Steam is not running", HostSteam returns false without an
     //       error, and a LAN session still hosts.
     //   steam-untouched (pair, netlab): an ordinary LAN host and join, the joiner carries a crate; Steam is never
@@ -107,6 +108,7 @@ namespace Shipfaced.Game
                 t.Report("secondInitIsNoOp", false);
                 t.Report("dockShowsSteamFallback", false);
                 t.Report("steamHostStartsAndStops", false);
+                t.Report("ashoreWhileHostingOnSteam", false);
                 yield break;
             }
 
@@ -122,6 +124,10 @@ namespace Shipfaced.Game
             bool started = session.InSession && session.IsHost && session.OnSteam && menu.FailureText == "";
             yield return new WaitForSeconds(2f);   // still up: the relay socket did not stop on its own
             bool stillUp = session.InSession && session.IsHost && session.OnSteam && run.Current == RunFlow.View.Dock;
+            // Hosting on Steam puts the player ashore in the tavern by itself, at its spot, still at the dock.
+            var tavern = Tavern.Instance;
+            t.Report("ashoreWhileHostingOnSteam", stillUp && tavern != null && tavern.Ashore && !player.Swimming
+                && Vector3.Distance(player.transform.position, TavernBuilder.Spot(tavern.SpotIndexOf(session.LocalId))) <= 0.3f);
             yield return t.Shot("dock-steam");
             t.Report("dockShowsSteamFallback", hud.SteamIdShown == id && hud.CopyButtonShown && hud.InvitesUnavailableShown && !hud.InviteButtonShown);
             run.Leave();

@@ -112,14 +112,20 @@ namespace Shipfaced.Net
 
     // ---- the run (Game/RunFlow.cs) ----
 
-    // Client to host, reliable: this player is ready to sail (or no longer). Only counts at the dock.
+    // Client to host, reliable: this player signs on at the notice board (or takes it back). Only counts at the dock, before
+    // the departure, from a player the host has standing at the board.
     public struct ReadyMsg : IBroadcast { public bool Ready; }
 
-    // Host to all, reliable, on every change and on join: who is ready, the purse and the voyages done.
-    public struct RunStateMsg : IBroadcast { public int[] Ready; public int Purse, Voyages; }
+    // Host to all, reliable, on every change, on join, and once a second while a board clock runs: who has signed on, the
+    // purse, the voyages done, the board's state (Sign is a SignOnState) and the seconds left on its clock (real seconds).
+    public struct RunStateMsg : IBroadcast { public int[] Ready; public int Purse, Voyages; public byte Sign; public float SignLeft; }
+
+    // Host to all, reliable: the board said go. Every window fades to black and comes to on the dinghy at the deck point of
+    // its own place in Ids (every player id, ascending). Epoch is the host's hull epoch.
+    public struct DepartMsg : IBroadcast { public int Epoch; public int[] Ids; }
 
     // Host to all, reliable: Sail Again. Every window puts its fresh hull at the dock (Epoch is the host's hull epoch after
-    // the reset, SimSync.ClientResetToDock), then its own player back at the spawn, and clears the payout.
+    // the reset, SimSync.ClientResetToDock), then its own player back ashore at their spot, and clears the payout.
     public struct DockResetMsg : IBroadcast { public int Epoch; }
 
     // Host to all, reliable, once when a voyage ends: the condition report, the fee, the pay and the purse after it.

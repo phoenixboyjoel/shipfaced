@@ -10,8 +10,8 @@ namespace Shipfaced.Game
     //   GoAshore: the room on, the player at their spot (their rank among the session's players) facing into the room, no
     //             slosh, swimming, ladder, wash-back or horizon lock, a stray brought back to the spot, the tavern's fill.
     //   GoToSea:  the room off, the player at the deck point, the sea's effects and the sea's fill back.
-    // When the session ends this window goes to sea at Dinghy.Spawn. In this task nothing else calls GoAshore (the
-    // tavern-room scenario does); arriving ashore by itself comes later.
+    // When the session ends this window goes to sea at Dinghy.Spawn. The run flow (RunFlow) calls GoAshore when this window
+    // arrives in a session at the dock and after each payout (DockResetMsg), and GoToSea with its deck point at each departure.
     public sealed class Tavern : MonoBehaviour
     {
         // How far outside the room's interior a player may be before being brought back to their spot.

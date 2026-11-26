@@ -116,10 +116,7 @@ namespace Shipfaced.Game
         public static string PlayerName(int id, int localId) => id == localId ? "You" : id == NetSession.HostId ? "Host" : "Player " + (id + 1);
         public static string ReadyEntry(string name, bool ready) => name + (ready ? ": ready" : ": not ready");
         public const string DockTitle = "Moored at the dock";
-        public static string ReadyHint(string key, bool ready) => ready ? "You're ready. Press " + key + " to take it back." : "Press " + key + " when you're ready to sail.";
-        public static string CastOffHint(string key, bool hostReady) =>
-            hostReady ? "Press " + key + " to cast off." : "Get ready first, then you can cast off.";
-        public const string WaitingForCastOff = "The host casts off when the crew is ready.";
+        public const string SignOnHint = "Sign on at the notice board to sail.";
         public static string HostAddress(string address) => "Friends join at: " + address;
         public static string SettingsKeyHint(string key) => key + ": settings";
         public const string VoyageLabel = "Voyage";

@@ -8,8 +8,9 @@ using UnityEngine;
 namespace Shipfaced.Game
 {
     // In a session, small and out of the way (the Use prompts stay centred, PlayerController draws them):
-    //   dock     a panel at the top: moored, what to press to get ready (and, for the host, to cast off), and a line with
-    //            every player and whether they are ready (DockLine); a LAN host also sees the address friends join at.
+    //   dock     a panel at the top: moored, a placeholder line about signing on at the board (the proper tavern panel is
+    //            a later task), and a line with every player and whether they have signed (DockLine);
+    //            a LAN host also sees the address friends join at.
     //            Hosting on Steam adds: Invite Friends (the Steam invite overlay for the lobby) and the lobby member count
     //            when there is a lobby, else "invites unavailable"; and always the host's Steam ID with a Copy button.
     //   voyage   a corner panel: a voyage progress bar from Clock.Progress01, the flood percent (a large red warning once
@@ -82,7 +83,7 @@ namespace Shipfaced.Game
             foreach (int id in ids)
             {
                 if (sb.Length > 0) sb.Append("     ");
-                sb.Append(Copy.ReadyEntry(Copy.PlayerName(id, Session.LocalId), Run.IsReady(id)));
+                sb.Append(Copy.ReadyEntry(Copy.PlayerName(id, Session.LocalId), Run.HasSigned(id)));
             }
             return sb.ToString();
         }
@@ -104,9 +105,7 @@ namespace Shipfaced.Game
             float w = Ui.S(760f), h = Ui.S(steamHost ? 290f : 210f);
             GUILayout.BeginArea(new Rect((Screen.width - w) * 0.5f, Ui.S(100f), w, h), Ui.Panel);
             GUILayout.Label(Copy.DockTitle, Ui.Heading);
-            bool meReady = Run.IsReady(Session.LocalId);
-            GUILayout.Label(Copy.ReadyHint(Copy.Key(RunFlow.ReadyKey), meReady), Ui.Body);
-            GUILayout.Label(Session.IsHost ? Copy.CastOffHint(Copy.Key(RunFlow.CastOffKey), Run.IsReady(NetSession.HostId)) : Copy.WaitingForCastOff, Ui.Body);
+            GUILayout.Label(Copy.SignOnHint, Ui.Body);
             GUILayout.Label(DockLine ?? "", Ui.Small);
             GUILayout.BeginHorizontal();
             if (Session.IsHost && !Session.OnSteam && lanAddress != null) GUILayout.Label(Copy.HostAddress(lanAddress), Ui.Small);

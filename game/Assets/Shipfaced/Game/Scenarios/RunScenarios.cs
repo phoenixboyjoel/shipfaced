@@ -12,8 +12,12 @@ namespace Shipfaced.Game
 {
     // Task 11 scenarios, run in the dinghy scene through the game's own flow (registered runFlow: every window starts at the
     // menu and the scenario presses its buttons and keys through the same calls the screens make).
-    //   full-run (pair):            the voyage is shortened to 40 s (RunFlow.FastVoyage, what -fast sets). Both ready at the
-    //                               dock, the host casts off, opens site 0 fully and tapes site 1 with a tape roll. The joiner
+    // Every window arrives ashore in the tavern; a player signs on by standing at the notice board and asking (SignAtBoard),
+    // and the board, not the host, starts the voyage (RunFlow.FastSignOn runs its clocks 10 times as fast). The host turns
+    // FastSignOn off while a payout must stay up longer than the fast return (1.5 s) for its checks, and presses Sail Again
+    // itself as before.
+    //   full-run (pair):            the voyage is shortened to 40 s (RunFlow.FastVoyage, what -fast sets). Both sign on at the
+    //                               board, the voyage starts, the host opens site 0 fully and tapes site 1 with a tape roll. The joiner
     //                               bungs site 2 with a bung (single use: the tool is used up and destroyed in every window),
     //                               leaves 10 s in, is refused while the voyage is under way, and retries until it is let in
     //                               at the dock. Arrival and the payout on the host; Sail Again resets everything; a second
@@ -22,12 +26,16 @@ namespace Shipfaced.Game
     //                               joiner checks from its side, the rebuilt bung included (it picks it up). That last reset
     //                               is forced into the bad order (the reset message before any fresh hull, stale sunk hulls
     //                               after it) and the joiner must never end up in the water.
-    //   session-end-clean (pair):   a first fast voyage arrives and pays (so the purse is not zero), then mid-way through
+    //   session-end-clean (pair):   first the host ends a session during the departure's black and the joiner checks it is
+    //                               back at the menu on the dinghy, the fade and the tavern off; both start again. Then
+    //                               a first fast voyage arrives and pays (so the purse is not zero), then mid-way through
     //                               the second, a bung used up, a crate jammed in a hole, a crate floating, a bucket full
     //                               (held by the host) and the joiner holding a tape roll; the host quits. The joiner checks its clean slate,
     //                               then hosts a session of its own in the same process and casts off.
-    //   menu-look (single window):  screenshots of the menu, the settings panel, the dock with the ready line, the voyage HUD
-    //                               and the payout after a short fast voyage with one taped and one open hole.
+    //   menu-look (single window):  screenshots of the menu, the settings panel, the tavern on arriving, the board before and
+    //                               after signing (the dock panel with its signed line; the board's clocks at normal speed,
+    //                               so the countdown leaves time for the picture), the voyage HUD and the payout after a short
+    //                               fast voyage with one taped and one open hole.
     // Windows hand over through small files in the selftest folder (FixScenarios.Signal), as the other paired scenarios do.
     sealed class RunScenarios
     {
@@ -102,7 +110,7 @@ namespace Shipfaced.Game
             if (session.PlayerIds.Count < count) return false;
             foreach (int id in session.PlayerIds)
             {
-                if (!run.IsReady(id)) return false;
+                if (!run.HasSigned(id)) return false;
                 string entry = Copy.ReadyEntry(Copy.PlayerName(id, session.LocalId), true);
                 if (hud.DockLine == null || !hud.DockLine.Contains(entry)) return false;
             }
@@ -169,6 +177,23 @@ namespace Shipfaced.Game
         bool AtSpawn(PlayerController pc) =>
             !pc.Swimming && new Vector2(pc.transform.position.x - Dinghy.Spawn.x, pc.transform.position.z - Dinghy.Spawn.z).magnitude < 0.5f;
 
+        // Ashore in the tavern at this window's own spot.
+        bool AtTavernSpot(PlayerController pc)
+        {
+            var tavern = Tavern.Instance;
+            return tavern != null && tavern.Ashore && !pc.Swimming
+                && Vector3.Distance(pc.transform.position, TavernBuilder.Spot(tavern.SpotIndexOf(session.LocalId))) <= 0.3f;
+        }
+
+        // Stands at the notice board (the host to its left, a joiner to its right) and signs on.
+        IEnumerator SignAtBoard()
+        {
+            player.TeleportToDeck(TavernBuilder.BoardCentre + new Vector3(session.IsHost ? -0.5f : 0.5f, -1.4f, 0.8f));
+            player.LookAt(TavernBuilder.BoardCentre);
+            yield return new WaitForSeconds(0.8f);   // the host has this window's pose by now
+            run.RequestSign(true);
+        }
+
         static string Numbers(int[] n)
         {
             if (n == null) return "";
@@ -182,6 +207,7 @@ namespace Shipfaced.Game
         IEnumerator FullRun(AutoTest t)
         {
             RunFlow.FastVoyage = true;
+            RunFlow.FastSignOn = true;
             yield return null;
             t.Report("menuShownAtStart", menu.Visible && !session.InSession);
             if (t.IsHost) yield return FullRunHost(t); else yield return FullRunJoiner(t);
@@ -214,20 +240,22 @@ namespace Shipfaced.Game
             }
             t.Report("mooredAtDock", moored);
             t.Report("noScuttlersAtDock", noScuttlers);
-            run.HostCastOff();                  // not ready yet: refused
+            run.HostCastOff();                  // nobody signed at the board: refused
             yield return new WaitForSeconds(0.3f);
-            t.Report("castOffRefusedUntilHostReady", Phase == VoyagePhase.Dock);
+            t.Report("castOffRefusedWithoutTheBoard", Phase == VoyagePhase.Dock && !run.Departing);
+            FixScenarios.Signal(t, "host-checked-dock");
 
-            run.RequestReady(true);
+            // The joiner signs on, then the host: the board starts the voyage.
+            yield return AutoTest.Until(() => run.HasSigned(joiner), 15f);
+            yield return SignAtBoard();
             yield return AutoTest.Until(() => ShowsAllReady(2), 15f);
             bool hostSees = ShowsAllReady(2);
+            yield return t.Shot("dock");
             yield return FixScenarios.WaitSignal(t, "joiner-sees-ready", 15f);
             t.Report("readyShownOnBothWindows", hostSees && FixScenarios.HasSignal(t, "joiner-sees-ready"));
-            yield return t.Shot("dock");
 
-            // Cast off.
-            run.HostCastOff();
-            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 3f);
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 5f);
+            RunFlow.FastSignOn = false;   // the payout must stay up for the checks below
             t.Report("sailing", Phase == VoyagePhase.Sailing);
             t.Report("scuttlersSpawnedForCrew", crew.All.Count, 1f, 1f);
             t.Report("joinsClosedWhileSailing", !session.AcceptingJoins);
@@ -341,7 +369,7 @@ namespace Shipfaced.Game
             if (!atSpawn) Debug.Log("full-run: props not at spawn after Sail Again: " + why);
             t.Report("propsBackAtSpawn", atSpawn);
             t.Report("toolUsesRestored", ToolsFull() && BucketsEmpty());
-            t.Report("playersBackAtSpawn", AtSpawn(player));
+            t.Report("playersBackAtSpawn", AtTavernSpot(player));
             t.Report("dockReopened", session.AcceptingJoins && Mathf.Abs(sim.SeaIntensity - RunFlow.DockIntensity) < 1e-4f && crew.All.Count == 0);
             t.Report("usedUpToolDestroyedDuringVoyage", bungUsedUp && goneBeforeReset);
             bool rebuilt1 = RebuiltAtSpawn(bungId, out string whyNot);
@@ -352,10 +380,11 @@ namespace Shipfaced.Game
             joiner = OtherPlayer();
             t.Report("rejoinAllowedAtDock", joiner > 0 && !joinedOffDock);
             if (joiner <= 0) yield break;
-            run.RequestReady(true);
-            yield return AutoTest.Until(() => ShowsAllReady(2), 15f);
-            run.HostCastOff();
-            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 3f);
+            RunFlow.FastSignOn = true;
+            yield return AutoTest.Until(() => run.HasSigned(joiner), 15f);
+            yield return SignAtBoard();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 8f);
+            RunFlow.FastSignOn = false;   // the sunk payout must stay up until this scenario's own Sail Again
             t.Report("sailingAgain", Phase == VoyagePhase.Sailing);
             int purseBefore = run.Purse;
             sim.HostHit(2);   // for the joiner to bung with the rebuilt bung
@@ -453,7 +482,8 @@ namespace Shipfaced.Game
             for (float end = Time.realtimeSinceStartup + 1f; Time.realtimeSinceStartup < end;) { noScuttlers &= crew.All.Count == 0; yield return null; }
             t.Report("noScuttlersAtDock", noScuttlers);
 
-            run.RequestReady(true);
+            yield return FixScenarios.WaitSignal(t, "host-checked-dock", 20f);
+            yield return SignAtBoard();
             yield return AutoTest.Until(() => ShowsAllReady(2), 20f);
             bool sees = ShowsAllReady(2);
             t.Report("readyShownOnBothWindows", sees);
@@ -498,7 +528,7 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => session.InSession && Phase == VoyagePhase.Dock && HullFresh(), 3f);
             t.Report("rejoinAllowedAtDock", session.InSession && Phase == VoyagePhase.Dock && HullFresh());
             if (!session.InSession) yield break;
-            run.RequestReady(true);
+            yield return SignAtBoard();
 
             // Voyage two: bung site 2 with the rebuilt bung (same id) while the boat floods and sinks.
             GameSettings.SloshExaggeration = 0f;
@@ -566,12 +596,13 @@ namespace Shipfaced.Game
             if (!atSpawn) Debug.Log("full-run: joiner props not at spawn after Sail Again: " + why);
             t.Report("propsBackAtSpawnOnJoiner", atSpawn);
             t.Report("toolsAndBucketsResetOnJoiner", ToolsFull() && BucketsEmpty());
-            t.Report("playersBackAtSpawn", AtSpawn(player) && !payout.Visible && HullFresh());
+            t.Report("playersBackAtSpawn", AtTavernSpot(player) && !payout.Visible && HullFresh());
 
             // The bung, used up again in voyage two, rebuilt here by the host's reset: same id, at spawn, one use, and it
-            // can be picked up.
+            // can be picked up (from the dinghy: the player is ashore after the reset, so the scenario sends it to sea).
             bool rebuilt = RebuiltAtSpawn(bungId, out string whyNot);
             if (!rebuilt) Debug.Log("full-run: joiner bung not rebuilt after Sail Again: " + whyNot);
+            if (Tavern.Instance != null) Tavern.Instance.GoToSea(Dinghy.Spawn);
             bool grabbedRebuilt = false;
             if (rebuilt) yield return fix.Grab(Registered(bungId), g => grabbedRebuilt = g);
             t.Report("usedUpToolRebuiltOnJoiner", rebuilt && grabbedRebuilt);
@@ -586,6 +617,7 @@ namespace Shipfaced.Game
         IEnumerator SessionEndClean(AutoTest t)
         {
             RunFlow.FastVoyage = true;
+            RunFlow.FastSignOn = true;
             yield return null;
             if (t.IsHost) yield return SessionEndHost(t); else yield return SessionEndJoiner(t);
         }
@@ -598,20 +630,34 @@ namespace Shipfaced.Game
             int joiner = OtherPlayer();
             t.Report("clientJoined", joiner > 0);
             if (joiner <= 0) yield break;
+
+            // Both sign on, and the host ends the session during the departure's black; then hosts again.
+            yield return AutoTest.Until(() => run.HasSigned(joiner), 15f);
+            yield return SignAtBoard();
+            yield return AutoTest.Until(() => run.Departing, 5f);
+            yield return new WaitForSeconds(RunFlow.FadeOutSeconds + 0.2f);
+            Debug.Log("session-end-clean: host ends the session, departing " + run.Departing + ", phase " + Phase);
+            run.Leave();
+            yield return AutoTest.Until(() => !session.InSession && GameObject.Find("NetworkManager") == null, 3f);
+            yield return new WaitForSeconds(0.5f);
+            menu.Host();
+            yield return AutoTest.Until(() => session.PlayerIds.Count >= 2, 40f);
+            joiner = OtherPlayer();
+            if (joiner <= 0) yield break;
+
             // Voyage one: straight there, for a purse that is not zero.
-            run.RequestReady(true);
-            yield return AutoTest.Until(() => run.IsReady(joiner) && run.IsReady(NetSession.HostId), 15f);
-            run.HostCastOff();
-            yield return AutoTest.Until(() => Phase == VoyagePhase.Arrived, 50f);
+            yield return AutoTest.Until(() => run.HasSigned(joiner), 15f);
+            yield return SignAtBoard();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Arrived, 55f);
             yield return AutoTest.Until(() => payout.Visible, 3f);
             t.Report("firstVoyagePaid", run.Purse > 0);
-            run.HostSailAgain();
+            run.HostSailAgain();   // or the payout already went by itself
 
             // Voyage two, and the mess.
-            run.RequestReady(true);
-            yield return AutoTest.Until(() => run.IsReady(joiner) && run.IsReady(NetSession.HostId), 15f);
-            run.HostCastOff();
-            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 3f);
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Dock, 5f);
+            yield return AutoTest.Until(() => run.HasSigned(joiner), 15f);
+            yield return SignAtBoard();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 8f);
             t.Report("sailing", Phase == VoyagePhase.Sailing);
             GameSettings.SloshExaggeration = 0f;
 
@@ -670,10 +716,27 @@ namespace Shipfaced.Game
             yield return JoinUntilIn(30f, 3f);
             t.Report("connected", session.InSession);
             if (!session.InSession) yield break;
-            run.RequestReady(true);
+
+            // The host ends the session during the departure's black: back at the menu, on the dinghy, nothing left of the
+            // fade or the tavern. Then back in for the rest.
+            yield return SignAtBoard();
+            yield return AutoTest.Until(() => run.Departing || !session.InSession, 15f);
+            bool sawDeparting = run.Departing;
+            yield return AutoTest.Until(() => !session.InSession, 15f);
+            yield return null;
+            yield return new WaitForSeconds(0.5f);
+            var tavern = Tavern.Instance;
+            bool fadeClear = ScreenFade.Instance != null && ScreenFade.Instance.Alpha == 0f;
+            bool tavernOff = tavern != null && !tavern.Ashore && !tavern.Root.gameObject.activeSelf;
+            if (!(sawDeparting && fadeClear && tavernOff)) Debug.Log("session-end-clean: mid-fade end, departing seen " + sawDeparting + ", fade clear " + fadeClear + ", tavern off " + tavernOff);
+            t.Report("endedMidFadeIsClean", sawDeparting && menu.Visible && !session.InSession && AtSpawn(player) && fadeClear && tavernOff && !run.Departing);
+            yield return JoinUntilIn(60f, 3f);
+            if (!session.InSession) yield break;
+
+            yield return SignAtBoard();
             yield return AutoTest.Until(() => Phase == VoyagePhase.Arrived, 60f);
             yield return AutoTest.Until(() => Phase == VoyagePhase.Dock, 20f);
-            run.RequestReady(true);
+            yield return SignAtBoard();
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 30f);
             NetProp tape = fix.Tool(ToolKind.TapeRoll, 0);
             bool grabbed = false;
@@ -686,9 +749,14 @@ namespace Shipfaced.Game
             bool sawDirty = sim.Hull.Sites[0].Fix == FixKind.Jam && fix.Crate(1).Floating && sim.Hull.Flood01 > 0f && run.Purse > 0;
             yield return AutoTest.Until(() => ToolGone(bungId) || !session.InSession, 10f);
             bool sawBungGone = ToolGone(bungId) && session.InSession;
+            int me = session.LocalId;
             yield return AutoTest.Until(() => !session.InSession, 40f);
             yield return null;
             yield return new WaitForSeconds(0.5f);
+            t.Report("tavernOffAfterSessionEnd", tavern != null && !tavern.Ashore && !tavern.Root.gameObject.activeSelf);
+            t.Report("fadeClearAfterSessionEnd", ScreenFade.Instance != null && ScreenFade.Instance.Alpha == 0f);
+            t.Report("noSignedLeftAfterSessionEnd", !run.HasSigned(NetSession.HostId) && !run.HasSigned(me) && run.Sign == SignOnState.Waiting
+                && !run.Departing);
 
             t.Report("backAtMenuWithReason", menu.Visible && !session.InSession && run.EndReasonText == Copy.EndReason(NetSession.EndKind.Disconnected));
             yield return t.Shot("menu-after-host-quit");
@@ -712,10 +780,9 @@ namespace Shipfaced.Game
             // Host a new session in the same process and cast off.
             menu.Host();
             yield return AutoTest.Until(() => session.InSession && session.IsHost, 5f);
-            run.RequestReady(true);
-            yield return AutoTest.Until(() => run.IsReady(NetSession.HostId), 3f);
-            run.HostCastOff();
-            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing && crew.All.Count == 1, 3f);
+            yield return AutoTest.Until(() => AtTavernSpot(player), 2f);
+            yield return SignAtBoard();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing && crew.All.Count == 1, 6f);
             t.Report("canHostAgainAndCastOff", session.IsHost && Phase == VoyagePhase.Sailing && crew.All.Count == 1 && sim.Clock.Progress01 >= 0f);
             yield return new WaitForSeconds(1f);
             run.Leave();
@@ -742,14 +809,19 @@ namespace Shipfaced.Game
             t.Report("hosting", session.InSession);
             if (!session.InSession) yield break;
             yield return new WaitForSeconds(0.5f);
+            yield return t.Shot("tavern");
+            // At the board, before and after signing. The board's clocks run at normal speed here, so the countdown (5 s)
+            // leaves time for the picture.
+            player.TeleportToDeck(TavernBuilder.BoardCentre + new Vector3(-0.5f, -1.4f, 0.8f));
+            player.LookAt(TavernBuilder.BoardCentre);
+            yield return new WaitForSeconds(0.3f);
             yield return t.Shot("dock-not-ready");
-            run.RequestReady(true);
+            run.RequestSign(true);
             yield return AutoTest.Until(() => ShowsAllReady(1), 3f);
             t.Report("dockLineShown", ShowsAllReady(1));
             yield return t.Shot("dock-ready");
 
-            run.HostCastOff();
-            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 3f);
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 10f);
             sim.HostHit(0);
             sim.HostHit(0);
             sim.HostHit(1);

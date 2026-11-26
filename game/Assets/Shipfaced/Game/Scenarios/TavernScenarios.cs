@@ -9,7 +9,7 @@ using UnityEngine.Rendering;
 
 namespace Shipfaced.Game
 {
-    // Tavern scenarios (the tavern lobby, stage 1). A later task adds tavern-signon here.
+    // Tavern scenarios (the tavern lobby, stage 1).
     //
     // looks (pair, run flow off, dinghy scene): each player has a look the host settles. Both windows join asking for what
     // their settings hold, then ask for colour 4 hat 2 (the host at once, the joiner a second later), then the joiner changes
@@ -20,11 +20,19 @@ namespace Shipfaced.Game
     // the joiner checks that the host's sailor points its arm at it (picture looks-holding).
     //
     // tavern-room (single window, run flow on, dinghy scene): the room and the switch that puts a player ashore. The tavern
-    // is off at the menu and after hosting until the scenario calls GoAshore itself (in this task nothing in the game does).
+    // is off at the menu; hosting puts the player ashore by itself (nothing in the scenario calls GoAshore).
     // Ashore: at spot 0 inside the room, high above any sea, held still with a level camera in the roughest sea (the run
     // flow, which holds the dock sea at 0.4 every frame, is paused for those 6 s), brought back from 30 m below, the sun
     // kept off the floor by the room, the tavern's fill light on (the M1 one in grey box), and every model loaded unless
     // grey box. Leaving the session puts everything back. Pictures tavern-door, tavern-bar, tavern-board, tavern-chest.
+    //
+    // tavern-signon (pair, run flow on, FastSignOn and FastVoyage): both windows arrive ashore by themselves at their own
+    // spots; signing far from the board is refused; the joiner alone starts the last call and unsigning stops it; the host's
+    // HostCastOff does nothing; both signing runs the countdown, which an unsign and sign again restarts; at Go every window
+    // fades to black and comes to on the dinghy at its own deck point while the host closes joins and casts off after the
+    // black; the fast voyage arrives and, with no key pressed, the crew is back at its spots. A second voyage sinks (the host
+    // ticks the hull past the line and SinkSeconds, as dinghy-look does) and the crew comes back ashore dry. The host's return
+    // timer runs at normal speed for that second payout only, so the swimmers are seen before the return.
     sealed class TavernScenarios
     {
         public const string Scene = DinghyScenarios.Scene;
@@ -46,8 +54,11 @@ namespace Shipfaced.Game
         readonly Carry carry;
         readonly FixScenarios fix;
         readonly MenuScreen menu;
+        readonly RunFlow run;
+        readonly ScuttlerCrew crew;
 
-        public TavernScenarios(NetSession session, PlayerController player, PlayerSync players, Carry carry, FixScenarios fix, MenuScreen menu)
+        public TavernScenarios(NetSession session, PlayerController player, PlayerSync players, Carry carry, FixScenarios fix, MenuScreen menu,
+            RunFlow run, ScuttlerCrew crew)
         {
             this.session = session;
             this.player = player;
@@ -55,12 +66,15 @@ namespace Shipfaced.Game
             this.carry = carry;
             this.fix = fix;
             this.menu = menu;
+            this.run = run;
+            this.crew = crew;
         }
 
         public static void Register(Func<TavernScenarios> get)
         {
             AutoTest.Register("looks", Scene, t => get().Looks(t));
             AutoTest.Register("tavern-room", Scene, t => get().TavernRoom(t), runFlow: true);
+            AutoTest.Register("tavern-signon", Scene, t => get().TavernSignOn(t), runFlow: true);
         }
 
         IEnumerator LeaveSession()
@@ -269,11 +283,11 @@ namespace Shipfaced.Game
 
             menu.Host();
             yield return AutoTest.Until(() => session.InSession, 5f);
-            yield return new WaitForSeconds(0.5f);
-            t.Report("stillOnTheDinghyUntilTold", session.InSession && !tavern.Ashore && !root.gameObject.activeSelf);
-            if (!session.InSession) yield break;
-
-            tavern.GoAshore();
+            if (!session.InSession) { t.Report("ashoreByItselfAfterHosting", false); yield break; }
+            // Nothing here calls GoAshore: hosting puts the player ashore at its spot by itself.
+            yield return AutoTest.Until(() => tavern.Ashore && Vector3.Distance(player.transform.position, TavernBuilder.Spot(0)) <= 0.3f, 2f);
+            t.Report("ashoreByItselfAfterHosting", tavern.Ashore && root.gameObject.activeSelf
+                && Vector3.Distance(player.transform.position, TavernBuilder.Spot(0)) <= 0.3f);
             yield return new WaitForSeconds(0.4f);   // land on the floor
             t.Report("ashore", tavern.Ashore);
             t.Report("roomOn", root.gameObject.activeSelf);
@@ -390,6 +404,301 @@ namespace Shipfaced.Game
                 ? RenderSettings.ambientMode == AmbientMode.Trilight && Near(RenderSettings.ambientSkyColor, SceneLook.SeaSky)
                 : RenderSettings.ambientMode == AmbientMode.Flat && Near(RenderSettings.ambientLight, SceneLook.M1Ambient);
             t.Report("ambientRestored", restored);
+        }
+
+        // ---- tavern-signon ------------------------------------------------------------------------------
+
+        // Where a player stands to use the board (on the floor in front of it) and somewhere in the room well out of its reach.
+        static readonly Vector3 AtBoard = new Vector3(0f, -1.4f, 0.8f), FarFromBoard = new Vector3(0f, -1.4f, 4.5f);
+        const float HostSide = -0.5f, JoinerSide = 0.5f;
+
+        Vector3 OwnSpot => TavernBuilder.Spot(Tavern.Instance.SpotIndexOf(session.LocalId));
+
+        bool AtOwnSpot()
+        {
+            var tavern = Tavern.Instance;
+            return tavern != null && tavern.Ashore && !player.Swimming && Vector3.Distance(player.transform.position, OwnSpot) <= 0.3f;
+        }
+
+        // The other player as this window draws them: inside the room.
+        bool OtherAshore(int other)
+        {
+            Transform a = players.AvatarOf(other);
+            return a != null && TavernBuilder.Inside.Contains(a.position);
+        }
+
+        bool OtherAtTheirSpot(int other)
+        {
+            Transform a = players.AvatarOf(other);
+            return a != null && Flat(a.position, TavernBuilder.Spot(Tavern.Instance.SpotIndexOf(other))) <= 0.3f;
+        }
+
+        bool NobodySigned()
+        {
+            foreach (int id in session.PlayerIds) if (run.HasSigned(id)) return false;
+            return run.Sign == SignOnState.Waiting;
+        }
+
+        IEnumerator StandAtBoard(float side, Vector3 offset)
+        {
+            player.TeleportToDeck(TavernBuilder.BoardCentre + offset + Vector3.right * side);
+            player.LookAt(TavernBuilder.BoardCentre);
+            yield return new WaitForSeconds(0.8f);   // the host has this window's pose by now
+        }
+
+        IEnumerator SignAtBoard(float side)
+        {
+            yield return StandAtBoard(side, AtBoard);
+            run.RequestSign(true);
+        }
+
+        // Joins the host through the menu, retrying every few seconds (the host may not be listening yet).
+        IEnumerator JoinUntilIn(float seconds, float retry)
+        {
+            float end = Time.realtimeSinceStartup + seconds;
+            while (!session.InSession && Time.realtimeSinceStartup < end)
+            {
+                if (!session.IsClient) menu.Join("127.0.0.1");
+                yield return AutoTest.Until(() => session.InSession || !session.IsClient, retry);
+                if (!session.InSession && session.IsClient) yield return AutoTest.Until(() => session.InSession, 2f);
+                if (!session.InSession) yield return new WaitForSeconds(0.5f);
+            }
+        }
+
+        // The most the camera tilts off the horizon over a short while.
+        IEnumerator CameraTilt(float seconds, Action<float> done)
+        {
+            var rig = player.Rig;
+            float tilt = 0f;
+            for (float s0 = Time.time; Time.time - s0 < seconds;)
+            {
+                yield return null;
+                Quaternion horizon = rig.transform.rotation * Quaternion.Inverse(Quaternion.Euler(rig.Pitch, rig.Yaw, 0f));
+                tilt = Mathf.Max(tilt, Vector3.Angle(horizon * Vector3.up, Vector3.up));
+            }
+            done(tilt);
+        }
+
+        // What a window saw of one departure: whether the host was departing (and then accepting joins), how black the
+        // screen went, and (host) how long the voyage had been under way when the fade back in began.
+        sealed class Departure
+        {
+            public bool SawDeparting, AcceptedWhileDeparting, FadingIn;
+            public float MaxAlpha, UnderWayAtFadeIn = float.NaN;
+        }
+
+        IEnumerator WatchDeparture(Departure d, Func<bool> keepGoing)
+        {
+            var fade = ScreenFade.Instance;
+            var sim = SimSync.Instance;
+            while (keepGoing())
+            {
+                if (run.Departing)
+                {
+                    d.SawDeparting = true;
+                    if (session.IsHost) d.AcceptedWhileDeparting |= session.AcceptingJoins;
+                }
+                d.MaxAlpha = Mathf.Max(d.MaxAlpha, fade.Alpha);
+                if (!d.FadingIn && d.MaxAlpha >= 1f && fade.Alpha < 1f)
+                {
+                    d.FadingIn = true;
+                    d.UnderWayAtFadeIn = sim.Clock.Progress01 * VoyageClock.Seconds / sim.ClockScale;
+                }
+                yield return null;
+            }
+        }
+
+        // Host: a fast voyage arrives rather than sinks, whatever the Scuttler opens.
+        static IEnumerator KeepAfloat(Func<bool> keepGoing)
+        {
+            var sim = SimSync.Instance;
+            while (keepGoing())
+            {
+                if (sim.Hull.Flood01 > 0.4f && !sim.Hull.PastTheLine) sim.HostBail((sim.Hull.Flood01 - 0.3f) * HullModel.CapacityLitres);
+                yield return null;
+            }
+        }
+
+        IEnumerator TavernSignOn(AutoTest t)
+        {
+            RunFlow.FastSignOn = true;
+            RunFlow.FastVoyage = true;
+            GameSettings.SloshExaggeration = 0f;
+            yield return null;
+            bool host = t.IsHost;
+            var tavern = Tavern.Instance;
+            var fade = ScreenFade.Instance;
+            var sim = SimSync.Instance;
+            if (tavern == null || fade == null || run == null) { t.Report("tavernAndFadeBuilt", false); yield break; }
+
+            // Arriving: ashore at this window's own spot within 2 s of being in the session; nothing here calls GoAshore.
+            if (host) menu.Host(); else yield return JoinUntilIn(30f, 3f);
+            bool joined = session.InSession;
+            if (joined) yield return AutoTest.Until(AtOwnSpot, 2f);
+            t.Report(host ? "ashoreByItselfAfterHosting" : "ashoreByItselfAfterJoining", joined && AtOwnSpot());
+            if (!joined) yield break;
+            yield return AutoTest.Until(() => session.PlayerIds.Count >= 2, 40f);
+            int other = fix.OtherPlayer();
+            if (other < 0) { t.Report("bothInSession", false); yield break; }
+            yield return AutoTest.Until(() => tavern.Ashore && OtherAshore(other) && OtherAtTheirSpot(other), 3f);
+            t.Report("bothAshore", tavern.Ashore && OtherAshore(other));
+            bool spots = tavern.SpotIndexOf(session.LocalId) != tavern.SpotIndexOf(other) && AtOwnSpot() && OtherAtTheirSpot(other);
+            if (!spots)
+            {
+                Transform a = players.AvatarOf(other);
+                Debug.Log("tavern-signon: spots, mine " + tavern.SpotIndexOf(session.LocalId) + " at " + player.transform.position.ToString("F3")
+                    + " (spot " + OwnSpot.ToString("F3") + "), theirs " + tavern.SpotIndexOf(other) + " drawn at "
+                    + (a != null ? a.position.ToString("F3") : "nowhere") + " (spot " + TavernBuilder.Spot(tavern.SpotIndexOf(other)).ToString("F3") + ")");
+            }
+            t.Report("spotsDiffer", spots);
+
+            // The joiner signs far from the board: refused. (It unsigns afterwards, which changes nothing here; in a build
+            // that wrongly accepted the sign it stops the last call before it runs out.)
+            if (host)
+            {
+                yield return FixScenarios.WaitSignal(t, "far-signed", 20f);
+                yield return new WaitForSeconds(2f);
+                t.Report("signFarFromBoardRefused", FixScenarios.HasSignal(t, "far-signed") && !run.HasSigned(other) && run.Sign == SignOnState.Waiting);
+                FixScenarios.Signal(t, "far-checked");
+            }
+            else
+            {
+                yield return StandAtBoard(JoinerSide, FarFromBoard);
+                run.RequestSign(true);
+                FixScenarios.Signal(t, "far-signed");
+                yield return FixScenarios.WaitSignal(t, "far-checked", 20f);
+                run.RequestSign(false);
+            }
+            yield return new WaitForSeconds(0.5f);
+
+            // The joiner signs at the board, alone: the last call, on both windows. Then it unsigns: waiting again.
+            if (!host) yield return SignAtBoard(JoinerSide);
+            yield return AutoTest.Until(() => run.Sign == SignOnState.LastCall, 5f);
+            float left = run.SignSecondsLeft;
+            Debug.Log("tavern-signon: last call seen with " + left.ToString("F3", CultureInfo.InvariantCulture) + " s left");
+            t.Report("clientAloneStartsLastCall", run.Sign == SignOnState.LastCall && left >= 1f && left <= 3.1f);
+            if (!host) run.RequestSign(false);
+            yield return AutoTest.Until(() => run.Sign == SignOnState.Waiting, 3f);
+            t.Report("unsignStopsLastCall", run.Sign == SignOnState.Waiting && !run.HasSigned(other) && !run.HasSigned(session.LocalId));
+
+            // The host's old cast-off call, nobody signed and no key pressed: nothing happens.
+            if (host)
+            {
+                run.HostCastOff();
+                FixScenarios.Signal(t, "cast-off-tried");
+            }
+            else yield return FixScenarios.WaitSignal(t, "cast-off-tried", 10f);
+            yield return new WaitForSeconds(1f);
+            t.Report("oldKeysDoNothing", sim.Clock.Phase == VoyagePhase.Dock && !run.Departing && NobodySigned());
+
+            // Both sign: the countdown. The joiner unsigns (the last call again) and signs again: the countdown restarts, and
+            // runs out into the departure.
+            var d1 = new Departure();
+            bool watch1 = true;
+            t.StartCoroutine(WatchDeparture(d1, () => watch1));
+            int dropsBefore = run.DepartDrops;
+            if (host)
+            {
+                yield return StandAtBoard(HostSide, AtBoard);
+                FixScenarios.Signal(t, "host-at-board");
+                yield return AutoTest.Until(() => run.HasSigned(other), 10f);
+                run.RequestSign(true);
+            }
+            else
+            {
+                yield return FixScenarios.WaitSignal(t, "host-at-board", 15f);
+                yield return SignAtBoard(JoinerSide);
+            }
+            yield return AutoTest.Until(() => run.Sign == SignOnState.Countdown, 5f);
+            t.Report("countdownRuns", run.Sign == SignOnState.Countdown);
+            if (!host) run.RequestSign(false);
+            yield return AutoTest.Until(() => run.Sign == SignOnState.LastCall, 2f);
+            bool backToLastCall = run.Sign == SignOnState.LastCall;
+            if (!host) run.RequestSign(true);
+            yield return AutoTest.Until(() => run.Sign == SignOnState.Countdown, 2f);
+            float restarted = run.SignSecondsLeft;
+            Debug.Log("tavern-signon: countdown restarted with " + restarted.ToString("F3", CultureInfo.InvariantCulture) + " s left");
+            t.Report("countdownRestarted", backToLastCall && run.Sign == SignOnState.Countdown && restarted > 0.4f);
+
+            // Go: the fade, coming to on the dinghy, and the voyage under way.
+            bool afloat = host;
+            if (host) t.StartCoroutine(KeepAfloat(() => afloat));
+            yield return AutoTest.Until(() => sim.Clock.Phase == VoyagePhase.Sailing, 6f);
+            bool sailing = sim.Clock.Phase == VoyagePhase.Sailing;
+            float sailedAt = Time.realtimeSinceStartup;
+            yield return new WaitForSeconds(1f);   // the other's pose at sea relayed and drawn
+            Transform oa = players.AvatarOf(other);
+            Vector3 me = player.transform.position;
+            t.Report("fadeWentBlack", d1.MaxAlpha >= 1f);
+            t.Report("atSeaOnTheDinghy", !tavern.Ashore && Dinghy.InFootprint(me) && !player.Swimming);
+            t.Report("deckSpotsDiffer", oa != null && Flat(me, oa.position) > 0.4f);
+            t.Report("voyageUnderWay", sailing && sim.Clock.Phase == VoyagePhase.Sailing);
+            // Weak in stage 1: nothing can be held ashore, so this only shows the drop was called and nothing is held.
+            t.Report("handsEmptyAtSea", run.DepartDrops > dropsBefore && carry.Held == null);
+            if (host)
+            {
+                int want = ScuttlerBrain.CountFor(2);
+                t.Report("scuttlersAboard", crew.All.Count, want, want);
+                t.Report("clockStartedAfterTheBlack", d1.UnderWayAtFadeIn, 0f, 0.999f);
+                t.Report("joinsClosed", !session.AcceptingJoins);
+                // A number, so that "false" (0) is the passing value: 1 if the host took joins while departing.
+                t.Report("acceptingJoinsDuringFade", d1.SawDeparting ? (d1.AcceptedWhileDeparting ? 1f : 0f) : float.NaN, 0f, 0f);
+            }
+            yield return AutoTest.Until(() => fade.Alpha <= 0f, Mathf.Max(0f, sailedAt + 2f - Time.realtimeSinceStartup));
+            t.Report("fadeCleared", fade.Alpha <= 0f);
+            watch1 = false;
+
+            // The voyage arrives; with no key pressed, everyone is back ashore at their own spot.
+            yield return AutoTest.Until(() => run.Current == RunFlow.View.Payout, 60f);
+            afloat = false;
+            t.Report("payoutShown", run.Current == RunFlow.View.Payout);
+            yield return AutoTest.Until(() => AtOwnSpot() && OtherAshore(other), 5f);
+            t.Report("returnedByItself", tavern.Ashore && OtherAshore(other));
+            t.Report("backAtOwnSpot", AtOwnSpot());
+            t.Report("nobodySignedAfterReturn", NobodySigned());
+            if (host) t.Report("joinsOpenAgain", session.AcceptingJoins);
+
+            // A second voyage: both sign and come to, and the host sinks the hull.
+            if (host)
+            {
+                FixScenarios.Signal(t, "host-returned");
+                yield return AutoTest.Until(() => run.HasSigned(other), 15f);
+                yield return SignAtBoard(HostSide);
+            }
+            else
+            {
+                yield return FixScenarios.WaitSignal(t, "host-returned", 15f);
+                yield return SignAtBoard(JoinerSide);
+            }
+            yield return AutoTest.Until(() => sim.Clock.Phase == VoyagePhase.Sailing, 8f);
+            if (host)
+            {
+                RunFlow.FastSignOn = false;   // this payout returns at normal speed, so the swimmers are seen first
+                yield return new WaitForSeconds(1.5f);   // come to and faded in
+                sim.HostAddWater(HullModel.LineAt * HullModel.CapacityLitres + 10f);
+                sim.Hull.Tick(HullModel.SinkSeconds + 1f, sim.SiteUnderWater);
+            }
+            yield return AutoTest.Until(() => run.Current == RunFlow.View.Payout, 25f);
+            yield return AutoTest.Until(() => player.Swimming && players.IsSwimming(other), 5f);
+            t.Report("swimmingAtThePayout", run.Current == RunFlow.View.Payout && player.Swimming && players.IsSwimming(other));
+            yield return AutoTest.Until(AtOwnSpot, 25f);
+            yield return new WaitForSeconds(0.3f);
+            float tilt = float.NaN;
+            yield return CameraTilt(0.5f, v => tilt = v);
+            t.Report("ashoreAndDryAfterSinking", AtOwnSpot() && !player.Swimming && tilt <= 0.1f);
+
+            if (host)
+            {
+                yield return FixScenarios.WaitSignal(t, "joiner-done", 20f);
+                run.Leave();
+            }
+            else
+            {
+                FixScenarios.Signal(t, "joiner-done");
+                yield return new WaitForSeconds(0.5f);
+                run.Leave();
+            }
+            yield return null;
         }
 
         IEnumerator Picture(AutoTest t, string name, Vector3 stand, Vector3 look)
