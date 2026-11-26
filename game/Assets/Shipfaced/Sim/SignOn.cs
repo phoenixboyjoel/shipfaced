@@ -7,6 +7,7 @@ namespace Shipfaced.Sim
         public const float CountdownSeconds = 5f, LastCallSeconds = 30f;
         float _lastCall, _countdown;
         bool _lastCallRunning, _countdownRunning;
+        int _neededAtLastCall;   // Needed(crew) when the running last call started: a joiner raises Needed, not this
 
         public SignOnState State { get; private set; }
 
@@ -19,15 +20,17 @@ namespace Shipfaced.Sim
         {
             if (State == SignOnState.Go) return;
 
-            if (crew <= 0 || signed < Needed(crew))
+            // Last call starts at half the crew. Once running it stops only when signatures fall below both the count it
+            // started with and half the crew now, so a joiner never stops it and a leaver can only lower the bar.
+            int needed = Needed(crew);
+            if (_lastCallRunning && _neededAtLastCall < needed) needed = _neededAtLastCall;
+            if (crew <= 0 || signed < needed)
             {
-                State = SignOnState.Waiting;
-                _lastCallRunning = _countdownRunning = false;
-                _lastCall = _countdown = 0f;
+                Reset();
                 return;
             }
 
-            if (!_lastCallRunning) { _lastCallRunning = true; _lastCall = LastCallSeconds; }
+            if (!_lastCallRunning) { _lastCallRunning = true; _lastCall = LastCallSeconds; _neededAtLastCall = needed; }
             _lastCall -= dt;
 
             if (signed == crew)
@@ -52,6 +55,7 @@ namespace Shipfaced.Sim
             State = SignOnState.Waiting;
             _lastCallRunning = _countdownRunning = false;
             _lastCall = _countdown = 0f;
+            _neededAtLastCall = 0;
         }
     }
 }
