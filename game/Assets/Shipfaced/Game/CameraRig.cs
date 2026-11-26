@@ -65,7 +65,7 @@ namespace Shipfaced.Game
         }
 
         // How far from p along the level direction dir before leaving the room's interior less OrbitWallSpareM.
-        static float RoomAhead(Vector3 p, Vector3 dir)
+        internal static float RoomAhead(Vector3 p, Vector3 dir)
         {
             Bounds room = TavernBuilder.Inside;
             room.Expand(-2f * OrbitWallSpareM);

@@ -464,6 +464,9 @@ namespace Shipfaced.Game
         const string LookColourPref = "shipfaced.lookColour", LookHatPref = "shipfaced.lookHat";
         // Where a player stands to use the chest: on the floor, about 1.4 m from the top of its lid, toward the room.
         static readonly Vector3 AtChest = new Vector3(2.9f, 0.05f, -2.2f);
+        // Beside the chest: along the +x wall, and along the -z wall (where facing straight away from it leaves the camera
+        // 0.2 and 0.5 m of room).
+        static readonly Vector3[] BesideChest = { new Vector3(4.2f, 0.05f, -2.45f), new Vector3(3.1f, 0.05f, -3.2f) };
 
         // Any renderer of this window's own sailor draws.
         static bool OwnSailorDrawn()
@@ -552,6 +555,48 @@ namespace Shipfaced.Game
             t.Report("ownSailorHiddenAgain", !chest.Open && !OwnSailorDrawn());
             t.Report("cameraBackInFirstPerson", rig.OrbitTarget == null && Vector3.Distance(rig.transform.position, player.Eye) <= 0.01f
                 && Quaternion.Angle(rig.transform.rotation, Quaternion.Euler(player.Pitch, player.Yaw, 0f)) <= 0.5f);
+
+            // Opened from beside the chest, along either wall: the camera still stands its full distance from the sailor,
+            // inside the room (picture chest-open-from-the-side, from along the +x wall).
+            bool roomy = true;
+            for (int i = 0; i < BesideChest.Length; i++)
+            {
+                player.TeleportToDeck(o + BesideChest[i]);
+                yield return new WaitForSeconds(0.3f);
+                player.LookAt(TavernBuilder.ChestCentre);
+                bool sideOpened = player.AshoreUse != null && player.AshoreUse(player) && chest.Open;
+                yield return null;
+                yield return null;
+                Vector3 c = rig.transform.position, toSailor = player.transform.position - c;
+                toSailor.y = 0f;
+                bool inRoom = TavernBuilder.Inside.Contains(c);
+                Debug.Log("tavern-room: chest opened from beside it at " + BesideChest[i].ToString("F2") + " (feet "
+                    + Vector3.Distance(player.transform.position, TavernBuilder.ChestCentre).ToString("F2", CultureInfo.InvariantCulture)
+                    + " m from the lid), opened " + sideOpened + ", camera " + toSailor.magnitude.ToString("F2", CultureInfo.InvariantCulture)
+                    + " m from the sailor, inside " + inRoom);
+                roomy &= sideOpened && toSailor.magnitude >= LooksChest.PullBackM - 0.01f && inRoom;
+                if (i == 0)
+                {
+                    yield return new WaitForSeconds(0.3f);
+                    yield return t.Shot("chest-open-from-the-side");
+                }
+                if (chest.Open) chest.Close();
+                yield return null;
+            }
+            t.Report("chestCameraHasRoomFromTheSide", roomy);
+
+            // The settings panel opened over the chest shuts the chest (no picker live under the settings).
+            player.TeleportToDeck(o + AtChest);
+            yield return new WaitForSeconds(0.3f);
+            bool openedForSettings = run != null && player.AshoreUse != null && player.AshoreUse(player) && chest.Open;
+            if (run != null) run.SettingsOpen = true;
+            yield return null;
+            yield return null;
+            bool shutBySettings = openedForSettings && !chest.Open && !player.Frozen && !OwnSailorDrawn() && rig.OrbitTarget == null;
+            if (run != null) run.SettingsOpen = false;
+            yield return null;
+            t.Report("chestClosesWhenSettingsOpen", shutBySettings);
+            if (chest.Open) chest.Close();
 
             // Signed on alone, the countdown runs; the chest is opened in it, and the board's go shuts it while the screen
             // is still fading (the picker would otherwise sit under the black and the camera come to behind the player).

@@ -8,11 +8,14 @@ namespace Shipfaced.Game
     // runs only while the room is on; Awake runs inside TavernBuilder.Build, so Instance exists from the start of the scene.
     //   use     the local player within ReachM of ChestCentre (3D, from the feet) presses the use key (PlayerController.AshoreUse,
     //           tried after the notice board): the chest opens. The use key again, Escape (a person playing), the board's go
-    //           (RunFlow.Departing, so it is shut before the fade's black) or Tavern.GoToSea close it.
-    //   open    the player turns to face away from the chest and is frozen (PlayerController.Frozen: no walking, looking or
-    //           jumping, scripted or not); a person playing gets the cursor free; the local sailor is shown (Sailors.ShowLocal)
-    //           and the camera stands in front of the player looking back at them (CameraRig.OrbitTarget, OrbitHeightM above
-    //           the feet), PullBackM away or as far as the room allows less 0.2 m. The picker (IMGUI, on the right, clear of
+    //           (RunFlow.Departing, so it is shut before the fade's black), the settings panel (RunFlow.SettingsOpen) or
+    //           Tavern.GoToSea close it.
+    //   open    the player turns to face away from the chest, or as near that as leaves the camera its full PullBackM inside
+    //           the room (FacingWithRoom), and is frozen (PlayerController.Frozen: no walking, looking or jumping, scripted or
+    //           not); a person playing gets the cursor free; the local sailor is shown (Sailors.ShowLocal) and the camera
+    //           stands PullBackM in front of the player looking back at them (CameraRig.OrbitTarget, OrbitHeightM above the
+    //           feet). 2.5 m frames the whole sailor (1.7 m, hat to about 2 m) at the narrowest field of view the settings
+    //           allow (50 degrees: 2.5 tan 25 = 1.17 m either side of 1.1 m, so -0.07 to 2.27 m). The picker (IMGUI, on the right, clear of
     //           the sailor in the middle): eight colour squares, a colour another player has greyed and not clickable
     //           (ColourTaken), and the six hat names.
     //   choose  Choose asks the host (LookSync.Request) and saves the look on this PC (GameSettings, and LookSync.Wanted so the
@@ -26,6 +29,7 @@ namespace Shipfaced.Game
         public const float ReachM = 2.2f, PullBackM = 2.5f;
         const float OrbitHeightM = 1.1f;    // the point the camera looks at: the sailor's middle, so its feet and hat are in frame
         const float ConfirmSeconds = 2f;
+        const int FacingStepDeg = 10;
 
         public static LooksChest Instance { get; private set; }
 
@@ -66,7 +70,7 @@ namespace Shipfaced.Game
                 return true;
             }
             var run = RunFlow.Instance;
-            if ((run != null && run.Departing) || !InReach(p)) return false;
+            if ((run != null && (run.Departing || run.SettingsOpen)) || !InReach(p)) return false;
             OpenFor(p);
             return true;
         }
@@ -109,9 +113,7 @@ namespace Shipfaced.Game
             Open = true;
             yawBefore = p.Yaw;
             pitchBefore = p.Pitch;
-            Vector3 away = p.transform.position - TavernBuilder.ChestCentre;
-            away.y = 0f;
-            if (away.sqrMagnitude > 1e-4f) p.Yaw = Mathf.Atan2(away.x, away.z) * Mathf.Rad2Deg;
+            p.Yaw = FacingWithRoom(p);
             p.Pitch = 0f;
             p.Frozen = true;
             if (p.Rig != null) p.Rig.OrbitTarget = OrbitPoint(p);
@@ -149,12 +151,37 @@ namespace Shipfaced.Game
 
         static Vector3 OrbitPoint(PlayerController p) => p.transform.position + Vector3.up * OrbitHeightM;
 
+        // The facing nearest to straight away from the chest (tried FacingStepDeg at a time, either way, round to facing the
+        // chest) that leaves the camera its full PullBackM inside the room; failing that (outside the room) the one with the
+        // most room. From anywhere inside the room the full distance exists: the far corner is at least half the shrunk
+        // room's diagonal (about 5.4 m) away, and a 10 degree step gives up at most 1.5% of a ray's length.
+        static float FacingWithRoom(PlayerController p)
+        {
+            Vector3 away = p.transform.position - TavernBuilder.ChestCentre;
+            away.y = 0f;
+            float start = away.sqrMagnitude > 1e-4f ? Mathf.Atan2(away.x, away.z) * Mathf.Rad2Deg : p.Yaw;
+            Vector3 eye = OrbitPoint(p);
+            float best = start, bestRoom = -1f;
+            for (int k = 0; k <= 180 / FacingStepDeg; k++)
+                for (int side = 1; side >= -1; side -= 2)
+                {
+                    if (k == 0 && side < 0) continue;
+                    float yaw = start + side * k * FacingStepDeg;
+                    float room = CameraRig.RoomAhead(eye, Quaternion.Euler(0f, yaw, 0f) * Vector3.forward);
+                    if (room >= PullBackM) return yaw;
+                    if (room > bestRoom) { bestRoom = room; best = yaw; }
+                }
+            return best;
+        }
+
         void Update()
         {
             if (Open)
             {
                 var run = RunFlow.Instance;
-                if (run != null && run.Departing) Close();
+                // The board's go, or the settings panel opened over it (both panels would draw and the picker would stay live
+                // under the settings' shade): shut. The settings keep the cursor free.
+                if (run != null && (run.Departing || run.SettingsOpen)) Close();
                 else if (user != null && user.InputEnabled && Input.GetKeyDown(KeyCode.Escape)) Shut(false);
                 else if (user != null && user.Rig != null) user.Rig.OrbitTarget = OrbitPoint(user);
             }
