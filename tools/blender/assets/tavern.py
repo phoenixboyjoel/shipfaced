@@ -1,160 +1,490 @@
-"""The tavern (tavern lobby, stage 1): the room and its fixed furniture. Each model is authored at the size of the
-code-built body it hangs under (Game/TavernBuilder.cs, where Unity's y is Blender's z and Unity's +z is Blender's -y),
-so the game never scales one.
+"""The tavern (tavern lobby): the room and its fixed furniture. Each model is authored at the size of the code-built
+body it hangs under (Game/TavernBuilder.cs, where Unity's y is Blender's z and Unity's +z is Blender's -y), so the game
+never scales one.
 
-The shell is mirror-symmetric across x (the door and both windows are on the front wall), and so is every piece of
-furniture, so the x mirror between Blender and Unity's glTF import never decides where anything lands.
+The shell is mirror-symmetric across x (the door and both windows are on the north wall), and so is every piece of
+furniture, so the x mirror between Blender and Unity's glTF import never decides where anything lands. Walls are named
+by the game's compass: WallN is Blender -y (the game's +z, the door), WallS Blender +y (the notice board), WallE
+Blender -x (the game's +x), WallW Blender +x (the game's -x, the bar).
 
-Bright and warm, not a dark pub: pale cream boards above a tan dado, honey floor, dark beams for contrast, a yellow
-glow in the lanterns and a near-white glow in the windows. Structural pieces are straight (a turned 9 m board would
-open gaps at the corners); furniture is turned a little like the props.
+The room shell and the bar are textured models (art direction B): a dark plank floor of separate uneven boards,
+timber-framed walls with stained plaster panels between dark posts above a boarded dado, heavy hewn beams on knee
+braces, a ledged plank door and window frames. The furniture below them is still in the palette look.
+
+Only what a player inside the room sees is modelled: no outside of the walls, no top of the ceiling (the game's
+shadow blockers keep the sun out, and the shell casts no shadow).
 """
 
 import math
 
-from sf_kit import shapes
+from mathutils import Matrix, Vector
+
+import bmesh
+
+from sf_kit import shapes, timber
 
 # The room's interior (TavernBuilder.HalfWidth, HalfDepth, Height): x, Blender y (Unity z), z.
-HW, HD, H = 4.5, 3.5, 3.2
-FLOOR_T = 0.04      # floor plank thickness; the game puts the model this far below the floor's top
-BOARD_T = 0.06      # wall and ceiling boards, outside the interior (inside the wall bodies)
+HW, HD, H = 7.0, 5.0, 3.6          # half width (x), half depth (y in Blender, z in Unity), height
+FLOOR_T, BOARD_T = 0.04, 0.06      # unchanged
 Z0 = FLOOR_T        # the interior floor, in model space
-DOOR_W, DOOR_H = 1.1, 2.1
-WINDOW_X, WINDOW_W, WINDOW_H, WINDOW_Z = 2.6, 0.9, 0.8, 1.3   # centre x, size, sill height above the floor
-BEAM_Y = (-2.1, -0.7, 0.7, 2.1)                               # beams across the room (Unity z = -y)
+DOOR_W, DOOR_H = 1.2, 2.2
+WINDOW_X, WINDOW_W, WINDOW_H, WINDOW_Z = 3.6, 1.0, 0.9, 1.4
+BEAM_Y = (-3.75, -1.25, 1.25, 3.75)
 
-SHELL = dict(budget=3000, size=(2 * (HW + BOARD_T), 2 * (HD + BOARD_T), Z0 + H + BOARD_T), centre="base",
-             parts=["Floor", "Walls", "Ceiling", "Door", "Windows"])
+SHELL = {"look": "textured", "budget": 12000, "size": (2 * (HW + BOARD_T), 2 * (HD + BOARD_T), FLOOR_T + H + BOARD_T),
+         "centre": "base", "parts": ("Floor", "WallN", "WallS", "WallE", "WallW", "Ceiling", "Beams", "Door", "Windows")}
+
+# How the walls are framed (the game copies what it needs by hand). Depths are into the room from the interior plane
+# (x = +-HW, y = +-HD); heights are above the floor's top.
+POST_U_NS = (-4.65, -2.35, 2.35, 4.65)     # posts along the north and south walls (x); the middle stays clear
+POST_U_EW = BEAM_Y                         # posts along the east and west walls (y), one under each beam end
+POST_W, POST_IN = 0.22, 0.08               # post width, and how far its face stands into the room
+CORNER_W, CORNER_IN = 0.3, 0.28            # corner posts, turned 45 degrees: width, face distance from the corner
+DADO_H = 0.95                              # top of the boarded dado; a rail sits on it
+RAIL_W, RAIL_IN = 0.12, 0.05               # the dado rail's height and depth into the room
+PLATE_W, PLATE_IN = 0.2, 0.06              # the wall plate under the ceiling
+PLASTER_BACK = 0.02                        # plaster panels sit this far behind the interior plane
+PLASTER_TILE_M = 1.7                       # one plaster texture tile per this many metres (timber keeps TILE_M)
+DADO_IN = 0.0                              # the dado boards' face is on the interior plane
+BEAM_W, BEAM_D = 0.26, 0.3                 # beams: width (y) and depth below the ceiling
+BRACE_REACH = 0.75                         # knee braces: from the post face to the beam, this far out and down
+FRAME_W, FRAME_IN = 0.12, 0.07             # door and window frame members: width, depth into the room
+SILL_IN = 0.14                             # the window sill's depth into the room
+GLASS_BACK = 0.045                         # behind the window bars; where the game's pane can stand
+
+
+def _rim_panel(wu, wv, nu, nv, t):
+    """A flat grid nu x nv over [-wu/2, wu/2] x [-wv/2, wv/2] at z = t with a rim down to z = 0, so face normals
+    recalculate outward (+z). The grid's inner points give the crevice darkening somewhere to land."""
+    bm = bmesh.new()
+    grid = [[bm.verts.new((-wu / 2 + wu * i / nu, -wv / 2 + wv * j / nv, t)) for j in range(nv + 1)] for i in range(nu + 1)]
+    for i in range(nu):
+        for j in range(nv):
+            bm.faces.new((grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]))
+    ring = [grid[i][0] for i in range(nu)] + [grid[nu][j] for j in range(nv)] + \
+           [grid[i][nv] for i in range(nu, 0, -1)] + [grid[0][j] for j in range(nv, 0, -1)]
+    low = [bm.verts.new((v.co.x, v.co.y, 0.0)) for v in ring]
+    n = len(ring)
+    for k in range(n):
+        bm.faces.new((low[k], low[(k + 1) % n], ring[(k + 1) % n], ring[k]))
+    return bm
+
+
+def _wide_uv(ou, ov, tile):
+    """timber.box_uv at `tile` metres per texture tile instead of textures.TILE_M: big plaster panels at 0.6 m showed
+    the same stains over and over."""
+    def f(co, n):
+        ax = max(range(3), key=lambda i: abs(n[i]))
+        u, v = (co.x, co.y) if ax == 2 else ((co.z, co.y) if ax == 0 else (co.x, co.z))
+        return (u / tile + ou, v / tile + ov)
+    return f
+
+
+def _hewn(r, w, h, L, segs=3, c=0.02, jit=0.01, closed=False, swell=0.05):
+    """A hand-hewn timber along local y, length L, in `segs` lengths whose rings wander a little (by up to jit, and
+    swell in proportion). Open (the default): a chamfered U standing on z = 0 (its back is against something) with its
+    face at z = h. Closed: a chamfered tube centred on the axis. No end caps: ends always disappear into something.
+    Chamfer faces carry slab's "edge" layer."""
+    if closed:
+        prof = [(-w / 2, -h / 2 + c), (-w / 2, h / 2 - c), (-w / 2 + c, h / 2), (w / 2 - c, h / 2),
+                (w / 2, h / 2 - c), (w / 2, -h / 2 + c), (w / 2 - c, -h / 2), (-w / 2 + c, -h / 2)]
+    else:
+        prof = [(-w / 2, 0.0), (-w / 2, h - c), (-w / 2 + c, h), (w / 2 - c, h), (w / 2, h - c), (w / 2, 0.0)]
+    bm = bmesh.new()
+    lay = bm.faces.layers.int.new("edge")
+    rings = []
+    for k in range(segs + 1):
+        y = -L / 2 + L * k / segs
+        dx, dz, s = r.uniform(-jit, jit), r.uniform(-jit, jit) * (0.5 if not closed else 1.0), 1.0 + r.uniform(-swell, swell)
+        if not closed:
+            dz = abs(dz)          # an open timber's back stays on its surface
+        rings.append([bm.verts.new((x * s + dx, y, z * s + (dz if (closed or z > 0) else 0.0))) for x, z in prof])
+    n = len(prof)
+    edges = n if closed else n - 1
+    for a, b in zip(rings, rings[1:]):
+        for i in range(edges):
+            j = (i + 1) % n
+            f = bm.faces.new((a[i], b[i], b[j], a[j]))
+            f[lay] = 1 if (c > 0 and i % 2 == 1) else 0
+    return bm
+
+
+class _Wall:
+    """Where things go on one wall: u along it, z up, d into the room from the interior plane."""
+
+    def __init__(self, centre, along, inward, half):
+        self.c, self.U, self.IN, self.half = Vector(centre), Vector(along), Vector(inward), half
+
+    def at(self, u, z, d):
+        return self.c + self.U * u + Vector((0.0, 0.0, z)) + self.IN * d
+
+
+def _span_cut(lo, hi, gaps):
+    """[lo, hi] minus the gaps, as a list of (a, b) pieces longer than 5 cm."""
+    pieces = [(lo, hi)]
+    for g0, g1 in gaps:
+        nxt = []
+        for a, b in pieces:
+            if g1 <= a or g0 >= b:
+                nxt.append((a, b))
+                continue
+            if g0 > a:
+                nxt.append((a, g0))
+            if g1 < b:
+                nxt.append((g1, b))
+        pieces = nxt
+    return [(a, b) for a, b in pieces if b - a > 0.05]
+
+
+def _wall_model(name, seed, wall, posts, corners=(), door=False, windows=False):
+    """One wall: a boarded dado, a rail, plaster panels between dark posts, a wall plate, and openings for the door or
+    the windows (their frames are the Door and Windows parts). corners: (u, other-wall inward) pairs for the 45-degree
+    corner posts this wall carries."""
+    m = timber.TexturedModel(name, seed)
+    r = m.r
+    half = wall.half
+    edges = [-half] + list(posts) + [half]
+    door_gap = (-(DOOR_W / 2 + FRAME_W) + 0.02, DOOR_W / 2 + FRAME_W - 0.02) if door else None
+    low_gaps = [door_gap] if door else []
+    holes = []
+    if door:
+        holes.append((door_gap[0], door_gap[1], 0.0, DOOR_H + FRAME_W - 0.02))
+    if windows:
+        for s in (-1, 1):
+            x = s * WINDOW_X
+            holes.append((x - WINDOW_W / 2 - FRAME_W + 0.03, x + WINDOW_W / 2 + FRAME_W - 0.03,
+                          WINDOW_Z - 0.04, WINDOW_Z + WINDOW_H + FRAME_W - 0.03))
+    up = Vector((0, 0, 1))
+
+    for a, b in zip(edges, edges[1:]):
+        a0 = a + (POST_W / 2 if a > -half else 0.0)
+        b0 = b - (POST_W / 2 if b < half else 0.0)
+        # the dado: three horizontal boards, cut round the door
+        for lo, hi in _span_cut(a0 - 0.02, b0 + 0.02, low_gaps):
+            rows = [0.0, 0.31 + r.uniform(-0.03, 0.03), 0.63 + r.uniform(-0.03, 0.03), DADO_H]
+            for z0, z1 in zip(rows, rows[1:]):
+                L, bw = hi - lo, z1 - z0 - 0.006
+                M = timber.frame(wall.U, wall.IN, wall.at((lo + hi) / 2, Z0 + (z0 + z1) / 2, DADO_IN - 0.03),
+                                 spin=math.radians(r.uniform(-0.15, 0.15)))
+                m.emit(timber.slab(timber.plank_outline(r, bw, L - 0.006, segs=0, chip=0.4, ding=0.3), 0.03, 0.006),
+                       "timber_dark", M,
+                       warp=timber.bend(L, bow=r.uniform(-0.004, 0.004)), dark=0.9)
+            # the dado rail
+            L = hi - lo
+            M = timber.frame(wall.U, wall.IN, wall.at((lo + hi) / 2, Z0 + DADO_H + RAIL_W / 2, -0.03))
+            m.emit(_hewn(r, RAIL_W, RAIL_IN + 0.03, L, segs=max(1, int(L / 1.2)), c=0.015, jit=0.006), "timber_dark", M,
+                   dark=0.85)
+        # plaster between the rail and the wall plate, round any opening, on a grid so corners darken
+        z_lo, z_hi = DADO_H + RAIL_W, H - PLATE_W
+        us = sorted({a0 - 0.02, b0 + 0.02} | {v for h in holes for v in (h[0], h[1]) if a0 < v < b0})
+        zs = sorted({z_lo, z_hi} | {v for h in holes for v in (h[2], h[3]) if z_lo < v < z_hi})
+        ou, ov = r.random(), r.random()          # one offset per bay, carried across its cells so no seam shows
+        sx = up.cross(wall.IN).dot(wall.U)       # +-1: which way the panel's local x runs along the wall
+        b = r.uniform(0.88, 1.06)                # and one brightness (timber's range for plaster), so the cells of
+        bay_tint = (b, b, b)                     # a bay read as one panel
+        for u0, u1 in zip(us, us[1:]):
+            for z0, z1 in zip(zs, zs[1:]):
+                uc, zc = (u0 + u1) / 2, (z0 + z1) / 2
+                if any(h[0] <= uc <= h[1] and h[2] <= zc <= h[3] for h in holes):
+                    continue
+                wu, wz = u1 - u0, z1 - z0
+                M = timber.frame(up, wall.IN, wall.at(uc, Z0 + zc, -PLASTER_BACK - 0.01))   # local x runs along the wall
+                m.emit(_rim_panel(wu, wz, max(1, round(wu / 0.9)), max(1, round(wz / 0.9)), 0.01), "plaster", M,
+                       uv=_wide_uv(ou + sx * uc / PLASTER_TILE_M, ov + zc / PLASTER_TILE_M, PLASTER_TILE_M),
+                       tint=bay_tint, dark=0.72)
+        # the wall plate under the ceiling
+        L = b0 - a0 + 0.04
+        M = timber.frame(wall.U, wall.IN, wall.at((a0 + b0) / 2, Z0 + H - PLATE_W / 2, -0.06))
+        m.emit(_hewn(r, PLATE_W, PLATE_IN + 0.06, L, segs=max(1, int(L / 1.2)), c=0.02, jit=0.01), "timber_dark", M,
+               dark=0.8)
+
+    for u in posts:
+        M = timber.frame(up, wall.IN, wall.at(u, Z0 + H / 2, -0.06))
+        m.emit(_hewn(r, POST_W, POST_IN + 0.06, H, segs=4, c=0.025, jit=0.012), "timber_dark", M, dark=0.78)
+        for z in (DADO_H + RAIL_W / 2, H - PLATE_W / 2):          # two pegs where the rail and plate meet it
+            m.rivet(wall.at(u + r.uniform(-0.03, 0.03), Z0 + z, POST_IN - 0.002), wall.IN, radius=0.014, height=0.008)
+    for u, other_in in corners:
+        out = (wall.IN + Vector(other_in)).normalized()
+        M = timber.frame(up, out, wall.at(u, Z0 + H / 2, 0.0) + out * 0.1)
+        m.emit(_hewn(r, CORNER_W, CORNER_IN - 0.1, H, segs=4, c=0.03, jit=0.008, swell=0.02), "timber_dark", M,
+               dark=0.75)
+    return m
+
+
+def _floor():
+    """Separate dark boards of uneven width running the room's depth, butt joints staggered, a dark underlay
+    showing between them."""
+    m = timber.TexturedModel("Floor", 4101)
+    r = m.r
+    X, Y = HW + BOARD_T - 0.006, HD + BOARD_T - 0.006     # a little in, so a turned board stays inside the size
+    m.emit(_rim_panel(2 * X - 0.02, 2 * Y - 0.02, 1, 1, 0.002), "timber_dark", tint=(0.22, 0.17, 0.13), flat=True)
+    x = -X
+    while x < X - 0.05:
+        w = min(r.uniform(0.29, 0.38), X - x)
+        if X - x - w < 0.15:
+            w = X - x
+        y = -Y
+        first = r.uniform(1.0, 3.6)
+        while y < Y - 0.05:
+            L = min(first if y == -Y else r.uniform(2.8, 4.6), Y - y)
+            if Y - y - L < 0.6:
+                L = Y - y
+            dark = 0.82 * (0.8 if r.random() < 0.18 else 1.0)
+            M = timber.frame((0, 1, 0), (0, 0, 1), (x + w / 2, y + L / 2, 0.0), spin=math.radians(r.uniform(-0.1, 0.1)))
+            m.emit(timber.slab(timber.plank_outline(r, w - 0.008, L - 0.008, segs=0, chip=0.45, ding=0.3), FLOOR_T,
+                               0.006),
+                   "timber_dark", M, warp=timber.bend(L, twist=math.radians(r.uniform(-0.6, 0.6))), dark=dark)
+            y += L
+        x += w
+    return m
+
+
+def _ceiling():
+    """Boards across the beams (along y), their undersides at the room's height, a dark underlay above the gaps."""
+    m = timber.TexturedModel("Ceiling", 4102)
+    r = m.r
+    X, Y = HW + BOARD_T, HD + BOARD_T
+    top = Z0 + H + 0.035
+    M = Matrix.Translation((0, 0, top)) @ Matrix.Rotation(math.pi, 4, "X")
+    m.emit(_rim_panel(2 * X - 0.02, 2 * Y - 0.02, 1, 1, 0.002), "timber_dark", M, tint=(0.16, 0.12, 0.09), flat=True)
+    x = -X
+    while x < X - 0.05:
+        w = min(r.uniform(0.34, 0.46), X - x)
+        if X - x - w < 0.15:
+            w = X - x
+        split = r.uniform(-2.5, 2.5)
+        for y0, y1 in ((-Y, split), (split, Y)):
+            L = y1 - y0
+            M = timber.frame((0, 1, 0), (0, 0, -1), (x + w / 2, (y0 + y1) / 2, top))
+            m.emit(timber.slab(timber.plank_outline(r, w - 0.01, L - 0.01, segs=0, chip=0.3, ding=0.3), 0.035, 0.0),
+                   "timber_dark", M, dark=0.62)
+        x += w
+    return m
+
+
+def _beams():
+    """Four heavy hewn beams across the room at BEAM_Y, each on a knee brace at both walls."""
+    m = timber.TexturedModel("Beams", 4103)
+    r = m.r
+    top = Z0 + H
+    for y in BEAM_Y:
+        M = timber.frame((1, 0, 0), (0, 0, -1), (0, y, top))
+        m.emit(_hewn(r, BEAM_W, BEAM_D, 2 * HW, segs=8, c=0.03, jit=0.018), "timber_dark", M,
+               warp=timber.bend(2 * HW, bow=0.025), dark=0.72)
+    under = top - BEAM_D + 0.02
+    for y in BEAM_Y:
+        for s in (-1, 1):
+            wall_face = s * (HW - POST_IN)
+            a = Vector((wall_face + s * 0.06, y, under - BRACE_REACH - 0.06))
+            b = Vector((wall_face - s * (BRACE_REACH + 0.06), y, under + 0.06))
+            mid = (a + b) / 2
+            M = timber.frame(b - a, (0, 1, 0), mid)
+            m.emit(_hewn(r, 0.14, 0.15, (b - a).length, segs=2, c=0.02, jit=0.006, closed=True), "timber_dark", M,
+                   dark=0.72)
+    return m
+
+
+def _door():
+    """A ledged and braced plank door in a hewn frame, on the north wall (Blender -y), with iron strap hinges, studs
+    and a ring pull. It does not open."""
+    m = timber.TexturedModel("Door", 4104)
+    r = m.r
+    face = -HD                                 # the north wall's interior plane; +y is into the room
+    inward = Vector((0, 1, 0))
+    planks = 5
+    pw = DOOR_W / planks
+    for i in range(planks):
+        xc = -DOOR_W / 2 + (i + 0.5) * pw
+        M = timber.frame((0, 0, 1), inward, (xc, face - 0.054, Z0 + DOOR_H / 2), spin=math.radians(r.uniform(-0.3, 0.3)))
+        m.emit(timber.slab(timber.plank_outline(r, pw - 0.006, DOOR_H - 0.01, segs=2), 0.035, 0.006), "timber_dark", M,
+               warp=timber.bend(DOOR_H, bow=r.uniform(-0.003, 0.003)), dark=0.9)
+    m.emit(_rim_panel(DOOR_W, DOOR_H, 1, 1, 0.002), "timber_dark",
+           timber.frame((0, 0, 1), inward, (0, face - 0.058, Z0 + DOOR_H / 2)),
+           tint=(0.15, 0.11, 0.08), flat=True)                       # shows between the planks
+    ledge_z = (0.32, DOOR_H - 0.32)
+    for z in ledge_z:
+        M = timber.frame((1, 0, 0), inward, (0, face - 0.025, Z0 + z))
+        m.emit(timber.slab(timber.plank_outline(r, 0.15, DOOR_W - 0.1, segs=2), 0.03, 0.007), "timber_dark", M, dark=1.0)
+    lo = Vector((-DOOR_W / 2 + 0.12, face - 0.025, Z0 + ledge_z[0] + 0.08))
+    hi = Vector((DOOR_W / 2 - 0.12, face - 0.025, Z0 + ledge_z[1] - 0.08))
+    M = timber.frame(hi - lo, inward, (lo + hi) / 2)
+    m.emit(timber.slab(timber.plank_outline(r, 0.13, (hi - lo).length, segs=2), 0.028, 0.007), "timber_dark", M)
+    for z in ledge_z:                           # strap hinges over the ledges, studded
+        M = timber.frame((1, 0, 0), inward, (-DOOR_W / 2 + 0.36, face + 0.005, Z0 + z))
+        m.emit(timber.slab([(-0.03, -0.38), (0.03, -0.38), (0.022, 0.34), (0.0, 0.4), (-0.022, 0.34)], 0.006, 0.0),
+               "iron", M)
+        for k in range(4):
+            m.rivet(Vector((-DOOR_W / 2 + 0.06 + k * 0.2, face + 0.011, Z0 + z)), inward, radius=0.012, height=0.008)
+    m.rivet(Vector((DOOR_W / 2 - 0.2, face + 0.005, Z0 + 1.05)), inward, radius=0.035, height=0.012)       # pull plate
+    ring = timber.frame((0, 0, 1), inward, (DOOR_W / 2 - 0.2, face + 0.02, Z0 + 0.97))
+    m.emit(_hewn(r, 0.016, 0.016, 0.12, segs=1, c=0.003, jit=0.0, closed=True, swell=0.0), "iron", ring, flat=True)
+    # the frame: two jambs and a lintel, proud of the wall
+    for s in (-1, 1):
+        M = timber.frame((0, 0, 1), inward, (s * (DOOR_W + FRAME_W) / 2, face - BOARD_T, Z0 + (DOOR_H + FRAME_W) / 2))
+        m.emit(_hewn(r, FRAME_W, BOARD_T + FRAME_IN, DOOR_H + FRAME_W, segs=3, c=0.02), "timber_dark", M, dark=0.78)
+    M = timber.frame((1, 0, 0), inward, (0, face - BOARD_T, Z0 + DOOR_H + FRAME_W / 2))
+    m.emit(_hewn(r, FRAME_W, BOARD_T + FRAME_IN + 0.01, DOOR_W + 2 * FRAME_W + 0.1, segs=2, c=0.02), "timber_dark", M,
+           dark=0.78)
+    return m
+
+
+def _windows():
+    """Two window frames on the north wall either side of the door: hewn jambs, head and sill, a cross of glazing
+    bars. The opening is empty: the game draws the pane behind the bars (GLASS_BACK)."""
+    m = timber.TexturedModel("Windows", 4105)
+    r = m.r
+    face = -HD
+    inward = Vector((0, 1, 0))
+    zc = Z0 + WINDOW_Z + WINDOW_H / 2
+    for s in (-1, 1):
+        x = s * WINDOW_X
+        for sx in (-1, 1):
+            M = timber.frame((0, 0, 1), inward, (x + sx * (WINDOW_W + FRAME_W) / 2, face - BOARD_T, zc))
+            m.emit(_hewn(r, FRAME_W, BOARD_T + FRAME_IN, WINDOW_H + 2 * FRAME_W, segs=2, c=0.02), "timber_dark", M,
+                   dark=0.78)
+        M = timber.frame((1, 0, 0), inward, (x, face - BOARD_T, zc + (WINDOW_H + FRAME_W) / 2))
+        m.emit(_hewn(r, FRAME_W, BOARD_T + FRAME_IN, WINDOW_W + 2 * FRAME_W + 0.06, segs=2, c=0.02), "timber_dark", M,
+               dark=0.78)
+        M = timber.frame((1, 0, 0), (0, 0, 1), (x, face - BOARD_T + (BOARD_T + SILL_IN) / 2, Z0 + WINDOW_Z - 0.05))
+        m.emit(timber.slab(timber.plank_outline(r, BOARD_T + SILL_IN, WINDOW_W + 2 * FRAME_W + 0.14, segs=2), 0.05,
+                           0.008, back=True), "timber_dark", M, dark=0.85)
+        bar_y = face - GLASS_BACK + 0.022
+        M = timber.frame((0, 0, 1), (0, 1, 0), (x, bar_y, zc))
+        m.emit(_hewn(r, 0.035, 0.04, WINDOW_H + 0.04, segs=1, c=0.008, jit=0.0, closed=True), "timber_dark", M, dark=0.7)
+        M = timber.frame((1, 0, 0), (0, 1, 0), (x, bar_y, zc))
+        m.emit(_hewn(r, 0.035, 0.04, WINDOW_W + 0.04, segs=1, c=0.008, jit=0.0, closed=True), "timber_dark", M, dark=0.7)
+    return m
 
 
 def shell():
-    """The room: honey floor planks, boarded walls (tan dado, pale cream above, dark skirting and rail, posts), a
-    boarded ceiling with four dark beams, a ledged door that does not open and two windows that glow, all on the
-    front wall. Its base is the underside of the floor planks."""
+    """The room, as nine textured parts under the root "tavern_shell": Floor, WallN (the door), WallS (the notice
+    board), WallE, WallW (the bar), Ceiling, Beams, Door, Windows. Its base is the underside of the floor boards and
+    the floor's top is at z = FLOOR_T."""
     root = shapes.root("tavern_shell", "shipfaced.tavern.shell")
-    out_x, out_y = HW + BOARD_T, HD + BOARD_T
-
-    floor = shapes.Part("Floor")
-    n = 30
-    w = 2 * out_x / n
-    tones = ("deck", "crate_dark", "deck", "crate")
-    for i in range(n):
-        floor.box((w - 0.014, 2 * out_y, FLOOR_T - 0.004), at=(-out_x + (i + 0.5) * w, 0, 0.004 + (FLOOR_T - 0.004) * 0.5),
-                  swatch=tones[i % 4])
-    floor.box((2 * out_x, 2 * out_y, 0.006), at=(0, 0, 0.003), swatch="wood_dark")   # shows between the planks
-    floor.finish(root)
-
-    walls = shapes.Part("Walls")
-    rows = [(0.0, 0.14, "rail", 0.025), (0.14, 0.57, "crate", 0.0), (0.57, 1.0, "crate_light", 0.0),
-            (1.0, 1.08, "rail", 0.03), (1.08, 1.6, "plank", 0.0), (1.6, 2.12, "paste", 0.0),
-            (2.12, 2.64, "plank", 0.0), (2.64, H, "paste", 0.0)]
-    for lo, hi, swatch, proud in rows:
-        h, zc = hi - lo, Z0 + (lo + hi) * 0.5
-        t = BOARD_T + proud
-        for s in (-1, 1):
-            walls.box((2 * out_x, t, h), at=(0, s * (out_y - t * 0.5), zc), swatch=swatch)       # front and back
-            walls.box((t, 2 * HD, h), at=(s * (out_x - t * 0.5), 0, zc), swatch=swatch)          # sides
-    post, proud = 0.14, 0.03
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            walls.box((post, post, H), at=(sx * (HW - post * 0.5 + proud), sy * (HD - post * 0.5 + proud), Z0 + H * 0.5),
-                      swatch="rail")
-        walls.box((post, BOARD_T + proud, H), at=(sx * 1.5, -(out_y - (BOARD_T + proud) * 0.5), Z0 + H * 0.5), swatch="rail")
-        walls.box((post, BOARD_T + proud, H), at=(sx * 1.5, out_y - (BOARD_T + proud) * 0.5, Z0 + H * 0.5), swatch="rail")
-        walls.box((BOARD_T + proud, post, H), at=(sx * (out_x - (BOARD_T + proud) * 0.5), 0, Z0 + H * 0.5), swatch="rail")
-    walls.finish(root)
-
-    ceiling = shapes.Part("Ceiling")
-    strips = 9
-    sw = 2 * out_x / strips
-    for i in range(strips):
-        ceiling.box((sw, 2 * out_y, BOARD_T), at=(-out_x + (i + 0.5) * sw, 0, Z0 + H + BOARD_T * 0.5),
-                    swatch=("crate_light", "crate")[i % 2])
-    for y in BEAM_Y:
-        ceiling.box((2 * HW, 0.16, 0.2), at=(0, y, Z0 + H - 0.1), swatch="hull")
-    for s in (-1, 1):   # a wall plate along each long wall, under the beams' ends
-        ceiling.box((2 * HW, 0.12, 0.12), at=(0, s * (HD - 0.06), Z0 + H - 0.06), swatch="hull")
-    ceiling.finish(root)
-
-    door = shapes.Part("Door")
-    face = -HD                       # the front wall's inside face; the door stands proud of it into the room
-    planks = 4
-    pw = DOOR_W / planks
-    for i in range(planks):
-        door.box((pw - 0.012, 0.05, DOOR_H), at=(-DOOR_W * 0.5 + (i + 0.5) * pw, face + 0.026, Z0 + DOOR_H * 0.5),
-                 swatch=("rail", "wood_dark")[i % 2])
-    door.box((DOOR_W, 0.046, 0.044), at=(0, face + 0.024, Z0 + DOOR_H * 0.5), swatch="wood_dark")   # shows between the planks
-    for z in (0.35, DOOR_H - 0.35):  # ledges
-        door.box((DOOR_W - 0.08, 0.04, 0.14), at=(0, face + 0.07, Z0 + z), swatch="hull")
-    frame = 0.1
-    for s in (-1, 1):
-        door.box((frame, 0.08, DOOR_H + frame), at=(s * (DOOR_W + frame) * 0.5, face + 0.04, Z0 + (DOOR_H + frame) * 0.5), swatch="hull")
-        for z in (0.35, DOOR_H - 0.35):   # strap hinges on the left, a matching strap on the right
-            door.box((0.32, 0.012, 0.05), at=(s * (DOOR_W * 0.5 - 0.2), face + 0.096, Z0 + z), swatch="iron_dark")
-    door.box((DOOR_W + 2 * frame, 0.08, frame), at=(0, face + 0.04, Z0 + DOOR_H + frame * 0.5), swatch="hull")
-    door.ico((0.05, 0.02, 0.05), at=(0.36, face + 0.11, Z0 + 1.0), swatch="iron", detail=1)   # ring handle
-    door.finish(root)
-
-    win = shapes.Part("Windows")
-    zc = Z0 + WINDOW_Z + WINDOW_H * 0.5
-    bar = 0.08
-    for s in (-1, 1):
-        x = s * WINDOW_X
-        win.box((WINDOW_W, 0.02, WINDOW_H), at=(x, face + 0.011, zc), swatch="foam")            # the glow
-        win.box((0.04, 0.03, WINDOW_H), at=(x, face + 0.03, zc), swatch="rail")                # glazing bars
-        win.box((WINDOW_W, 0.03, 0.04), at=(x, face + 0.03, zc), swatch="rail")
-        for sx in (-1, 1):
-            win.box((bar, 0.06, WINDOW_H + 2 * bar), at=(x + sx * (WINDOW_W + bar) * 0.5, face + 0.03, zc), swatch="rail")
-        win.box((WINDOW_W + 2 * bar, 0.06, bar), at=(x, face + 0.03, zc + (WINDOW_H + bar) * 0.5), swatch="rail")
-        win.box((WINDOW_W + 0.24, 0.12, 0.05), at=(x, face + 0.06, zc - (WINDOW_H + bar) * 0.5 - 0.02), swatch="rail")   # sill
-    win.finish(root)
+    walls = {
+        "WallN": (_Wall((0, -HD, 0), (1, 0, 0), (0, 1, 0), HW), POST_U_NS, (), True, True),
+        "WallS": (_Wall((0, HD, 0), (1, 0, 0), (0, -1, 0), HW), POST_U_NS, (), False, False),
+        "WallE": (_Wall((-HW, 0, 0), (0, 1, 0), (1, 0, 0), HD), POST_U_EW,
+                  ((-HD, (0, 1, 0)), (HD, (0, -1, 0))), False, False),
+        "WallW": (_Wall((HW, 0, 0), (0, 1, 0), (-1, 0, 0), HD), POST_U_EW,
+                  ((-HD, (0, 1, 0)), (HD, (0, -1, 0))), False, False),
+    }
+    seeds = {"WallN": 4111, "WallS": 4112, "WallE": 4113, "WallW": 4114}
+    _floor().build(root)
+    for name in ("WallN", "WallS", "WallE", "WallW"):
+        wall, posts, corners, door, windows = walls[name]
+        _wall_model(name, seeds[name], wall, posts, corners, door, windows).build(root)
+    _ceiling().build(root)
+    _beams().build(root)
+    _door().build(root)
+    _windows().build(root)
     return root
 
 
 # ---- the bar ------------------------------------------------------------------------------------------------------
 
-COUNTER_L, COUNTER_H, COUNTER_D = 3.2, 1.1, 0.7
+COUNTER_L, COUNTER_H, COUNTER_D = 4.6, 1.1, 0.7
 COUNTER_BACK = 1.6          # from the counter's front to the wall behind the shelf
-SHELF_D, SHELF_L, SHELF_Z = 0.28, 2.6, (1.3, 1.75)
-COUNTER = dict(budget=1600, size=(COUNTER_L, COUNTER_BACK, 2.25), centre="base", parts=["Body"])
+COUNTER = {"look": "textured", "budget": 3000, "size": (COUNTER_L, 1.6, 2.25), "centre": "base",
+           "parts": ("Counter", "Shelves")}
 # The counter's own centre, in this model (y): the game offsets the model this far behind the counter body.
 COUNTER_Y = -COUNTER_BACK * 0.5 + COUNTER_D * 0.5
+# The shelves: three flat empty boards (bottles are separate props), their tops at SHELF_Z above the model's base,
+# SHELF_D deep, SHELF_L long between end uprights, with a middle upright. Their back board's back face is SHELF_GAP in
+# front of the model's back edge, so wall posts standing POST_IN proud fit behind it, except where the three
+# uprights (UPRIGHT_X, 0.06 wide) run back to the wall.
+SHELF_D, SHELF_L, SHELF_Z, SHELF_T = 0.24, 3.4, (1.2, 1.6, 2.0), 0.035
+SHELF_GAP = 0.1
+UPRIGHT_X = (-SHELF_L / 2 - 0.03, 0.0, SHELF_L / 2 + 0.03)
+# The counter's planks: the texture, and how much darker (timber_light at full strength reads garish orange beside the
+# dark timber under warm light; 0.6 brings it to a honey brown near concept B's bar).
+COUNTER_FRONT, COUNTER_FRONT_DARK = "timber_light", 0.6
 
 
 def counter():
-    """The bar: a boarded counter with a dark top, a plinth and an iron foot rail, and behind it (against the wall) a
-    back board with two shelves of bottles in several colours. The bottles are fixed: part of the shelf in stage 1."""
+    """The bar: a counter of upright planks between dark corner posts, a thick dark top of three boards, a plinth,
+    two studded iron bands; behind it, against the wall, a boarded back with three empty shelves. Two parts under the
+    root "tavern_counter": Counter and Shelves."""
     root = shapes.root("tavern_counter", "shipfaced.tavern.counter")
-    p = shapes.Part("Body", seed=62, wonk_deg=0.1)
-    cy, front = COUNTER_Y, COUNTER_Y - COUNTER_D * 0.5
-    p.box((COUNTER_L - 0.1, COUNTER_D - 0.14, COUNTER_H - 0.1), at=(0, cy + 0.03, (COUNTER_H - 0.1) * 0.5), swatch="crate_dark")
-    p.box((COUNTER_L - 0.08, 0.06, 0.12), at=(0, front + 0.08, 0.06), swatch="wood_dark")       # plinth
-    n = 10
-    bw = (COUNTER_L - 0.08) / n
-    for i in range(n):
-        p.box((bw - 0.012, 0.04, COUNTER_H - 0.22), at=(-(COUNTER_L - 0.08) * 0.5 + (i + 0.5) * bw, front + 0.06, 0.12 + (COUNTER_H - 0.22) * 0.5),
-              swatch=("crate", "crate_light")[i % 2])
-    p.box((COUNTER_L - 0.03, COUNTER_D - 0.03, 0.08), at=(0, cy, COUNTER_H - 0.045), swatch="rail")           # the top
-    p.box((COUNTER_L - 0.3, 0.035, 0.035), at=(0, front + 0.02, 0.2), swatch="iron")           # foot rail
-    for s in (-1, 0, 1):
-        p.box((0.03, 0.05, 0.03), at=(s * (COUNTER_L - 0.4) * 0.5, front + 0.045, 0.2), swatch="iron_dark")
-    # The back wall: a board behind the shelves, the shelves and their brackets.
-    back = COUNTER_BACK * 0.5
-    p.box((SHELF_L + 0.1, 0.03, 1.0), at=(0, back - 0.025, 1.2 + 0.5), swatch="rail")
-    bottles = ("bucket", "water", "bung", "marker", "bucket_dark", "tape", "stripe")
-    k = 0
+    front = COUNTER_Y - COUNTER_D / 2           # -0.8, the model's front edge
+    back = COUNTER_Y + COUNTER_D / 2
+    half = COUNTER_L / 2
+    out = Vector((0, -1, 0))
+
+    m = timber.TexturedModel("Counter", 4201)
+    r = m.r
+    face = front + 0.05                          # the planks' face, under the top's overhang
+    x = -half + 0.11
+    planks = []
+    while x < half - 0.11 - 0.05:
+        w = min(r.uniform(0.18, 0.24), half - 0.11 - x)
+        if half - 0.11 - x - w < 0.1:
+            w = half - 0.11 - x
+        planks.append((x + w / 2, w))
+        x += w
+    plank_lo, plank_hi = 0.12, COUNTER_H - 0.07
+    for xc, w in planks:
+        L = plank_hi - plank_lo
+        M = timber.frame((0, 0, 1), out, (xc, face + 0.03, (plank_lo + plank_hi) / 2), spin=math.radians(r.uniform(-0.4, 0.4)))
+        m.emit(timber.slab(timber.plank_outline(r, w - 0.006, L, segs=1), 0.03, 0.006), COUNTER_FRONT, M,
+               warp=timber.bend(L, bow=r.uniform(-0.003, 0.003)), dark=COUNTER_FRONT_DARK)
+    for s in (-1, 1):                            # ends: three planks facing +-x
+        depth_lo, depth_hi = front + 0.12, back - 0.02
+        n = 3
+        for k in range(n):
+            w = (depth_hi - depth_lo) / n
+            yc = depth_lo + (k + 0.5) * w
+            L = plank_hi - plank_lo
+            M = timber.frame((0, 0, 1), (s, 0, 0), (s * (half - 0.05), yc, (plank_lo + plank_hi) / 2))
+            m.emit(timber.slab(timber.plank_outline(r, w - 0.006, L, segs=1), 0.03, 0.006), COUNTER_FRONT, M, dark=COUNTER_FRONT_DARK)
+        m.emit(_hewn(r, 0.11, 0.11, COUNTER_H - 0.07, segs=2, c=0.015, jit=0.003, closed=True, swell=0.02), "timber_dark",
+               Matrix.Translation((s * (half - 0.06), front + 0.11, (COUNTER_H - 0.07) / 2)) @
+               Matrix.Rotation(-math.pi / 2, 4, "X"), dark=0.75)
+    # the bartender's side: one dark board face
+    M = timber.frame((1, 0, 0), (0, 1, 0), (0, back - 0.03, (COUNTER_H - 0.07) / 2))
+    m.emit(_rim_panel(COUNTER_H - 0.07, COUNTER_L - 0.2, 1, 6, 0.02), "timber_dark", M, dark=0.6)   # local x is up
+    # the top: three thick boards along x, overhanging the planks
+    ys = [front, front + 0.25, front + 0.5, back]
+    for y0, y1 in zip(ys, ys[1:]):
+        M = timber.frame((1, 0, 0), (0, 0, 1), (0, (y0 + y1) / 2, COUNTER_H - 0.07))
+        m.emit(timber.slab(timber.plank_outline(r, y1 - y0 - 0.006, COUNTER_L - 0.02, segs=3, skew=0.002), 0.07, 0.01,
+                           back=True), "timber_dark", M, dark=0.85)
+    # plinth
+    M = timber.frame((1, 0, 0), out, (0, face + 0.06, 0.06))
+    m.emit(_hewn(r, 0.12, 0.08, COUNTER_L - 0.24, segs=3, c=0.015, jit=0.004), "timber_dark", M, dark=0.65)
+    # iron bands across the front, a stud on every other plank
+    for z in (0.3, COUNTER_H - 0.24):
+        M = timber.frame((1, 0, 0), out, (0, face, z))
+        m.emit(timber.slab(timber.plank_outline(r, 0.055, COUNTER_L - 0.24, segs=3, chip=0.0, ding=0.0), 0.006, 0.0),
+               "iron", M)
+        for xc, _w in planks[::2]:
+            m.rivet(Vector((xc, face - 0.006, z)), out, radius=0.011, height=0.007)
+    m.build(root)
+
+    s_ = timber.TexturedModel("Shelves", 4202)
+    r = s_.r
+    wall = COUNTER_BACK / 2 - SHELF_GAP          # the back board's back face
+    lo_z, hi_z = SHELF_Z[0] - 0.3, 2.24
+    rows = 5
+    for k in range(rows):
+        z0 = lo_z + (hi_z - lo_z) * k / rows
+        z1 = lo_z + (hi_z - lo_z) * (k + 1) / rows
+        M = timber.frame((1, 0, 0), out, (0, wall, (z0 + z1) / 2))
+        s_.emit(timber.slab(timber.plank_outline(r, z1 - z0 - 0.006, SHELF_L + 0.12, segs=2), 0.025, 0.006),
+                "timber_dark", M, dark=0.7)
+    board_face = wall - 0.025
     for z in SHELF_Z:
-        p.box((SHELF_L, SHELF_D, 0.04), at=(0, back - SHELF_D * 0.5, z - 0.02), swatch="crate_dark")
-        for s in (-1, 0, 1):
-            p.box((0.04, SHELF_D - 0.04, 0.12), at=(s * (SHELF_L - 0.3) * 0.5, back - (SHELF_D - 0.04) * 0.5, z - 0.1), swatch="hull")
-        for i in range(7):
-            x = -SHELF_L * 0.5 + 0.22 + i * (SHELF_L - 0.44) / 6
-            r, h = (0.045, 0.2) if (i + k) % 3 else (0.055, 0.16)
-            swatch = bottles[(i * 3 + k) % len(bottles)]
-            p.cyl(r, h, at=(x, back - SHELF_D * 0.5, z + h * 0.5), swatch=swatch, sides=6)
-            p.cyl(0.017, 0.08, at=(x, back - SHELF_D * 0.5, z + h + 0.04), swatch=swatch, sides=6)
-        k += 1
-    p.finish(root)
+        M = timber.frame((1, 0, 0), (0, 0, 1), (0, board_face - SHELF_D / 2, z - SHELF_T))
+        s_.emit(timber.slab(timber.plank_outline(r, SHELF_D, SHELF_L, segs=2, chip=0.4, ding=0.0), SHELF_T, 0.008,
+                            back=True), "timber_dark", M, dark=0.9)
+    # uprights: the ends and the middle, from the shelves' front edge back to the wall
+    y0, y1 = board_face - SHELF_D, COUNTER_BACK / 2 - 0.005
+    for xu in UPRIGHT_X:
+        L = hi_z - lo_z
+        M = Matrix.Translation((xu, (y0 + y1) / 2, (lo_z + hi_z) / 2))
+        s_.emit(_hewn(r, 0.06, y1 - y0, L, segs=2, c=0.01, jit=0.0, closed=True, swell=0.0), "timber_dark",
+                M @ Matrix.Rotation(-math.pi / 2, 4, "X"), dark=0.75)
+    s_.build(root)
     return root
 
 

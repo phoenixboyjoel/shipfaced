@@ -263,15 +263,20 @@
     "library_id": "shipfaced.tavern.counter",
     "folder": "environments/tavern/shipfaced_tavern",
     "blend": "shipfaced_tavern_counter.blend",
-    "tris": 872,
-    "verts": 544,
+    "tris": 2775,
+    "verts": 1842,
     "bounds_m": [
-      3.1712,
-      2.2023,
-      1.6
+      4.5931,
+      2.24,
+      1.593
     ],
     "parts": [
-      "Body"
+      "Counter",
+      "Counter_iron",
+      "Counter_timber_dark",
+      "Counter_timber_light",
+      "Shelves",
+      "Shelves_timber_dark"
     ],
     "blender": "5.2.0 LTS fbe6228777e7"
   },
@@ -311,19 +316,41 @@
     "library_id": "shipfaced.tavern.shell",
     "folder": "environments/tavern/shipfaced_tavern",
     "blend": "shipfaced_tavern_shell.blend",
-    "tris": 1412,
-    "verts": 940,
+    "tris": 10932,
+    "verts": 7787,
     "bounds_m": [
-      9.12,
-      3.3,
-      7.12
+      14.12,
+      3.675,
+      10.121
     ],
     "parts": [
+      "Beams",
+      "Beams_timber_dark",
       "Ceiling",
+      "Ceiling_timber_dark",
       "Door",
+      "Door_iron",
+      "Door_timber_dark",
       "Floor",
-      "Walls",
-      "Windows"
+      "Floor_timber_dark",
+      "WallE",
+      "WallE_iron",
+      "WallE_plaster",
+      "WallE_timber_dark",
+      "WallN",
+      "WallN_iron",
+      "WallN_plaster",
+      "WallN_timber_dark",
+      "WallS",
+      "WallS_iron",
+      "WallS_plaster",
+      "WallS_timber_dark",
+      "WallW",
+      "WallW_iron",
+      "WallW_plaster",
+      "WallW_timber_dark",
+      "Windows",
+      "Windows_timber_dark"
     ],
     "blender": "5.2.0 LTS fbe6228777e7"
   },
