@@ -39,8 +39,15 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   the human playtest in `docs/playtests/m1-protocol.md`. M0 spikes are in `prototypes/` (throwaway). Kill criteria are in design
   section 11. The vault note above does not exist yet; a proposed one is at
   `C:\PFS\vault\99-Agent\proposals\PRJ-shipfaced-project-note.md`.
-- Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all`. Every automated launch goes
-  through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or accept an invite.
+- Tavern lobby stage 1 is built on branch `feature/tavern-lobby` (not merged; it is cut from `art/style-slice`, so it carries the art look) and has NOT been played by a person: only automated
+  scenarios have run it. Players wait in a tavern as sailors (8 colours, 6 hats), change their look at a chest, and start the
+  voyage by stabbing a knife into the poster on the notice board; a fade takes the crew to the dinghy. Design:
+  `docs/superpowers/specs/2026-11-24-tavern-lobby-design.md`. Decisions for Joel to confirm or reverse, the placeholder words and
+  what no check covers: `docs/superpowers/plans/2026-11-25-tavern-stage-1-rulings.md`. Stage 2 (bottles, whacking, the wobble) is
+  not started. The sailor, hats and tavern models are at "review", not approved.
+- Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all [-Greybox]`. Every automated
+  launch goes through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or accept an
+  invite. `all` runs the 34 rows of `$AllScenarios` in `tools/unity.ps1` (about 20 minutes); `test` runs 88 EditMode tests.
 - Decisions agents made during the M1 build, for Joel to confirm or reverse: `docs/superpowers/plans/2026-11-23-m1-rulings.md`.
 - Art: a style slice is on branch `art/style-slice` (not merged, awaiting Joel's verdict; the playtest zip is still the grey
   box). Models are Python scripts run in headless Blender: `pwsh tools/art.ps1 build | validate | selftest`. Read

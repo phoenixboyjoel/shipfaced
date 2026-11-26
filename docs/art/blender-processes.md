@@ -9,6 +9,8 @@ pwsh tools/art.ps1 validate                     # checks only
 pwsh tools/art.ps1 selftest                     # proves each validator rule can fail
 pwsh tools/unity.ps1 setup                      # after a build: imports the models and the palette
 pwsh tools/art.ps1 register                     # writes each model's sidecar in Q:\PFS-Media (needs blake3, jsonschema)
+                                                # (fails in an agent's sandboxed PowerShell; from Git Bash use
+                                                #  python tools/blender/register_art.py --repo C:/PFS/projects/shipfaced --media Q:/PFS-Media)
 pwsh tools/art.ps1 approve -Only crate,bucket   # Joel only: records his review of these models, then registers
 ```
 
@@ -24,12 +26,13 @@ library requires for AI-generated assets, and until then its sidecar says "revie
 | B1 | Palette and style sheet | `sf_palette.png`, `docs/art/style-sheet.md` | Slice | Done, awaiting Joel |
 | B2 | Hard-surface props | crate, bucket; then plank, tape roll, paste tub, bung | Slice, then after the playtest | Crate and bucket done |
 | B3 | Rigid-part creature | the Scuttler | Slice | Done: Joel picked variant a, the bean |
-| B4 | Rigid-part sailor | bean body, head, eyes, jaw, floppy two-part arms, hands, cosmetic sockets | After the playtest | Not started |
+| B4 | Rigid-part sailor | bean body, head, eyes, jaw, floppy two-part arms, hands, cosmetic sockets | Tavern stage 1 | Built (`tools/blender/assets/sailor.py`): three variants, a in the game, awaiting Joel's pick and approval; one socket so far (`HatSocket`) plus `HandR` |
 | B5 | Hole and fix kit | splintered hole, crack, tape cross, paste splat, bung in place, plank patch | After the playtest | Not started |
 | B6 | Dinghy hull | pram-style hull round the existing collision box, painted line, ladder | After the playtest | Not started |
 | B7 | Boat authoring kit | each boat from one spec file shared with Unity | M2 | Not started |
 | B8 | Sea-space dressing | clouds; then islands, rocks, buoys, dock and port kit, seagull | Clouds in the slice; rest M2 | Clouds done |
-| B9 | Cosmetics factory | hats, eyepatches, peg legs, hooks, beards, shoulder birds, shop icons | M3 and M5 | Not started |
+| B9 | Cosmetics factory | hats, eyepatches, peg legs, hooks, beards, shoulder birds, shop icons | M3 and M5 | Six starter looks only (no hat plus five hats in `tools/blender/assets/hats.py`), awaiting approval. The factory itself is not started |
+| B14 | Tavern set | shell, counter with bottles, table, barrel, lantern, notice board, knife, chest | Tavern stage 1 | Built (`tools/blender/assets/tavern.py`), awaiting approval |
 | B10 | Threat creatures | shark, kraken tentacle, pirate boat and crew | M3 | Not started |
 | B11 | Loot, cargo, shop goods | prop variants | M2 | Not started |
 | B12 | Marketing renders | Steam capsule and key art from the same models | M4 | Not started |
@@ -39,7 +42,19 @@ library requires for AI-generated assets, and until then its sidecar says "revie
 
 - **B4 sailor.** The design wants wobble simulated on each player's own machine (spec line 312) and the player's
   own body visible in first person (spec line 222). Both are code, not Blender. The jaw is its own part so it can
-  flap with voice loudness once voice chat exists.
+  flap with voice loudness once voice chat exists. As built: one smooth lathe body painted `crew_0` (the game swaps
+  the colour), size 0.724 x 0.520 x 1.695 m with arms outside the 0.6 m capsule, feet on z = -0.85. `L` parts are on
+  the character's own right. Feet pivot at the hip; `HandR` is the middle of the right mitten. `PICK = "a"` in
+  `sailor.py` chooses the variant the game loads. Any new socket (eyepatch, shoulder bird) is an empty child of `Body`
+  with a name the game looks up.
+- **B9 hats.** A hat is one `Body` part, its underside centre at the origin on z = 0, enclosing `hats.ROOM`, painted
+  with `crew_0` where it should take the wearer's colour. Hat numbers are `hats.ORDER` (1 bandana, 2 tricorn, 3 cap,
+  4 pot, 5 bucket); the game and the network use those numbers, so add new hats at the end. Budget 300; the default
+  size is 0.5 x 0.5 x 0.4 m, with per-hat exceptions in `hats.SPECS` (tricorn, bandana).
+- **B14 tavern.** Each model is built at its code-built body's size in `Game/TavernBuilder.cs`; the bodies keep the
+  colliders. The shell's beams (`BEAM_Y`) and the lantern positions in `TavernBuilder` move together. The knife's
+  origin is its tip and its handle is `crew_0`. The shell's sheet shows only the outside of a closed box, so judge the
+  interior from the in-game `tavern-*.png` pictures. The room reuses existing swatches (the chest is bucket green).
 - **B5 holes and fixes.** `Game/HoleView.cs` places every marker from `Sim/Dinghy.cs`. Models go in at the
   marker sizes used today.
 - **B6 hull.** The sea and bilge shaders hide water inside an axis-aligned box, and physics, hole placement and
