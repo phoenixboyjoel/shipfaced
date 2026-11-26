@@ -27,6 +27,7 @@ namespace Shipfaced.EditorTools
         const string BilgeShader = "Shipfaced/Bilge";
         const string OceanArtShader = "Shipfaced/OceanArt";
         const string SkyArtShader = "Shipfaced/SkyArt";
+        const string BoardTextShader = "Shipfaced/BoardText";
         const string PostDataPath = "Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset";
 
         public static void Setup()
@@ -183,6 +184,9 @@ namespace Shipfaced.EditorTools
             // Bucket (BucketView): the body and the fill disc.
             Mat("Bucket", LitShader, new Color(0.18f, 0.50f, 0.28f));
             Mat("BucketWater", UnlitShader, new Color(0.10f, 0.35f, 1.00f));
+            // The notice board's clock text (NoticeBoard): depth tested, so whoever stands in front of it hides it. The
+            // game sets the font atlas on its own copy at run time.
+            Mat("BoardText", BoardTextShader, Color.white);
         }
 
         // The one material every Blender model wears: lit, flat colour from the palette texture. The texture is read

@@ -37,7 +37,9 @@ namespace Shipfaced.Game
     // is in reach and signs and unsigns with the use key (PlayerController.AshoreUse, what E calls ashore). One knife per
     // signer, in its colour; the board's clock shows the same time in both windows during the last call and nothing once
     // back ashore; the HUD lists both players and (host) still shows the join address. For that part the host runs its
-    // board at full speed (FastSignOn off) until the countdown restarts. Pictures board-two-knives, tavern-hud.
+    // board at full speed (FastSignOn off) until the countdown restarts. Pictures board-two-knives, tavern-hud. Then the
+    // host's window reads the rendered clock with nothing in front and with the joiner standing between its camera and
+    // the clock (ClockBehindASailor; picture clock-behind-sailor).
     sealed class TavernScenarios
     {
         public const string Scene = DinghyScenarios.Scene;
@@ -732,6 +734,7 @@ namespace Shipfaced.Game
             t.Report("hudListsBothPlayers", HudLists(hud, hostId, true, joinerId, false));
             if (host) t.Report("joinAddressStillShown", tavern.Ashore && !string.IsNullOrEmpty(hud.AddressShown));
             yield return t.Shot("tavern-hud");
+            yield return ClockBehindASailor(t, host, board);
             FixScenarios.Signal(t, meTag + "-clock-checked");
             yield return FixScenarios.WaitSignal(t, themTag + "-clock-checked", 10f);
 
@@ -825,6 +828,101 @@ namespace Shipfaced.Game
                 run.Leave();
             }
             yield return null;
+        }
+
+        // The board's clock is hidden by a player standing in front of it: the host's window looks, the joiner stands in
+        // the way. Read from the rendered frame at a grid of points over the clock's bounds (each the mean of a 5x5 pixel
+        // block), once with the clock drawn and once with its renderer off for one frame. With nothing in front, drawing the
+        // clock changes some point clearly (clockDrawnWhenNothingInFront). With the joiner's sailor between the camera and
+        // the clock, drawing it changes no point, and the points read something other than the bare board: the sailor
+        // (clockHiddenBehindASailor). The grid and the drawn-minus-undrawn difference stand in for one digit-stroke pixel:
+        // the strokes are thin and antialiased and where they fall depends on the font and the digits shown, but some grid
+        // point lands on a stroke, and a clock drawn over the sailor changes it there.
+        const float ClockShowsAbove = 0.1f, ClockHiddenBelow = 0.03f, SomethingInFront = 0.1f;
+
+        IEnumerator ClockBehindASailor(AutoTest t, bool host, NoticeBoard board)
+        {
+            Renderer clockR = board.ClockRenderer;
+            if (host)
+            {
+                Bounds b = clockR.bounds;
+                player.LookAt(b.center);
+                yield return new WaitForSeconds(0.3f);
+                Vector3[] points = ClockGrid(b);
+                Color[] onClear = null, offClear = null, onBlocked = null, offBlocked = null;
+                yield return ReadOnOff(clockR, points, (on, off) => { onClear = on; offClear = off; });
+                float clear = MaxDifference(onClear, offClear);
+                bool showing = board.ClockText != "";
+                Vector3 eye = player.Eye;
+                FixScenarios.Signal(t, "host-clock-clear", string.Join(" ", Array.ConvertAll(new[] { eye.x, eye.y, eye.z, b.center.x, b.center.y, b.center.z },
+                    v => v.ToString("R", CultureInfo.InvariantCulture))));
+                yield return FixScenarios.WaitSignal(t, "joiner-blocking", 10f);
+                yield return new WaitForSeconds(1.2f);   // the joiner's pose relayed and its sailor caught up with it
+                yield return ReadOnOff(clockR, points, (on, off) => { onBlocked = on; offBlocked = off; });
+                float blocked = MaxDifference(onBlocked, offBlocked);
+                float inFront = MeanDifference(offBlocked, offClear);
+                bool showingBlocked = board.ClockText != "";
+                Debug.Log("tavern-signon: clock drawn minus undrawn, most at any point: " + clear.ToString("F3", CultureInfo.InvariantCulture)
+                    + " with nothing in front, " + blocked.ToString("F3", CultureInfo.InvariantCulture) + " with the joiner in front; the view behind changed by "
+                    + inFront.ToString("F3", CultureInfo.InvariantCulture) + " (" + points.Length + " points)");
+                t.Report("clockDrawnWhenNothingInFront", showing && clear > ClockShowsAbove);
+                t.Report("clockHiddenBehindASailor", showingBlocked && !float.IsNaN(blocked) && blocked < ClockHiddenBelow && inFront > SomethingInFront);
+                yield return t.Shot("clock-behind-sailor");
+                FixScenarios.Signal(t, "host-clock-blocked");
+            }
+            else
+            {
+                yield return FixScenarios.WaitSignal(t, "host-clock-clear", 15f);
+                float[] v = new float[6];
+                string[] parts = FixScenarios.HasSignal(t, "host-clock-clear") ? File.ReadAllText(FixScenarios.SignalPath(t, "host-clock-clear")).Split(' ') : new string[0];
+                for (int i = 0; i < 6 && i < parts.Length; i++) float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out v[i]);
+                Vector3 eye = new Vector3(v[0], v[1], v[2]), clockAt = new Vector3(v[3], v[4], v[5]);
+                Vector3 stand = Vector3.Lerp(eye, clockAt, 0.4f);
+                player.TeleportToDeck(new Vector3(stand.x, player.transform.position.y, stand.z));
+                player.LookAt(eye);
+                yield return new WaitForSeconds(0.3f);
+                FixScenarios.Signal(t, "joiner-blocking");
+                yield return FixScenarios.WaitSignal(t, "host-clock-blocked", 15f);
+            }
+        }
+
+        // Seven across and three up over the middle 80% of the clock's bounds (the text lies in the board's x-y plane).
+        static Vector3[] ClockGrid(Bounds b)
+        {
+            var points = new Vector3[21];
+            for (int i = 0; i < 7; i++)
+                for (int j = 0; j < 3; j++)
+                    points[i * 3 + j] = new Vector3(Mathf.Lerp(b.min.x, b.max.x, 0.1f + 0.8f * i / 6f), Mathf.Lerp(b.min.y, b.max.y, 0.25f + 0.25f * j), b.center.z);
+            return points;
+        }
+
+        // The frame at the points with the clock drawn, then with its renderer off for one frame; null when off screen.
+        IEnumerator ReadOnOff(Renderer r, Vector3[] points, Action<Color[], Color[]> done)
+        {
+            var cam = player.Rig.Camera;
+            var on = new PixelProbe(cam, points);
+            yield return on.Read();
+            r.enabled = false;
+            var off = new PixelProbe(cam, points);
+            yield return off.Read();
+            r.enabled = true;
+            done(on.AllOnScreen ? on.Colours : null, off.AllOnScreen ? off.Colours : null);
+        }
+
+        static float MaxDifference(Color[] a, Color[] b)
+        {
+            if (a == null || b == null) return float.NaN;
+            float most = 0f;
+            for (int i = 0; i < a.Length; i++) most = Mathf.Max(most, PixelProbe.Distance(a[i], b[i]));
+            return most;
+        }
+
+        static float MeanDifference(Color[] a, Color[] b)
+        {
+            if (a == null || b == null) return float.NaN;
+            float sum = 0f;
+            for (int i = 0; i < a.Length; i++) sum += PixelProbe.Distance(a[i], b[i]);
+            return sum / a.Length;
         }
 
         IEnumerator Picture(AutoTest t, string name, Vector3 stand, Vector3 look)

@@ -14,7 +14,8 @@ namespace Shipfaced.Game
     //           of four, so no two overlap), handle out into the room. The tavern_knife model recoloured from crew_0 to the
     //           player's crew swatch (PaletteSwap); in grey box a thin box tinted that swatch. Recoloured when a look changes.
     //   clock   a TextMesh on the pale space right of the poster: the last call's or the countdown's time left (ClockText,
-    //           Copy.BoardClock), nothing while waiting. The HUD repeats it.
+    //           Copy.BoardClock), nothing while waiting. The HUD repeats it. Drawn with a copy of Mats/BoardText
+    //           (Shipfaced/BoardText: depth tested), so a player standing in front of the board hides it.
     // The poster's face is derived from the board body: tavern.py puts the backing's front face on the board's middle
     // plane and the poster PosterProudM in front of it, toward the room (the body's +z). In grey box it is the box's front.
     // Awake runs inside TavernBuilder.Build (the room is still on then), so Instance exists from the start of the scene.
@@ -45,7 +46,8 @@ namespace Shipfaced.Game
         readonly List<Vector2> uvs = new List<Vector2>();
         Transform holder;
         TextMesh clock;
-        Material avatarMat;
+        MeshRenderer clockRenderer;
+        Material avatarMat, clockMat;
 
         void Awake()
         {
@@ -69,15 +71,38 @@ namespace Shipfaced.Game
             clock.alignment = TextAlignment.Center;
             clock.color = new Color(0.12f, 0.08f, 0.05f);
             clock.text = "";
-            var mr = text.GetComponent<MeshRenderer>();
-            if (font != null) mr.sharedMaterial = font.material;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            clockRenderer = text.GetComponent<MeshRenderer>();
+            clockRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // A copy of Mats/BoardText (depth tested) carrying the font's atlas, kept in step when the atlas is rebuilt.
+            var source = Resources.Load<Material>("Mats/BoardText");
+            if (source != null && font != null)
+            {
+                clockMat = new Material(source) { name = "BoardText (clock)" };
+                clockMat.mainTexture = font.material.mainTexture;
+                clockRenderer.sharedMaterial = clockMat;
+                Font.textureRebuilt += OnFontRebuilt;
+            }
+            else
+            {
+                Debug.LogWarning("NoticeBoard: Mats/BoardText missing, the clock draws with the font's own material");
+                if (font != null) clockRenderer.sharedMaterial = font.material;
+            }
+        }
+
+        void OnFontRebuilt(Font f)
+        {
+            if (clock != null && f == clock.font && clockMat != null) clockMat.mainTexture = f.material.mainTexture;
         }
 
         void OnDestroy()
         {
+            Font.textureRebuilt -= OnFontRebuilt;
+            if (clockMat != null) Destroy(clockMat);
             if (Instance == this) Instance = null;
         }
+
+        // The clock's renderer, for scenarios that read what it draws.
+        internal Renderer ClockRenderer => clockRenderer;
 
         // The middle of the poster's face, world space: on the model, PosterProudM out from the board's middle plane; in grey
         // box (no model under the body) the front face of the body's box.
