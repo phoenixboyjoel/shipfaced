@@ -17,7 +17,7 @@ namespace Shipfaced.Game
     // buttons; click locks the cursor and Escape frees it). With InputEnabled false it is scripted through Yaw, Pitch,
     // MoveInput, RunInput, Jump(), TeleportToDeck(), TryClimb() and LookAt().
     // Ashore (in the tavern; Tavern sets it): no slosh, no swimming, no ladder and no wash-back. A player found outside
-    // AshoreBounds is put at AshoreHome(), never in the sea or on the dinghy.
+    // AshoreBounds is put at AshoreHome(), never in the sea or on the dinghy. E ashore tries AshoreUse first.
     [DefaultExecutionOrder(10)]
     [RequireComponent(typeof(CharacterController))]
     public sealed class PlayerController : MonoBehaviour
@@ -48,6 +48,7 @@ namespace Shipfaced.Game
         internal bool Ashore;                    // no slosh, no swimming, no ladder or wash-back
         internal Func<Vector3> AshoreHome;       // where to put a player found outside AshoreBounds
         internal Bounds AshoreBounds;
+        internal Func<PlayerController, bool> AshoreUse;   // tried first on E while Ashore; true when it used the press (Tavern sets it)
 
         // Where the crosshair points, horizon lock included.
         public Vector3 LookDirection => Horizon * Quaternion.Euler(Pitch, Yaw, 0f) * Vector3.forward;
@@ -176,10 +177,12 @@ namespace Shipfaced.Game
                                 (Input.GetKey(KeyCode.W) ? 1f : 0f) - (Input.GetKey(KeyCode.S) ? 1f : 0f));
             run = Input.GetKey(KeyCode.LeftShift);
             if (Input.GetKeyDown(KeyCode.Space)) jumpRequested = true;
-            // E is Use: climb the ladder when swimming; on deck a hole in reach comes first (Carry), else hook a floater.
+            // E is Use: climb the ladder when swimming; ashore AshoreUse first (the notice board); on deck a hole in reach
+            // comes first (Carry), else hook a floater.
             if (Input.GetKeyDown(KeyCode.E))
             {
                 if (Swimming) TryClimb();
+                else if (Ashore && AshoreUse != null && AshoreUse(this)) { }
                 else if (Carry != null && !Carry.PressUse()) Carry.TryHook();
             }
             if (Carry != null) Carry.UseHeld = !Swimming && Input.GetKey(KeyCode.E);

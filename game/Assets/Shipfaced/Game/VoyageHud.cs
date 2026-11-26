@@ -8,15 +8,18 @@ using UnityEngine;
 namespace Shipfaced.Game
 {
     // In a session, small and out of the way (the Use prompts stay centred, PlayerController draws them):
-    //   dock     a panel at the top: moored, a placeholder line about signing on at the board (the proper tavern panel is
-    //            a later task), and a line with every player and whether they have signed (DockLine);
-    //            a LAN host also sees the address friends join at.
+    //   dock     the tavern panel, on the left below the controls hint: one line per player with whether they have signed
+    //            (DockLine), the hint line (Copy.SignHint, or UnsignHint once signed, when this player is in the board's
+    //            reach (NoticeBoard.InReach), else GoToBoardHint), the last-call or countdown line with the board's clock
+    //            (NoticeBoard.ClockText; empty while waiting), and the settings key. A LAN host also sees the address
+    //            friends join at (AddressShown).
     //            Hosting on Steam adds: Invite Friends (the Steam invite overlay for the lobby) and the lobby member count
     //            when there is a lobby, else "invites unavailable"; and always the host's Steam ID with a Copy button.
     //   voyage   a corner panel: a voyage progress bar from Clock.Progress01, the flood percent (a large red warning once
     //            past the line, and when the boat has gone under), the purse, the crew and the Scuttlers aboard.
     // In any view in a session, RunFlow.NoticeText (an invite answered while already in a session) shows under the panel.
-    // DisplayedProgress, ProgressShown, DockLine and the Steam fields are what this window shows, for scenarios.
+    // DisplayedProgress, ProgressShown, DockLine, HintShown, ClockLineShown, AddressShown and the Steam fields are what this
+    // window shows, for scenarios.
     public sealed class VoyageHud : MonoBehaviour
     {
         internal NetSession Session;
@@ -26,7 +29,11 @@ namespace Shipfaced.Game
         public float DisplayedProgress { get; private set; } = -1f;
         public long LastDrawnAt { get; private set; }      // DateTime.UtcNow.Ticks when DisplayedProgress was taken
         public bool ProgressShown { get; private set; }
-        public string DockLine { get; private set; }
+        public string DockLine { get; private set; }          // one line per player, "\n" between them
+        public string HintShown { get; private set; } = "";
+        public string ClockLineShown { get; private set; } = "";
+        // The join address line the last drawn tavern panel showed ("" when it was not drawn).
+        public string AddressShown { get; private set; } = "";
         // What the last drawn dock showed of the Steam part ("" and false when it was not drawn).
         public string SteamIdShown { get; private set; } = "";
         public bool CopyButtonShown { get; private set; }
@@ -66,8 +73,12 @@ namespace Shipfaced.Game
                 DisplayedProgress = Sim.Clock.Progress01;
                 LastDrawnAt = DateTime.UtcNow.Ticks;
             }
-            DockLine = v == RunFlow.View.Dock ? BuildDockLine() : null;
-            if (v != RunFlow.View.Dock || !Session.IsHost || !Session.OnSteam)
+            bool dock = v == RunFlow.View.Dock;
+            DockLine = dock ? BuildDockLine() : null;
+            HintShown = dock ? BuildHint() : "";
+            ClockLineShown = dock ? BuildClockLine() : "";
+            if (!dock || !Session.IsHost || Session.OnSteam) AddressShown = "";
+            if (!dock || !Session.IsHost || !Session.OnSteam)
             {
                 SteamIdShown = "";
                 CopyButtonShown = InviteButtonShown = InvitesUnavailableShown = false;
@@ -82,10 +93,25 @@ namespace Shipfaced.Game
             sb.Clear();
             foreach (int id in ids)
             {
-                if (sb.Length > 0) sb.Append("     ");
-                sb.Append(Copy.ReadyEntry(Copy.PlayerName(id, Session.LocalId), Run.HasSigned(id)));
+                if (sb.Length > 0) sb.Append('\n');
+                sb.Append(Copy.SignedEntry(Copy.PlayerName(id, Session.LocalId), Run.HasSigned(id)));
             }
             return sb.ToString();
+        }
+
+        string BuildHint()
+        {
+            var board = NoticeBoard.Instance;
+            if (board == null || !board.InReach(Run.Player)) return Copy.GoToBoardHint;
+            return Run.HasSigned(Session.LocalId) ? Copy.UnsignHint : Copy.SignHint;
+        }
+
+        string BuildClockLine()
+        {
+            var board = NoticeBoard.Instance;
+            string clock = board != null ? board.ClockText : "";
+            if (clock == "") return "";
+            return Run.Sign == SignOnState.Countdown ? Copy.CountdownLine(clock) : Copy.LastCallLine(clock);
         }
 
         void OnGUI()
@@ -102,13 +128,18 @@ namespace Shipfaced.Game
         void DrawDock()
         {
             bool steamHost = Session.IsHost && Session.OnSteam;
-            float w = Ui.S(760f), h = Ui.S(steamHost ? 290f : 210f);
-            GUILayout.BeginArea(new Rect((Screen.width - w) * 0.5f, Ui.S(100f), w, h), Ui.Panel);
-            GUILayout.Label(Copy.DockTitle, Ui.Heading);
-            GUILayout.Label(Copy.SignOnHint, Ui.Body);
+            int players = Mathf.Max(1, ids.Count);
+            float w = Ui.S(steamHost ? 760f : 560f), h = Ui.S(32f + 24f * players + 34f + 30f + 30f + (steamHost ? 84f : 0f));
+            GUILayout.BeginArea(new Rect(Ui.S(16f), Ui.S(100f), w, h), Ui.Panel);
             GUILayout.Label(DockLine ?? "", Ui.Small);
+            GUILayout.Label(HintShown, Ui.Body);
+            GUILayout.Label(ClockLineShown, Ui.Body);
             GUILayout.BeginHorizontal();
-            if (Session.IsHost && !Session.OnSteam && lanAddress != null) GUILayout.Label(Copy.HostAddress(lanAddress), Ui.Small);
+            if (Session.IsHost && !Session.OnSteam && lanAddress != null)
+            {
+                AddressShown = Copy.HostAddress(lanAddress);
+                GUILayout.Label(AddressShown, Ui.Small);
+            }
             GUILayout.Label(Copy.SettingsKeyHint(Copy.Key(RunFlow.SettingsKey)), Ui.Small);
             GUILayout.EndHorizontal();
             if (steamHost) DrawSteamInvites();

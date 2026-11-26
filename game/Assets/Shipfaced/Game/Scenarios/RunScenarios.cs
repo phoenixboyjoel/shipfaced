@@ -113,7 +113,7 @@ namespace Shipfaced.Game
             foreach (int id in session.PlayerIds)
             {
                 if (!run.HasSigned(id)) return false;
-                string entry = Copy.ReadyEntry(Copy.PlayerName(id, session.LocalId), true);
+                string entry = Copy.SignedEntry(Copy.PlayerName(id, session.LocalId), true);
                 if (hud.DockLine == null || !hud.DockLine.Contains(entry)) return false;
             }
             return true;

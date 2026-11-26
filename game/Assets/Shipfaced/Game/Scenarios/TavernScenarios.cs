@@ -33,6 +33,11 @@ namespace Shipfaced.Game
     // black; the fast voyage arrives and, with no key pressed, the crew is back at its spots. A second voyage sinks (the host
     // ticks the hull past the line and SinkSeconds, as dinghy-look does) and the crew comes back ashore dry. The host's return
     // timer runs at normal speed for that second payout only, so the swimmers are seen before the return.
+    // The notice board (NoticeBoard): the joiner at its spot is out of reach and its use key does nothing; at the board it
+    // is in reach and signs and unsigns with the use key (PlayerController.AshoreUse, what E calls ashore). One knife per
+    // signer, in its colour; the board's clock shows the same time in both windows during the last call and nothing once
+    // back ashore; the HUD lists both players and (host) still shows the join address. For that part the host runs its
+    // board at full speed (FastSignOn off) until the countdown restarts. Pictures board-two-knives, tavern-hud.
     sealed class TavernScenarios
     {
         public const string Scene = DinghyScenarios.Scene;
@@ -439,6 +444,27 @@ namespace Shipfaced.Game
             return run.Sign == SignOnState.Waiting;
         }
 
+        static bool SignalSays(AutoTest t, string name, string content) =>
+            FixScenarios.HasSignal(t, name) && File.ReadAllText(FixScenarios.SignalPath(t, name)) == content;
+
+        // The seconds the board's clock text shows (Copy.BoardClock, "m:ss"); -1 when empty or not a clock.
+        static int ClockSeconds(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return -1;
+            string[] p = text.Split(':');
+            return p.Length == 2 && int.TryParse(p[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int m)
+                && int.TryParse(p[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int s) ? m * 60 + s : -1;
+        }
+
+        // The HUD's player lines: one per player in the session, each with its name and whether it has signed.
+        bool HudLists(VoyageHud hud, int a, bool aSigned, int b, bool bSigned)
+        {
+            string shown = hud.DockLine;
+            if (shown == null || shown.Split('\n').Length != session.PlayerIds.Count) return false;
+            return shown.Contains(Copy.SignedEntry(Copy.PlayerName(a, session.LocalId), aSigned))
+                && shown.Contains(Copy.SignedEntry(Copy.PlayerName(b, session.LocalId), bSigned));
+        }
+
         IEnumerator StandAtBoard(float side, Vector3 offset)
         {
             player.TeleportToDeck(TavernBuilder.BoardCentre + offset + Vector3.right * side);
@@ -563,6 +589,20 @@ namespace Shipfaced.Game
             FixScenarios.Signal(t, (host ? "host" : "joiner") + "-spots-checked");
             yield return FixScenarios.WaitSignal(t, (host ? "joiner" : "host") + "-spots-checked", 10f);
 
+            var board = NoticeBoard.Instance;
+            var hud = UnityEngine.Object.FindFirstObjectByType<VoyageHud>();
+            if (board == null || hud == null) { t.Report("boardAndHudBuilt", false); yield break; }
+            string meTag = host ? "host" : "joiner", themTag = host ? "joiner" : "host";
+            int hostId = host ? session.LocalId : other, joinerId = host ? other : session.LocalId;
+
+            // The joiner, still at its spot by the door: out of the board's reach, and the use key there does nothing.
+            if (!host)
+            {
+                bool reach = board.InReach(player), used = board.PressUse(player);
+                yield return new WaitForSeconds(1f);   // a sign it sent would have come back by now
+                t.Report("notInReachFromTheDoor", !reach && !used && NobodySigned());
+            }
+
             // The joiner signs far from the board: refused. (It unsigns afterwards, which changes nothing here; in a build
             // that wrongly accepted the sign it stops the last call before it runs out.)
             if (host)
@@ -602,31 +642,103 @@ namespace Shipfaced.Game
             yield return new WaitForSeconds(1f);
             t.Report("oldKeysDoNothing", sim.Clock.Phase == VoyagePhase.Dock && !run.Departing && NobodySigned());
 
-            // Both sign: the countdown. The joiner unsigns (the last call again) and signs again: the countdown restarts, and
-            // runs out into the departure.
+            // Both sign, with the host's board at full speed (FastSignOn off) so its 5 s countdown and 30 s last call leave
+            // time for the checks; FastSignOn goes back on once the countdown restarts, for the fast departure and return.
+            // The joiner signs with the use key (AshoreUse, what E calls ashore), alone first: one knife. The host signs:
+            // the countdown and two knives, each in its signer's colour. The joiner pulls its knife with the use key: the
+            // last call and one knife, and the board's clock read by both windows at one moment. It signs again: the
+            // countdown restarts, and runs out into the departure. Each window waits for the other to have looked before
+            // anything changes.
             var d1 = new Departure();
             bool watch1 = true;
             t.StartCoroutine(WatchDeparture(d1, () => watch1));
             if (host)
             {
+                RunFlow.FastSignOn = false;
                 yield return StandAtBoard(HostSide, AtBoard);
                 FixScenarios.Signal(t, "host-at-board");
-                yield return AutoTest.Until(() => run.HasSigned(other), 10f);
-                run.RequestSign(true);
+                yield return FixScenarios.WaitSignal(t, "joiner-used", 15f);
+                yield return AutoTest.Until(() => run.HasSigned(other), 3f);
+                t.Report("useKeySigns", SignalSays(t, "joiner-used", "True") && run.HasSigned(other));
             }
             else
             {
                 yield return FixScenarios.WaitSignal(t, "host-at-board", 15f);
-                yield return SignAtBoard(JoinerSide);
+                yield return StandAtBoard(JoinerSide, AtBoard);
+                t.Report("inReachAtTheBoard", board.InReach(player));
+                bool used = player.AshoreUse != null && player.AshoreUse(player);
+                FixScenarios.Signal(t, "joiner-used", used ? "True" : "False");
+                yield return AutoTest.Until(() => run.HasSigned(session.LocalId), 3f);
+                t.Report("useKeySigns", used && run.HasSigned(session.LocalId));
             }
+            yield return AutoTest.Until(() => board.KnivesShown == 1, 2f);
+            t.Report("oneKnifeShown", board.KnivesShown == 1 && run.HasSigned(joinerId) && !run.HasSigned(hostId));
+            FixScenarios.Signal(t, meTag + "-saw-one-knife");
+            yield return FixScenarios.WaitSignal(t, themTag + "-saw-one-knife", 10f);
+
+            if (host) run.RequestSign(true);
             yield return AutoTest.Until(() => run.Sign == SignOnState.Countdown, 5f);
             t.Report("countdownRuns", run.Sign == SignOnState.Countdown);
-            if (!host) run.RequestSign(false);
-            yield return AutoTest.Until(() => run.Sign == SignOnState.LastCall, 2f);
+            yield return AutoTest.Until(() => board.KnivesShown == 2, 2f);
+            t.Report("twoKnivesShown", board.KnivesShown == 2);
+            Color jk = board.KnifeColourOf(joinerId), hk = board.KnifeColourOf(hostId), js = Sailors.Instance.ColourOf(joinerId);
+            Debug.Log("tavern-signon: joiner's knife " + jk + ", sailor " + js + ", host's knife " + hk);
+            t.Report("knifeIsTheSignersColour", jk.a > 0f && hk.a > 0f && PixelProbe.Distance(jk, js) <= 0.02f && PixelProbe.Distance(jk, hk) > 0.15f);
+            yield return t.Shot("board-two-knives");
+            FixScenarios.Signal(t, meTag + "-saw-two-knives");
+            yield return FixScenarios.WaitSignal(t, themTag + "-saw-two-knives", 10f);
+
+            // The joiner pulls its knife: the last call again, and only the host's knife.
+            bool unsignUsed = false;
+            if (!host)
+            {
+                unsignUsed = player.AshoreUse != null && player.AshoreUse(player);
+                FixScenarios.Signal(t, "joiner-unsigned", unsignUsed ? "True" : "False");
+            }
+            else yield return FixScenarios.WaitSignal(t, "joiner-unsigned", 10f);
+            yield return AutoTest.Until(() => run.Sign == SignOnState.LastCall, 3f);
             bool backToLastCall = run.Sign == SignOnState.LastCall;
+            yield return AutoTest.Until(() => board.KnivesShown == 1 && !run.HasSigned(joinerId), 2f);
+            if (host) unsignUsed = SignalSays(t, "joiner-unsigned", "True");
+            t.Report("useKeyUnsigns", unsignUsed && !run.HasSigned(joinerId) && run.HasSigned(hostId));
+            t.Report("knivesBackToOne", board.KnivesShown == 1 && board.KnifeColourOf(joinerId).a == 0f && board.KnifeColourOf(hostId).a > 0f);
+
+            // The board's clock during the last call, read by both windows at one moment: a wall-clock time the host names a
+            // second ahead (both processes share this machine's clock), so the readings are of the same instant.
+            long clockAt = 0;
+            if (host)
+            {
+                clockAt = DateTime.UtcNow.Ticks + TimeSpan.TicksPerSecond;
+                FixScenarios.Signal(t, "clock-at", clockAt.ToString(CultureInfo.InvariantCulture));
+            }
+            else
+            {
+                yield return FixScenarios.WaitSignal(t, "clock-at", 10f);
+                if (FixScenarios.HasSignal(t, "clock-at"))
+                    long.TryParse(File.ReadAllText(FixScenarios.SignalPath(t, "clock-at")), NumberStyles.Integer, CultureInfo.InvariantCulture, out clockAt);
+            }
+            yield return AutoTest.Until(() => DateTime.UtcNow.Ticks >= clockAt, 3f);
+            string clock = board.ClockText;
+            bool lastCallAtReading = run.Sign == SignOnState.LastCall;
+            int mySeconds = ClockSeconds(clock);
+            FixScenarios.Signal(t, meTag + "-clock", mySeconds.ToString(CultureInfo.InvariantCulture));
+            yield return FixScenarios.WaitSignal(t, themTag + "-clock", 10f);
+            int theirSeconds = -1;
+            if (FixScenarios.HasSignal(t, themTag + "-clock"))
+                int.TryParse(File.ReadAllText(FixScenarios.SignalPath(t, themTag + "-clock")), NumberStyles.Integer, CultureInfo.InvariantCulture, out theirSeconds);
+            Debug.Log("tavern-signon: the board's clock read \"" + clock + "\" (" + mySeconds + " s) here, " + theirSeconds + " s in the other window");
+            t.Report("clockTextShowsDuringLastCall", lastCallAtReading && clock != "" && mySeconds >= 0 && theirSeconds >= 0
+                && Mathf.Abs(mySeconds - theirSeconds) <= 1);
+            t.Report("hudListsBothPlayers", HudLists(hud, hostId, true, joinerId, false));
+            if (host) t.Report("joinAddressStillShown", tavern.Ashore && !string.IsNullOrEmpty(hud.AddressShown));
+            yield return t.Shot("tavern-hud");
+            FixScenarios.Signal(t, meTag + "-clock-checked");
+            yield return FixScenarios.WaitSignal(t, themTag + "-clock-checked", 10f);
+
             if (!host) run.RequestSign(true);
             yield return AutoTest.Until(() => run.Sign == SignOnState.Countdown, 2f);
             float restarted = run.SignSecondsLeft;
+            if (host) RunFlow.FastSignOn = true;
             Debug.Log("tavern-signon: countdown restarted with " + restarted.ToString("F3", CultureInfo.InvariantCulture) + " s left");
             t.Report("countdownRestarted", backToLastCall && run.Sign == SignOnState.Countdown && restarted > 0.4f);
 
@@ -668,6 +780,8 @@ namespace Shipfaced.Game
             t.Report("returnedByItself", tavern.Ashore && OtherAshore(other));
             t.Report("backAtOwnSpot", AtOwnSpot());
             t.Report("nobodySignedAfterReturn", NobodySigned());
+            yield return null;   // the board has drawn a frame since the room came back on
+            t.Report("clockTextEmptyWhileWaiting", run.Sign == SignOnState.Waiting && board.ClockText == "");
             if (host) t.Report("joinsOpenAgain", session.AcceptingJoins);
 
             // A second voyage: both sign and come to, and the host sinks the hull.

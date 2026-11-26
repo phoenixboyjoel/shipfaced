@@ -38,6 +38,8 @@ namespace Shipfaced.Game
         {
             subscribed = Session;
             if (subscribed != null) subscribed.SessionEnded += OnSessionEnded;
+            // E ashore: the notice board, when the player is in its reach.
+            if (Player != null) Player.AshoreUse = p => NoticeBoard.Instance != null && NoticeBoard.Instance.PressUse(p);
         }
 
         void OnDestroy()

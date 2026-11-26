@@ -111,13 +111,21 @@ namespace Shipfaced.Game
         public const string LeaveButton = "Leave the session";
         public static string CloseSettings(string key) => "Close (" + key + ")";
 
-        // ---- dock and voyage (VoyageHud) -----------------------------------------------------------
+        // ---- ashore (VoyageHud, NoticeBoard) --------------------------------------------------------
 
         public static string PlayerName(int id, int localId) => id == localId ? "You" : id == NetSession.HostId ? "Host" : "Player " + (id + 1);
-        public static string ReadyEntry(string name, bool ready) => name + (ready ? ": ready" : ": not ready");
-        public const string DockTitle = "Moored at the dock";
-        public const string SignOnHint = "Sign on at the notice board to sail.";
+        public static string SignedEntry(string name, bool signed) => name + (signed ? ": signed on" : ": not signed on");
+        public const string SignHint = "E: stick your knife in the poster to sign on";
+        public const string UnsignHint = "E: pull your knife out";
+        public const string GoToBoardHint = "Sign on at the notice board to sail.";
+        public static string LastCallLine(string clock) => "Last call: " + clock + ". Then she sails with everyone.";
+        public static string CountdownLine(string clock) => "Everyone's signed. Sailing in " + clock;
+        // The clock on the board (and in the HUD): minutes and seconds. Scenarios read it back as m:ss.
+        public static string BoardClock(int seconds) => (seconds / 60) + ":" + (seconds % 60).ToString("00");
         public static string HostAddress(string address) => "Friends join at: " + address;
+
+        // ---- voyage (VoyageHud) ----------------------------------------------------------------------
+
         public static string SettingsKeyHint(string key) => key + ": settings";
         public const string VoyageLabel = "Voyage";
         public static string Flood(int pct) => "Flooded: " + pct + "%";
