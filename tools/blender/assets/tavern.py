@@ -44,7 +44,8 @@ DADO_H = 0.95                              # top of the boarded dado; a rail sit
 RAIL_W, RAIL_IN = 0.12, 0.05               # the dado rail's height and depth into the room
 PLATE_W, PLATE_IN = 0.2, 0.06              # the wall plate under the ceiling
 PLASTER_BACK = 0.02                        # plaster panels sit this far behind the interior plane
-PLASTER_TILE_M = 1.7                       # one plaster texture tile per this many metres (timber keeps TILE_M)
+PLASTER_TILE_M = 2.4                       # one plaster texture tile per this many metres (timber keeps TILE_M)
+PLASTER_DARK = 0.82                        # the plaster panels' tint
 DADO_IN = 0.0                              # the dado boards' face is on the interior plane
 BEAM_W, BEAM_D = 0.26, 0.3                 # beams: width (y) and depth below the ceiling
 BRACE_REACH = 0.75                         # knee braces: from the post face to the beam, this far out and down
@@ -191,7 +192,7 @@ def _wall_model(name, seed, wall, posts, corners=(), door=False, windows=False):
                 M = timber.frame(up, wall.IN, wall.at(uc, Z0 + zc, -PLASTER_BACK - 0.01))   # local x runs along the wall
                 m.emit(_rim_panel(wu, wz, max(1, round(wu / 0.9)), max(1, round(wz / 0.9)), 0.01), "plaster", M,
                        uv=_wide_uv(ou + sx * uc / PLASTER_TILE_M, ov + zc / PLASTER_TILE_M, PLASTER_TILE_M),
-                       tint=bay_tint, dark=0.72)
+                       tint=bay_tint, dark=PLASTER_DARK)
         # the wall plate under the ceiling
         L = b0 - a0 + 0.04
         M = timber.frame(wall.U, wall.IN, wall.at((a0 + b0) / 2, Z0 + H - PLATE_W / 2, -0.06))
@@ -396,9 +397,9 @@ COUNTER_Y = -COUNTER_BACK * 0.5 + COUNTER_D * 0.5
 SHELF_D, SHELF_L, SHELF_Z, SHELF_T = 0.24, 3.4, (1.2, 1.6, 2.0), 0.035
 SHELF_GAP = 0.1
 UPRIGHT_X = (-SHELF_L / 2 - 0.03, 0.0, SHELF_L / 2 + 0.03)
-# The counter's planks: the texture, and how much darker (timber_light at full strength reads garish orange beside the
-# dark timber under warm light; 0.6 brings it to a honey brown near concept B's bar).
-COUNTER_FRONT, COUNTER_FRONT_DARK = "timber_light", 0.6
+# The counter's planks: the texture, and how much darker. With the toned timber_light (8991fef), 0.9 reads honey-brown:
+# clearly lighter than the dark timber, duller than the plaster.
+COUNTER_FRONT, COUNTER_FRONT_DARK = "timber_light", 0.9
 
 
 def counter():
