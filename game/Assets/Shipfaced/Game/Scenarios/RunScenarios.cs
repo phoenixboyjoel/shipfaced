@@ -27,7 +27,8 @@ namespace Shipfaced.Game
     //                               is forced into the bad order (the reset message before any fresh hull, stale sunk hulls
     //                               after it) and the joiner must never end up in the water.
     //   session-end-clean (pair):   first the host ends a session part way through the departure's fade and the joiner checks
-    //                               each thing the end must clear (tavern, fade, signed set, board, departing); both start
+    //                               each thing the end must clear (tavern, fade, signed set, board, departing, the looks
+    //                               table, which the host checks too); both start
     //                               again. Then the host ends a voyage 2 s in, both start again, and each must be ashore at
     //                               its spot by itself. Then
     //                               a first fast voyage arrives and pays (so the purse is not zero), then mid-way through
@@ -643,6 +644,7 @@ namespace Shipfaced.Game
             run.Leave();
             yield return AutoTest.Until(() => !session.InSession && GameObject.Find("NetworkManager") == null, 3f);
             yield return new WaitForSeconds(0.5f);
+            t.Report("noLookLeftAfterSessionEnd", LookSync.Instance != null && LookSync.Instance.Count == 0);
             menu.Host();
             yield return AutoTest.Until(() => session.PlayerIds.Count >= 2, 40f);
             joiner = OtherPlayer();
@@ -774,6 +776,7 @@ namespace Shipfaced.Game
             t.Report("noSignedLeftAfterSessionEnd", noneSigned);
             t.Report("boardWaitingAfterSessionEnd", run.Sign == SignOnState.Waiting);
             t.Report("notDepartingAfterSessionEnd", !run.Departing);
+            t.Report("noLookLeftAfterSessionEnd", LookSync.Instance != null && LookSync.Instance.Count == 0);
             t.Report("endedMidFadeIsClean", before && menu.Visible && !session.InSession && AtSpawn(player) && tavernOff && fadeClear && noneSigned
                 && run.Sign == SignOnState.Waiting && !run.Departing);
             yield return JoinUntilIn(60f, 3f);
