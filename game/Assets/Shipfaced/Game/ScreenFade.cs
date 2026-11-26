@@ -46,7 +46,7 @@ namespace Shipfaced.Game
         {
             if (Alpha == to) return;
             float k = seconds > 0f ? Mathf.Clamp01((Time.unscaledTime - startedAt) / seconds) : 1f;
-            Alpha = Mathf.Lerp(from, to, k);
+            Alpha = k >= 1f ? to : Mathf.Lerp(from, to, k);   // exactly the target at the end: RunFlow waits on Alpha >= 1
         }
 
         void OnGUI()
