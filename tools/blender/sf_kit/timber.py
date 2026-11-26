@@ -222,9 +222,14 @@ def box_uv(ou, ov):
 # ---- model assembly -----------------------------------------------------------------------------
 
 class TexturedModel:
-    def __init__(self, name, seed):
+    def __init__(self, name, seed, library_id=None, cull=True):
+        """library_id: stored on the root empty by build() (the media library's id; build_art needs it).
+        cull: drop hidden triangles in build(). Turn it off for a part that encloses a space seen from inside, where
+        every inner face would count as hidden, or to save time on a big part (see _cull_hidden)."""
         self.name = name
         self.r = random.Random(seed)
+        self.library_id = library_id
+        self.cull = cull
         self.verts = []
         self.faces = []        # (vert indices, loop uvs, material, tint, flat)
         self.parts = 0
@@ -246,6 +251,7 @@ class TexturedModel:
         if mat not in textures.NAMES:
             raise KeyError("no shared texture %r" % mat)
         r = self.r
+        bm = _compact(bm)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
         bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method="BEAUTY", ngon_method="EAR_CLIP")
         bm.verts.index_update()
@@ -318,11 +324,17 @@ class TexturedModel:
         return culled
 
     def _occlusion(self, rays=24, dist=0.11, strength=0.85):
-        """Per-corner ambient occlusion by ray casting against the model and a 10 m ground plane at z = 0."""
+        """Per-corner ambient occlusion by ray casting against the model and a ground plane at z = 0. The plane covers
+        the model's footprint plus a metre all round, and never less than the 10 x 10 m the test used, so a part of any
+        length is darkened along all of it (and a small prop gets exactly what it got before)."""
         tris = [f[0] for f in self.faces]
         verts = list(self.verts)
         g = len(verts)
-        verts += [Vector((-5, -5, 0)), Vector((5, -5, 0)), Vector((5, 5, 0)), Vector((-5, 5, 0))]
+        x0 = min([-5.0] + [v.x - 1.0 for v in verts])
+        x1 = max([5.0] + [v.x + 1.0 for v in verts])
+        y0 = min([-5.0] + [v.y - 1.0 for v in verts])
+        y1 = max([5.0] + [v.y + 1.0 for v in verts])
+        verts += [Vector((x0, y0, 0)), Vector((x1, y0, 0)), Vector((x1, y1, 0)), Vector((x0, y1, 0))]
         tris = tris + [(g, g + 1, g + 2), (g, g + 2, g + 3)]
         bvh = BVHTree.FromPolygons(verts, tris, all_triangles=True)
         hemi = _hemisphere(rays)
@@ -357,7 +369,7 @@ class TexturedModel:
         for v in self.verts:
             if v.z < 0.0:
                 v.z = 0.0
-        self.culled = self._cull_hidden()
+        self.culled = self._cull_hidden() if self.cull else 0
         used = sorted({i for f in self.faces for i in f[0]})
         remap = {o: k for k, o in enumerate(used)}
         self.verts = [self.verts[i] for i in used]
@@ -366,6 +378,8 @@ class TexturedModel:
         zmax = max(v.z for v in self.verts) if self.verts else 1.0
         root = bpy.data.objects.new(self.name, None)
         root.empty_display_size = 0.1
+        if self.library_id is not None:
+            root["library_id"] = self.library_id
         bpy.context.scene.collection.objects.link(root)
         if parent is not None:
             root.parent = parent
@@ -406,6 +420,24 @@ class TexturedModel:
             wn.weight = 50
             wn.keep_sharp = True
         return root
+
+
+def _compact(bm):
+    """Returns a fresh copy of bm with its elements packed in order, and frees bm.
+
+    Why: bmesh.ops.bevel (in cbox) frees faces and leaves holes in the bmesh's face pool. bmesh.ops.triangulate then
+    puts the faces it makes into those holes in an order that differs from run to run, and bm.faces walks the pool
+    slot by slot, so the same triangles came out in a different order on each build and the .glb bytes changed. A
+    round trip through a mesh rebuilds the pool with no holes; triangulating that gives the same order every time."""
+    me = bpy.data.meshes.new("_sf_compact")
+    try:
+        bm.to_mesh(me)
+        bm.free()
+        out = bmesh.new()
+        out.from_mesh(me)
+    finally:
+        bpy.data.meshes.remove(me)
+    return out
 
 
 def _hemisphere(rays):

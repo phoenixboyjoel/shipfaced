@@ -8,12 +8,14 @@ selftest (proves each validator rule catches a model built to break it).
 Prints one SF_ART line per model and a final SF_ART_RESULT line; exits 1 if anything failed.
 """
 
+import hashlib
 import json
 import math
 import os
 import struct
 import sys
 import tempfile
+import time
 import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -212,6 +214,8 @@ def selftest():
         results.append(good)
     results += textured_selftest()
     results.append(textured_test_piece())
+    results.append(textured_repeatable())
+    results += textured_room_parts()
     print("SF_ART_RESULT blender=%s selftest ok=%d failed=%d"
           % (bpy.app.version_string, results.count(True), results.count(False)))
     return all(results)
@@ -219,10 +223,10 @@ def selftest():
 
 # ---- textured models ----------------------------------------------------------------------------
 
-def _plank(material="timber_light", L=0.4, x=0.0, rivets=1):
+def _plank(material="timber_light", L=0.4, x=0.0, rivets=1, library_id="selftest"):
     """The textured selftest model: one upright plank facing -Y, base on z = 0, with iron rivets on its face.
     Meshes "t_<material>" and "t_iron" under the empty "t"."""
-    m = timber.TexturedModel("t", seed=11)
+    m = timber.TexturedModel("t", seed=11, library_id=library_id)
     outline = timber.plank_outline(m.r, 0.12, L, segs=1)
     m.emit(timber.slab(outline, 0.024, 0.006), material, timber.frame((0, 0, 1), (0, -1, 0), (x, 0.0, L / 2)))
     for k in range(rivets):
@@ -338,6 +342,7 @@ def textured_selftest():
         ("tex_no_colour", edit(no_colour), spec, False, "no vertex colour layer 'Color'"),
         ("tex_too_big", lambda: _plank(L=0.6), spec, False, "z extent"),
         ("tex_off_centre", lambda: _plank(x=0.1), spec, False, "base is not on z = 0 at the origin"),
+        ("tex_no_library_id", lambda: _plank(library_id=None), spec, False, "root t has no library_id"),
         ("own_clean", edit(own, rivets=0), own_spec, True, None),
         ("own_two_materials", edit(own_two, rivets=0), own_spec, True, "2 materials, wants 1"),
         ("own_no_image", edit(own_no_image, rivets=0), own_spec, True, "has no image"),
@@ -355,7 +360,7 @@ def textured_selftest():
 def _test_wall():
     """A 1.2 m wall section that wears all six shared textures: plaster behind, dark posts and rail, upright light
     planks with one painted green, iron studs, a brass plate. Exists only to prove the textured path end to end."""
-    m = timber.TexturedModel("wall", seed=2611)
+    m = timber.TexturedModel("wall", seed=2611, library_id="selftest")
     r = m.r
     W, H, LOW = 1.2, 1.0, 0.55
     m.emit(timber.cbox((W, 0.08, H), 0.01), "plaster", Matrix.Translation((0, 0.04, H / 2)), auto_edges=True)
@@ -386,8 +391,110 @@ def _test_wall():
     for qx, qy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
         m.rivet(Mp @ Vector((qx * (pw / 2 - 0.018), qy * (ph / 2 - 0.018), 0.012)), (0, -1, 0), "brass", 0.008, 0.006)
     root = m.build()
-    root["library_id"] = "selftest"
     return root
+
+
+def _beams():
+    """A cbox-heavy textured piece: twelve bevelled blocks of assorted sizes in three textures, side by side."""
+    m = timber.TexturedModel("beams", seed=77, library_id="selftest")
+    r = m.r
+    for i in range(12):
+        size = (r.uniform(0.1, 0.4), r.uniform(0.1, 0.4), r.uniform(0.1, 0.5))
+        m.emit(timber.cbox(size, 0.01), ("timber_dark", "iron", "brass")[i % 3],
+               Matrix.Translation((i * 0.5 - 2.75, 0.0, size[2] / 2)), auto_edges=True)
+    root = m.build()
+    return root
+
+
+def textured_repeatable():
+    """Builds the cbox-heavy beams and the test wall three times in this process, exporting each with glb_textured, and
+    requires the same bytes every time. Prints each piece's SHA-256 so two runs of the selftest (two processes) can be
+    compared."""
+    out = os.path.join(tempfile.gettempdir(), "shipfaced_art_selftest")
+    digests = {}
+    for run in range(3):
+        for name, make in (("beams", _beams), ("test_wall", _test_wall)):
+            shapes.reset_scene()
+            path = export.glb_textured(make(), os.path.join(out, "repeat_%s.glb" % name))
+            with open(path, "rb") as f:
+                digests.setdefault(name, []).append(hashlib.sha256(f.read()).hexdigest())
+    good = all(len(set(d)) == 1 for d in digests.values())
+    print("SF_ART_SELFTEST tex_repeatable %s %s" % ("ok" if good else "FAIL",
+          " ".join("%s=%s" % (k, ",".join(sorted(set(d)))) for k, d in digests.items())))
+    return good
+
+
+def _block(name, size, cull=True):
+    """One bevelled block of `size`, standing on z = 0 at the origin, dark timber, seed 5 (so two blocks of different
+    sizes get the same tint)."""
+    m = timber.TexturedModel(name, seed=5, library_id="selftest", cull=cull)
+    m.emit(timber.cbox(size, 0.01), "timber_dark", Matrix.Translation((0, 0, size[2] / 2)), auto_edges=True)
+    return m, m.build()
+
+
+def _end_shade(root, side):
+    """Mean vertex colour (red channel) at the bottom corners of the block's end face on side -1 (-x) or +1 (+x).
+    Those corners sit a chamfer above the ground, so the ground plane darkens them."""
+    ob = root.children[0]
+    me = ob.data
+    col = me.color_attributes["Color"].data
+    picks = []
+    for poly in me.polygons:
+        if poly.normal.x * side < 0.99:
+            continue
+        zs = [me.vertices[me.loops[li].vertex_index].co.z for li in poly.loop_indices]
+        for li, z in zip(poly.loop_indices, zs):
+            if z < min(zs) + 1e-4:
+                picks.append(col[li].color[0])
+    return sum(picks) / len(picks) if picks else 1.0
+
+
+def textured_room_parts():
+    """Room-sized parts: a 14 x 10 m floor and a 14 x 0.2 x 3.6 m wall. Each must keep all 44 triangles of a bevelled
+    block (nothing culled) and be darkened by the ground at both ends exactly as a 2 m block of the same height is.
+    Then times the build of a ~3,000-triangle plank wall 14 m long with culling on and off."""
+    results = []
+    for name, size, ref in (("tex_room_floor", (14.0, 10.0, 0.05), (2.0, 2.0, 0.05)),
+                            ("tex_room_wall", (14.0, 0.2, 3.6), (2.0, 0.2, 3.6))):
+        shapes.reset_scene()
+        _, small = _block("ref", ref)
+        want = [_end_shade(small, s) for s in (-1, 1)]     # per end: the ray spiral turns with the face normal
+        m, root = _block("big", size)
+        spec = dict(look="textured", budget=44, size=size, centre="base", parts=["big_timber_dark"])
+        problems = validate.check_textured(root, spec)
+        tris = validate.triangles(root)
+        if tris != 44 or m.culled:
+            problems.append("triangles %d (culled %d), want 44 and none culled" % (tris, m.culled))
+        ends = [_end_shade(root, s) for s in (-1, 1)]
+        for s, got, ref_shade in zip((-1, 1), ends, want):
+            if abs(got - ref_shade) > 0.01:
+                problems.append("end %+d shade %.3f, a 2 m block's is %.3f" % (s, got, ref_shade))
+        good = not problems
+        print("SF_ART_SELFTEST %s %s tris=%d culled=%d ends=%.3f,%.3f ref=%.3f,%.3f %s"
+              % (name, "ok" if good else "FAIL", tris, m.culled, ends[0], ends[1], want[0], want[1], problems))
+        results.append(good)
+
+    times = {}
+    for cull in (True, False):
+        shapes.reset_scene()
+        m = timber.TexturedModel("planks", seed=31, library_id="selftest", cull=cull)
+        r = m.r
+        x, L = -7.0, 3.6
+        while x < 7.0 - 0.1:
+            w = min(r.uniform(0.2, 0.26), 7.0 - x)
+            outline = timber.plank_outline(r, w - 0.005, L, segs=1)
+            m.emit(timber.slab(outline, 0.03, 0.006), "timber_light",
+                   timber.frame((0, 0, 1), (0, -1, 0), (x + w / 2, 0.0, L / 2)))
+            x += w
+        start = time.perf_counter()
+        root = m.build()
+        times[cull] = (time.perf_counter() - start, validate.triangles(root), m.culled, len(m.verts))
+    tris_on, tris_off = times[True][1], times[False][1]
+    good = 2500 <= tris_off <= 3500 and tris_on <= tris_off
+    print("SF_ART_SELFTEST tex_room_timing %s cull_on=%.1fs tris=%d culled=%d | cull_off=%.1fs tris=%d"
+          % ("ok" if good else "FAIL", times[True][0], tris_on, times[True][2], times[False][0], tris_off))
+    results.append(good)
+    return results
 
 
 def _glb_parts(path):

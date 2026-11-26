@@ -95,12 +95,15 @@ def check_textured(root_ob, spec, own_texture=False):
     """The checks for a "look": "textured" model. Shared-set models (timber.py) may wear only the shared textures'
     materials and must carry the vertex colour "Color". own_texture=True is for a taken-in model: one material with
     its own image instead of the shared set. Either way: no image over textures.MAX_PX, nothing metallic, no normal
-    map. Same return form as check()."""
+    map. The root must carry a library_id (TexturedModel(..., library_id=...)); build_art's manifest needs it.
+    Same return form as check()."""
     problems = []
     all_meshes = shapes.meshes(root_ob)
     if not all_meshes:
         return ["no meshes"]
 
+    if "library_id" not in root_ob:
+        problems.append("root %s has no library_id" % root_ob.name)
     _placement(root_ob, spec, problems)
 
     shared = {"tex_" + n for n in textures.NAMES}
