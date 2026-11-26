@@ -1,6 +1,7 @@
 # Shipfaced: art direction B
 
-Design, 2026-11-26. Status: **awaiting Joel's approval. Nothing here is built.**
+Design, 2026-11-26, revised the same day after a fresh reader checked it against the code and Joel answered two
+questions. Status: **awaiting Joel's approval. Nothing here is built.**
 Parent designs: `2026-11-22-shipfaced-design.md` (the main design), `2026-11-24-tavern-lobby-design.md` (the tavern).
 Branch: `art/direction-b`, cut from `feature/tavern-lobby`.
 Replaces, once approved: the look in `docs/art/style-sheet.md` ("Bright daylight, chunky low-poly, flat colours").
@@ -109,18 +110,31 @@ lantern shadows every prop looks pasted on, and bright striped walls fight any b
 | Made by | Things |
 |---|---|
 | Picture to 3D, then clean-up | Chest, barrels, crates, stools, round tables, tankards, bottles, rope, candles, and other loose clutter. |
-| Scripted Blender with shared textures | The room shell (floor, walls, beams, door, windows), the bar counter and its shelves, the notice board, lanterns. |
-| Scripted Blender on the palette (as today) | Sailor, hats, knife, Scuttler. Not part of this design's first build. |
+| Scripted Blender with shared textures | The room shell (floor, walls, beams, door, windows), the bar counter and its shelves. Later, outside the first build: the notice board. |
+| Scripted Blender on the palette (as today) | Lantern, sailor, hats, knife, Scuttler. None of these is rebuilt in the first build. |
 
 **[Call]** The lantern stays as it is: Joel wrote "barely needs changes, looks great from here".
+
+**[Call]** Sizes. A prop that already has a size in the game keeps it (the looks chest is 0.9 by 0.6 by 0.6 m), and
+its concept picture is made to those proportions. The chest Joel saw in the test was nearly a cube because its
+picture was. If he wants a different shape for a prop, he says so when he sees the concept pictures (5.2), and
+the game's size and collider change with it.
 
 ### 5.2 Picture to 3D, step by step
 
 1. **A concept picture per prop.** One object, three-quarter view from slightly above, whole object in frame,
    plain light-grey background, even light. Made with Higgsfield's image model from one fixed style paragraph
    plus a line describing the prop, with an approved earlier prop picture given as the style reference so the
-   set stays together. Joel may supply a picture instead.
-2. **Tripo H3.1 image-to-3D through Higgsfield**: at most 3,000 faces, texture on, PBR off, standard quality.
+   set stays together. Joel may supply a picture instead. These pictures are references and do not ship.
+   **[Call]** **Joel sees all of a batch's concept pictures on one sheet before any is turned into 3D**, and
+   marks each keep or redo. It costs about 2 credits a picture and stops a batch of models being made from a
+   look he would reject.
+2. **Tripo image-to-3D on Joel's own Tripo account** (**[Joel]**, 2026-11-26: "My own Tripo account"), with the
+   settings the test used: at most 3,000 faces, texture on, PBR off, standard quality. The test's two models were
+   made by Tripo H3.1 through Higgsfield; they are not used.
+   `TODO(joel):` how the agent reaches your Tripo account is not set up. Either a Tripo connector or key that
+   lives outside the repo, or you run the generations in Tripo yourself from the approved pictures and drop the
+   GLB files in an intake folder. The clean-up script takes a GLB file either way.
 3. **Clean-up script in Blender** (new, in `tools/blender/`), driven by a small spec per prop that gives the
    game size and which way is the front:
    - turn it to face the game's front, put the origin at the centre of the base, stand it on the ground;
@@ -144,6 +158,10 @@ made from two views. Hand repair in Blender is the last resort and is recorded w
   note of how it was made. **[Call]** Start with six: dark timber, lighter timber, green paint, plaster, iron,
   brass. The test's brown wood was too dark and red against the target; the set is checked against concept B
   before use.
+- **[Call]** The shared textures are made the way the test's were: Higgsfield's image model, about 1 credit each,
+  then checked for tiling. They ship in the game on every scripted model, so they fall under the same unread
+  licence terms as anything else generated (section 7). If those terms turn out wrong for this, the textures are
+  remade another way and the scripts rebuild every model from them; no model is redone by hand.
 - One mesh per material when exporting: Blender 5.2's exporter writes vertex colours only for the first material
   of a mesh, which the test found and worked round.
 
@@ -154,6 +172,18 @@ made from two views. Hand repair in Blender is the last resort and is recorded w
   vertex colours included, with no new shader.
 - A model still hangs under a code-built body that keeps the collider. That rule does not change.
 - With `-greybox`, textured models are not loaded and the primitives show, as today.
+
+### 5.5 Tools and checks that assume the old rules
+
+These exist today and have to change with the rules, or the new models cannot pass them:
+- `tools/blender/sf_kit/validate.py` rejects any UV that is not on the centre of a palette swatch. It needs a
+  second set of checks for textured models (budget, scale, origin, names, one UV set, texture size).
+- `tools/art.ps1 build` builds only from scripts. It needs a path for a scripted model with shared textures, and
+  one that takes a generated GLB through the clean-up script.
+- `register_art.py` writes sidecars for script-made models only. A generated model's sidecar records an outside
+  service as its origin.
+- The scenario check `modelsWearThePalette` (in `ArtScenarios`) covers the loose props at sea. It is untouched by
+  the first build and will need changing when the crate and bucket are redone.
 
 ## 6. The first build: one judged slice
 
@@ -171,10 +201,19 @@ The slice is the smallest piece that lets Joel say yes or no to the direction in
   on** in the project's render settings (today `m_AdditionalLightShadowsSupported` is 0). **[Call]** More
   lanterns than today's four, and a few candles that are lights without shadows, because a room this size will
   be too dark otherwise; the builder tunes the count and the numbers against concept B.
+- **A limit the builder must deal with.** The project draws with URP's Forward path, which lights each object
+  with at most four extra lights (`m_AdditionalLightsPerObjectLimit: 4`). The room shell is one object, so with
+  more than four lanterns and candles some would not light it. Either the render path changes to one without
+  that limit (Forward+; to be checked against the Unity 6.3 documentation before it is touched) or the shell is
+  split into pieces. Render settings are set by `BuildTools.TunePipeline`, not by editing the asset by hand.
 
-**One dressed end of the room, the bar end**, with about twelve picture-to-3D props: the looks chest, two
-barrels, a crate, two stools, a round table, two tankards, three bottle shapes, a rope coil. The rest of the
-room stays sparse until the verdict.
+**One dressed end of the room**, holding the bar and the looks chest, with about twelve picture-to-3D props: the
+looks chest, two barrels, a crate, two stools, a round table, two tankards, three bottle shapes, a rope coil.
+- **[Call]** These are fixed set dressing, not the things players will throw in stage 2. Stools, tables, barrels,
+  the crate and the chest get colliders; tankards, bottles and rope sitting on a table or shelf do not. Stage 2
+  chooses its own throwable models and sizes and may reuse these.
+- **[Call]** Today's flat-colour tables, barrels and chest are taken out of the room, so the slice never shows
+  the old and new looks side by side. The far end stays nearly empty until the verdict.
 
 **What does not change in the slice**: the notice board, knife, sailors, hats and panels are today's. They will
 look out of place in the new room. That is expected and is the next piece of work.
@@ -186,23 +225,25 @@ walk. He says yes, no, or what to change.
 **What "done" means for the slice**
 - The screenshots exist and were looked at by the builder, with what falls short said plainly.
 - All EditMode tests pass, and every scenario passes both with art and with `-greybox`.
-- The frame time in the tavern is measured before and after and reported, since shadows from several lights
-  and a bigger room cost something.
+- **[Joel]**, 2026-11-26: the tavern holds 60 frames a second or better on this PC at 1600 by 900. The frame
+  time is measured before and after and reported. If it cannot hold 60, fewer lanterns cast shadows. The weakest
+  PC the game must run on is not decided: `TODO(joel):` name it before release.
 - Every new model is in the media library at "review" with its records.
 
 ## 7. Limits
 
-- **Spending.** Picture to 3D costs 9 Higgsfield credits a model and a concept picture 1 to 2. **[Call]** The
-  slice may spend up to 250 credits without asking again (about twelve props with room for redoing half of
-  them). Past that the builder stops and asks. The balance was 1,086 on 2026-11-26.
+- **Spending.** On Higgsfield, a concept picture costs 1 to 2 credits and a shared texture about 1. **[Call]**
+  The slice may spend up to 60 Higgsfield credits on pictures and textures without asking again; past that the
+  builder stops and asks. The balance was 1,086 on 2026-11-26. What a model costs on Joel's Tripo account is not
+  known: `TODO(joel):` say what the slice may spend there.
 - **Licence.** Not confirmed. What was found on 2026-11-26, from help pages and not from the binding terms:
   - Higgsfield's help centre says it does not claim ownership of outputs and does not restrict commercial use on
     any plan. Its terms were updated on 2026-08-27 and were not read. Protection against third-party claims is
     on its Enterprise plan only.
   - Tripo's help pages say paid users have full commercial rights and that Tripo keeps the rights to free
-    users' outputs. The test's models were made through Higgsfield, not through a Tripo account.
-  - `TODO(joel):` read and confirm the Higgsfield terms, and say whether to make models through your own Tripo
-    account instead, before any generated model is approved to ship.
+    users' outputs. Models will be made on Joel's own Tripo account, so which plan it is on matters.
+  - `TODO(joel):` confirm your Tripo plan gives commercial rights, and read the Higgsfield terms (they cover the
+    shared textures), before any generated model or texture is approved to ship.
 - **Steam.** Steam's content survey asks developers to disclose AI-made content that ships with the game and is
   seen by players. This already applies to the scripted models, whose scripts an AI wrote. Checked from news
   reports of Valve's January 2026 wording, not from the Steamworks page.
@@ -219,6 +260,8 @@ walk. He says yes, no, or what to change.
 - The direction: darker but cartoony; low-poly is fine, blocky is not.
 - Tavern concept B, "warmer".
 - Use both ways of making models.
+- Generated models are made on his own Tripo account.
+- The tavern holds 60 frames a second on his current PC.
 - Sailors: variant a; "commit to the color thing, axe this weird fleshy bit"; "the golf ball heads are fine, they
   just need to be consistent"; a clear head, body and legs so cosmetics socket on.
 
@@ -227,8 +270,13 @@ walk. He says yes, no, or what to change.
 2. The room becomes 14 by 10 by 3.6 m.
 3. Budgets: 3,000 triangles a prop, 1024 px textures, 150,000 triangles for the tavern as placed.
 4. A generated prop within 15 percent of its game size is stretched to fit; outside that it is redone.
-5. Up to 250 credits for the slice without asking again.
+5. Up to 60 Higgsfield credits for the slice's pictures and textures without asking again.
 6. The lantern is kept as it is.
+10. A prop that already has a game size keeps it; its picture is made to fit.
+11. Joel sees a sheet of concept pictures before any becomes a model.
+12. The shared textures are made with Higgsfield's image model.
+13. The slice's props are fixed set dressing; small ones on tables and shelves have no collider.
+14. Today's flat-colour tables, barrels and chest are removed from the room for the slice.
 7. Characters, hats and the knife stay on the palette so the crew-colour swap keeps working.
 8. The sea, the deck and sailors at sea keep today's daylight look.
 9. The style sheet's one-line look becomes "Warm, worn and a little dark; a cartoon pirate world. Low-poly,
@@ -255,7 +303,9 @@ Each is its own plan, and the order is **[Call]**.
 - Where the board, chest, bar and standing spots go in the bigger room, keeping the board on a wall facing the
   door and the chest reachable.
 - How the clean-up script measures "front" and how the review sheet is laid out.
-- Whether shadows come from every lantern or the nearest few, decided by the measured frame time.
+- Whether shadows come from every lantern or the nearest few, decided by the 60 frames a second floor.
+- Whether the four-lights-per-object limit is met by changing the render path or by splitting the shell.
+- The order of work inside the slice. The scripted room and light do not wait on Tripo access; the props do.
 
 ## 11. Not known yet
 
