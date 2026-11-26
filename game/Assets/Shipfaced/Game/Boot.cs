@@ -30,6 +30,7 @@ namespace Shipfaced.Game
         SteamScenarios steamScenarios;
         ArtScenarios artScenarios;
         TavernScenarios tavernScenarios;
+        SpikeArtScenarios spikeArtScenarios;   // SPIKE (spike/art-b-test)
 
         PlayerSync players;
         PropSync props;
@@ -64,6 +65,7 @@ namespace Shipfaced.Game
             SteamScenarios.Register(() => steamScenarios);
             ArtScenarios.Register(() => artScenarios);
             TavernScenarios.Register(() => tavernScenarios);
+            SpikeArtScenarios.Register(() => spikeArtScenarios);
             AutoTest.Register("boot", "boot", BootScenario);
 
             string scene = AutoTest.SceneToBuild(DinghyScenarios.Scene);
@@ -269,6 +271,7 @@ namespace Shipfaced.Game
             steamScenarios = new SteamScenarios(session, player, props, crates, run, menu, hud);
             artScenarios = new ArtScenarios(session, player, ocean, crates);
             tavernScenarios = new TavernScenarios(session, player, players, carry, fixScenarios, menu, run, crew);
+            spikeArtScenarios = new SpikeArtScenarios(session, player, menu);
         }
 
         // ---- netlab ------------------------------------------------------------------------
