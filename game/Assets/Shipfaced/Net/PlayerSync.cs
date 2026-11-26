@@ -12,6 +12,13 @@ namespace Shipfaced.Net
     {
         const float BodyHalfHeight = 0.85f;
         const float FollowRate = 18f;
+        // A drawn player more than this far above or below where its pose says jumps there instead of gliding: going ashore
+        // or back to sea (the room floor is 60 m above the deck) or a joiner's first pose sent from the dinghy. At sea no
+        // pose moves this far up or down: the fastest step is a fall at about 24 m/s (0.8 m a pose at 30 Hz); the biggest
+        // teleports are the ladder (about 1 m), a wash-back from 40-51 m out in the most tilted sea (under 20 m in height,
+        // though over 50 m in all) and the fall-below-20 m fallback back to the surface (about 25 m). Height only, so the
+        // wash-back, which also glides today, is unchanged.
+        const float SnapHeightM = 32f;
 
         public Transform LocalBody;
         public Func<Vector3> LocalHand;
@@ -206,9 +213,11 @@ namespace Shipfaced.Net
             float k = 1f - Mathf.Exp(-FollowRate * Time.deltaTime);
             foreach (var a in avatars.Values)
             {
-                a.Body.position = Vector3.Lerp(a.Body.position, WorldPos(a.Target, a.Target.Pos) + Vector3.up * BodyHalfHeight, k);
+                Vector3 body = WorldPos(a.Target, a.Target.Pos) + Vector3.up * BodyHalfHeight, hand = WorldPos(a.Target, a.Target.Hand);
+                float follow = Mathf.Abs(body.y - a.Body.position.y) > SnapHeightM ? 1f : k;
+                a.Body.position = Vector3.Lerp(a.Body.position, body, follow);
                 a.Body.rotation = Quaternion.Euler(0f, a.Target.Yaw, 0f);
-                a.Hand.position = Vector3.Lerp(a.Hand.position, WorldPos(a.Target, a.Target.Hand), k);
+                a.Hand.position = Vector3.Lerp(a.Hand.position, hand, follow);
                 bool holding = a.Target.HeldProp >= 0;
                 if (a.Hand.gameObject.activeSelf != holding) a.Hand.gameObject.SetActive(holding);
             }

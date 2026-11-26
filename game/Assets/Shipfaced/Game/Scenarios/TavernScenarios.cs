@@ -33,7 +33,8 @@ namespace Shipfaced.Game
     // spots; signing far from the board is refused; the joiner alone starts the last call and unsigning stops it; the host's
     // HostCastOff does nothing; both signing runs the countdown, which an unsign and sign again restarts; at Go every window
     // fades to black and comes to on the dinghy at its own deck point while the host closes joins and casts off after the
-    // black; the fast voyage arrives and, with no key pressed, the crew is back at its spots. A second voyage sinks (the host
+    // black; the fast voyage arrives and, with no key pressed, the crew is back at its spots, each window having watched the
+    // other's sailor every frame jump ashore without being seen between the dinghy and the room. A second voyage sinks (the host
     // ticks the hull past the line and SinkSeconds, as dinghy-look does) and the crew comes back ashore dry. The host's return
     // timer runs at normal speed for that second payout only, so the swimmers are seen before the return.
     // The notice board (NoticeBoard): the joiner at its spot is out of reach and its use key does nothing; at the board it
@@ -739,6 +740,38 @@ namespace Shipfaced.Game
             }
         }
 
+        // What a window saw of the other player's sailor coming back ashore: sampled every frame from the payout until it
+        // stands at its tavern spot. Seen at sea (body below SnapLowY) and at the spot, never in between.
+        sealed class ReturnWatch
+        {
+            public bool Done, SawAtSea, ReachedSpot;
+            public int Frames, Between;
+            public float WorstY = float.NaN;
+        }
+
+        // Body heights (the drawn capsule centre, 0.85 m above the feet) between the dinghy and the room: the deck and the
+        // sea are below 5 m, the room floor is at 60 m.
+        const float SnapLowY = 5f, SnapHighY = 55f, ReturnWatchSeconds = 20f;
+
+        IEnumerator WatchOtherGoAshore(int other, ReturnWatch w)
+        {
+            float end = Time.realtimeSinceStartup + ReturnWatchSeconds;
+            while (Time.realtimeSinceStartup < end)
+            {
+                Transform a = players.AvatarOf(other);
+                if (a != null)
+                {
+                    float y = a.position.y;
+                    w.Frames++;
+                    if (y < SnapLowY) w.SawAtSea = true;
+                    if (y >= SnapLowY && y <= SnapHighY) { w.Between++; if (float.IsNaN(w.WorstY)) w.WorstY = y; }
+                    if (w.SawAtSea && y > SnapHighY && OtherAtTheirSpot(other)) { w.ReachedSpot = true; break; }
+                }
+                yield return null;
+            }
+            w.Done = true;
+        }
+
         // Host: a fast voyage arrives rather than sinks, whatever the Scuttler opens.
         static IEnumerator KeepAfloat(Func<bool> keepGoing)
         {
@@ -981,6 +1014,11 @@ namespace Shipfaced.Game
             // The voyage arrives; with no key pressed, everyone is back ashore at their own spot.
             yield return AutoTest.Until(() => run.Current == RunFlow.View.Payout, 60f);
             afloat = false;
+            // The other player's sailor, watched every frame from here (the payout, while it is still on the dinghy) until
+            // it stands at its spot: it jumps ashore, never seen on the way up.
+            var rw = new ReturnWatch();
+            if (run.Current == RunFlow.View.Payout) t.StartCoroutine(WatchOtherGoAshore(other, rw));
+            else rw.Done = true;
             t.Report("payoutShown", run.Current == RunFlow.View.Payout);
             yield return AutoTest.Until(() => AtOwnSpot() && OtherAshore(other), 5f);
             t.Report("returnedByItself", tavern.Ashore && OtherAshore(other));
@@ -989,6 +1027,14 @@ namespace Shipfaced.Game
             yield return null;   // the board has drawn a frame since the room came back on
             t.Report("clockTextEmptyWhileWaiting", run.Sign == SignOnState.Waiting && board.ClockText == "");
             if (host) t.Report("joinsOpenAgain", session.AcceptingJoins);
+            yield return AutoTest.Until(() => rw.Done, ReturnWatchSeconds);
+            Debug.Log("tavern-signon: the other's sailor going ashore, " + rw.Frames + " frames, seen at sea " + rw.SawAtSea + ", at its spot "
+                + rw.ReachedSpot + ", " + rw.Between + " frames between the dinghy and the room (first at y "
+                + rw.WorstY.ToString("F2", CultureInfo.InvariantCulture) + ")");
+            t.Report("otherSailorSnapsAshore", rw.Done && rw.SawAtSea && rw.ReachedSpot && rw.Between == 0);
+            // Neither window moves on (the second sign-on walks to the board) until both have watched the other arrive.
+            FixScenarios.Signal(t, meTag + "-watched-return");
+            yield return FixScenarios.WaitSignal(t, themTag + "-watched-return", 20f);
 
             // A second voyage: both sign and come to, and the host sinks the hull.
             if (host)
