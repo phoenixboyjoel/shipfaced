@@ -132,9 +132,10 @@ the game's size and collider change with it.
 2. **Tripo image-to-3D on Joel's own Tripo account** (**[Joel]**, 2026-11-26: "My own Tripo account"), with the
    settings the test used: at most 3,000 faces, texture on, PBR off, standard quality. The test's two models were
    made by Tripo H3.1 through Higgsfield; they are not used.
-   `TODO(joel):` how the agent reaches your Tripo account is not set up. Either a Tripo connector or key that
-   lives outside the repo, or you run the generations in Tripo yourself from the approved pictures and drop the
-   GLB files in an intake folder. The clean-up script takes a GLB file either way.
+   Access, set up on 2026-11-26 at Joel's request: the Tripo Studio MCP server (`tripo`, in his user settings,
+   signed in by him) and its skill `tripo-studio-mcp`. Nothing about it lives in the repo. A session started
+   before that sign-in does not have the tools. The clean-up script takes a GLB file however it was made, so
+   Joel running a generation himself in Tripo and dropping the file in the intake folder still works.
 3. **Clean-up script in Blender** (new, in `tools/blender/`), driven by a small spec per prop that gives the
    game size and which way is the front:
    - turn it to face the game's front, put the origin at the centre of the base, stand it on the ground;

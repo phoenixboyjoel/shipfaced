@@ -273,7 +273,7 @@ Paths like `Game/X.cs` are under `game/Assets/Shipfaced/`.
 
   | Name | Size | Collider in Task 8 |
   |---|---|---|
-  | `tavern_chest` (replaces today's) | 0.9, 0.6, 0.6 | yes |
+  | `tavern_chest` (replaces today's) | 0.9, 0.65, 0.7 | yes |
   | `tavern_barrel_a`, `tavern_barrel_b` | 0.62, 0.62, 0.9 | yes |
   | `tavern_crate` | 0.6, 0.6, 0.6 | yes |
   | `tavern_stool_a`, `tavern_stool_b` | 0.38, 0.38, 0.48 | yes |
@@ -281,6 +281,9 @@ Paths like `Game/X.cs` are under `game/Assets/Shipfaced/`.
   | `tavern_tankard_a`, `tavern_tankard_b` | 0.12, 0.16, 0.16 | no |
   | `tavern_bottle_a`, `_b`, `_c` | 0.09, 0.09, 0.30 | no |
   | `tavern_rope` | 0.5, 0.5, 0.18 | no |
+
+  The chest's size is Joel's pick of 2026-11-26 ("B, taller trunk": 0.9 wide, 0.7 tall). The 0.65 depth is the
+  controller's reading of that picture, not a number Joel gave. Its concept picture is `01-chest-b.png`.
 
 - [ ] **Step 0: Stop the scripted versions being rebuilt over the new ones.** Take `tavern_chest`, `tavern_table` and `tavern_barrel` out of `tavern.MODELS` (their builders stay in the file, unused, until Joel accepts the slice), so `art.ps1 build` no longer writes those three GLBs. `git rm` `tavern_table.glb` and `tavern_barrel.glb` with their `.meta` files; the room stopped using them in Task 3. `pwsh tools/art.ps1 build`: expected `failed=0` and no `tavern_chest.glb` written.
 - [ ] **Step 1: Write the twelve specs**, each with its `made_with` filled from what the controller hands over.
@@ -295,7 +298,7 @@ Paths like `Game/X.cs` are under `game/Assets/Shipfaced/`.
 
 **Interfaces:**
 - Consumes: Task 7's models; `ArtLibrary.Attach(..., ownMaterials: true)`.
-- Produces: a `Dressing` table in `TavernBuilder` (model, position, yaw, collider or not), all within the half of the room where x is below 0. Bodies with colliders are primitives as today; a prop without a collider is a model on a table, the counter or a shelf with no body of its own. The chest body draws the new `tavern_chest`. A few candle lights without shadows may be added on tables if the end reads dark.
+- Produces: a `Dressing` table in `TavernBuilder` (model, position, yaw, collider or not), all within the half of the room where x is below 0. Bodies with colliders are primitives as today; a prop without a collider is a model on a table, the counter or a shelf with no body of its own. The chest body draws the new `tavern_chest` and takes its size: `ChestSize` becomes `(0.9f, 0.7f, 0.65f)` and `ChestCentre`'s height (the lid top) becomes 0.7; the stand points are offsets from `ChestCentre`, so re-prove every chest key after the change. A few candle lights without shadows may be added on tables if the end reads dark.
 - New keys in `tavern-room`:
   - `dressingLoadedUnlessGreybox`: every `Dressing` model is found.
   - `dressingLeavesTheWaysClear`: a capsule can be swept from each of the eight spots to the board stand point and to the chest stand point without hitting a dressing collider.
