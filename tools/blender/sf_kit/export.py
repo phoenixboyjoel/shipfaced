@@ -1,6 +1,7 @@
 """GLB export: the studio preset (Q:\\PFS-Media\\PIPELINE-3D.md section 4.1) for a static model, with one
-difference. Materials are not exported: every face already carries its palette UV, and Unity gives every model the
-one Palette material. Settings as proven on Blender 5.2 in bellwrought/Tools/blender/bw_pipeline/bw_export.py.
+difference for palette models (glb): materials are not exported, since every face already carries its palette UV and
+Unity gives every palette model the one Palette material. Textured models (glb_textured) export theirs.
+Settings as proven on Blender 5.2 in bellwrought/Tools/blender/bw_pipeline/bw_export.py.
 """
 
 import os
@@ -30,7 +31,27 @@ GLTF_SETTINGS = dict(
 )
 
 
+# A textured model (timber.py) keeps its materials, embeds its images as they are on disk (the shared set is JPEG),
+# and writes its vertex colours. "MATERIAL" writes the colour each material reads; on Blender 5.2 "ACTIVE" wrote
+# white for every material after the first. The model is one mesh per material for the same exporter's sake.
+GLTF_TEXTURED_SETTINGS = dict(
+    GLTF_SETTINGS,
+    export_materials="EXPORT",
+    export_image_format="AUTO",
+    export_vertex_color="MATERIAL",
+)
+
+
 def glb(root_ob, path):
+    return _export(root_ob, path, GLTF_SETTINGS)
+
+
+def glb_textured(root_ob, path):
+    """As glb(), but with materials, the vertex colours they read, and their images embedded as JPEG."""
+    return _export(root_ob, path, GLTF_TEXTURED_SETTINGS)
+
+
+def _export(root_ob, path, settings):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     for o in bpy.data.objects:
         o.select_set(False)
@@ -38,7 +59,7 @@ def glb(root_ob, path):
         o.hide_set(False)
         o.select_set(True)
     bpy.context.view_layer.objects.active = root_ob
-    result = bpy.ops.export_scene.gltf(filepath=path, **GLTF_SETTINGS)
+    result = bpy.ops.export_scene.gltf(filepath=path, **settings)
     if "FINISHED" not in result or not os.path.isfile(path) or os.path.getsize(path) == 0:
         raise RuntimeError("glb export failed: %s -> %s" % (result, path))
     return path

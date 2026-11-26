@@ -1,6 +1,10 @@
 """Review sheets: one PNG a person can judge a model from. Front, side and three-quarter views in daylight on a
 pale backdrop, tiled left to right. EEVEE, Standard view transform, so the colours are the palette's.
 
+Each model draws with the materials it was built with, under the same light: a palette model with its flat swatch
+materials (shapes.material), a textured model with its shared-texture materials (textures.material: the image times
+the vertex colour "Color"). Nothing here depends on which look a model has.
+
 The PNG tiling (load_rgba8, write_png_rgba8, sheet) follows bellwrought/Tools/blender/bw_pipeline/bw_preview.py.
 """
 
