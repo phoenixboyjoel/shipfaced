@@ -85,7 +85,8 @@ These are the ones you are most likely to want reversed.
 15. **The host decides who has signed, and refuses a sign from anyone more than 3.7 m (feet to the board's middle,
     in 3D) from where that player last said they were.** Your own window lets you press only within 2.2 m and when
     you look within 35 degrees of the poster. Cost if wrong: if reach is measured from the eye or flat, the numbers
-    differ slightly; 3.7 m is generous.
+    differ slightly; 3.7 m is generous. The host measures from the last pose it was sent, not from where the player
+    is now, so a check that teleports a player to the board must wait about 0.8 s before signing.
 16. **Pressing does nothing while the crew is departing or away from the dock.** The host would refuse anyway.
 17. **Knives go in two rows of four across the poster's middle**, one slot per arrival spot. A player's knife moves if
     a lower-ranked player leaves, because ranks shift. Adjacent knives are 9 cm apart and can look crossed from an
@@ -169,8 +170,11 @@ These are the ones you are most likely to want reversed.
     black and the camera is back at the eye before you come to.
 47. **Choosing a colour another player has is not possible in the picker** (it is greyed with an "x"). If two players
     click the same free colour at once, the host keeps the later one's old colour, and for 2 s after a choice the saved
-    look follows what the host decided. That race is not tested. If the chest closes inside those 2 s (going to sea),
-    the saved colour can hold the lost one until the next choice.
+    look follows what the host decided. That race is not tested. If the crew goes to sea inside those 2 s, the room
+    (and the chest with it) is switched off, so the 2 s wait pauses. Until then this PC's saved colour can hold the
+    lost one. The wait finishes on the first frame the room is next on: the saved look then becomes whatever the
+    host's table says for this player at that moment. If that is a new session, it is the new session's look; if the
+    table has no look for this player then, nothing is saved.
 48. **Escape closes the chest and leaves the mouse free**; E closes it and locks the mouse again if it was locked.
 49. **The tavern panel stays on the left while the chest is open**; the picker is on the right.
 50. **A scenario-only switch is in the game code**: `LooksChest.DrawPicker` draws the picker without opening a chest,
@@ -184,6 +188,39 @@ These are the ones you are most likely to want reversed.
     issues below.
 53. **One gap the plan knew about:** "a joiner is refused after the fade starts" is checked by the host's joins being
     closed while departing, not by a third window trying to join, because the tool runs only two windows.
+54. **`neverInWaterAfterDockReset` (in `RunScenarios.cs`) can no longer fail for the reason it was written.** It was
+    written to catch players dropped into the sea by a dock reset. Players now go ashore on a dock reset, and nobody can
+    swim ashore. Only `noStaleHullAfterDockReset` still guards the order of the reset (no old, sunk hull seen after
+    it). Nobody had said so until the final review. The key was kept.
+
+## Changed after the final review
+
+55. **A joiner never stops last call; a leaver or an unsign can.** Last call now remembers how many signatures it
+    needed when it started. It stops only when signatures fall below both that number and half the crew now. So with
+    1 of 2 signed, a third player joining keeps the 30 s running and it still sails when the clock runs out; the same
+    for 2 of 4 when a fifth joins. An unsigned player leaving keeps it running; a signer leaving 2 of 4 stops it. Once
+    stopped, a new last call needs half the crew there at that moment. Before, a joiner who tipped the count below
+    half stopped it and threw the clock away, against the design's "does not stop last call" (6.3, decision 10).
+    Unit tests pin each case.
+    - Cost if wrong: a crew that grows during last call sails with fewer than half signed (1 of 3, say). That is what
+      the design asks for.
+    - One case where the rule and the design's words disagree: if the crew shrinks during last call and then someone
+      joins, the remembered number can be higher than half the crew just before, so that joiner stops it. Example:
+      2 of 4 start it; an unsigned player leaves (2 of 3), then a signer leaves (1 of 2, still running); a third
+      player joins: stopped. No test covers it. Lowering the remembered number whenever the crew shrinks would fix it;
+      that was not done, because it is a different rule from the one the review gave.
+56. **Other players' sailors jump, instead of gliding, when their position changes by more than 32 m in height.**
+    Before, a sailor slid 60 m through the floor in about 0.3 s each time the crew went ashore, and a joiner whose
+    first position was sent from the dinghy did the same. Height only, because at sea a wash-back from 40 m out (the
+    "rescue") moves a swimmer 40 to about 55 m in all but under 20 m in height, and that must keep looking as it did. The most
+    any position at sea changes in height in one step is about 25 m (the fall-below-20 m fallback); the room floor is
+    60 m above the deck. Cost if wrong: if something at sea ever moves a player more than 32 m up or down at once, it
+    jumps instead of gliding. Checked by `otherSailorSnapsAshore`.
+57. **The fade now lands exactly on its target** (it set the value by blending, which is exact only from 0 or 1).
+    The departure waits for the fade to reach full black, so a fade started part way could have waited forever. No run
+    reaches that case today, and no check covers it.
+58. **A new check, `noLookLeftAfterSessionEnd`**, in `session-end-clean` on both windows: after a session ends, the
+    looks table is empty. The clearing was already in the code; nothing read it before.
 
 ## Words on screen
 
@@ -208,6 +245,13 @@ ready and cast-off hints, and "ready / not ready".
 | Hat names | `HatNames` | "No hat", "Bandana", "Tricorn", "Knitted cap", "Cook's pot", "Bucket" |
 
 The player names ("You", "Host", "Player 2") and "Friends join at:" were there before this stage.
+
+Words from before this stage that are now out of date (not rewritten; they are yours):
+
+| Where | Name in `Copy.cs` | Words today | Why out of date |
+|---|---|---|---|
+| Payout, host's button | `SailAgainButton` | "Sail again (Enter)" | The crew now goes back to the tavern, by itself after 15 s or on the host's Enter. It no longer sails straight away. |
+| Payout, joiner's line | `WaitingForSailAgain` | "Waiting for the host to sail again." | The same: the crew returns to the tavern, it does not sail. |
 
 ## Models awaiting your approval
 
@@ -264,6 +308,14 @@ functions directly.
 - **The same-frame leave-and-host case** that arrival re-arming guards.
 - **No picture shows the door or the windows.** `tavern-door.png` is taken from just inside the door looking at the
   board.
+- **The board's clock after the picker has been open.** They likely share a font atlas, and the clock was never
+  checked after the picker drew.
+- **Loose props on the unattended dinghy during a long tavern wait.** Nobody is aboard to see them drift or fall.
+- **Frame rate in the tavern.** The sea and sky still draw behind the walls, plus four lights. Not measured.
+- **Whether a player can squeeze behind the bar.**
+- **A modified client can sign on without walking to the board.** The host does not check that the positions a client
+  reports are believable, so a client that lies about where it is passes the 3.7 m rule. Accepted for a friends-only
+  game.
 
 ## Known small issues at the time of writing
 
@@ -271,11 +323,11 @@ Found in review and not fixed. A whole-branch review follows this document and m
 
 The sign-on and look rules (pure code):
 - The sign-on clock does not guard against a negative or not-a-number time step (the host controls the step).
-- No unit test for more signed players than crew, or for the crew shrinking; a crew of one never reaches last call in
-  a test. The unit tests were not mutation-tested.
+- No unit test for more signed players than crew. (Tests for the crew growing and shrinking during last call were
+  added after the final review, item 55.) The unit tests were not mutation-tested.
 - The equality members of `Look` are untested. Settling at the colour-8 boundary is tested only with 200. Settling with
-  all eight colours taken is untested (it gives colour 0, so two players can share it then). Empty inputs throw (the
-  host always builds them).
+  all eight colours taken is untested (it gives colour 0, so two players can share it then). A null list of taken
+  colours throws; an empty one works (the host always builds the list).
 
 Looks over the network:
 - The test deck (netlab) never loads saved settings, so it always asks for "any colour".
@@ -317,7 +369,7 @@ The room:
   it still covers the top-left of every picture.
 
 The board, signing on, the fade:
-- Keys shown failing only by reasoning, not by a break: `fadeCleared`, `voyageUnderWay`, `scuttlersAboard`,
+- Keys **not shown failing** (no break was run; they were judged able to fail by reading the code): `fadeCleared`, `voyageUnderWay`, `scuttlersAboard`,
   `joinsClosed`, `unsignStopsLastCall`, `payoutShown`, `castOffRefusedWithoutTheBoard`, `ashoreWhileHostingOnSteam`.
 - `nobodySignedAfterReturn` does not cover the clearing done by Sail Again.
 - The host's copy of `deckSpotsDiffer` passed under its break (physics pushed the players apart); only the joiner's copy
@@ -355,6 +407,20 @@ The looks chest:
   can write back the old look if the host answers later than 2 s; one badly wrapped comment in the `looks` scenario.
 - The Settings guard on opening the chest has no check (probably unreachable). The scenario sets Settings open
   directly, so the real Tab key and the mouse path are not exercised.
+
+## From the final review, not fixed
+
+- Nothing takes over if a window's place (ashore or at sea) and the voyage clock ever disagree. No way to reach that
+  was found.
+- Ending a session with the chest open leaves the menu camera facing the way the tavern faced.
+- A joiner who was moved off their saved colour, and then changes only their hat, saves the assigned colour over the
+  one they preferred.
+- Look changes are not rate-limited. Only a hostile client could make a nuisance of that.
+- The board and the panel rebuild strings every frame, so there is a little garbage every frame for the whole stay in
+  the tavern.
+- The automated runs write this PC's real saved look and put it back at the end. A run that is stopped part way leaves
+  it changed.
+- The committed host-side pictures show a LAN address (a private 192.168 address) on the panel.
 
 Known flaky runs, carried from before this stage:
 - `sea-agrees` failed once in about 14 runs with the art look (the joiner's sea clock briefly 0.18 s off). Cause

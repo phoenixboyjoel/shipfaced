@@ -1,7 +1,7 @@
 # Shipfaced: the tavern lobby
 
 Design, 2026-11-24, revised 2026-11-25 after a fresh reader checked it against the code.
-Status: **awaiting Joel's approval. Nothing is built.**
+Status: **stage 1 is built on branch `feature/tavern-lobby`. No person has played it.**
 Parent design: `2026-11-22-shipfaced-design.md` (called "the main design" below).
 Branch: `feature/tavern-lobby`, cut from `art/style-slice`.
 

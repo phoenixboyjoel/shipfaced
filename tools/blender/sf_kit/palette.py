@@ -23,7 +23,7 @@ SWATCHES = [
     ("water", "1a59ff"), ("foam", "f2fbff"), ("cloud", "ffffff"), ("cloud_shade", "d5e4f2"),
     ("sand", "ead9a0"), ("leaf", "5fae4b"), ("rock", "8a8f8c"), ("stripe", "d91a1a"),
     ("cloud_mid", "e6eff8"), ("crate_light", "e8c97f"),
-    # crew colours, one per player (Sim/Look.cs colour 0 to 7). Models paint the player's parts crew_0 and the game
+    # crew colours, one per player (Sim/Looks.cs colour 0 to 7). Models paint the player's parts crew_0 and the game
     # swaps that UV for crew_<colour>; nothing else may use a crew_* swatch. Picked to differ in lightness as well
     # as hue, so they stay apart for red-green colour-blind players as far as eight colours can.
     ("crew_0", "d7261e"), ("crew_1", "2463eb"), ("crew_2", "ffe033"), ("crew_3", "6ad14a"),
