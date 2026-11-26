@@ -1,0 +1,96 @@
+using Shipfaced.Net;
+using Shipfaced.Sim;
+using UnityEngine;
+
+namespace Shipfaced.Game
+{
+    // Whether this window's player is in the tavern, and the switch between there and the dinghy. Built (with the room,
+    // TavernBuilder) only when the run flow is active. GoAshore and GoToSea are the only things that switch the room, the
+    // player's and camera's Ashore and the scene's fill light; each window does it for its own player alone.
+    //   GoAshore: the room on, the player at their spot (their rank among the session's players) facing into the room, no
+    //             slosh, swimming, ladder, wash-back or horizon lock, a stray brought back to the spot, the tavern's fill.
+    //   GoToSea:  the room off, the player at the deck point, the sea's effects and the sea's fill back.
+    // When the session ends this window goes to sea at Dinghy.Spawn. In this task nothing else calls GoAshore (the
+    // tavern-room scenario does); arriving ashore by itself comes later.
+    public sealed class Tavern : MonoBehaviour
+    {
+        // How far outside the room's interior a player may be before being brought back to their spot.
+        const float StraySlackM = 0.6f;
+
+        public static Tavern Instance { get; private set; }
+
+        internal NetSession Session;
+        internal PlayerController Player;
+        internal CameraRig Rig;
+
+        public bool Ashore { get; private set; }   // this window's player is in the tavern
+        internal Transform Root { get; private set; }
+
+        NetSession subscribed;
+
+        void Awake()
+        {
+            Instance = this;
+            Root = TavernBuilder.Build();
+        }
+
+        void Start()
+        {
+            subscribed = Session;
+            if (subscribed != null) subscribed.SessionEnded += OnSessionEnded;
+        }
+
+        void OnDestroy()
+        {
+            if (subscribed != null) subscribed.SessionEnded -= OnSessionEnded;
+            if (Instance == this) Instance = null;
+        }
+
+        void OnSessionEnded(string reason) => GoToSea(Dinghy.Spawn);
+
+        // Room on, player to their spot, sea effects off.
+        internal void GoAshore()
+        {
+            Root.gameObject.SetActive(true);
+            Ashore = true;
+            if (Rig != null) Rig.Ashore = true;
+            if (Player != null)
+            {
+                Bounds bounds = TavernBuilder.Inside;
+                bounds.Expand(StraySlackM * 2f);
+                Player.AshoreBounds = bounds;
+                Player.AshoreHome = Home;
+                Player.Ashore = true;
+                Player.TeleportToDeck(Home());
+                Player.Yaw = 180f;   // into the room, away from the door
+                Player.Pitch = 8f;
+            }
+            SceneLook.Ambient(true);
+        }
+
+        // Room off, player to the deck point, sea effects on.
+        internal void GoToSea(Vector3 deckPoint)
+        {
+            Root.gameObject.SetActive(false);
+            Ashore = false;
+            if (Rig != null) Rig.Ashore = false;
+            if (Player != null)
+            {
+                Player.Ashore = false;
+                Player.AshoreHome = null;
+                Player.TeleportToDeck(deckPoint);
+            }
+            SceneLook.Ambient(false);
+        }
+
+        // The player's rank among the session's PlayerIds, ascending (also for an id not in the list: the number below it).
+        internal int SpotIndexOf(int playerId)
+        {
+            int rank = 0;
+            if (Session != null) foreach (int id in Session.PlayerIds) if (id < playerId) rank++;
+            return rank;
+        }
+
+        Vector3 Home() => TavernBuilder.Spot(SpotIndexOf(Session != null ? Session.LocalId : NetSession.HostId));
+    }
+}

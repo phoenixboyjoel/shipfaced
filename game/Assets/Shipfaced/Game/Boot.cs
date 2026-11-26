@@ -11,7 +11,8 @@ namespace Shipfaced.Game
     // The scene is the one the -autotest scenario declares, else -scene <name>, else dinghy:
     //   dinghy: the static greybox dinghy at the origin, the moving sea and sky, the player, and the loose props on the floor
     //           (3 crates, the repair tools and 2 buckets, DinghyBuilder.SpawnLoose; scenarios in DinghyScenarios, PlayerScenarios
-    //           and FixScenarios), and the Scuttler crew (DinghyBuilder.AddScuttlers; scenarios in ScuttlerScenarios)
+    //           and FixScenarios), and the Scuttler crew (DinghyBuilder.AddScuttlers; scenarios in ScuttlerScenarios); with the
+    //           run flow active also the tavern, switched off until a player goes ashore (Tavern, TavernBuilder)
     //   netlab: a flat walled deck with 8 crates and the player (scenarios in NetScenarios)
     //   boot:   the Task 1 cube (scenario "boot")
     // In dinghy and netlab, -host starts a LAN session and -join <ip> joins one. The player takes keyboard and mouse
@@ -249,13 +250,22 @@ namespace Shipfaced.Game
             run.Lobby = SteamLobby.Instance;
             if (run.Active) crew.InitialCount = 0;
 
+            // The tavern (switched off) and the switch that puts this window's player in it: only with the run flow.
+            if (run.Active)
+            {
+                var tavern = flow.AddComponent<Tavern>();
+                tavern.Session = session;
+                tavern.Player = player;
+                tavern.Rig = rig;
+            }
+
             dinghyScenarios = new DinghyScenarios(ocean, rig, session, player);
             playerScenarios = new PlayerScenarios(player, carry, ocean, session, players, props, floaters, crates, crateSpawns);
             fixScenarios = new FixScenarios(player, carry, session, players, props, crates, crateSpawns);
             runScenarios = new RunScenarios(fixScenarios, player, carry, session, players, props, crates, crateSpawns, run, menu, hud, payout, crew);
             steamScenarios = new SteamScenarios(session, player, props, crates, run, menu, hud);
             artScenarios = new ArtScenarios(session, player, ocean, crates);
-            tavernScenarios = new TavernScenarios(session, player, players, carry, fixScenarios);
+            tavernScenarios = new TavernScenarios(session, player, players, carry, fixScenarios, menu);
         }
 
         // ---- netlab ------------------------------------------------------------------------

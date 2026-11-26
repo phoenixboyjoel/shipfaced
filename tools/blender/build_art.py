@@ -20,7 +20,7 @@ if HERE not in sys.path:
 import bpy  # noqa: E402
 
 from sf_kit import export, palette, render, shapes, validate  # noqa: E402
-from assets import hats, props, sailor, scuttler, sky  # noqa: E402
+from assets import hats, props, sailor, scuttler, sky, tavern  # noqa: E402
 
 # name -> (builder, spec, exported to the game, folder under Q:\PFS-Media\source that holds its .blend and sidecar)
 MODELS = {
@@ -34,6 +34,8 @@ MODELS = {
 }
 for _hat in hats.ORDER:
     MODELS["hat_" + _hat] = (hats.BUILDERS[_hat], hats.SPECS.get(_hat, hats.SPEC), True, "props/shipfaced_hats")
+for _name, (_builder, _spec) in tavern.MODELS.items():
+    MODELS[_name] = (_builder, _spec, True, "environments/tavern/shipfaced_tavern")
 # Render-only sheets, a row per variant, for the owner to pick from: sheet name -> the module with VARIANTS and SPEC.
 VARIANT_SHEETS = {"scuttler_variants": scuttler, "sailor_variants": sailor}
 MANIFEST = os.path.join(HERE, "models.json")

@@ -7,6 +7,7 @@ namespace Shipfaced.Game
     //   rotation = Slerp(identity, Pose.TiltInv, HorizonLock01) * Euler(Pitch, Yaw, 0)
     // At lock 1 the camera turns with the ocean, so the horizon stays level and the static boat appears to rock;
     // at lock 0 it is fixed to the boat and the horizon swings. Runs after OceanRig has placed the sea.
+    // Ashore (Tavern sets it) there is no horizon lock at all: the room stands still however the sea is set.
     [DefaultExecutionOrder(100)]
     public sealed class CameraRig : MonoBehaviour
     {
@@ -15,6 +16,7 @@ namespace Shipfaced.Game
         public Transform Body;
         public float Yaw, Pitch;
         public bool LockToHorizon;   // forces lock 1: a swimmer always sees a level sea
+        public bool Ashore;          // HorizonRotation is identity while true
 
         public Camera Camera { get; private set; }
 
@@ -34,6 +36,7 @@ namespace Shipfaced.Game
         {
             get
             {
+                if (Ashore) return Quaternion.identity;
                 var sim = SimSync.Instance;
                 Quaternion tiltInv = sim != null ? sim.Pose.TiltInv : Quaternion.identity;
                 return Quaternion.Slerp(Quaternion.identity, tiltInv, LockToHorizon ? 1f : Mathf.Clamp01(GameSettings.HorizonLock01));

@@ -16,6 +16,8 @@ namespace Shipfaced.Game
     // Input: legacy Input when InputEnabled (WASD, mouse look, Space jump, Left Shift run, E use (pressed and held, see Carry); Carry has the mouse
     // buttons; click locks the cursor and Escape frees it). With InputEnabled false it is scripted through Yaw, Pitch,
     // MoveInput, RunInput, Jump(), TeleportToDeck(), TryClimb() and LookAt().
+    // Ashore (in the tavern; Tavern sets it): no slosh, no swimming, no ladder and no wash-back. A player found outside
+    // AshoreBounds is put at AshoreHome(), never in the sea or on the dinghy.
     [DefaultExecutionOrder(10)]
     [RequireComponent(typeof(CharacterController))]
     public sealed class PlayerController : MonoBehaviour
@@ -42,6 +44,10 @@ namespace Shipfaced.Game
         internal CameraRig Rig;
         internal OceanRig Ocean;     // null in a scene without a sea
         internal Carry Carry;
+
+        internal bool Ashore;                    // no slosh, no swimming, no ladder or wash-back
+        internal Func<Vector3> AshoreHome;       // where to put a player found outside AshoreBounds
+        internal Bounds AshoreBounds;
 
         // Where the crosshair points, horizon lock included.
         public Vector3 LookDirection => Horizon * Quaternion.Euler(Pitch, Yaw, 0f) * Vector3.forward;
@@ -114,7 +120,7 @@ namespace Shipfaced.Game
             get
             {
                 var sim = SimSync.Instance;
-                return Swimming && (sim == null || !sim.Hull.Sunk) && Vector3.Distance(Eye, LadderPoint) < ClimbRangeM;
+                return !Ashore && Swimming && (sim == null || !sim.Hull.Sunk) && Vector3.Distance(Eye, LadderPoint) < ClimbRangeM;
             }
         }
 
@@ -190,12 +196,17 @@ namespace Shipfaced.Game
             }
             vy -= Gravity * dt;
             var sim = SimSync.Instance;
-            Vector3 slosh = sim != null ? sim.Pose.Slosh(GameSettings.SloshExaggeration) : Vector3.zero;
+            Vector3 slosh = sim != null && !Ashore ? sim.Pose.Slosh(GameSettings.SloshExaggeration) : Vector3.zero;
             stagger += slosh * (grounded ? StaggerOnGround : StaggerInAir) * dt;
             stagger *= Mathf.Exp(-(grounded ? StaggerDampGround : StaggerDampAir) * dt);
             cc.Move((move + stagger + Vector3.up * vy) * dt);
 
             Vector3 p = transform.position;
+            if (Ashore)
+            {
+                if (!AshoreBounds.Contains(p) && AshoreHome != null) TeleportToDeck(AshoreHome());
+                return;
+            }
             if (Ocean == null)
             {
                 if (p.y < RecoverBelowY) TeleportToDeck(Dinghy.Spawn);
@@ -230,7 +241,8 @@ namespace Shipfaced.Game
             KeepOffHull();
             PlaceSwimmer();
 
-            // Left far behind: washed back aboard after a few seconds (placeholder for a life ring).
+            // Left far behind: washed back aboard after a few seconds (placeholder for a life ring). Never ashore.
+            if (Ashore) { farSince = -1f; return; }
             if (new Vector2(swimEye.x, swimEye.z).magnitude <= Dinghy.SwimmerRescueDistance) { farSince = -1f; return; }
             if (farSince < 0f) farSince = Time.time;
             if (Time.time - farSince < RescueAfterSeconds) return;
