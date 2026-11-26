@@ -25,7 +25,10 @@ namespace Shipfaced.Game
     // Ashore: at spot 0 inside the room, high above any sea, held still with a level camera in the roughest sea (the run
     // flow, which holds the dock sea at 0.4 every frame, is paused for those 6 s), brought back from 30 m below, the sun
     // kept off the floor by the room, the tavern's fill light on (the M1 one in grey box), and every model loaded unless
-    // grey box. Pictures tavern-door, tavern-bar, tavern-board, tavern-chest. Then the looks chest (LooksChestChecks; picture
+    // grey box. Each of the eight spots has room for a standing player (no collider but the floor in a 0.3 by 1.7 m capsule).
+    // With art the shell keeps its own materials and draws its painted floor (two floor points read under one fixed light
+    // differ); with -greybox nothing under the room wears a material other than the grey-box ones. Pictures tavern-back
+    // (toward the door), tavern-door, tavern-bar, tavern-board, tavern-chest. Then the looks chest (LooksChestChecks; picture
     // chest-open), ending with the board's go while it is open. Leaving the session puts everything back, this PC's saved
     // look included.
     //
@@ -49,7 +52,7 @@ namespace Shipfaced.Game
         public const string Scene = DinghyScenarios.Scene;
         static readonly string[] TavernModels =
         {
-            "tavern_shell", "tavern_counter", "tavern_table", "tavern_barrel", "tavern_lantern", "tavern_board", "tavern_knife", "tavern_chest",
+            "tavern_shell", "tavern_counter", "tavern_lantern", "tavern_board", "tavern_knife", "tavern_chest",
         };
         const float RoughSeaSeconds = 6f, SeaSampleSeconds = 60f, SeaSampleStep = 0.02f;
         // SimSync.SinkExtraMax (private there): how much higher a sunk boat's sea stands. Counted so the margin holds sunk too.
@@ -319,6 +322,73 @@ namespace Shipfaced.Game
         static float Flat(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
         static bool Near(Color a, Color b) => PixelProbe.Distance(a, b) < 1e-3f;
 
+        // A standing player at a spot: a capsule this wide and tall from the floor up.
+        const float SpotCapsuleRadiusM = 0.3f, SpotCapsuleHeightM = 1.7f;
+        // shellDrawsItsTexture: floor points this far apart along x, across the boards (tavern.py _floor: boards 0.29 to
+        // 0.38 m wide, running the room's depth); a reading this near magenta is Unity's missing-shader colour.
+        const float FloorProbeApartM = 0.5f, NotMagenta = 0.3f;
+        // Materials only the art look uses: what a grey-box room must not wear.
+        static readonly string[] ArtOnlyMats = { "Palette", "PaletteUnlit", "WindowNight", "OceanArt", "SkyArt" };
+
+        // Each of the eight spots has room for a standing player: the capsule overlaps no collider but the floor (this
+        // window's own player, standing at spot 0, aside).
+        bool SpotsClear(Transform root)
+        {
+            Transform floor = root.Find("Floor");
+            bool clear = true;
+            for (int i = 0; i < TavernBuilder.Spots; i++)
+            {
+                Vector3 feet = TavernBuilder.Spot(i);
+                feet.y = TavernBuilder.Origin.y;
+                Vector3 low = feet + Vector3.up * SpotCapsuleRadiusM, high = feet + Vector3.up * (SpotCapsuleHeightM - SpotCapsuleRadiusM);
+                foreach (var c in Physics.OverlapCapsule(low, high, SpotCapsuleRadiusM, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (c.transform == floor || c.transform.IsChildOf(player.transform)) continue;
+                    Debug.Log("tavern-room: spot " + i + " at " + feet.ToString("F2") + " overlaps " + c.name);
+                    clear = false;
+                }
+            }
+            return clear;
+        }
+
+        // Grey box: every renderer under the room wears one of the grey-box materials in Resources/Mats (a copy made at
+        // run time keeps its source's name before " (").
+        static bool OnlyGreyboxMaterials(Transform root)
+        {
+            var allowed = new System.Collections.Generic.HashSet<string>();
+            foreach (var m in Resources.LoadAll<Material>("Mats")) if (Array.IndexOf(ArtOnlyMats, m.name) < 0) allowed.Add(m.name);
+            bool ok = true;
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+                foreach (var m in r.sharedMaterials)
+                {
+                    string name = m == null ? "(none)" : m.name;
+                    int cut = name.IndexOf(" (", StringComparison.Ordinal);
+                    if (cut > 0) name = name.Substring(0, cut);
+                    if (m != null && allowed.Contains(name)) continue;
+                    Debug.Log("tavern-room: grey box, " + r.name + " wears " + (m == null ? "no material" : m.name));
+                    ok = false;
+                }
+            return ok;
+        }
+
+        // Art: the shell model is there and none of its renderers wears the one Palette material.
+        static bool ShellKeepsItsMaterials(Transform root)
+        {
+            Transform floor = root.Find("Floor");
+            Transform shell = floor != null ? floor.Find("Model") : null;
+            if (shell == null) return false;
+            Material palette = ArtLibrary.Palette;
+            int count = 0;
+            bool ok = true;
+            foreach (var r in shell.GetComponentsInChildren<Renderer>(true))
+            {
+                count++;
+                foreach (var m in r.sharedMaterials)
+                    if (m == palette) { ok = false; Debug.Log("tavern-room: shell part " + r.name + " wears Palette"); }
+            }
+            return ok && count > 0;
+        }
+
         IEnumerator TavernRoom(AutoTest t)
         {
             yield return null;
@@ -341,6 +411,7 @@ namespace Shipfaced.Game
             t.Report("roomOn", root.gameObject.activeSelf);
             t.Report("playerAtSpot0", Vector3.Distance(player.transform.position, TavernBuilder.Spot(0)) <= 0.3f);
             t.Report("insideTheRoom", TavernBuilder.Inside.Contains(player.transform.position + Vector3.up * 0.85f));
+            t.Report("spotsAreClearOfBodies", SpotsClear(root));
 
             // The highest the sea stands under the room's four corners: roughest sea, fully flooded, listing either way
             // (and sunk), over a minute of sea time.
@@ -419,6 +490,28 @@ namespace Shipfaced.Game
             if (sun != null) sun.enabled = false;
             var sunOff = new PixelProbe(cam, TavernBuilder.Origin);
             yield return sunOff.Read();
+            // The shell draws its own painted floor: under one fixed light (the sun and lanterns off, a shadowless light
+            // straight down), two floor points 0.5 m apart across the boards read differently, and neither is the
+            // missing-shader magenta. With -greybox there is no shell model, so there is nothing to read.
+            bool textured = true;
+            if (art)
+            {
+                var test = new GameObject("TestLight").AddComponent<Light>();
+                test.type = LightType.Directional;
+                test.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                test.intensity = 1f;
+                test.color = Color.white;
+                test.shadows = LightShadows.None;
+                var boards = new PixelProbe(cam, TavernBuilder.Origin, TavernBuilder.Origin + new Vector3(FloorProbeApartM, 0f, 0f));
+                yield return boards.Read();
+                UnityEngine.Object.Destroy(test.gameObject);
+                float apart = boards.AllOnScreen ? PixelProbe.Distance(boards.Colours[0], boards.Colours[1]) : float.NaN;
+                float magenta = boards.AllOnScreen ? Mathf.Min(PixelProbe.Distance(boards.Colours[0], Color.magenta), PixelProbe.Distance(boards.Colours[1], Color.magenta)) : float.NaN;
+                Debug.Log("tavern-room: floor under the test light " + boards.Colours[0] + " and " + boards.Colours[1] + ", "
+                    + apart.ToString("F4", CultureInfo.InvariantCulture) + " apart, nearest magenta " + magenta.ToString("F4", CultureInfo.InvariantCulture));
+                textured = !float.IsNaN(apart) && apart > 0.02f && magenta > NotMagenta;
+            }
+            t.Report("shellDrawsItsTexture", textured);
             if (sun != null) sun.enabled = true;
             foreach (var l in lamps) l.enabled = true;
             float sunAdds = sunOn.AllOnScreen && sunOff.AllOnScreen ? sunOn.MeanBrightness - sunOff.MeanBrightness : float.NaN;
@@ -434,13 +527,15 @@ namespace Shipfaced.Game
             bool loaded = true;
             foreach (string m in TavernModels) loaded &= ArtLibrary.Has(m) == art;
             t.Report("modelsLoadedUnlessGreybox", loaded);
+            t.Report("noTexturedModelInGreybox", art ? ShellKeepsItsMaterials(root) : OnlyGreyboxMaterials(root));
 
-            // Pictures.
+            // Pictures. tavern-back first: from the notice board's wall toward the door, which must be on the +z wall.
             Vector3 o = TavernBuilder.Origin;
-            yield return Picture(t, "tavern-door", o + new Vector3(0f, 0.05f, 3.0f), o + new Vector3(0f, 1.1f, -3.5f));
-            yield return Picture(t, "tavern-bar", o + new Vector3(-0.6f, 0.05f, 1.2f), o + new Vector3(-3.4f, 1.2f, -0.4f));
-            yield return Picture(t, "tavern-board", o + new Vector3(-0.6f, 0.05f, -1.3f), TavernBuilder.BoardCentre);
-            yield return Picture(t, "tavern-chest", o + new Vector3(2.5f, 0.05f, -1.0f), TavernBuilder.ChestCentre);
+            yield return Picture(t, "tavern-back", o + new Vector3(0f, 0.05f, -4.0f), o + new Vector3(0f, 1.4f, TavernBuilder.HalfDepth));
+            yield return Picture(t, "tavern-door", o + new Vector3(0f, 0.05f, 4.0f), o + new Vector3(0f, 1.1f, -TavernBuilder.HalfDepth));
+            yield return Picture(t, "tavern-bar", o + new Vector3(-1.5f, 0.05f, 2.2f), o + new Vector3(-5.75f, 1.2f, -0.3f));
+            yield return Picture(t, "tavern-board", o + new Vector3(-1.0f, 0.05f, -2.2f), TavernBuilder.BoardCentre);
+            yield return Picture(t, "tavern-chest", o + new Vector3(-3.6f, 0.05f, -2.4f), TavernBuilder.ChestCentre);
 
             // The looks chest; this PC's saved look is put back afterwards.
             int savedColour = GameSettings.LookColour, savedHat = GameSettings.LookHat;
@@ -463,11 +558,15 @@ namespace Shipfaced.Game
 
         // GameSettings' PlayerPrefs keys for the look (its Prefix + name).
         const string LookColourPref = "shipfaced.lookColour", LookHatPref = "shipfaced.lookHat";
-        // Where a player stands to use the chest: on the floor, about 1.4 m from the top of its lid, toward the room.
-        static readonly Vector3 AtChest = new Vector3(2.9f, 0.05f, -2.2f);
-        // Beside the chest: along the +x wall, and along the -z wall (where facing straight away from it leaves the camera
-        // 0.2 and 0.5 m of room).
-        static readonly Vector3[] BesideChest = { new Vector3(4.2f, 0.05f, -2.45f), new Vector3(3.1f, 0.05f, -3.2f) };
+        // Where a player stands to use the chest: on the floor, about 1.6 m from the top of its lid, toward the room. Written
+        // from the chest, so moving it moves these.
+        static readonly Vector3 AtChest = TavernBuilder.ChestCentre + new Vector3(1.05f, -0.55f, 1.05f);
+        // Beside the chest: along the -x wall, and along the -z wall (where facing straight away from it leaves the camera
+        // little room).
+        static readonly Vector3[] BesideChest =
+        {
+            TavernBuilder.ChestCentre + new Vector3(-0.35f, -0.55f, 0.85f), TavernBuilder.ChestCentre + new Vector3(1.05f, -0.55f, -0.15f),
+        };
 
         // Any renderer of this window's own sailor draws.
         static bool OwnSailorDrawn()
@@ -497,7 +596,6 @@ namespace Shipfaced.Game
             var sync = LookSync.Instance;
             var rig = player.Rig;
             if (chest == null || sync == null || Sailors.Instance == null) { t.Report("chestOpens", false); yield break; }
-            Vector3 o = TavernBuilder.Origin;
             int me = session.LocalId;
 
             player.TeleportToDeck(TavernBuilder.Spot(0));
@@ -508,7 +606,7 @@ namespace Shipfaced.Game
             if (chest.Open) chest.Close();
 
             // At the chest, facing it: the use key opens it.
-            player.TeleportToDeck(o + AtChest);
+            player.TeleportToDeck(AtChest);
             yield return new WaitForSeconds(0.3f);
             player.LookAt(TavernBuilder.ChestCentre);
             bool opened = player.AshoreUse != null && player.AshoreUse(player);
@@ -562,7 +660,7 @@ namespace Shipfaced.Game
             bool roomy = true;
             for (int i = 0; i < BesideChest.Length; i++)
             {
-                player.TeleportToDeck(o + BesideChest[i]);
+                player.TeleportToDeck(BesideChest[i]);
                 yield return new WaitForSeconds(0.3f);
                 player.LookAt(TavernBuilder.ChestCentre);
                 bool sideOpened = player.AshoreUse != null && player.AshoreUse(player) && chest.Open;
@@ -587,7 +685,7 @@ namespace Shipfaced.Game
             t.Report("chestCameraHasRoomFromTheSide", roomy);
 
             // The settings panel opened over the chest shuts the chest (no picker live under the settings).
-            player.TeleportToDeck(o + AtChest);
+            player.TeleportToDeck(AtChest);
             yield return new WaitForSeconds(0.3f);
             bool openedForSettings = run != null && player.AshoreUse != null && player.AshoreUse(player) && chest.Open;
             if (run != null) run.SettingsOpen = true;
@@ -604,7 +702,7 @@ namespace Shipfaced.Game
             if (run == null) { t.Report("chestClosesWhenTheBoardSaysGo", false); yield break; }
             yield return SignAtBoard(0f);
             yield return AutoTest.Until(() => run.Sign == SignOnState.Countdown, 3f);
-            player.TeleportToDeck(o + AtChest);
+            player.TeleportToDeck(AtChest);
             yield return new WaitForSeconds(0.3f);
             bool reopened = player.AshoreUse != null && player.AshoreUse(player) && chest.Open;
             yield return AutoTest.Until(() => run.Departing, SignOn.CountdownSeconds + 2f);

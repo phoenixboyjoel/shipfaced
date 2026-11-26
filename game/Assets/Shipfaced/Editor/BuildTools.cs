@@ -168,6 +168,8 @@ namespace Shipfaced.EditorTools
             Mat("Avatar", LitShader, new Color(0.25f, 0.45f, 0.85f));
             Mat("Sky", UnlitShader, new Color(0.50f, 0.74f, 0.95f));
             Mat("Cloud", UnlitShader, Color.white);
+            // The tavern's window panes at night, behind the shell model's glazing bars (TavernBuilder, art look only).
+            Mat("WindowNight", UnlitShader, new Color(0.10f, 0.14f, 0.24f));
             Mat("Ocean", OceanShader, new Color(0.05f, 0.27f, 0.45f));
             Mat("Bilge", BilgeShader, new Color(0.10f, 0.45f, 0.55f, 0.62f));
             // The art look's sea and sky (Game/OceanRig.cs picks them unless the game is started with -greybox).

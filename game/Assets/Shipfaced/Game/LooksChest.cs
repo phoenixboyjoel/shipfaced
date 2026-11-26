@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Shipfaced.Game
 {
-    // The looks chest in the tavern's corner, as the local player uses it. It sits on the chest body (TavernBuilder) and
+    // The looks chest in the tavern's -x, -z corner (the bar's end), as the local player uses it. It sits on the chest body (TavernBuilder) and
     // runs only while the room is on; Awake runs inside TavernBuilder.Build, so Instance exists from the start of the scene.
     //   use     the local player within ReachM of ChestCentre (3D, from the feet) presses the use key (PlayerController.AshoreUse,
     //           tried after the notice board): the chest opens. The use key again, Escape (a person playing), the board's go
@@ -154,7 +154,7 @@ namespace Shipfaced.Game
         // The facing nearest to straight away from the chest (tried FacingStepDeg at a time, either way, round to facing the
         // chest) that leaves the camera its full PullBackM inside the room; failing that (outside the room) the one with the
         // most room. From anywhere inside the room the full distance exists: the far corner is at least half the shrunk
-        // room's diagonal (about 5.4 m) away, and a 10 degree step gives up at most 1.5% of a ray's length.
+        // room's diagonal (about 8.3 m) away, and a 10 degree step gives up at most 1.5% of a ray's length.
         static float FacingWithRoom(PlayerController p)
         {
             Vector3 away = p.transform.position - TavernBuilder.ChestCentre;

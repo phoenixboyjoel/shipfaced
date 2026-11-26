@@ -3,20 +3,22 @@ using UnityEngine.Rendering;
 
 namespace Shipfaced.Game
 {
-    // The tavern room (tavern lobby, stage 1): a sealed interior 9 x 7 x 3.2 m whose floor centre is Origin, 60 m above the
+    // The tavern room (tavern lobby, stage 1): a sealed interior 14 x 10 x 3.6 m whose floor centre is Origin, 60 m above the
     // boat and 20 m to one side (the sea is a plane that tilts about the world origin, so it never reaches up there), built
     // from code like the dinghy and switched off until a player goes ashore (Tavern).
-    //   walls and openings: the door on the +z wall (centred, it does not open), a glowing window either side of it
+    //   +z wall: the door (centred, it does not open), a night window either side of it; the eight spots just inside it
     //   -x wall: the bar counter with a bottle shelf behind it        -z wall: the notice board, left of centre (NoticeBoard)
-    //   +x, -z corner: the looks chest (LooksChest)                   tables along +x and in the -x, +z corner; barrels in corners
-    //   four lanterns hang from the beams, each with a point light; the middle of the floor is left clear for 8 players
+    //   -x, -z corner (the bar's end of the room): the looks chest (LooksChest)
+    //   eight lanterns hang from the two inner beams, each with a point light; the middle of the floor is left clear
     // Every body is a primitive with its collider (none on the lanterns and windows); a Blender model hangs under it and the
-    // primitive stops drawing. The floor, walls and ceiling cast shadows so the sun does not reach inside: with the art look
-    // they draw nothing else (the tavern_shell model under the floor draws the room and casts no shadow of its own).
+    // primitive stops drawing. The floor, walls and ceiling bodies stand outside the interior planes and cast shadows so the
+    // sun does not reach inside: with the art look they draw nothing else (the tavern_shell model under the floor draws the
+    // room in its own painted materials and casts no shadow of its own). The shell's posts stand up to 0.2 m into the room;
+    // nothing collides with them, and the spots, stand points, chest and board are placed clear of them (tavern.py).
     public static class TavernBuilder
     {
         public static readonly Vector3 Origin = new Vector3(20f, 60f, 0f);    // floor centre, world space
-        public const float HalfWidth = 4.5f, HalfDepth = 3.5f, Height = 3.2f; // x, z, y
+        public const float HalfWidth = 7f, HalfDepth = 5f, Height = 3.6f;     // x, z, y (tavern.py HW, HD, H)
         public const int Spots = 8;
         const float Wall = 0.3f;                 // thickness of the floor, walls and ceiling bodies, outside the interior
         const float ShellPlank = 0.04f;          // tavern_shell's base is this far below the floor's top (tavern.py FLOOR_T)
@@ -24,10 +26,10 @@ namespace Shipfaced.Game
         const float LampRange = 7f, LampIntensity = 1.6f;
         static readonly Color LampColour = new Color(1f, 0.87f, 0.68f);
 
-        // Arrival spots near the door: two rows of four just inside it, facing into the room, 0.7 m apart. Spot 0 is
+        // Arrival spots near the door: two rows of four just inside it, facing into the room, 0.9 m apart. Spot 0 is
         // nearest the door's middle; any index wraps onto the eight.
-        static readonly float[] SpotX = { -0.35f, 0.35f, -1.05f, 1.05f };
-        const float FrontRowZ = 2.75f, BackRowZ = 2.05f, SpotLift = 0.1f;
+        static readonly float[] SpotX = { -0.45f, 0.45f, -1.35f, 1.35f };   // 0.9 m apart
+        const float FrontRowZ = 4.25f, BackRowZ = 3.45f, SpotLift = 0.1f;
 
         public static Vector3 Spot(int index)
         {
@@ -35,17 +37,35 @@ namespace Shipfaced.Game
             return Origin + new Vector3(SpotX[i % 4], SpotLift, i < 4 ? FrontRowZ : BackRowZ);
         }
 
-        // The notice board's middle (at shoulder height on the -z wall) and the middle of the top of the looks chest's lid.
-        public static readonly Vector3 BoardCentre = Origin + new Vector3(-0.6f, 1.5f, -HalfDepth + 0.04f);
-        public static readonly Vector3 ChestCentre = Origin + new Vector3(3.85f, 0.6f, -3.05f);
+        // The notice board's middle (at shoulder height on the -z wall, clear of the posts at x = +-2.35) and the middle of
+        // the top of the looks chest's lid.
+        public static readonly Vector3 BoardCentre = Origin + new Vector3(-1.0f, 1.5f, -HalfDepth + 0.04f);
+        public static readonly Vector3 ChestCentre = Origin + new Vector3(-6.25f, 0.6f, -4.45f);   // lid top; the -x, -z corner, the bar's end of the room
         static readonly Vector3 BoardSize = new Vector3(1.6f, 1.1f, 0.08f), ChestSize = new Vector3(0.9f, 0.6f, 0.6f);
 
         // The room's interior, world space.
         public static Bounds Inside => new Bounds(Origin + Vector3.up * (Height * 0.5f), new Vector3(2f * HalfWidth, Height, 2f * HalfDepth));
 
-        static readonly Vector3[] TableAt = { new Vector3(3.3f, 0f, 1.3f), new Vector3(3.3f, 0f, -0.7f), new Vector3(-2.3f, 0f, 2.6f) };
-        static readonly Vector3[] BarrelAt = { new Vector3(-4.05f, 0f, 2.95f), new Vector3(-3.35f, 0f, 3.05f), new Vector3(4.05f, 0f, 2.95f), new Vector3(-4.05f, 0f, -2.95f) };
-        static readonly Vector3[] LanternAt = { new Vector3(-1.8f, 0f, -0.7f), new Vector3(1.8f, 0f, -0.7f), new Vector3(-1.8f, 0f, 0.7f), new Vector3(1.8f, 0f, 0.7f) };
+        // The door and window openings in the +z wall (tavern.py DOOR_W, DOOR_H, WINDOW_X, WINDOW_W, WINDOW_H, WINDOW_Z).
+        const float DoorW = 1.2f, DoorH = 2.2f, WindowX = 3.6f, WindowW = 1.0f, WindowH = 0.9f, WindowSill = 1.4f;
+        // With art the pane sits behind the shell's glazing bars, which reach 0.043 m behind the wall's plane (GLASS_BACK).
+        const float PaneBackFrom = 0.045f, PaneBackTo = 0.06f;
+
+        // The bar (tavern.py COUNTER_L, COUNTER_H, COUNTER_D; the shelf unit SHELF_L, SHELF_D, from 0.9 to 2.24 m high, its
+        // back board 0.1 m off the wall). The counter is centred on the room's depth so the shelf's uprights (at counter
+        // x 0 and +-1.73) fall clear of the -x wall's posts at z = +-1.25.
+        static readonly Vector3 CounterCentre = new Vector3(-5.75f, 0.55f, 0f), CounterSize = new Vector3(4.6f, 1.1f, 0.7f);
+        const float ShelfL = 3.4f, ShelfD = 0.24f, ShelfLow = 0.9f, ShelfHigh = 2.24f, ShelfOffWall = 0.1f;
+
+        // Lanterns hang from the two inner beams (tavern.py BEAM_Y +-1.25), 2.5 m and more from the walls so clear of the
+        // knee braces. The beam's underside is 3.3 m up at the walls and sags to about 3.275 mid-span; each lantern's top
+        // (tavern.py: the plate where it meets the beam, LANTERN_H 0.6 tall about its middle) is hung at LanternTop.
+        static readonly Vector3[] LanternAt =
+        {
+            new Vector3(-4.5f, 0f, -1.25f), new Vector3(-1.5f, 0f, -1.25f), new Vector3(1.5f, 0f, -1.25f), new Vector3(4.5f, 0f, -1.25f),
+            new Vector3(-4.5f, 0f, 1.25f), new Vector3(-1.5f, 0f, 1.25f), new Vector3(1.5f, 0f, 1.25f), new Vector3(4.5f, 0f, 1.25f),
+        };
+        const float LanternTop = 3.28f, LanternH = 0.6f;
 
         // Root "Tavern", every body and model under it, switched off.
         public static Transform Build()
@@ -54,9 +74,9 @@ namespace Shipfaced.Game
             root.position = Origin;
             float w = HalfWidth, d = HalfDepth, h = Height, t = Wall;
             Material deck = Load("Deck"), rail = Load("Rail"), hull = Load("Hull"), crate = Load("Crate"), plank = Load("Plank");
-            Material marker = Load("Marker"), sky = Load("Sky"), lamp = Load("Cloud");
+            Material marker = Load("Marker"), sky = Load("Sky"), night = Load("WindowNight"), lamp = Load("Cloud");
 
-            // The shell: shadow casters (drawn too in grey box), the model under the floor.
+            // The shell: shadow casters (drawn too in grey box), the model under the floor in its own materials.
             var floor = Box("Floor", new Vector3(-w - t, -t, -d - t), new Vector3(w + t, 0f, d + t), deck, root);
             var casters = new[]
             {
@@ -67,7 +87,7 @@ namespace Shipfaced.Game
                 Box("WallS", new Vector3(-w, -t, -d - t), new Vector3(w, h + t, -d), rail, root),
                 Box("WallN", new Vector3(-w, -t, d), new Vector3(w, h + t, d + t), rail, root),
             };
-            Transform shell = ArtLibrary.Attach("tavern_shell", floor.transform);
+            Transform shell = ArtLibrary.Attach("tavern_shell", floor.transform, ownMaterials: true);
             bool modelled = shell != null;
             if (modelled)
             {
@@ -75,35 +95,34 @@ namespace Shipfaced.Game
                 foreach (var r in shell.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
             }
             foreach (var c in casters) c.GetComponent<Renderer>().shadowCastingMode = modelled ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
-            Draw(Box("Door", new Vector3(-0.55f, 0f, d - 0.08f), new Vector3(0.55f, 2.1f, d), hull, root), !modelled);
+            Draw(Box("Door", new Vector3(-DoorW * 0.5f, 0f, d - 0.08f), new Vector3(DoorW * 0.5f, DoorH, d), hull, root), !modelled);
+            // The window panes are always drawn: in grey box sky-blue just inside the wall; with art the night colour behind
+            // the model's glazing bars, in the opening of the wall boards.
             for (int s = -1; s <= 1; s += 2)
             {
-                var pane = Box("Window" + (s < 0 ? "W" : "E"), new Vector3(s * 2.6f - 0.45f, 1.3f, d - 0.02f), new Vector3(s * 2.6f + 0.45f, 2.1f, d), sky, root);
+                float zFrom = modelled ? d + PaneBackFrom : d - 0.02f, zTo = modelled ? d + PaneBackTo : d;
+                var pane = Box("Window" + (s < 0 ? "W" : "E"), new Vector3(s * WindowX - WindowW * 0.5f, WindowSill, zFrom),
+                    new Vector3(s * WindowX + WindowW * 0.5f, WindowSill + WindowH, zTo), modelled ? night : sky, root);
                 Object.Destroy(pane.GetComponent<Collider>());
-                Draw(pane, !modelled);
             }
 
             // The bar: the counter along the -x wall facing into the room, the shelf against the wall behind it.
-            var counter = Body("Counter", PrimitiveType.Cube, new Vector3(-3.25f, 0.55f, -0.2f), new Vector3(3.2f, 1.1f, 0.7f), 90f, crate, root, "tavern_counter");
+            var counter = Body("Counter", PrimitiveType.Cube, CounterCentre, CounterSize, 90f, crate, root, "tavern_counter", ownMaterials: true);
             Transform counterModel = counter.transform.Find("Model");
-            if (counterModel != null) counterModel.position = counter.transform.position + Vector3.down * 0.55f - counter.transform.forward * CounterModelBack;
-            var shelf = Body("Shelf", PrimitiveType.Cube, new Vector3(-w + 0.15f, 1.7f, -0.2f), new Vector3(2.6f, 1f, 0.3f), 90f, rail, root, null);
+            if (counterModel != null) counterModel.position = counter.transform.position + Vector3.down * (CounterSize.y * 0.5f) - counter.transform.forward * CounterModelBack;
+            var shelf = Body("Shelf", PrimitiveType.Cube, new Vector3(-w + ShelfOffWall + ShelfD * 0.5f, (ShelfLow + ShelfHigh) * 0.5f, CounterCentre.z),
+                new Vector3(ShelfL, ShelfHigh - ShelfLow, ShelfD), 90f, rail, root, null);
             Draw(shelf, counterModel == null);
-
-            for (int i = 0; i < TableAt.Length; i++)
-                Body("Table" + i, PrimitiveType.Cylinder, TableAt[i] + Vector3.up * 0.375f, new Vector3(1f, 0.75f, 1f), 0f, deck, root, "tavern_table");
-            for (int i = 0; i < BarrelAt.Length; i++)
-                Body("Barrel" + i, PrimitiveType.Cylinder, BarrelAt[i] + Vector3.up * 0.45f, new Vector3(0.6f, 0.9f, 0.6f), 0f, rail, root, "tavern_barrel");
 
             // The board as a person uses it: knives, the clock and the use key (NoticeBoard), added once its model hangs under it.
             Body("Board", PrimitiveType.Cube, BoardCentre - Origin, BoardSize, 0f, plank, root, "tavern_board").AddComponent<NoticeBoard>();
             // The chest as a person uses it: the looks picker and the camera pulled back (LooksChest).
             Body("Chest", PrimitiveType.Cube, ChestCentre - Origin + Vector3.down * (ChestSize.y * 0.5f), ChestSize, 0f, marker, root, "tavern_chest").AddComponent<LooksChest>();
 
-            // Lanterns hang from the beams (tavern.py BEAM_Y), the top of each 0.2 m under the ceiling; a light in the glass.
+            // Lanterns hang from the beams, a light in the glass.
             for (int i = 0; i < LanternAt.Length; i++)
             {
-                var lantern = Body("Lantern" + i, PrimitiveType.Cube, LanternAt[i] + Vector3.up * (h - 0.2f - 0.3f), new Vector3(0.26f, 0.6f, 0.26f), 0f, lamp, root, "tavern_lantern");
+                var lantern = Body("Lantern" + i, PrimitiveType.Cube, LanternAt[i] + Vector3.up * (LanternTop - LanternH * 0.5f), new Vector3(0.26f, LanternH, 0.26f), 0f, lamp, root, "tavern_lantern");
                 Object.Destroy(lantern.GetComponent<Collider>());
                 var glow = new GameObject("Light").AddComponent<Light>();
                 glow.transform.SetParent(lantern.transform, false);
@@ -135,8 +154,9 @@ namespace Shipfaced.Game
 
         // A furniture body: centre and real size in the room's frame, turned yaw degrees about y (its +z faces into the
         // room), with a box collider (also on a cylinder, which would otherwise get a capsule). Its model, if there is one,
-        // hangs under it and the primitive stops drawing.
-        static GameObject Body(string name, PrimitiveType shape, Vector3 centre, Vector3 size, float yaw, Material mat, Transform parent, string model)
+        // hangs under it (in its own materials with ownMaterials) and the primitive stops drawing.
+        static GameObject Body(string name, PrimitiveType shape, Vector3 centre, Vector3 size, float yaw, Material mat, Transform parent, string model,
+            bool ownMaterials = false)
         {
             var g = GameObject.CreatePrimitive(shape);
             g.name = name;
@@ -151,7 +171,7 @@ namespace Shipfaced.Game
                 Object.DestroyImmediate(g.GetComponent<Collider>());
                 g.AddComponent<BoxCollider>().size = new Vector3(1f, 2f, 1f);
             }
-            if (ArtLibrary.Attach(model, g.transform) != null) g.GetComponent<Renderer>().enabled = false;
+            if (ArtLibrary.Attach(model, g.transform, ownMaterials: ownMaterials) != null) g.GetComponent<Renderer>().enabled = false;
             return g;
         }
 

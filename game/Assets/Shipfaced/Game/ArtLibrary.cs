@@ -8,7 +8,8 @@ namespace Shipfaced.Game
     // The models made in Blender (tools/art.ps1), loaded by name from Resources/Models. A model never replaces a body:
     // it hangs under the grey-box object as a child called "Model", and the caller switches the primitive's renderer off.
     // Root name, scale, collider and rigidbody stay as they were, so physics, prop ids and network sync do not change.
-    // Every model wears the one Palette material; whatever material the import gave it is dropped.
+    // A palette model wears the one Palette material; whatever material the import gave it is dropped. A textured model (the
+    // tavern's shell and bar, painted textures) is attached with ownMaterials and keeps the materials glTFast imported.
     // Started with -greybox, or with a model missing, nothing is loaded and the primitives show as before.
     public static class ArtLibrary
     {
@@ -43,7 +44,8 @@ namespace Shipfaced.Game
         // The model as a child of parent, at parent's origin and facing its forward. With realSize (the default) it is
         // drawn at the size it was modelled, whatever scale parent has; without, it takes parent's scale. Null when
         // there is no such model (or -greybox), and then nothing is changed. distant: unlit, and no part in shadows.
-        public static Transform Attach(string model, Transform parent, bool realSize = true, bool distant = false)
+        // ownMaterials: the model keeps the materials it was imported with; shadows on, colliders removed, as for the rest.
+        public static Transform Attach(string model, Transform parent, bool realSize = true, bool distant = false, bool ownMaterials = false)
         {
             GameObject source = Source(model);
             if (source == null) return null;
@@ -56,7 +58,7 @@ namespace Shipfaced.Game
             t.localScale = realSize ? new Vector3(1f / s.x, 1f / s.y, 1f / s.z) : Vector3.one;
             foreach (var r in t.GetComponentsInChildren<Renderer>(true))
             {
-                r.sharedMaterial = distant ? PaletteUnlit : Palette;
+                if (!ownMaterials) r.sharedMaterial = distant ? PaletteUnlit : Palette;
                 r.shadowCastingMode = distant ? ShadowCastingMode.Off : ShadowCastingMode.On;
                 r.receiveShadows = !distant;
             }
