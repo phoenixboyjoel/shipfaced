@@ -17,7 +17,8 @@ namespace Shipfaced.Game
     // buttons; click locks the cursor and Escape frees it). With InputEnabled false it is scripted through Yaw, Pitch,
     // MoveInput, RunInput, Jump(), TeleportToDeck(), TryClimb() and LookAt().
     // Ashore (in the tavern; Tavern sets it): no slosh, no swimming, no ladder and no wash-back. A player found outside
-    // AshoreBounds is put at AshoreHome(), never in the sea or on the dinghy. E ashore tries AshoreUse first.
+    // AshoreBounds is put at AshoreHome(), never in the sea or on the dinghy. E ashore tries AshoreUse first. Frozen (the looks
+    // chest open) holds the player still and looking where it was set.
     [DefaultExecutionOrder(10)]
     [RequireComponent(typeof(CharacterController))]
     public sealed class PlayerController : MonoBehaviour
@@ -49,6 +50,9 @@ namespace Shipfaced.Game
         internal Func<Vector3> AshoreHome;       // where to put a player found outside AshoreBounds
         internal Bounds AshoreBounds;
         internal Func<PlayerController, bool> AshoreUse;   // tried first on E while Ashore; true when it used the press (Tavern sets it)
+        // The looks chest is open (LooksChest sets it): no walking, looking or jumping, scripted or not; E still goes to
+        // AshoreUse (which closes the chest); no crosshair, hint or prompt.
+        internal bool Frozen;
 
         // Where the crosshair points, horizon lock included.
         public Vector3 LookDirection => Horizon * Quaternion.Euler(Pitch, Yaw, 0f) * Vector3.forward;
@@ -140,6 +144,12 @@ namespace Shipfaced.Game
             Vector3 input = MoveInput;
             bool run = RunInput;
             if (InputEnabled) ReadInput(ref input, ref run);
+            if (Frozen)
+            {
+                input = Vector3.zero;
+                run = false;
+                jumpRequested = false;
+            }
             input = Vector3.ClampMagnitude(new Vector3(input.x, 0f, input.z), 1f);
             if (Swimming) Swim(input, dt); else Walk(input, run, dt);
             jumpRequested = false;
@@ -156,6 +166,14 @@ namespace Shipfaced.Game
 
         void ReadInput(ref Vector3 input, ref bool run)
         {
+            // Frozen (the chest's picker has the free mouse): a click does not lock the cursor, and E goes to AshoreUse.
+            // Escape is the chest's own (LooksChest).
+            if (Frozen)
+            {
+                if (Carry != null) Carry.UseHeld = false;
+                if (Input.GetKeyDown(KeyCode.E) && Ashore && AshoreUse != null) AshoreUse(this);
+                return;
+            }
             if (Input.GetKeyDown(KeyCode.Escape)) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
             if (Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked)
             {
@@ -309,7 +327,7 @@ namespace Shipfaced.Game
 
         void OnGUI()
         {
-            if (!ShowHud) return;
+            if (!ShowHud || Frozen) return;
             if (promptStyle == null)
             {
                 promptStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, alignment = TextAnchor.MiddleCenter };

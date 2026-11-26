@@ -137,9 +137,17 @@ namespace Shipfaced.Game
         // This window's own sailor; hidden unless shown.
         internal Transform LocalSailor => local?.Root;
 
+        // Shown again, its motion starts from where it is now and at rest, not from where it was last drawn.
         internal void ShowLocal(bool show)
         {
-            if (local != null && local.Root.gameObject.activeSelf != show) local.Root.gameObject.SetActive(show);
+            if (local == null || local.Root.gameObject.activeSelf == show) return;
+            if (show)
+            {
+                local.LastPos = local.Root.position;
+                local.Vel = local.PrevVel = Vector3.zero;
+                for (int i = 0; i < 2; i++) local.Swing[i] = local.SwingVel[i] = Vector2.zero;
+            }
+            local.Root.gameObject.SetActive(show);
         }
 
         // ---- building -------------------------------------------------------------------------

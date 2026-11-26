@@ -9,7 +9,7 @@ namespace Shipfaced.Game
     // player's and camera's Ashore and the scene's fill light; each window does it for its own player alone.
     //   GoAshore: the room on, the player at their spot (their rank among the session's players) facing into the room, no
     //             slosh, swimming, ladder, wash-back or horizon lock, a stray brought back to the spot, the tavern's fill.
-    //   GoToSea:  the room off, the player at the deck point, the sea's effects and the sea's fill back.
+    //   GoToSea:  the looks chest closed, the room off, the player at the deck point, the sea's effects and the sea's fill back.
     // When the session ends this window goes to sea at Dinghy.Spawn. The run flow (RunFlow) calls GoAshore when this window
     // arrives in a session at the dock and after each payout (DockResetMsg), and GoToSea with its deck point at each departure.
     public sealed class Tavern : MonoBehaviour
@@ -38,8 +38,16 @@ namespace Shipfaced.Game
         {
             subscribed = Session;
             if (subscribed != null) subscribed.SessionEnded += OnSessionEnded;
-            // E ashore: the notice board, when the player is in its reach.
-            if (Player != null) Player.AshoreUse = p => NoticeBoard.Instance != null && NoticeBoard.Instance.PressUse(p);
+            // E ashore: an open looks chest closes; else the notice board when the player is in its reach, else the chest.
+            if (Player != null) Player.AshoreUse = UseAshore;
+        }
+
+        static bool UseAshore(PlayerController p)
+        {
+            var chest = LooksChest.Instance;
+            if (chest != null && chest.Open) return chest.PressUse(p);
+            if (NoticeBoard.Instance != null && NoticeBoard.Instance.PressUse(p)) return true;
+            return chest != null && chest.PressUse(p);
         }
 
         void OnDestroy()
@@ -73,6 +81,7 @@ namespace Shipfaced.Game
         // Room off, player to the deck point, sea effects on.
         internal void GoToSea(Vector3 deckPoint)
         {
+            if (LooksChest.Instance != null) LooksChest.Instance.Close();   // before the player is moved and the room goes off
             Root.gameObject.SetActive(false);
             Ashore = false;
             if (Rig != null) Rig.Ashore = false;

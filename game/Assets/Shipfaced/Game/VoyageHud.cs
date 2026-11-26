@@ -9,8 +9,9 @@ namespace Shipfaced.Game
 {
     // In a session, small and out of the way (the Use prompts stay centred, PlayerController draws them):
     //   dock     the tavern panel, on the left below the controls hint: one line per player with whether they have signed
-    //            (DockLine), the hint line (Copy.SignHint, or UnsignHint once signed, when this player is in the board's
-    //            reach (NoticeBoard.InReach), else GoToBoardHint), the last-call or countdown line with the board's clock
+    //            (DockLine), the hint line (Copy.CloseChestHint while the looks chest is open; Copy.SignHint, or UnsignHint
+    //            once signed, when this player is in the board's reach (NoticeBoard.InReach); Copy.ChestHint in the chest's
+    //            reach (LooksChest.InReach); else GoToBoardHint), the last-call or countdown line with the board's clock
     //            (NoticeBoard.ClockText; empty while waiting), and the settings key. A LAN host also sees the address
     //            friends join at (AddressShown).
     //            Hosting on Steam adds: Invite Friends (the Steam invite overlay for the lobby) and the lobby member count
@@ -99,11 +100,15 @@ namespace Shipfaced.Game
             return sb.ToString();
         }
 
+        // In the order the use key tries them (Tavern): an open chest, the board, the chest.
         string BuildHint()
         {
             var board = NoticeBoard.Instance;
-            if (board == null || !board.InReach(Run.Player)) return Copy.GoToBoardHint;
-            return Run.HasSigned(Session.LocalId) ? Copy.UnsignHint : Copy.SignHint;
+            var chest = LooksChest.Instance;
+            if (chest != null && chest.Open) return Copy.CloseChestHint;
+            if (board != null && board.InReach(Run.Player)) return Run.HasSigned(Session.LocalId) ? Copy.UnsignHint : Copy.SignHint;
+            if (chest != null && chest.InReach(Run.Player)) return Copy.ChestHint;
+            return Copy.GoToBoardHint;
         }
 
         string BuildClockLine()

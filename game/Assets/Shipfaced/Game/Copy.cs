@@ -124,6 +124,17 @@ namespace Shipfaced.Game
         public static string BoardClock(int seconds) => (seconds / 60) + ":" + (seconds % 60).ToString("00");
         public static string HostAddress(string address) => "Friends join at: " + address;
 
+        // ---- the looks chest (LooksChest, VoyageHud) -------------------------------------------------
+
+        public const string ChestHint = "E: open the chest and change your look";
+        public const string CloseChestHint = "E or Esc: close the chest";
+        public const string ChestTitle = "Your look";
+        public const string ColourHeading = "Colour";
+        public const string HatHeading = "Hat";
+        public const string ColourTakenMark = "x";   // on a colour another player has
+        // One per hat number (Sim Looks: 0 none, 1 bandana, 2 tricorn, 3 cap, 4 pot, 5 bucket).
+        public static readonly string[] HatNames = { "No hat", "Bandana", "Tricorn", "Knitted cap", "Cook's pot", "Bucket" };
+
         // ---- voyage (VoyageHud) ----------------------------------------------------------------------
 
         public static string SettingsKeyHint(string key) => key + ": settings";

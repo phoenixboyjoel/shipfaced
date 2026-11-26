@@ -8,7 +8,7 @@ namespace Shipfaced.Game
     // from code like the dinghy and switched off until a player goes ashore (Tavern).
     //   walls and openings: the door on the +z wall (centred, it does not open), a glowing window either side of it
     //   -x wall: the bar counter with a bottle shelf behind it        -z wall: the notice board, left of centre (NoticeBoard)
-    //   +x, -z corner: the looks chest                                tables along +x and in the -x, +z corner; barrels in corners
+    //   +x, -z corner: the looks chest (LooksChest)                   tables along +x and in the -x, +z corner; barrels in corners
     //   four lanterns hang from the beams, each with a point light; the middle of the floor is left clear for 8 players
     // Every body is a primitive with its collider (none on the lanterns and windows); a Blender model hangs under it and the
     // primitive stops drawing. The floor, walls and ceiling cast shadows so the sun does not reach inside: with the art look
@@ -35,7 +35,7 @@ namespace Shipfaced.Game
             return Origin + new Vector3(SpotX[i % 4], SpotLift, i < 4 ? FrontRowZ : BackRowZ);
         }
 
-        // The notice board's middle (at shoulder height on the -z wall) and the middle of the looks chest's lid.
+        // The notice board's middle (at shoulder height on the -z wall) and the middle of the top of the looks chest's lid.
         public static readonly Vector3 BoardCentre = Origin + new Vector3(-0.6f, 1.5f, -HalfDepth + 0.04f);
         public static readonly Vector3 ChestCentre = Origin + new Vector3(3.85f, 0.6f, -3.05f);
         static readonly Vector3 BoardSize = new Vector3(1.6f, 1.1f, 0.08f), ChestSize = new Vector3(0.9f, 0.6f, 0.6f);
@@ -97,7 +97,8 @@ namespace Shipfaced.Game
 
             // The board as a person uses it: knives, the clock and the use key (NoticeBoard), added once its model hangs under it.
             Body("Board", PrimitiveType.Cube, BoardCentre - Origin, BoardSize, 0f, plank, root, "tavern_board").AddComponent<NoticeBoard>();
-            Body("Chest", PrimitiveType.Cube, ChestCentre - Origin + Vector3.down * (ChestSize.y * 0.5f), ChestSize, 0f, marker, root, "tavern_chest");
+            // The chest as a person uses it: the looks picker and the camera pulled back (LooksChest).
+            Body("Chest", PrimitiveType.Cube, ChestCentre - Origin + Vector3.down * (ChestSize.y * 0.5f), ChestSize, 0f, marker, root, "tavern_chest").AddComponent<LooksChest>();
 
             // Lanterns hang from the beams (tavern.py BEAM_Y), the top of each 0.2 m under the ceiling; a light in the glass.
             for (int i = 0; i < LanternAt.Length; i++)

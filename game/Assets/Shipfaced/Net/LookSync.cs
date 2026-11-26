@@ -7,7 +7,9 @@ namespace Shipfaced.Net
 {
     // Every player's look (a colour and a hat), beside PlayerSync on the Net object. The host owns the table.
     //   request  a player asks for a look (LookRequestMsg); the sender comes from the session. The host settles it with
-    //            Looks.Settle against the colours of the other players, stores it, and sends the whole table to all.
+    //            Looks.Settle against the colours of the other players, stores it, and sends the whole table to all. A
+    //            player who already has a look and asks for a colour another player has (or no real colour) keeps their
+    //            own colour; only a newcomer is given the first free one.
     //            The host applies its own request directly, not through a message.
     //   table    LooksMsg, reliable, to all whenever it changes and to everyone when a player joins. A window shows what the
     //            host's table says, nothing else, including for its own id. A table whose arrays differ in length, or that
@@ -53,6 +55,9 @@ namespace Shipfaced.Net
         // A default look (colour 0, no hat) for an id with none.
         public Look LookOf(int id) => looks.TryGetValue(id, out var l) ? l : default;
 
+        // The table holds a look for this id.
+        public bool Has(int id) => looks.ContainsKey(id);
+
         // This window asks for a look; the host settles it.
         public void Request(Look wanted)
         {
@@ -82,8 +87,11 @@ namespace Shipfaced.Net
             if (!session.IsHost) return;
             taken.Clear();
             foreach (var kv in looks) if (kv.Key != id) taken.Add(kv.Value.Colour);
+            bool had = looks.TryGetValue(id, out var old);
+            // A player who has a look and asks for a colour they cannot have keeps the one they have.
+            if (had && (wanted.Colour >= Looks.Colours || taken.Contains(wanted.Colour)) && !taken.Contains(old.Colour)) wanted.Colour = old.Colour;
             Look settled = Looks.Settle(wanted, taken);
-            if (looks.TryGetValue(id, out var old) && old == settled) return;
+            if (had && old == settled) return;
             looks[id] = settled;
             SendTable();
             Changed?.Invoke();

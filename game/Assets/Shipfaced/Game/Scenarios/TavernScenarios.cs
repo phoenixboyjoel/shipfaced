@@ -12,8 +12,9 @@ namespace Shipfaced.Game
     // Tavern scenarios (the tavern lobby, stage 1).
     //
     // looks (pair, run flow off, dinghy scene): each player has a look the host settles. Both windows join asking for what
-    // their settings hold, then ask for colour 4 hat 2 (the host at once, the joiner a second later), then the joiner changes
-    // look, sends a made-up request, and leaves. A paired scenario's session starts before its body runs, so the scenario
+    // their settings hold, then ask for colour 4 hat 2 (the host at once, the joiner a second later: refused, the joiner keeps
+    // its colour), then the joiner changes look, sends a made-up request (its colour kept again), checks the looks chest's
+    // picker and a refused choice there (ChestPicker; picture chest-picker-taken), and leaves. A paired scenario's session starts before its body runs, so the scenario
     // changes looks with Request, not Wanted.
     // After the change both windows stand two metres apart facing each other and check how they draw the other player
     // (a sailor in the other's colour and hat, the capsule unmoved; picture looks-other); then the host grabs a crate and
@@ -24,7 +25,9 @@ namespace Shipfaced.Game
     // Ashore: at spot 0 inside the room, high above any sea, held still with a level camera in the roughest sea (the run
     // flow, which holds the dock sea at 0.4 every frame, is paused for those 6 s), brought back from 30 m below, the sun
     // kept off the floor by the room, the tavern's fill light on (the M1 one in grey box), and every model loaded unless
-    // grey box. Leaving the session puts everything back. Pictures tavern-door, tavern-bar, tavern-board, tavern-chest.
+    // grey box. Pictures tavern-door, tavern-bar, tavern-board, tavern-chest. Then the looks chest (LooksChestChecks; picture
+    // chest-open), ending with the board's go while it is open. Leaving the session puts everything back, this PC's saved
+    // look included.
     //
     // tavern-signon (pair, run flow on, FastSignOn and FastVoyage): both windows arrive ashore by themselves at their own
     // spots; signing far from the board is refused; the joiner alone starts the last call and unsigning stops it; the host's
@@ -115,8 +118,10 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => sync.Count == 2 && sync.LookOf(hostId).Colour != sync.LookOf(joinerId).Colour, 3f);
             t.Report("initialColoursDiffer", sync.Count == 2 && sync.LookOf(hostId).Colour != sync.LookOf(joinerId).Colour);
 
-            // The host asks for colour 4, hat 2 at once; the joiner, one second later. The joiner then gets colour 0, the
-            // lowest that is not 4.
+            // The host asks for colour 4, hat 2 at once; the joiner, one second later. The joiner's colour is refused, so it
+            // keeps the one it joined with (never 4: the host's first colour is its saved one or 0, the joiner's the lowest
+            // other, so 0 or 1); its hat changes.
+            byte joinerJoinedWith = sync.LookOf(joinerId).Colour;
             if (host)
             {
                 sync.Request(L(4, 2));
@@ -133,7 +138,7 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => sync.LookOf(hostId).Hat == 2 && sync.LookOf(joinerId).Hat == 2, 3f);
             t.Report("coloursDiffer", sync.LookOf(hostId).Colour != sync.LookOf(joinerId).Colour);
             t.Report("hostKeptColour4", sync.LookOf(hostId).Colour == 4);
-            t.Report("joinerDidNotGetColour4", sync.LookOf(joinerId).Colour == 0);
+            t.Report("joinerDidNotGetColour4", sync.LookOf(joinerId).Colour != 4 && sync.LookOf(joinerId).Colour == joinerJoinedWith);
             t.Report("hatsAre2", sync.LookOf(hostId).Hat == 2 && sync.LookOf(joinerId).Hat == 2);
 
             // The joiner changes look.
@@ -156,11 +161,15 @@ namespace Shipfaced.Game
             {
                 t.Report("otherHatMatchesLook", hatOk);
 
-                // A raw request for the host's colour and a made-up hat: the colour is refused, the hat becomes none.
+                // A raw request for the host's colour and a made-up hat: the colour is refused (the joiner keeps the one it
+                // had), the hat becomes none.
+                int colourBefore = sync.LookOf(joinerId).Colour;
                 session.ToHost(new LookRequestMsg { Colour = 4, Hat = 99 }, true);
                 yield return AutoTest.Until(() => sync.LookOf(joinerId).Hat == 0, 3f);
                 t.Report("takenColourRefused", sync.LookOf(joinerId).Colour != 4);
+                t.Report("refusedColourKept", sync.LookOf(joinerId).Colour == colourBefore);
                 t.Report("madeUpHatBecameNone", sync.LookOf(joinerId).Hat == 0);
+                yield return ChestPicker(t, hostId, joinerId);
             }
 
             // Then the joiner leaves and the host sees the table shrink.
@@ -182,6 +191,37 @@ namespace Shipfaced.Game
                 yield return FixScenarios.WaitSignal(t, "host-checked", 20f);
             }
             yield return LeaveSession();
+        }
+
+        // Joiner: the looks chest's picker (there is no tavern in this scene, so a chest of its own) greys the host's colour
+        // and not its own (picture chest-picker-taken); choosing the host's colour leaves this player's colour as it was,
+        // shown and saved, at once and once the host has had time to answer. This PC's saved look is put back afterwards.
+        IEnumerator ChestPicker(AutoTest t, int hostId, int joinerId)
+        {
+            var sync = LookSync.Instance;
+            var chest = LooksChest.Instance;
+            GameObject own = null;
+            if (chest == null)
+            {
+                own = new GameObject("LooksChest (looks)");
+                chest = own.AddComponent<LooksChest>();
+            }
+            int hostColour = sync.LookOf(hostId).Colour, mine = sync.LookOf(joinerId).Colour;
+            t.Report("takenColourGreyedInPicker", chest.ColourTaken(hostColour) && !chest.ColourTaken(mine));
+
+            int savedColour = GameSettings.LookColour, savedHat = GameSettings.LookHat;
+            chest.Choose(hostColour, sync.LookOf(joinerId).Hat);
+            bool keptAtOnce = GameSettings.LookColour == mine && PlayerPrefs.GetInt(LookColourPref, -9) == mine;
+            chest.DrawPicker = true;
+            yield return t.Shot("chest-picker-taken");
+            chest.DrawPicker = false;
+            yield return new WaitForSeconds(2.5f);   // past the chest's confirm time, the host's answer long since in
+            Debug.Log("looks: chose the host's colour " + hostColour + " with " + mine + ": shown " + sync.LookOf(joinerId).Colour
+                + ", saved " + GameSettings.LookColour + " (at once " + keptAtOnce + ")");
+            t.Report("refusedChoiceKeepsColour", keptAtOnce && sync.LookOf(joinerId).Colour == mine
+                && GameSettings.LookColour == mine && PlayerPrefs.GetInt(LookColourPref, -9) == mine);
+            RestoreSavedLook(savedColour, savedHat);
+            if (own != null) UnityEngine.Object.Destroy(own);
         }
 
         // The hat drawn on a player is the one its look names: none for hat 0, else (with art) that hat's model.
@@ -401,9 +441,14 @@ namespace Shipfaced.Game
             yield return Picture(t, "tavern-board", o + new Vector3(-0.6f, 0.05f, -1.3f), TavernBuilder.BoardCentre);
             yield return Picture(t, "tavern-chest", o + new Vector3(2.5f, 0.05f, -1.0f), TavernBuilder.ChestCentre);
 
+            // The looks chest; this PC's saved look is put back afterwards.
+            int savedColour = GameSettings.LookColour, savedHat = GameSettings.LookHat;
+            yield return LooksChestChecks(t, run);
+
             // Leave: everything back as it was at the menu.
             if (run != null) run.Leave(); else session.Leave();
             yield return AutoTest.Until(() => !session.InSession && GameObject.Find("NetworkManager") == null, 3f);
+            RestoreSavedLook(savedColour, savedHat);
             yield return new WaitForSeconds(0.3f);
             t.Report("offAfterLeaving", !tavern.Ashore && !root.gameObject.activeSelf);
             t.Report("backOnTheDinghy", !player.Swimming && Vector3.Distance(player.transform.position, Dinghy.Spawn) <= 0.5f);
@@ -411,6 +456,119 @@ namespace Shipfaced.Game
                 ? RenderSettings.ambientMode == AmbientMode.Trilight && Near(RenderSettings.ambientSkyColor, SceneLook.SeaSky)
                 : RenderSettings.ambientMode == AmbientMode.Flat && Near(RenderSettings.ambientLight, SceneLook.M1Ambient);
             t.Report("ambientRestored", restored);
+        }
+
+        // ---- the looks chest (tavern-room) --------------------------------------------------------------
+
+        // GameSettings' PlayerPrefs keys for the look (its Prefix + name).
+        const string LookColourPref = "shipfaced.lookColour", LookHatPref = "shipfaced.lookHat";
+        // Where a player stands to use the chest: on the floor, about 1.4 m from the top of its lid, toward the room.
+        static readonly Vector3 AtChest = new Vector3(2.9f, 0.05f, -2.2f);
+
+        // Any renderer of this window's own sailor draws.
+        static bool OwnSailorDrawn()
+        {
+            var sailors = Sailors.Instance;
+            Transform own = sailors != null ? sailors.LocalSailor : null;
+            if (own == null) return false;
+            foreach (var r in own.GetComponentsInChildren<Renderer>(true)) if (r.enabled && r.gameObject.activeInHierarchy) return true;
+            return false;
+        }
+
+        static void RestoreSavedLook(int colour, int hat)
+        {
+            GameSettings.LookColour = colour;
+            GameSettings.LookHat = hat;
+            GameSettings.Save();
+            if (LookSync.Instance != null)
+                LookSync.Instance.Wanted = new Look { Colour = colour < 0 ? (byte)255 : (byte)colour, Hat = (byte)hat };
+        }
+
+        // From the spot the chest is out of reach; at it the use key opens it, shows this window's sailor from the front
+        // (picture chest-open), freezes the player and takes a choice, which the host shows and this PC saves; the use key
+        // closes it. Then the player signs on alone, opens the chest again, and the board's go closes it before the black.
+        IEnumerator LooksChestChecks(AutoTest t, RunFlow run)
+        {
+            var chest = LooksChest.Instance;
+            var sync = LookSync.Instance;
+            var rig = player.Rig;
+            if (chest == null || sync == null || Sailors.Instance == null) { t.Report("chestOpens", false); yield break; }
+            Vector3 o = TavernBuilder.Origin;
+            int me = session.LocalId;
+
+            player.TeleportToDeck(TavernBuilder.Spot(0));
+            yield return new WaitForSeconds(0.3f);
+            player.LookAt(TavernBuilder.ChestCentre);
+            bool reach = chest.InReach(player), used = player.AshoreUse != null && player.AshoreUse(player);
+            t.Report("chestOutOfReachFromSpot", !reach && !used && !chest.Open);
+            if (chest.Open) chest.Close();
+
+            // At the chest, facing it: the use key opens it.
+            player.TeleportToDeck(o + AtChest);
+            yield return new WaitForSeconds(0.3f);
+            player.LookAt(TavernBuilder.ChestCentre);
+            bool opened = player.AshoreUse != null && player.AshoreUse(player);
+            yield return null;
+            yield return null;   // the camera has been placed since
+            t.Report("chestOpens", opened && chest.Open);
+            t.Report("ownSailorShown", chest.Open && OwnSailorDrawn());
+            Vector3 cam = rig.transform.position, toCam = cam - player.transform.position;
+            toCam.y = 0f;
+            Vector3 forward = player.transform.forward;
+            forward.y = 0f;
+            float camDist = toCam.magnitude, camAngle = Vector3.Angle(forward, toCam);
+            bool camInside = TavernBuilder.Inside.Contains(cam);
+            Debug.Log("tavern-room: chest open, camera " + camDist.ToString("F2", CultureInfo.InvariantCulture) + " m from the player, "
+                + camAngle.ToString("F1", CultureInfo.InvariantCulture) + " degrees off its forward, inside " + camInside);
+            t.Report("cameraInFrontOfMe", chest.Open && camDist >= 1f && camDist <= 2.6f && camInside && camAngle <= 30f);
+
+            // Pushing forward while it is open walks nowhere.
+            Vector3 before = player.transform.position;
+            player.MoveInput = Vector3.forward;
+            yield return new WaitForSeconds(0.5f);
+            player.MoveInput = Vector3.zero;
+            float moved = Vector3.Distance(player.transform.position, before);
+            t.Report("cannotWalkWhileOpen", chest.Open && moved < 0.05f);
+
+            // Start from a look that is not the one chosen, shown and saved, so the choice has something to change.
+            sync.Request(L(1, 0));
+            GameSettings.LookColour = 1;
+            GameSettings.LookHat = 0;
+            GameSettings.Save();
+            yield return AutoTest.Until(() => sync.LookOf(me) == L(1, 0), 2f);
+            chest.Choose(3, 2);
+            yield return AutoTest.Until(() => sync.LookOf(me) == L(3, 2), 2f);
+            t.Report("choosingChangesMyLook", sync.LookOf(me) == L(3, 2));
+            t.Report("choiceSaved", GameSettings.LookColour == 3 && GameSettings.LookHat == 2
+                && PlayerPrefs.GetInt(LookColourPref, -9) == 3 && PlayerPrefs.GetInt(LookHatPref, -9) == 2);
+            yield return new WaitForSeconds(0.5f);   // the new hat built and coloured
+            yield return t.Shot("chest-open");
+
+            // The use key again: shut, the sailor hidden, the camera back at the eye looking where the player looks.
+            bool closed = player.AshoreUse != null && player.AshoreUse(player);
+            yield return null;
+            yield return null;
+            t.Report("chestCloses", closed && !chest.Open);
+            t.Report("ownSailorHiddenAgain", !chest.Open && !OwnSailorDrawn());
+            t.Report("cameraBackInFirstPerson", rig.OrbitTarget == null && Vector3.Distance(rig.transform.position, player.Eye) <= 0.01f
+                && Quaternion.Angle(rig.transform.rotation, Quaternion.Euler(player.Pitch, player.Yaw, 0f)) <= 0.5f);
+
+            // Signed on alone, the countdown runs; the chest is opened in it, and the board's go shuts it while the screen
+            // is still fading (the picker would otherwise sit under the black and the camera come to behind the player).
+            if (run == null) { t.Report("chestClosesWhenTheBoardSaysGo", false); yield break; }
+            yield return SignAtBoard(0f);
+            yield return AutoTest.Until(() => run.Sign == SignOnState.Countdown, 3f);
+            player.TeleportToDeck(o + AtChest);
+            yield return new WaitForSeconds(0.3f);
+            bool reopened = player.AshoreUse != null && player.AshoreUse(player) && chest.Open;
+            yield return AutoTest.Until(() => run.Departing, SignOn.CountdownSeconds + 2f);
+            bool departing = run.Departing;
+            yield return null;
+            float alpha = ScreenFade.Instance != null ? ScreenFade.Instance.Alpha : float.NaN;
+            Debug.Log("tavern-room: board says go, reopened " + reopened + ", departing " + departing + ", chest open " + chest.Open
+                + ", fade " + alpha.ToString("F2", CultureInfo.InvariantCulture));
+            t.Report("chestClosesWhenTheBoardSaysGo", reopened && departing && !chest.Open && !OwnSailorDrawn() && rig.OrbitTarget == null
+                && !player.Frozen && alpha < 1f);
         }
 
         // ---- tavern-signon ------------------------------------------------------------------------------
