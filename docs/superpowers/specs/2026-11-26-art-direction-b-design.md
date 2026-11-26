@@ -242,8 +242,11 @@ walk. He says yes, no, or what to change.
     on its Enterprise plan only.
   - Tripo's help pages say paid users have full commercial rights and that Tripo keeps the rights to free
     users' outputs. Models will be made on Joel's own Tripo account, so which plan it is on matters.
-  - `TODO(joel):` confirm your Tripo plan gives commercial rights, and read the Higgsfield terms (they cover the
-    shared textures), before any generated model or texture is approved to ship.
+  - **[Joel]**, 2026-11-26: "I have a paid Tripo account that we can use, it's all good." So the props are made
+    on a paid plan, which Tripo's help pages say carries full commercial rights. The agent has not read Tripo's
+    binding terms.
+  - `TODO(joel):` read the Higgsfield terms (they cover the shared textures) before any generated texture is
+    approved to ship.
 - **Steam.** Steam's content survey asks developers to disclose AI-made content that ships with the game and is
   seen by players. This already applies to the scripted models, whose scripts an AI wrote. Checked from news
   reports of Valve's January 2026 wording, not from the Steamworks page.
@@ -260,7 +263,7 @@ walk. He says yes, no, or what to change.
 - The direction: darker but cartoony; low-poly is fine, blocky is not.
 - Tavern concept B, "warmer".
 - Use both ways of making models.
-- Generated models are made on his own Tripo account.
+- Generated models are made on his own Tripo account, which is a paid one.
 - The tavern holds 60 frames a second on his current PC.
 - Sailors: variant a; "commit to the color thing, axe this weird fleshy bit"; "the golf ball heads are fine, they
   just need to be consistent"; a clear head, body and legs so cosmetics socket on.
