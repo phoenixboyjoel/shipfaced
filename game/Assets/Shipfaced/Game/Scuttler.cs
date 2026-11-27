@@ -65,6 +65,10 @@ namespace Shipfaced.Game
         Transform jaw;
         readonly Transform[] arms = new Transform[2];
         public bool Modelled { get; private set; }
+        // Scenarios: the parts the looks move (null where there is none).
+        internal Transform Pupil(int i) => pupils[i];
+        internal Transform Arm(int i) => arms[i];
+        internal Transform Jaw => jaw;
 
         // Host brain, with its own generator (ScuttlerCrew seeds it), stepped by the crew in a fixed order.
         System.Random rng;
@@ -149,12 +153,15 @@ namespace Shipfaced.Game
             voice.dopplerLevel = 0f;
         }
 
-        // The Blender model (tools/blender/assets/scuttler.py) under Looks, with its named parts found once. False, and
-        // nothing built, when there is no model or a part is missing; the primitives are built instead.
+        // The Nibbler, taken in from Tripo (tools/blender/intake/nibbler.json): painted, so it keeps its own material.
+        internal const string Model = "nibbler";
+
+        // The model under Looks, with its named parts found once. False, and nothing built, when there is no model or a
+        // pupil is missing; the primitives are built instead. A part it lacks (the Nibbler has no Jaw) stays null and is left still.
         bool BuildModel()
         {
-            if (!ArtLibrary.Has("scuttler")) return false;
-            Transform model = ArtLibrary.Attach("scuttler", visual);
+            if (!ArtLibrary.Has(Model)) return false;
+            Transform model = ArtLibrary.Attach(Model, visual, ownMaterials: true);
             Transform left = ArtLibrary.Part(model, "PupilL"), right = ArtLibrary.Part(model, "PupilR");
             if (left == null || right == null)
             {

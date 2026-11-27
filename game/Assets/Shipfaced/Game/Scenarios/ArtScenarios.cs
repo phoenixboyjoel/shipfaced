@@ -10,16 +10,18 @@ namespace Shipfaced.Game
     // art-slice (single window, dinghy scene): the Blender models are drawn, and drawing them changed nothing a rule or
     // the network depends on. Run normally it requires every model of the slice to be loaded; run with -greybox it
     // requires none to be, and the same body checks to hold. Screenshots: art-wide, art-props, art-bucket, art-scuttler,
-    // art-creature-far (the creature on open deck from a standing player 3 m away).
+    // art-creature-far (the creature on open deck from a standing player 3 m away), art-creature-scale (the creature beside
+    // this window's own sailor).
     sealed class ArtScenarios
     {
         public const string Scene = DinghyScenarios.Scene;
         static readonly string[] SliceModels =
         {
-            "crate", "bucket", "scuttler", "cloud_1", "cloud_2", "cloud_3",
+            "crate", "bucket", "nibbler", "cloud_1", "cloud_2", "cloud_3",
             "sailor_b", "hat_bandana", "hat_tricorn", "hat_cap", "hat_pot", "hat_bucket",
         };
         const float InsideSlackM = 0.02f;
+        const float PurpleOverGreen = 0.04f, PurpleFromMagenta = 0.3f;   // creatureReadsPurple
 
         readonly NetSession session;
         readonly PlayerController player;
@@ -129,6 +131,11 @@ namespace Shipfaced.Game
                 // It stands in its capsule: feet near the bottom of it, head near the top.
                 t.Report("scuttlerFeetBelowCentreM", s.transform.position.y - bottom, Scuttler.Height * 0.5f - 0.04f, Scuttler.Height * 0.5f + 0.02f);
                 t.Report("scuttlerHeadAboveCentreM", top - s.transform.position.y, Scuttler.Height * 0.5f - 0.08f, Scuttler.Height * 0.5f + 0.04f);
+                // Art only (true with -greybox): the model draws its own paint, and the looks hold both arms it flails.
+                t.Report("creatureDrawsItsPaint", !art || DrawsOwnPaint(looks != null ? looks.Find("Model") : null));
+                Transform armL = s.Arm(0), armR = s.Arm(1);
+                t.Report("creatureHasItsArms", !art || (armL != null && armL.name == "ArmL" && armR != null && armR.name == "ArmR"));
+                t.Report("creatureHasJaw", s.Jaw != null ? 1f : 0f);
             }
 
             // ---- clouds ----
@@ -188,6 +195,16 @@ namespace Shipfaced.Game
                 player.LookAt(s.transform.position + Vector3.up * 0.05f);
                 yield return new WaitForSeconds(0.2f);
                 yield return t.Shot("art-scuttler");
+                // From the same pose, the rendered pixel at the creature's middle is purple (both looks): red and blue each
+                // clear of green, and well away from pure magenta (the colour of a missing texture or shader).
+                var middle = new PixelProbe(Camera.main, s.transform.position);
+                yield return middle.Read();
+                Color c = middle.Colours[0];
+                float magenta = PixelProbe.Distance(c, Color.magenta);
+                Debug.Log("art-slice: the creature's middle reads (" + c.r.ToString("F4") + ", " + c.g.ToString("F4") + ", " + c.b.ToString("F4")
+                    + "), red-green " + (c.r - c.g).ToString("F4") + ", blue-green " + (c.b - c.g).ToString("F4") + ", from magenta "
+                    + magenta.ToString("F4") + ", on screen " + middle.AllOnScreen);
+                t.Report("creatureReadsPurple", middle.AllOnScreen && c.r - c.g > PurpleOverGreen && c.b - c.g > PurpleOverGreen && magenta > PurpleFromMagenta);
 
                 // The same creature on open deck as a standing player sees it from 3 m.
                 s.Prop.Body.position = new Vector3(0f, Scuttler.Height * 0.5f + 0.02f, 1.2f);
@@ -198,6 +215,29 @@ namespace Shipfaced.Game
                 player.LookAt(s.transform.position);
                 yield return new WaitForSeconds(0.2f);
                 yield return t.Shot("art-creature-far");
+
+                // For scale: the creature beside this window's own sailor on open deck, from the front, the rig stopped.
+                var sailors = Sailors.Instance;
+                var rig = player.Rig;
+                if (sailors != null && rig != null)
+                {
+                    s.Prop.Body.position = new Vector3(-0.25f, Scuttler.Height * 0.5f + 0.02f, -0.4f);
+                    s.Prop.Body.linearVelocity = Vector3.zero;
+                    s.FaceForTheCamera(180f);
+                    player.TeleportToDeck(new Vector3(0.3f, 0f, -0.4f));
+                    player.Yaw = 180f;
+                    player.Pitch = 0f;
+                    sailors.ShowLocal(true);
+                    yield return new WaitForSeconds(0.4f);
+                    bool was = rig.enabled;
+                    rig.enabled = false;
+                    Vector3 look = new Vector3(0.02f, 0.55f, -0.4f), from = new Vector3(0.1f, 1.0f, -2.3f);
+                    rig.transform.SetPositionAndRotation(from, Quaternion.LookRotation(look - from, Vector3.up));
+                    yield return null;
+                    yield return t.Shot("art-creature-scale");
+                    rig.enabled = was;
+                    sailors.ShowLocal(false);
+                }
             }
 
             // ---- the look: graded, and under way the sea slides aft and leaves a wake ----
@@ -262,5 +302,29 @@ namespace Shipfaced.Game
         }
 
         static bool Approx(Vector3 a, Vector3 b, float eps) => (a - b).sqrMagnitude <= eps * eps;
+
+        // Every renderer of the creature's model wears its own material: not Palette or PaletteUnlit, nor a copy of either (a
+        // copy keeps the Palette's shader), a supported shader that is not the error shader, and a texture set in it.
+        static bool DrawsOwnPaint(Transform model)
+        {
+            if (model == null) { Debug.Log("art-slice: the creature has no Model under its Looks"); return false; }
+            Material palette = ArtLibrary.Palette, unlit = ArtLibrary.PaletteUnlit;
+            bool ok = true;
+            int drawn = 0;
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+                foreach (var m in r.sharedMaterials)
+                {
+                    drawn++;
+                    bool textured = false;
+                    if (m != null) foreach (string property in m.GetTexturePropertyNames()) textured |= m.GetTexture(property) != null;
+                    bool good = m != null && m != palette && m != unlit && m.shader != null && m.shader.isSupported
+                        && (palette == null || m.shader != palette.shader) && (unlit == null || m.shader != unlit.shader)
+                        && m.shader.name != "Hidden/InternalErrorShader" && textured;
+                    Debug.Log("art-slice: creature part " + r.name + " wears " + (m == null ? "nothing" : m.name + " (" + (m.shader != null ? m.shader.name : "no shader")
+                        + "), textured " + textured) + (good ? "" : ": not its own paint"));
+                    ok &= good;
+                }
+            return ok && drawn > 0;
+        }
     }
 }

@@ -21,7 +21,9 @@ namespace Shipfaced.Game
     //                   must ignore them (oversizedRosterIgnored, outOfRangeIdIgnored, scuttlerCountUnchanged).
     //   scuttler-loop:  every site cracked first, so the first punch opens a hole wherever it lands; the joiner grabs the
     //                   Scuttler and jams it into that very hole; the hull takes no water from it for the 20 s, then it pops
-    //                   out and the leak resumes. Screenshots of the wind-up and of the jam.
+    //                   out and the leak resumes. Screenshots of the wind-up (and windup-close-1 to -4) and of the jam. Both
+    //                   windows watch the first wind-up frame by frame: the pupils stay inside their eyes
+    //                   (pupilFarthestInEyeRadii) and, with a model, ArmL flails (armsFlailInWindUp; true with -greybox).
     sealed partial class FixScenarios
     {
         static void RegisterScuttler(Func<FixScenarios> get)
@@ -345,9 +347,13 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => session.InSession, 25f);
             t.Report("connected", session.InSession);
             if (!session.InSession) { yield return LeaveSession(); yield break; }
+            var windUp = new WindUpWatch();
+            t.StartCoroutine(WatchWindUp(windUp));
             yield return WaitSignal(t, "ready", 40f);
             player.TeleportToDeck(JoinerWatchSpot);
             yield return WaitSignal(t, "punched", 40f);
+            yield return AutoTest.Until(() => windUp.Done, 3f);   // the synced phase arrives a little after the host's
+            ReportWindUp(t, windUp);
             int x = HasSignal(t, "punched") ? int.Parse(File.ReadAllText(SignalPath(t, "punched")), CultureInfo.InvariantCulture) : -1;
             Scuttler s = TheScuttler();
             yield return AutoTest.Until(() => x >= 0 && SiteOf(x).Leaking, 3f);
@@ -384,6 +390,8 @@ namespace Shipfaced.Game
             Scuttler s = TheScuttler();
             t.Report("scuttlerSpawned", s != null);
             if (s == null) yield break;
+            var windUp = new WindUpWatch();
+            t.StartCoroutine(WatchWindUp(windUp));
             Signal(t, "ready");
             sim.HostCastOff();
 
@@ -404,10 +412,13 @@ namespace Shipfaced.Game
                 yield return new WaitForSeconds(0.35f);
                 if (s.Phase == ScuttlerPhase.WindUp) yield return t.Shot("windup");
                 t.Report("windUpShotDuringWindUp", s.Phase == ScuttlerPhase.WindUp);
+                yield return WindUpCloseShots(t, s);
             }
             yield return AutoTest.Until(() => x >= 0 && SiteOf(x).Leaking, 3f);
             bool punched = x >= 0 && SiteOf(x).Leaking && SiteOf(x).State == HoleState.Small;
             t.Report("scuttlerPunchedAHole", punched);
+            yield return AutoTest.Until(() => windUp.Done, 3f);
+            ReportWindUp(t, windUp);
             player.TeleportToDeck(watch);
             Signal(t, "punched", x.ToString(CultureInfo.InvariantCulture));
             if (!punched) yield break;
@@ -454,6 +465,92 @@ namespace Shipfaced.Game
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
             Signal(t, "host-done");
             yield return WaitForPlayerToLeave(joiner, 10f);
+        }
+
+        // Both windows of scuttler-loop, over every frame of the first wind-up this window draws (read at the end of the frame,
+        // after the looks have moved): the farthest a pupil gets from its eye's centre, in the eye's own space, over the eye's
+        // radius (half its mesh's width: 0.5 on the grey box), and the largest turn of ArmL from rest (no turn: the looks set
+        // the arms to their swing alone).
+        sealed class WindUpWatch
+        {
+            public bool Done;
+            public int Frames;
+            public float PupilRadii, ArmDeg;
+        }
+
+        static IEnumerator WatchWindUp(WindUpWatch w)
+        {
+            bool started = false, readable = true;
+            for (float end = Time.realtimeSinceStartup + 60f; Time.realtimeSinceStartup < end;)
+            {
+                yield return new WaitForEndOfFrame();
+                Scuttler s = TheScuttler();
+                if (s == null) continue;
+                if (s.Phase != ScuttlerPhase.WindUp)
+                {
+                    if (started) break;
+                    continue;
+                }
+                started = true;
+                w.Frames++;
+                for (int i = 0; i < 2; i++)
+                {
+                    float r = PupilInEyeRadii(s.Pupil(i));
+                    if (float.IsNaN(r)) readable = false;
+                    else w.PupilRadii = Mathf.Max(w.PupilRadii, r);
+                }
+                Transform arm = s.Arm(0);
+                if (arm != null) w.ArmDeg = Mathf.Max(w.ArmDeg, Quaternion.Angle(arm.localRotation, Quaternion.identity));
+            }
+            if (!readable) w.PupilRadii = float.NaN;
+            w.Done = started;
+        }
+
+        static float PupilInEyeRadii(Transform pupil)
+        {
+            Transform eye = pupil != null ? pupil.parent : null;
+            var filter = eye != null ? eye.GetComponent<MeshFilter>() : null;
+            if (filter == null || filter.sharedMesh == null) return float.NaN;
+            Bounds b = filter.sharedMesh.bounds;
+            float radius = b.size.x * 0.5f;
+            return radius > 0f ? (pupil.localPosition - b.center).magnitude / radius : float.NaN;
+        }
+
+        static void ReportWindUp(AutoTest t, WindUpWatch w)
+        {
+            Debug.Log("scuttler-loop: wind-up watched over " + w.Frames + " frames: pupil farthest " + w.PupilRadii.ToString("F4", CultureInfo.InvariantCulture)
+                + " eye radii, ArmL farthest " + w.ArmDeg.ToString("F1", CultureInfo.InvariantCulture) + " degrees from rest");
+            t.Report("pupilFarthestInEyeRadii", w.Done ? w.PupilRadii : float.NaN, 0f, 1f);
+            t.Report("armsFlailInWindUp", ArtLibrary.Greybox || (w.Done && w.ArmDeg > ArmsFlailDeg));
+        }
+
+        const float ArmsFlailDeg = 20f;
+
+        // Host: close pictures through the rest of the wind-up (windup-close-1 to -4), the rig stopped: 0.9 m out and 0.35 m
+        // up, the least turn off its face that keeps the camera over the deck.
+        IEnumerator WindUpCloseShots(AutoTest t, Scuttler s)
+        {
+            var rig = player.Rig;
+            Transform looks = s.transform.Find("Looks");
+            if (rig == null || looks == null) yield break;
+            bool was = rig.enabled;
+            rig.enabled = false;
+            for (int k = 1; k <= 4 && s.Phase == ScuttlerPhase.WindUp; k++)
+            {
+                Vector3 c = s.transform.position, face = looks.forward;
+                face.y = 0f;
+                face = face.sqrMagnitude > 1e-4f ? face.normalized : Vector3.back;
+                Vector3 cam = c + Vector3.up * 1.2f + face * 0.3f;   // over it, if no side fits
+                foreach (float deg in new[] { 40f, -40f, 80f, -80f, 120f, -120f })
+                {
+                    Vector3 at = c + Quaternion.Euler(0f, deg, 0f) * face * 0.9f + Vector3.up * 0.35f;
+                    if (Mathf.Abs(at.x) <= 0.95f && Mathf.Abs(at.z) <= 2.5f) { cam = at; break; }
+                }
+                rig.transform.SetPositionAndRotation(cam, Quaternion.LookRotation(c + Vector3.up * 0.05f - cam, Vector3.up));
+                yield return t.Shot("windup-close-" + k);
+                yield return new WaitForSeconds(0.07f);
+            }
+            rig.enabled = was;
         }
 
         static Vector3 ClampDeck(Vector3 p) => new Vector3(Mathf.Clamp(p.x, -1.05f, 1.05f), 0.1f, Mathf.Clamp(p.z, -2.6f, 2.6f));

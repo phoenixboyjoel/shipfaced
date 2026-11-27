@@ -275,8 +275,9 @@ namespace Shipfaced.Game
             bool art = !ArtLibrary.Greybox;
             Transform model = SailorModel(avatar);
             bool parts = model != null;
-            foreach (string name in SailorParts)
-                if (ArtLibrary.Part(model, name) == null) { parts = false; Debug.Log("looks: the other's sailor has no part " + name); }
+            if (art)
+                foreach (string name in SailorParts)
+                    if (ArtLibrary.Part(model, name) == null) { parts = false; Debug.Log("looks: the other's sailor has no part " + name); }
             t.Report("otherSailorHasAllParts", !art || parts);
 
             bool textures = true;
@@ -394,9 +395,7 @@ namespace Shipfaced.Game
         IEnumerator CloseShot(AutoTest t, string name, Transform body, Vector3 at, bool fromSide, float turnDeg = 0f)
         {
             var rig = player.Rig;
-            Vector3 forward = body.forward;
-            forward.y = 0f;
-            forward.Normalize();
+            Vector3 forward = Front(body);
             // From the side asked for, swung toward the front 15 degrees at a time until nothing solid (but the players) stands
             // between the camera and the point: a post or the bar would otherwise fill the picture.
             float sideDeg = turnDeg;
@@ -426,6 +425,23 @@ namespace Shipfaced.Game
             yield return t.Shot(name);
             rig.enabled = was;
             yield return null;
+        }
+
+        // Where a sailor's face looks, level: from its body's middle to between its eyes, as drawn (the body's own forward when
+        // it has no eyes). The body's forward is only what was last sent or set, and a model need not face it.
+        static Vector3 Front(Transform body)
+        {
+            Vector3 level = body.forward;
+            level.y = 0f;
+            level.Normalize();
+            Transform eyeL = ArtLibrary.Part(body, "EyeL"), eyeR = ArtLibrary.Part(body, "EyeR");
+            if (eyeL == null || eyeR == null) return level;
+            Vector3 face = (eyeL.position + eyeR.position) * 0.5f - body.position;
+            face.y = 0f;
+            if (face.sqrMagnitude < 1e-4f) return level;
+            face.Normalize();
+            Debug.Log("close picture: " + body.name + " faces " + F4(Vector3.SignedAngle(level, face, Vector3.up)) + " degrees from its body's forward");
+            return face;
         }
 
         // Both windows: stand two metres apart facing each other and check how the other player is drawn; then the host
@@ -505,7 +521,14 @@ namespace Shipfaced.Game
                 yield return t.Shot("looks-holding");
                 // The pointing shoulder close up, from about 1 m, front and to the side of the right arm.
                 Transform shoulder = ArtLibrary.Part(avatarNow, "ArmR");
-                if (avatarNow != null) yield return CloseShot(t, "sailor-shoulder-pointing", avatarNow, shoulder != null ? shoulder.position : avatarNow.position + Vector3.up * 0.6f, true);
+                if (avatarNow != null)
+                {
+                    Vector3 joint = shoulder != null ? shoulder.position : avatarNow.position + Vector3.up * 0.6f;
+                    yield return CloseShot(t, "sailor-shoulder-pointing", avatarNow, joint, true);
+                    // Straight from the arm's side: the joint itself with the arm raised, in profile.
+                    float side = Vector3.SignedAngle(Front(avatarNow), joint - avatarNow.position, Vector3.up) >= 0f ? 90f : -90f;
+                    yield return CloseShot(t, "sailor-shoulder-raised", avatarNow, joint, false, side);
+                }
                 FixScenarios.Signal(t, "joiner-saw-holding");
             }
         }
@@ -1322,8 +1345,8 @@ namespace Shipfaced.Game
         // chestCameraFramesEveryHat: at ChestFov, every point at least FrameEdge of the screen's height inside its edges.
         const float CrewNearSwatch = 0.2f, CrewFarFromMagenta = 0.3f, SmallestCrewGap = 0.08f, KeptMoves = 0.03f;
         const float ChestFov = 50f, FrameEdge = 0.02f;
-        // The creature stood in the room for its pictures (Task 6 makes it the new model).
-        const string DisplayCreatureModel = "scuttler";
+        // The creature stood in the room for its pictures: the deck creature's model, in its own paint.
+        const string DisplayCreatureModel = Scuttler.Model;
         const float DisplayCreatureIntoRoomM = 1.5f, DisplayCreatureShotM = 1.2f;
 
         // With the chest open, this window's own sailor: modelled unless grey box; the eight colours read at ProbeCrew under a
@@ -1567,12 +1590,13 @@ namespace Shipfaced.Game
         // creature-front, creature-side and creature-back from DisplayCreatureShotM away. Nothing with -greybox.
         IEnumerator DisplayCreature(AutoTest t)
         {
+            if (ArtLibrary.Greybox) yield break;
             var rig = player.Rig;
             var holder = new GameObject("DisplayCreature").transform;
             Vector3 floor = TavernBuilder.Spot(0) + Vector3.back * DisplayCreatureIntoRoomM;
             floor.y = TavernBuilder.Origin.y;
             holder.SetPositionAndRotation(floor + Vector3.up * (Scuttler.Height * 0.5f), Quaternion.identity);
-            ArtLibrary.Attach(DisplayCreatureModel, holder);
+            ArtLibrary.Attach(DisplayCreatureModel, holder, ownMaterials: true);
             bool was = rig.enabled;
             rig.enabled = false;
             foreach (var (name, dir) in new[] { ("creature-front", holder.forward), ("creature-side", holder.right), ("creature-back", -holder.forward) })
