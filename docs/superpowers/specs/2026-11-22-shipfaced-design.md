@@ -10,13 +10,13 @@ Labels used below: **[Joel]** = from your pitch. **[Call]** = my decision, yours
 ## 1. The game in one breath
 
 You and up to five friends are a boat delivery crew. Every job is someone else's boat that has to get
-from port A to port B. The boat is infested with Scuttlers, small stowaways whose only joy is punching
+from port A to port B. The boat is infested with Nibblers, small stowaways whose only joy is punching
 holes in hulls. You patch, plug, bail, steer, fish and haul loot while the sea throws pirates, storms
 and eventually a kraken at you. At port the buyer inspects the hull and docks your pay for every hole
 and every strip of duct tape. You spend what is left, vote on the next boat, and go again until the
 crew dies or goes broke.
 
-The clip, in ten seconds: a friend grabs a screaming Scuttler and jams it into the hole it just made.
+The clip, in ten seconds: a friend grabs a screaming Nibbler and jams it into the hole it just made.
 
 ## 2. Intent
 
@@ -65,7 +65,7 @@ Jan 2025 to Sep 2026: 57% got under 50 reviews, 8.7% reached 1,000
 Plan for a cheap, fast build with hard go/no-go gates, not a masterpiece budget.
 
 **Three things separate this from the six competitors** [Call]:
-1. Scuttlers are physical toys, not a hazard timer. You grab them, throw them overboard, trap them in
+1. Nibblers are physical toys, not a hazard timer. You grab them, throw them overboard, trap them in
    barrels, or use them as plugs.
 2. Anything is a plug. Any grabbable object of roughly the right size can be jammed into a hole.
 3. The damage deposit. You are delivering someone else's boat, so every repair choice is a money choice.
@@ -73,7 +73,7 @@ Plan for a cheap, fast build with hard go/no-go gates, not a masterpiece budget.
 **Design lessons adopted**
 - No player traitor. Rare tried betrayal inside a Sea of Thieves crew and found it horrible
   ([Game Developer](https://www.gamedeveloper.com/design/how-emotional-psychology-and-the-goonies-inspired-i-sea-of-thieves-i-)).
-  Scuttlers are NPCs. Poop Deck already owns the player-liability angle.
+  Nibblers are NPCs. Poop Deck already owns the player-liability angle.
 - Dead players stay in the fun. The top R.E.P.O. mods let dead players keep participating
   ([Thunderstore](https://thunderstore.io/c/repo/?ordering=most-downloaded)).
 - No leader. PlateUp avoids any one player driving the menus
@@ -148,7 +148,7 @@ piece of fiction, not the headline.
 
 | Fix | Speed | Holds | Notes |
 |---|---|---|---|
-| Jam anything in it | instant | until knocked loose | fish, boots, loot, a Scuttler (20 s, then it pops out angry), a crewmate |
+| Jam anything in it | instant | until knocked loose | fish, boots, loot, a Nibbler (20 s, then it pops out angry), a crewmate |
 | Duct tape | 2 s | peels after ~90 s or one hit | cheap, one hand |
 | Sealant paste | 4 s | until hit twice | messy, sticks props and players to the hull |
 | Bung and mallet | 5 s | until hit twice | small holes only |
@@ -172,7 +172,7 @@ where things are on the boat.
 | 2 | Fishing trawler | 1 + hold | 2 to 4 | engine, hold, fishing gear |
 | 3 | Tugboat | 2 | 3 to 5 | separate compartments, pump |
 | 4 | Merchant brig | 3 | 4 to 6 | sails, cannons, cargo that shifts |
-| 5 | Party galleon | 3 + cabins | 5 to 6 | everything, plus many places for Scuttlers to hide |
+| 5 | Party galleon | 3 + cabins | 5 to 6 | everything, plus many places for Nibblers to hide |
 
 Early Access launches with these five. Setting is deliberately timeless cartoon nautical: duct tape
 and peg legs coexist.
@@ -184,9 +184,9 @@ Every threat has an audio tell before it acts.
 
 | Threat | Does | Counter |
 |---|---|---|
-| **Scuttler** (every voyage) | hides in crates, punches holes, giggles | grab, throw overboard (swims back in ~30 s), barrel it, jam it in a hole |
-| Driller Scuttler | makes large holes | needs two players to lift |
-| Thief Scuttler | grabs loot and runs for the rail | tackle it |
+| **Nibbler** (every voyage) | hides in crates, punches holes, giggles | grab, throw overboard (swims back in ~30 s), barrel it, jam it in a hole |
+| Driller Nibbler | makes large holes | needs two players to lift |
+| Thief Nibbler | grabs loot and runs for the rail | tackle it |
 | Storm | big tilt, loose things slide, lightning breaks fixtures | tie things down, hold on |
 | Reef and rocks | hull hits from outside | steer, lookout |
 | Sharks | punish going overboard | life ring, rope ladder |
@@ -199,11 +199,11 @@ Later, as updates: ghost ship, whirlpool, fog banks, mines, an NPC rival deliver
 
 - **Loot** is physical and has to be carried. Flotsam (grappling hook), fish (rod off the side), birds
   (net; they fly off if dropped), treasure (rare wreck sites that tempt a detour). It slides overboard
-  in storms and Thief Scuttlers want it.
+  in storms and Thief Nibblers want it.
 - **Money is one shared crew purse.** [Call, matches Lethal Company and R.E.P.O.]
 - **Shop** sells consumables (tape, planks, paste, bungs), tools (mallet, bucket, hand pump, rod, net,
   hook, harpoon, life ring, flare, lantern), crew upgrades (grip, stamina, swim, lungs) and boat kit
-  for the next voyage only (bilge pump, hull bracing, Scuttler traps). Gear lives in a sea chest that
+  for the next voyage only (bilge pump, hull bracing, Nibbler traps). Gear lives in a sea chest that
   moves from boat to boat. About 25 items at launch.
 - **Cosmetics [Joel]** come only from crates found at sea and carried to the dock. Hats, eyepatches,
   peg legs, hooks, uniforms, beards, shoulder birds. Four rarities. 60+ at launch. Never sold.
@@ -305,7 +305,7 @@ kinematic. Spike M0(a) decides it. The fallback is a rotating hull with everythi
 ship-local space.
 
 ### 9.3 Authority
-- Host owns holes, water levels, Scuttlers, threats, money and results.
+- Host owns holes, water levels, Nibblers, threats, money and results.
 - Each client owns its own movement, sanity-checked by the host.
 - Props are host-simulated. Ownership passes to whoever grabs one so carrying feels immediate.
   R.E.P.O. keeps everything on the host and players feel the lag.
@@ -323,8 +323,8 @@ ship-local space.
   making anything.
 
 ### 9.5 Art and audio
-Chunky low-poly, flat colors, googly eyes, bean-shaped sailors with floppy arms. Scuttlers are the
-mascot and need the most love. Audio carries the comedy: every threat has a tell, Scuttlers giggle
+Chunky low-poly, flat colors, googly eyes, bean-shaped sailors with floppy arms. Nibblers are the
+mascot and need the most love. Audio carries the comedy: every threat has a tell, Nibblers giggle
 and scream, and the hull groans as it fills.
 
 ## 10. Approaches considered
@@ -344,7 +344,7 @@ Test counts do not pass a gate.
 | # | Milestone | Target | Passes when |
 |---|---|---|---|
 | M0 | Two spikes. (a) Static ship: deck rocking with slosh force, horizon lock at 0 and 100, a prop and a player going overboard and coming back, a skiff alongside, draft and list from flooding. (b) Two Steam clients grabbing one prop over relay. | Dec 13, 2026 | The deck feels like a boat to you at both camera settings, the overboard handoff does not look broken, and carrying feels fine at real-world ping. |
-| M1 | Dinghy greybox: holes, all five fixes, bucket, flooding, sinking, one Scuttler, payout screen | Jan 17, 2027 | Four people play 30 minutes, laugh without prompting, and ask for another run. |
+| M1 | Dinghy greybox: holes, all five fixes, bucket, flooding, sinking, one Nibbler, payout screen | Jan 17, 2027 | Four people play 30 minutes, laugh without prompting, and ask for another run. |
 | M2 | The loop: port, shop, harbor fee, job board vote, three boats, loot, seagull, saves | Feb 28, 2027 | A crew plays a full 60 minute run and argues about the vote. Steam page goes live. |
 | M3 | Threats and cosmetics: storm, reef, sharks, pirates, kraken, crates, 30 cosmetics, comfort options | Apr 18, 2027 | Fresh testers, nobody quits from motion sickness. Register for Next Fest by Apr 25. |
 | M4 | Demo: tiers 1 to 2, polish, clip-friendly moments | May 31, 2027 | Demo submitted. Next Fest runs June 14 to 21, 2027. |
@@ -363,7 +363,7 @@ Steam page about five months before launch; in this genre a long wishlist campai
 outcomes, a demo that produces clips does. Friends-only lobbies at launch.
 
 ## 12. Left to the builder
-Exact tuning values, hole site counts per boat, Scuttler AI details, UI layout, wave parameters,
+Exact tuning values, hole site counts per boat, Nibbler AI details, UI layout, wave parameters,
 which Steam transport wrapper, folder structure inside the Unity project, shop prices.
 
 ## 12a. M0 spike results (2026-11-23)

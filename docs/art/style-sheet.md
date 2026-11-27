@@ -38,7 +38,7 @@ Warm, worn and a little dark; a cartoon pirate world. Low-poly, never boxy. Stil
 | Surface | Painted base-colour textures are allowed on props and the room. One colour texture per material, drawn rough (roughness 0.9) and non-metallic. No normal maps, no metal or gloss maps. Crevice darkening and per-plank tint live in vertex colours, multiplied with the texture. |
 | Colour | Dark warm timber, stained and scuffed. Colour comes from the things in the room: bottles, cloth, brass, the crew. |
 | Characters, hats, the knife handle | Unchanged in method: they stay on the palette (`tools/blender/sf_kit/palette.py`), so a player's colour is still a UV swap from `crew_0` (palette index 34) to `crew_0 + colour` (`Game/PaletteSwap.cs`). The palette is append-only. Their shapes change in a later piece of work. |
-| Learned colours | Unchanged: tape silver, paste cream, bung red, bucket green, Scuttler purple, crate tan. A textured prop keeps its learned colour as its main colour. |
+| Learned colours | Unchanged: tape silver, paste cream, bung red, bucket green, Nibbler purple, crate tan. A textured prop keeps its learned colour as its main colour. |
 | Light at sea | Unchanged: warm sun, cool sky, soft shadows, gentle tonemapping. Fill at sea: sky (0.60, 0.72, 0.90), equator (0.52, 0.58, 0.62), ground (0.34, 0.31, 0.28). |
 | Light in the tavern | A tavern at night, lit by its lanterns, with shadows. Fill (`SceneLook.Ambient(true)`, trilight): sky (0.48, 0.33, 0.21), equator (0.39, 0.27, 0.18), ground (0.21, 0.15, 0.105). Eight lanterns (`TavernBuilder`, art look): point lights, colour (1, 0.8, 0.6), intensity 7.5, range 8 m, all eight casting soft shadows (URP fits them at 256 px a cube face, so the shadows are soft and blurry). Environment reflections are off ashore in the art look (`reflectionIntensity` 0, back to 1 at sea). The lantern glass is drawn unlit so it glows. No candles yet. The renderer is URP Forward+, so every lantern lights the room shell. |
 | Lights in grey box | With `-greybox` the lanterns keep the light the room had before art direction B: colour (1, 0.87, 0.68), intensity 1.6, range 7 m, no shadows (`TavernBuilder` `GreyLamp*`); the count and positions are the same eight. Grey box keeps the M1 flat ambient (0.45, 0.50, 0.58) ashore and at sea. The first Stage A build used the art numbers in grey box too, which made the untoned grey-box room saturated orange with a near-clipped floor; the final review caught it. `tavern-room`'s `greyboxRoomIsReadable` reads the grey-box floor and far wall. |
@@ -82,7 +82,7 @@ Models from before direction B, still on the palette and their old budgets until
 |---|---|---|
 | Small prop | 100 to 600 | bucket 168 |
 | Crate | 900 | 516 |
-| Scuttler | 1,500 | variant a 1,244 |
+| Nibbler | 1,500 | variant a 1,244 |
 | Cloud | 1,200 | 544 to 562 |
 | Sailor | 2,000 | variant a 1,892 |
 | Hat | 300 | bandana 264, tricorn 208, cap 296, pot 216, bucket 300 |
@@ -128,7 +128,7 @@ took in thirteen props this way, all at "review" and none registered; what the f
   in a fresh Blender (selftest cases `tex_repeatable` and `intake_repeatable`). The media library ties a model's
   approval to its GLB's hash, so a model whose bytes drift loses Joel's approval. Four older palette models
   (`scuttler`, `sailor`, `hat_bandana`, `hat_cap`) still drift on every build; that is known and not fixed.
-- **Character parts and sockets are unchanged.** The Scuttler's parts are `Body`, `EyeL`, `EyeR`, `PupilL`, `PupilR`,
+- **Character parts and sockets are unchanged.** The Nibbler's parts are `Body`, `EyeL`, `EyeR`, `PupilL`, `PupilR`,
   `Jaw`, `ArmL`, `ArmR`. The sailor adds `ForearmL`, `ForearmR`, `FootL`, `FootR` and two empties, `HatSocket` and
   `HandR`. `L` parts are on the character's own right. `HatSocket` is where a hat's underside goes, about 0.18 m below
   the crown; every hat encloses `hats.ROOM` (radius 0.19 m, height 0.22 m).

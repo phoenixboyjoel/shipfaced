@@ -34,7 +34,7 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
 
 ## This project
 
-- One-liner: Co-op friendslop boat delivery: patch, plug and bail while Scuttlers punch holes in the hull. Design: docs/superpowers/specs/2026-11-22-shipfaced-design.md
+- One-liner: Co-op friendslop boat delivery: patch, plug and bail while Nibblers punch holes in the hull. Design: docs/superpowers/specs/2026-11-22-shipfaced-design.md
 - Stage: M1 dinghy greybox is built (Unity project in `game/`, branch `m1/dinghy-greybox`) and is NOT passed: it passes only on
   the human playtest in `docs/playtests/m1-protocol.md`. M0 spikes are in `prototypes/` (throwaway). Kill criteria are in design
   section 11. The vault note above does not exist yet; a proposed one is at

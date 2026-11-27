@@ -34,7 +34,7 @@ library requires for AI-generated assets, and until then its sidecar says "revie
 | B0 | Rails | `tools/blender/sf_kit`, `tools/art.ps1`, validators, render sheets | Slice | Done; the validator does not check pivots or facing |
 | B1 | Palette, shared textures and style sheet | `sf_palette.png`, `tools/blender/textures/`, `docs/art/style-sheet.md` | Slice; v1 in direction B | Style sheet v1 written 2026-11-26; its calls await Joel |
 | B2 | Hard-surface props | crate, bucket; then plank, tape roll, paste tub, bung | Slice, then after the playtest | Crate and bucket done |
-| B3 | Rigid-part creature | the Scuttler | Slice | Done: Joel picked variant a, the bean |
+| B3 | Rigid-part creature | the Nibbler | Slice | Done: Joel picked variant a, the bean |
 | B4 | Rigid-part sailor | bean body, head, eyes, jaw, floppy two-part arms, hands, cosmetic sockets | Tavern stage 1 | Built (`tools/blender/assets/sailor.py`): three variants, a in the game, awaiting Joel's pick and approval; one socket so far (`HatSocket`) plus `HandR` |
 | B5 | Hole and fix kit | splintered hole, crack, tape cross, paste splat, bung in place, plank patch | After the playtest | Not started |
 | B6 | Dinghy hull | pram-style hull round the existing collision box, painted line, ladder | After the playtest | Not started |

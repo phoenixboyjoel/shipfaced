@@ -43,7 +43,7 @@ a leaking boat already at sea. That is the name of the game.
 - One absent or stubborn player can stop the crew from ever leaving.
 - The drunk effect makes anyone feel sick and they cannot turn it down.
 - The rules of the voyage change: anything a player can do at sea, anything the hull, the props or the
-  Scuttlers do, or what any existing scenario check means. (Two things at sea do change and are meant to:
+  Nibblers do, or what any existing scenario check means. (Two things at sea do change and are meant to:
   other players are drawn as sailors instead of capsules, and the voyage starts by coming to, not by
   the host's key.)
 
@@ -79,7 +79,7 @@ everything that acts on players.
   player except the reset that puts them at the spawn. A request's sender comes from the session, never
   from the message.
 - **Props** are rigid bodies registered with `PropSync` by integer id (the dinghy's loose props are 0 to
-  13 in a fixed order; Scuttlers are 10000 and up). The host simulates every free prop, sends every one
+  13 in a fixed order; Nibblers are 10000 and up). The host simulates every free prop, sends every one
   30 times a second, and pushes every one with the sea's slosh. A prop in the sea floats and can be
   hooked. Only used-up tools are removed, rebuilt on reset, and caught up for a joiner. Other players
   have no colliders on any machine.
@@ -141,7 +141,7 @@ One continuous place: drink at the bar, walk down the pier, climb aboard, cast o
 - **Coming to**: at the board's zero the host closes joins, releases anything anyone is holding, puts the
   tavern's props away, tells every window to fade and move its player to a spot on the dinghy, and only
   then casts off (the existing `HostCastOff`, with its host-must-be-ready check replaced by the board).
-  The clock and the Scuttlers start when the black lifts, not during it. Each player gets their own spot
+  The clock and the Nibblers start when the black lifts, not during it. Each player gets their own spot
   aboard, spread round `Dinghy.Spawn`.
 - **Back in the tavern**: the payout stays up until the host presses its key, or 15 seconds after it
   appears, whichever is first. **[Call]** Then the existing reset runs (fresh hull, props, crew) and
@@ -215,7 +215,7 @@ one of two.
 **[Joel]** Drink, throw and smash; the wobble is a joke, not a handicap.
 
 - Loose things: 12 bottles, 6 mugs, 4 stools. They are back in place, whole, every time the crew
-  returns. They have their own block of prop ids, apart from the dinghy's and the Scuttlers', so adding a
+  returns. They have their own block of prop ids, apart from the dinghy's and the Nibblers', so adding a
   dinghy prop later never renumbers them. They cannot float or be hooked.
 - **Smash**: only a bottle that was thrown (right click) can smash, for 3 seconds after the throw, and
   only on hitting something at 4 m/s or more. A bottle that is dropped, set down, carried into something
@@ -244,7 +244,7 @@ one of two.
 
 - **The sailor** replaces the blue capsule that other players see, in the tavern, at sea and on the test
   deck. Bean-shaped body, big googly eyes, a jaw, floppy two-part arms, hands, feet (main design 9.5).
-  Rigid parts moved by code, like the Scuttler: it bobs as it walks, and the arms swing loosely.
+  Rigid parts moved by code, like the Nibbler: it bobs as it walks, and the arms swing loosely.
   - Floppiness is worked out on each machine separately (main design line 312).
   - It fits the player's existing collision capsule (1.7 m tall, 0.3 m radius). The capsule is the body
     the rules use; the model is only drawn. `PlayerSync.AvatarOf` keeps returning the same point.
@@ -298,7 +298,7 @@ player's colour.
 ### 6.10 Sound (stage 2)
 
 There are no sound files in the project and nothing may be bought. Whack, smash, swig, hiccup, knife and
-countdown sounds are generated in code, as the Scuttler's giggle is. They are placeholders.
+countdown sounds are generated in code, as the Nibbler's giggle is. They are placeholders.
 
 ### 6.11 Things two builders must do the same way
 
