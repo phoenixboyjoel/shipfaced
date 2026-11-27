@@ -35,3 +35,6 @@ Six tileable 1024 px base-colour textures used by every scripted model with `"lo
 Not confirmed. These ship in the game on every textured scripted model.
 `TODO(joel):` read the Higgsfield terms before any model that uses them is approved to ship. If the terms are
 wrong for this, replace the files (same names) and rebuild: `pwsh tools/art.ps1 build`.
+`register_art.py` enforces this: until `tools/blender/intake_licences.json` has a `higgsfield` entry from Joel that
+passes the same check as a taken-in model's service, a model wearing these textures is held at review with no sidecar
+written, and `approve` refuses it.

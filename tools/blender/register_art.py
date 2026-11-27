@@ -17,6 +17,13 @@ approved the model as it is now (the .glb's hash, the date, his note) in tools/b
 recorded hash matches its current .glb is filed as "released", and any later change to the .glb puts it back to
 "review" until he approves it again. An approval is a statement by Joel: an agent runs --approve only for a model
 Joel has named as approved, in his own words, and never on its own judgment.
+
+A scripted model with "look": "textured" (its .glb embeds images) wears the shared painted textures, which were
+generated with Higgsfield (tools/blender/textures/README.md). The in-house licence facts below do not cover them, and
+the library's licence block has no honest way to say "not known" (origin "unknown" still needs a source URL and an
+evidence file, and the yes/no facts have no third value). So until intake_licences.json has a "higgsfield" entry that
+passes the same gate as a taken-in model's service, such a model is held at status review: no sidecar is written for
+it, --approve for it is refused, and the run prints what is missing.
 """
 
 import argparse
@@ -90,10 +97,10 @@ ABOUT = {
                        summary="Starter hat for Shipfaced's sailor: a tin bucket worn upside down, with a crew-colour band and its wire handle up.",
                        tags=["model", "prop", "stylized-low-poly", "lowpoly", "hat", "cosmetic", "shipfaced"]),
     "tavern_shell": dict(name="Shipfaced Tavern: Room Shell", subkind="architecture", pivot="base-center", script="tavern.py",
-                         summary="Shipfaced's tavern room, 9 x 7 x 3.2 m inside: honey plank floor, tan and cream boarded walls, dark beams, a ledged door and two glowing windows.",
+                         summary="Shipfaced's tavern room, 14 x 10 x 3.6 m inside: dark plank floor, timber-framed plaster walls over a boarded dado, a door and two windows on one long wall, four beams on knee braces.",
                          tags=["model", "architecture", "stylized-low-poly", "lowpoly", "tavern", "interior", "room", "shipfaced"]),
     "tavern_counter": dict(name="Shipfaced Tavern: Bar Counter", subkind="prop", pivot="base-center", script="tavern.py",
-                           summary="Shipfaced's tavern bar: a 3.2 m boarded counter with a dark top and foot rail, and behind it two wall shelves of fixed coloured bottles.",
+                           summary="Shipfaced's tavern bar: a 4.6 m counter of upright planks between dark posts under a thick dark top, with iron bands, and behind it against the wall a boarded shelf unit of three empty shelves.",
                            tags=["model", "prop", "stylized-low-poly", "lowpoly", "tavern", "furniture", "bar", "shipfaced"]),
     "tavern_table": dict(name="Shipfaced Tavern: Round Table", subkind="prop", pivot="center", script="tavern.py",
                          summary="Round 1 m tavern table for Shipfaced: thick top, darker apron, a single post on crossed feet.",
@@ -146,10 +153,16 @@ GIVEN = ("spdx", "source_url", "order_ref", "seat_bound", "commercial_use", "mod
 GIVEN_RECORD = ("given_by", "given_on", "words")
 # ... and these come from the model's spec (made_with), copied into models.json by `art.ps1 intake`.
 MADE_WITH = ("service", "account", "model", "job", "picture", "prompt", "date")
-# The shared painted textures every textured scripted model wears (tools/blender/textures/README.md).
+# The shared painted textures every textured scripted model wears (tools/blender/textures/README.md): the service
+# whose licence facts (in intake_licences.json, from Joel) cover them, and when they were made.
+TEXTURES_SERVICE = "higgsfield"
+TEXTURES_DATE = "2026-11-26"
 TEXTURES_MADE = ("its painted textures (tools/blender/textures/*.jpg) were generated with Higgsfield's image model "
-                 "gpt_image_2_6 on 2026-11-26 from Joel's Higgsfield account (prompts and job ids in "
-                 "tools/blender/textures/README.md); Higgsfield's terms have not been read")
+                 "gpt_image_2_6 on %s from Joel's Higgsfield account (prompts and job ids in "
+                 "tools/blender/textures/README.md)" % TEXTURES_DATE)
+# For a textured model, the yes/no facts are the stricter of the in-house block and the textures' service.
+ALL_MUST_ALLOW = ("commercial_use", "modification_allowed", "redistributable")
+ANY_RESTRICTS = ("seat_bound", "attribution_required", "nft_or_ai_training_restricted")
 
 
 def load_reviews(path):
@@ -160,15 +173,41 @@ def glb_path(repo, name):
     return os.path.join(repo, "game", "Assets", "Shipfaced", "Resources", "Models", name + ".glb")
 
 
-def approve(names, repo, by, note, reviews_path, today):
-    """Records the owner's approval of each named model as its .glb is right now."""
+def textured_scripted(built, glb):
+    """A scripted model ("look": "textured" in its spec) that wears the shared generated textures: its .glb embeds
+    images and it was not taken in."""
+    return built.get("origin") != "external" and os.path.isfile(glb) and glb_has_images(glb)
+
+
+def textures_problems(licences, media, licences_path=LICENCES):
+    """What a textured scripted model still lacks before it can be filed or approved: Joel's licence facts for the
+    service that made the shared textures, passing the same gate as a taken-in model's. Empty when they pass."""
+    facts = licences.get(TEXTURES_SERVICE)
+    if facts is None:
+        return ["no licence facts for service %r in %s; its painted textures (tools/blender/textures/) were generated "
+                "there and their licence is not confirmed. Joel gives them: %s, and who gave them (%s)"
+                % (TEXTURES_SERVICE, licences_path.replace("\\", "/"), ", ".join(GIVEN), ", ".join(GIVEN_RECORD))]
+    return ["licence facts for service %r: %s" % (TEXTURES_SERVICE, p) for p in licence_fact_problems(facts, media)]
+
+
+def approve(names, repo, by, note, reviews_path, today, manifest=None, licences=None, media=None,
+            licences_path=LICENCES):
+    """Records the owner's approval of each named model as its .glb is right now. Refuses (recording nothing) a
+    textured scripted model while its textures' licence facts are missing or fail the gate."""
     reviews = load_reviews(reviews_path)
+    manifest, licences = manifest or {}, licences or {}
     for name in names:
         if name not in ABOUT:
             raise SystemExit("no model named %r (have: %s)" % (name, ", ".join(sorted(ABOUT))))
         glb = glb_path(repo, name)
         if not os.path.isfile(glb):
             raise SystemExit("missing %s: run `pwsh tools/art.ps1 build` first" % glb)
+        if textured_scripted(manifest.get(name, {}), glb):
+            missing = textures_problems(licences, media or "", licences_path)
+            if missing:
+                raise SystemExit("SF_APPROVE %s REFUSED, nothing recorded: it wears the shared generated textures, and "
+                                 "a textured model is approved only once their licence is given; missing:\n  - %s"
+                                 % (name, "\n  - ".join(missing)))
         reviews[name] = {"by": by, "on": today, "glb": b3(glb), "note": note}
         print("SF_APPROVE %s by %s on %s" % (name, by, today))
     with open(reviews_path, "w", encoding="utf-8", newline="\n") as f:
@@ -185,7 +224,7 @@ def sidecar_for(name, built, repo, media, today, reviews, licences=None):
     for needed in (blend, glb):
         if not os.path.isfile(needed):
             raise SystemExit("missing %s: run `pwsh tools/art.ps1 build` first" % needed)
-    path = os.path.join(media, "source", *folder.split("/"), "shipfaced_%s.asset.json" % name)
+    path =os.path.join(media, "source", *folder.split("/"), "shipfaced_%s.asset.json" % name)
     old = json.load(open(path, encoding="utf-8")) if os.path.isfile(path) else None
 
     source_hash, glb_hash = b3(blend), b3(glb)
@@ -203,6 +242,8 @@ def sidecar_for(name, built, repo, media, today, reviews, licences=None):
     textured = external or glb_has_images(glb)
     if external:
         license_block = external_licence(name, built, licences)
+    elif textured:
+        license_block = textured_licence(about, built, licences)
     else:
         script = "tools/blender/assets/" + about["script"]
         license_block = dict(LICENSE)
@@ -210,12 +251,6 @@ def sidecar_for(name, built, repo, media, today, reviews, licences=None):
             "Generated in-house for Shipfaced by a deterministic Blender Python script (%s in the shipfaced repo, on the "
             "shared kit tools/blender/sf_kit); no external asset, reference image or generative mesh model was used. "
             "Licence id chosen by the owner, Joel Z, on 2026-11-24." % script)
-        if textured:
-            license_block["origin_detail"] = (
-                "Generated in-house for Shipfaced by a deterministic Blender Python script (%s in the shipfaced repo, on "
-                "the shared kit tools/blender/sf_kit); no external mesh or generative mesh model was used, but %s. "
-                "Licence id chosen by the owner, Joel Z, on 2026-11-24; it does not settle the textures' terms."
-                % (script, TEXTURES_MADE))
         license_block["ai_detail"] = (
             "The generator script was written by Claude Code (model claude-fable-5-2) on 2026-11-24 from the owner's brief "
             "(bright chunky low-poly in the family of How to Fish and R.E.P.O.; docs/art/style-sheet.md) and run in "
@@ -435,6 +470,38 @@ def external_licence(name, built, licences):
     return block
 
 
+def textured_licence(about, built, licences):
+    """The licence block of a textured scripted model, written only once Joel's facts for the textures' service pass
+    the gate (main checks textures_problems first): the mesh is the studio's own, the textures come under the service's
+    terms, so the id names both and each yes/no fact is the stricter of the two."""
+    facts = licences.get(TEXTURES_SERVICE)
+    if facts is None:
+        raise SystemExit("no %r licence facts: a textured model is not filed without them" % TEXTURES_SERVICE)
+    block = {k: facts[k] for k in GIVEN}
+    if facts["spdx"] != LICENSE["spdx"]:
+        block["spdx"] = "%s AND %s" % (LICENSE["spdx"], facts["spdx"])
+    for k in ALL_MUST_ALLOW:
+        block[k] = LICENSE[k] and facts[k]
+    for k in ANY_RESTRICTS:
+        block[k] = LICENSE[k] or facts[k]
+    block["origin"] = "ai-generated"
+    block["acquired"] = TEXTURES_DATE
+    block["ai_involvement"] = "generated"
+    script = "tools/blender/assets/" + about["script"]
+    block["origin_detail"] = (
+        "Generated in-house for Shipfaced by a deterministic Blender Python script (%s in the shipfaced repo, on the "
+        "shared kit tools/blender/sf_kit); no external mesh or generative mesh model was used, but %s. The mesh's "
+        "licence id was chosen by the owner, Joel Z, on 2026-11-24. Licence facts for the textures given by %s on %s: %s"
+        % (script, TEXTURES_MADE, facts["given_by"], facts["given_on"], facts["words"]))
+    block["ai_detail"] = (
+        "The generator script was first written by Claude Code (model claude-fable-5-2) on 2026-11-24 and rewritten by "
+        "Claude Code (Claude Opus 5.5) on 2026-11-26 under the art direction B design "
+        "(docs/superpowers/specs/2026-11-26-art-direction-b-design.md), to wear the kit's shared generated textures "
+        "(tools/blender/textures/, six in all), and run in %s. The build is seeded and repeatable; the script is the prompt."
+        % built["blender"])
+    return block
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", required=True)
@@ -454,11 +521,24 @@ def main():
     checker = jsonschema.validators.validator_for(schema)(schema, format_checker=jsonschema.FormatChecker())
     today = datetime.date.today().isoformat()
     if args.approve:
-        approve([n for n in args.approve.split(",") if n], args.repo, args.by, args.note, args.reviews, today)
+        approve([n for n in args.approve.split(",") if n], args.repo, args.by, args.note, args.reviews, today,
+                manifest, licences, args.media, args.licences)
     reviews = load_reviews(args.reviews)
 
     failed = 0
     for name in sorted(manifest):
+        built = manifest[name]
+        if textured_scripted(built, glb_path(args.repo, name)):
+            missing = textures_problems(licences, args.media, args.licences)
+            if missing:
+                failed += 1
+                print("SF_REGISTER %s HELD at status review, no sidecar written: it wears the shared generated textures "
+                      "and their licence is not confirmed; the library's licence block has no honest way to say "
+                      "\"not known\" (origin unknown needs a source URL and an evidence file, a yes/no fact has no third "
+                      "value), so it is not filed until it is given; missing:" % name)
+                for m in missing:
+                    print("SF_REGISTER %s   - %s" % (name, m))
+                continue
         if manifest[name].get("origin") == "external":
             missing = external_problems(name, manifest[name], licences, args.media, args.licences)
             if missing:

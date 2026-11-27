@@ -129,6 +129,8 @@ and the tiling check. `plaster.jpg` and `timber_light.jpg` were then toned down 
 folder (`python -I tone_textures.py <dir with the original two files> <out_dir>`; the originals are in git at commit
 49c6b2d). Never run it on the toned files: it would tone them twice. Their licence is not confirmed (Joel to read the
 Higgsfield terms). To replace a texture, keep the file name and rebuild every textured model.
+Until `tools/blender/intake_licences.json` has a `higgsfield` entry that passes the same gate as a taken-in model's
+service, `register` holds every textured scripted model at review and writes no sidecar for it, and `approve` refuses it.
 
 ### A room model must be closed from inside
 
