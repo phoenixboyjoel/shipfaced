@@ -159,35 +159,6 @@
     ],
     "blender": "5.2.0 LTS fbe6228777e7"
   },
-  "sailor": {
-    "library_id": "shipfaced.character.sailor",
-    "folder": "characters/shipfaced_sailor",
-    "blend": "shipfaced_sailor.blend",
-    "tris": 1892,
-    "verts": 984,
-    "bounds_m": [
-      0.7238,
-      1.695,
-      0.5201
-    ],
-    "parts": [
-      "ArmL",
-      "ArmR",
-      "Body",
-      "EyeL",
-      "EyeR",
-      "FootL",
-      "FootR",
-      "ForearmL",
-      "ForearmR",
-      "HandR",
-      "HatSocket",
-      "Jaw",
-      "PupilL",
-      "PupilR"
-    ],
-    "blender": "5.2.0 LTS fbe6228777e7"
-  },
   "sailor_b": {
     "library_id": "shipfaced.character.sailor.b",
     "folder": "characters/shipfaced_sailor",

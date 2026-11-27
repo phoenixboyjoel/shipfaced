@@ -30,7 +30,7 @@ import bpy  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
 
 from sf_kit import crew_tint, export, intake, palette, parts, render, shapes, textures, timber, validate  # noqa: E402
-from assets import hats, props, sailor, scuttler, sky, tavern  # noqa: E402
+from assets import hats, props, scuttler, sky, tavern  # noqa: E402
 
 # name -> (builder, spec, exported to the game, folder under Q:\PFS-Media\source that holds its .blend and sidecar)
 MODELS = {
@@ -40,14 +40,13 @@ MODELS = {
     "cloud_1": (sky.cloud(1), sky.CLOUD, True, "environments/sky/shipfaced_cloud"),
     "cloud_2": (sky.cloud(2), sky.CLOUD, True, "environments/sky/shipfaced_cloud"),
     "cloud_3": (sky.cloud(3), sky.CLOUD, True, "environments/sky/shipfaced_cloud"),
-    "sailor": (sailor.build, sailor.SPEC, True, "characters/shipfaced_sailor"),
 }
 for _hat in hats.ORDER:
     MODELS["hat_" + _hat] = (hats.BUILDERS[_hat], hats.SPECS.get(_hat, hats.SPEC), True, "props/shipfaced_hats")
 for _name, (_builder, _spec) in tavern.MODELS.items():
     MODELS[_name] = (_builder, _spec, True, "environments/tavern/shipfaced_tavern")
 # Render-only sheets, a row per variant, for the owner to pick from: sheet name -> the module with VARIANTS and SPEC.
-VARIANT_SHEETS = {"scuttler_variants": scuttler, "sailor_variants": sailor}
+VARIANT_SHEETS = {"scuttler_variants": scuttler}
 MANIFEST = os.path.join(HERE, "models.json")
 INTAKE_DIR = os.path.join(HERE, "intake")       # <name>.json specs for models made elsewhere (intake/README.md)
 
