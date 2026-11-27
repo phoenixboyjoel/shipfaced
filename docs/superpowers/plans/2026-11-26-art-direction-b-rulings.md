@@ -304,8 +304,10 @@ says so. The pictures are otherwise as the game drew them.
     assessed. The final review's fix wave added `greyboxRoomIsReadable`, `modelsFitTheirBodies` and `seaFrameMs` and
     made `shellShowsNoBackground` stricter (items 49 to 51, and the frame-time table).
 44. **The three lantern keys are measured with art only;** grey box reports them true. Since the final review's fix
-    wave, grey box's lantern light is read once by `greyboxRoomIsReadable` (item 51), not lantern by lantern. Cost if
-    wrong: a single grey-box lantern gone dark would not be caught.
+    wave, grey box's lantern light is read by `greyboxRoomIsReadable` (item 51): the floor under each of the eight
+    lanterns and the far wall, each against an upper bound (not blown out) and a lower bound of 0.15 (not black). Cost
+    if wrong: the lower bound was never shown failing, and grey box's flat ambient alone reads above it, so a single
+    grey-box lantern gone dark would not be caught.
 
 ## After the final review
 
@@ -341,8 +343,9 @@ new or changed key was shown failing under a deliberate break, except where the 
     0.04`; the brief said `BOARD_T` for every plane, which would put that face exactly on the 2 cm edge), and 0.095 m
     behind the shelf body (the shelf uprights run back to the wall; the brief named no counter allowance, and without
     it the key fails on today's correct models). Breaks: the room 0.1 m wider, the counter body 0.1 m longer, one
-    lantern moved 0.5 m along z: each fails. Cost if wrong: an allowance that is too generous hides a 2 cm drift on
-    that face.
+    lantern moved 0.5 m along z: each fails. Cost if wrong: each allowance is an exact expected offset, not slack, so a
+    wrong one makes the key fail on correct models; it does not hide drift. What the key leaves unchecked is the
+    inside of each model: the shelves' back board against the shelf body, the shelf-top heights, and the posts.
 50. **`shellShowsNoBackground` counts green-dominant pixels**, green above both red and blue by more than 0.05,
     instead of pixels within 0.1 of pure green, so a hairline seam blended by 4x MSAA still counts. The old palette
     chest (the only green thing in the room) is hidden for the read. Today's room reads at most 0.0000 green excess
@@ -533,8 +536,10 @@ pick a clear spot or check it is clear before placing the bung, and log where th
 
 ### After the final review's fix wave
 
-On the fix wave's last commit of code (the documents changed afterwards): EditMode tests **96 of 96**; `all` with art
-**34 of 34**; `all -Greybox` **34 of 34**. Art selftest **59 of 59** (the new case is `prune`); art validate **22 of 22**.
+On commit 8432568 (the fix wave's code before its last change): EditMode tests **96 of 96**; `all` with art
+**34 of 34**; `all -Greybox` **34 of 34**. One more code commit came after those runs, 9d4e584, which changed only
+the grey-box key in `tavern-room`; after it, only `tavern-room` was run again, with art and in grey box, and passed.
+The full run has not been repeated on the final commit. Art selftest **59 of 59** (the new case is `prune`); art validate **22 of 22**.
 Registration dry run: 18 filed, the shell and counter held at review (item 47). The art readings in `tavern-room`
 equal those of 05f27f2 exactly: the eight floor pairs as in Task 4, and the +x wall on 0.4646, off 0.1156. (Task 4's
 0.4765 / 0.1187 were taken before the plaster tint of commit 0c1d4f5; a build of 05f27f2 itself reads 0.4646 /
