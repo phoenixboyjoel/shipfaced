@@ -10,8 +10,9 @@ namespace Shipfaced.Game
     //   +z wall: the door (centred, it does not open), a night window either side of it; the eight spots just inside it
     //   -x wall: the bar counter with a bottle shelf behind it        -z wall: the notice board, left of centre (NoticeBoard)
     //   -x, -z corner (the bar's end of the room): the looks chest (LooksChest)
-    //   eight lanterns hang from the two inner beams, each with a point light that casts shadows; the middle of the floor is
-    //   left clear. It is night: the lanterns light the room over a warm fill (SceneLook).
+    //   eight lanterns hang from the two inner beams, each with a point light (with art, strong and casting shadows; in grey
+    //   box, the room's earlier soft light without shadows); the middle of the floor is left clear. It is night: the
+    //   lanterns light the room over a warm fill (SceneLook).
     // Every body is a primitive with its collider (none on the lanterns and windows); a Blender model hangs under it and the
     // primitive stops drawing. The floor, walls and ceiling bodies stand outside the interior planes. In grey box they are
     // the room, drawn and casting shadows so the sun does not reach inside. With the art look they only collide: the
@@ -26,14 +27,17 @@ namespace Shipfaced.Game
         const float Wall = 0.3f;                 // thickness of the floor, walls and ceiling bodies, outside the interior
         const float ShellPlank = 0.04f;          // tavern_shell's base is this far below the floor's top (tavern.py FLOOR_T)
         const float CounterModelBack = 0.45f;    // tavern_counter's origin is this far behind the counter (tavern.py COUNTER_Y)
-        // The lanterns light the room at night (the same in both looks). The first ShadowLanterns of the eight cast soft
-        // shadows, as many as hold 60 frames a second (the shadow switch itself is project-wide: Editor/BuildTools.cs).
-        // Tuned against concept B (docs/art/review/direction-b/concept-room-a-vs-b.jpg): strong enough that the floor under
-        // a lantern reads as warm mid-brown, reaching the walls 5 m off, a warm white rather than orange (the timber and
-        // plaster bring the orange).
+        // With art the lanterns light the room at night. The first ShadowLanterns of the eight cast soft shadows, as many as
+        // hold 60 frames a second (the shadow switch itself is project-wide: Editor/BuildTools.cs). Tuned against concept B
+        // (docs/art/review/direction-b/concept-room-a-vs-b.jpg): strong enough that the floor under a lantern reads as warm
+        // mid-brown, reaching the walls 5 m off, a warm white rather than orange (the timber and plaster bring the orange).
+        // These numbers are for the toned art look; in grey box (no tonemapping, flat fill) they clip the floor.
         const float LampRange = 8f, LampIntensity = 7.5f;
         static readonly Color LampColour = new Color(1f, 0.8f, 0.6f);
         public const int ShadowLanterns = 8;
+        // In grey box the lanterns keep the light the room had before art direction B (726f791), with no shadows.
+        const float GreyLampRange = 7f, GreyLampIntensity = 1.6f;
+        static readonly Color GreyLampColour = new Color(1f, 0.87f, 0.68f);
         // With art the sun is kept out by shadow-only boxes this far outside the interior planes, apart from the bodies that
         // collide: a lantern's shadow map then never holds a caster on the very surface it lights.
         const float SunBlockerGap = 0.25f;
@@ -153,11 +157,12 @@ namespace Shipfaced.Game
                 glow.transform.SetParent(lantern.transform, false);
                 glow.transform.position = lantern.transform.position + Vector3.down * 0.18f;
                 glow.type = LightType.Point;
-                glow.range = LampRange;
-                glow.intensity = LampIntensity;
-                glow.color = LampColour;
+                bool art = SceneLook.Art;
+                glow.range = art ? LampRange : GreyLampRange;
+                glow.intensity = art ? LampIntensity : GreyLampIntensity;
+                glow.color = art ? LampColour : GreyLampColour;
                 // Eight point lights are 48 shadow faces; URP scales their resolution down to fit the 2048 atlas.
-                glow.shadows = i < ShadowLanterns ? LightShadows.Soft : LightShadows.None;
+                glow.shadows = art && i < ShadowLanterns ? LightShadows.Soft : LightShadows.None;
             }
 
             root.gameObject.SetActive(false);

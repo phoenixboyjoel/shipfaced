@@ -574,6 +574,11 @@ namespace Shipfaced.Game
             yield return MedianFrameMs(o + new Vector3(0f, 0.05f, 4.0f), o + new Vector3(0f, 1.1f, -TavernBuilder.HalfDepth), ms => frameMs = ms);
             t.Report("tavernFrameMs", frameMs, 0f, FrameMsFloor);
 
+            // Grey box keeps its old lantern light, so the room reads (true with art, which has its own light keys).
+            bool readable = true;
+            if (!art) yield return GreyboxReadable(ok => readable = ok);
+            t.Report("greyboxRoomIsReadable", readable);
+
             // The lanterns light the room and cast shadows (art; with -greybox these report true).
             bool floorLit = true, wallsLit = true, propShadow = true;
             if (art) yield return LanternLight(root, (f, w, p) => { floorLit = f; wallsLit = w; propShadow = p; });
@@ -1506,6 +1511,46 @@ namespace Shipfaced.Game
             if (hud != null) hud.enabled = hudWas;
             yield return null;
             done(floor, walls, shadow);
+        }
+
+        // greyboxRoomIsReadable: from the door pose (the shellShowsNoBackground "door" pose, room frame), the HUD off and every
+        // lantern lit, the floor 2 m ahead and the far wall at 1.5 m height (beside the notice board) each read with their
+        // brightest channel strictly between GreyDarkest and GreyBrightest: neither near-black nor near-clipped.
+        static readonly Vector3 GreyDoorAt = new Vector3(0f, 1.65f, 4.0f), GreyDoorLook = new Vector3(0f, 1.1f, -TavernBuilder.HalfDepth);
+        static readonly Vector3 GreyFloorPoint = new Vector3(0f, 0f, 2.0f), GreyWallPoint = new Vector3(0.6f, 1.5f, -TavernBuilder.HalfDepth);
+        const float GreyDarkest = 0.15f, GreyBrightest = 0.85f;
+
+        IEnumerator GreyboxReadable(Action<bool> done)
+        {
+            var rig = player.Rig;
+            var hud = UnityEngine.Object.FindFirstObjectByType<VoyageHud>();
+            bool hudWas = hud != null && hud.enabled;
+            player.TeleportToDeck(TavernBuilder.Spot(0));
+            yield return new WaitForSeconds(0.3f);
+            if (hud != null) hud.enabled = false;
+            rig.enabled = false;
+            Vector3 posWas = rig.transform.position;
+            Quaternion rotWas = rig.transform.rotation;
+            Vector3 o = TavernBuilder.Origin;
+            PixelProbe probe = null;
+            yield return ReadFrom(o + GreyDoorAt, o + GreyDoorLook, new[] { o + GreyFloorPoint, o + GreyWallPoint }, p => probe = p);
+            rig.transform.SetPositionAndRotation(posWas, rotWas);
+            rig.enabled = true;
+            if (hud != null) hud.enabled = hudWas;
+            bool ok = probe.AllOnScreen;
+            var line = new System.Text.StringBuilder("tavern-room: grey box from the door:");
+            string[] names = { "floor 2 m ahead", "wall at 1.5 m" };
+            for (int i = 0; i < 2; i++)
+            {
+                Color c = probe.Colours[i];
+                float top = Mathf.Max(c.r, Mathf.Max(c.g, c.b));
+                line.Append(' ').Append(names[i]).Append(' ').Append(F4(c.r)).Append('/').Append(F4(c.g)).Append('/').Append(F4(c.b))
+                    .Append(" (brightest ").Append(F4(top)).Append(", on screen ").Append(probe.OnScreen[i]).Append(");");
+                ok &= top > GreyDarkest && top < GreyBrightest;
+            }
+            Debug.Log(line.ToString());
+            yield return null;
+            done(ok);
         }
 
         static int LanternCount => TavernBuilder.LanternCount;
