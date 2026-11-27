@@ -531,9 +531,9 @@ Thirteen props out: 24,042 triangles, one of each. None was graded "needs a new 
     end, was a 0.9 m wide pocket of floor between the wall and the counter's back. The end barrels closed each one, so
     a player who stepped off the back of the counter there (from a stool to the counter, then off) dropped into a
     0.9 x 0.63 m pit. The counter (1.1 m) is above the 0.97 m jump, so the only way out was onto the 0.9 m barrel top.
-    A new key, `noFloorIsWalledIn` in `tavern-room`, looks for this: points 0.1 m apart over the floor; a point is
-    standable when a capsule the player's size, read from its own collider, fits there; every standable point must
-    be reachable from spot 0. On the layout as handed over it failed in both looks and found three regions: the two
+    A new key, `noFloorIsWalledIn` in `tavern-room`, was written for this. As first written it took points 0.1 m
+    apart over the floor and one capsule, the controller's bare radius (0.3 m) and height, for both questions: a point
+    was standable when that capsule fitted there, and every standable point had to be reachable from spot 0. On the layout as handed over it failed in both looks and found three regions: the two
     pits (2 points each, about (-6.55, 0, -2.0) and (-6.55, 0, 2.0)) and one the review had not named, 222 points
     about (-5.50, 0, 3.79). That third one is the floor between the corner barrels and the round table. The counter
     stool at z 1.95 stood 0.58 m (corner to corner) from the table's collider, so the only walking way in or out was
@@ -544,11 +544,34 @@ Thirteen props out: 24,042 triangles, one of each. None was graded "needs a new 
       barrel a 0.3 m hop. The shelf starts 0.9 m up, above the crate. The end barrels did not move.
     - the round table, its four stools and the three things on it moved 0.4 m toward the room's middle (table at
       x -3.6, under the window). The gap from the counter stool to the table is now 0.85 m.
-    After the change the key finds every standable point reachable in both looks (10,803 of 10,803).
+    After the change that key found every standable point reachable in both looks (10,803 of 10,803).
     Cost if wrong: two crates and a table 0.4 m further out are a look you may not want; any other layout must keep
-    the key true. The key samples every 0.1 m, so it cannot see a slot narrower than that: the two pits were found
-    only because each had a 3 cm strip a capsule fits on, and the grid's points at z +-2.0 sat exactly on its edge. A pit a little narrower
-    could be missed.
+    the key true. That key did not find every such pit. It found the three regions on that layout because grid
+    points happened to land in them: each pit's patch a capsule fits on was only centimetres wide, and the grid's
+    points at z +-2.0 sat on its edge. The same pit moved 5 cm (the shelf's end at 1.75, the end barrel at 2.69, no
+    crate) passed it, and so did a patch closed but for a 0.68 m gap (both run, characters plan task 4b).
+    **Measured** (2026-11-27, task 4b round 2): the real player (its CharacterController, radius 0.30, skinWidth 0.08,
+    and the game's own movement and gravity, driven by the scenario's scripted input) between temporary boxes on clear
+    floor in `tavern-room`, widths bisected in 0.02 m steps. It walked through a 0.62 m gap between two 2 m boxes and
+    not a 0.60 m one, approaching centred and 0.1 m off centre alike. Placed just above two 1.2 m boxes with no input,
+    it fell into a 0.62 m slot and stayed perched on the edges of a 0.60 m one, for a slot 1.5 m long and one closed to
+    0.9 m alike; in the 0.62 m slot it walked out of either end. So the skin does not narrow what it walks through, and
+    the line between fitting and not lies between 0.60 and 0.62 m for both.
+    **What the key does now:** points every 0.05 m and two capsules of the player's height. Walkable is radius 0.31
+    (half the 0.62 m walked), flood-filled from the walkable point nearest spot 0. Might hold a body is 0.2746 (half
+    the 0.62 m dropped into, less half the grid's diagonal, so a sample lands wherever the player fits however the grid
+    falls). Every point that might hold a body must lie within 0.25 m (flat) of a reached walkable point. Two further
+    keys, `controllerRadiusM` and `controllerSkinM`, fail if the controller changes from the one measured. The room as
+    it now stands passes in both looks (43,069 of 43,069 walkable points reached with art, 43,038 in grey box); the
+    0.63 m strip between the round table's north stool and the door wall is wider than the 0.62 m walked. The layout as
+    first handed over fails it with all three regions: the two pits (21 points each about (-6.51, 0, +-1.98)) and the
+    corner floor (1,072 points about (-5.49, 0, 3.84)). An off-grid closed pocket 0.66 m wide fails it and passes the
+    old key; a patch closed but for a 0.58 m gap fails it.
+    **What that says about the pits, partly by arithmetic:** the two pockets behind the counter's ends were 0.63 m wide
+    (from the colliders, not measured), wider than the 0.62 m slot the player was measured to drop into, so a player
+    could have dropped in, and the two crates were needed. The margin is 0.01 m to 0.03 m, and the measured slot had
+    level 1.2 m sides where the pocket's were the counter (1.1 m), the barrel (0.9 m) and the wall; those were not
+    measured. The corner region's 0.58 m way in was narrower than the 0.60 m the player was measured not to walk.
 
 ### The dressed end, in numbers
 

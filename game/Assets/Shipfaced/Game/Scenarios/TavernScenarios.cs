@@ -32,7 +32,8 @@ namespace Shipfaced.Game
     // under one fixed light are dark warm timber and not all one colour); with -greybox nothing under the room wears a
     // material other than the grey-box ones. The bar end is dressed (TavernBuilder.Dressing): every prop's model found unless
     // grey box, the ways from the spots to the board and the chest clear of its colliders, no floor a standing player fits on
-    // walled off from spot 0 (noFloorIsWalledIn), every prop without a collider
+    // walled off from spot 0 (noFloorIsWalledIn; the controller still the one its gaps were measured with:
+    // controllerRadiusM, controllerSkinM), every prop without a collider
     // resting on a body or a shelf top, and (art) every prop drawing its own texture. Pictures tavern-back (toward the door),
     // tavern-door, tavern-bar, tavern-board, tavern-chest, tavern-bar-end. The median frame time from the door with every lantern lit holds 60 frames a second (both looks); with
     // art each lantern lights the floor under it, the lanterns light the walls, and a box casts a lantern shadow. With art,
@@ -695,56 +696,107 @@ namespace Shipfaced.Game
             return ok;
         }
 
-        // noFloorIsWalledIn: points FloorGridM apart over the floor inside the walls. A point is standable when a capsule the
-        // size of the player's own collider, standing on the floor there, overlaps no collider (the floor, triggers and any
-        // player or sailor body aside). Flood-filled (four neighbours) from the standable point nearest spot 0, every
-        // standable point must be reached; each unreached region is logged with its size and centre, room frame.
-        const float FloorGridM = 0.1f;
+        // noFloorIsWalledIn: points FloorGridM apart over the floor inside the walls, two tests at each, each a capsule of the
+        // player's height standing on the floor there that must overlap no collider (the floor, triggers and any player or
+        // sailor body aside). Walkable: radius WalkGapM / 2, so a point is walkable where the player was measured to walk
+        // through. Might hold a body: DropGapM / 2 less half the grid's diagonal, so wherever the player was measured to drop
+        // in, at least one point passes however the grid falls. The walkable points are flood-filled (four neighbours) from
+        // the walkable point nearest spot 0. Every point that might hold a body must lie within NearReachedM (flat) of a
+        // reached walkable point: that covers the fringe along walls and in corners ((0.31 - 0.2746) * 1.414 + 0.035 = 0.085)
+        // and cannot reach across a collider (the two radii sum to 0.585 m before the collider's own thickness). Each group
+        // (four neighbours) of failing points is logged with its size and centre, room frame.
+        const float FloorGridM = 0.05f, NearReachedM = 0.25f;
+        // Measured 2026-11-27 (task 4b round 2) in tavern-room with the real player (PlayerController driven by MoveInput
+        // and Yaw, its own movement and gravity; controller radius 0.30, skinWidth 0.08, stepOffset 0.30, height 1.70),
+        // between temporary boxes on clear floor, widths bisected in 0.02 steps. WalkGapM: the narrowest gap between two
+        // 2 m boxes (0.4 m deep) it walked through at walking speed, from 1 m before it, centred and 0.1 m off centre
+        // alike (0.60 stopped it). DropGapM: the narrowest slot between two 1.2 m boxes it fell into under gravity, put with
+        // its feet 0.02 m above their tops and no input, open 1.5 m long and closed 0.9 m long alike (at 0.60 it stayed
+        // perched on the edges); in the 0.62 slot it walked out of either end.
+        const float WalkGapM = 0.62f, DropGapM = 0.62f;
+        // The controller the two gaps were measured with (controllerRadiusM, controllerSkinM).
+        const float MeasuredRadiusM = 0.30f, MeasuredSkinM = 0.08f;
+        readonly Collider[] floorOverlaps = new Collider[64];
 
         bool NoFloorWalledIn(Transform root)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             Transform floor = root.Find("Floor");
             var cc = player.GetComponent<CharacterController>();
             Transform sailors = Sailors.Instance != null ? Sailors.Instance.transform : null;
-            float r = cc.radius, h = cc.height;
+            float h = cc.height, walkR = WalkGapM * 0.5f, bodyR = DropGapM * 0.5f - FloorGridM * 0.7072f;
             int nx = Mathf.RoundToInt(2f * TavernBuilder.HalfWidth / FloorGridM) - 1, nz = Mathf.RoundToInt(2f * TavernBuilder.HalfDepth / FloorGridM) - 1;
             Vector3 At(int i, int j) => new Vector3(-TavernBuilder.HalfWidth + (i + 1) * FloorGridM, 0f, -TavernBuilder.HalfDepth + (j + 1) * FloorGridM);
-            var standable = new bool[nx, nz];
-            int stood = 0, start = -1;
+            bool Free(Vector3 feet, float r)
+            {
+                int n = Physics.OverlapCapsuleNonAlloc(feet + Vector3.up * r, feet + Vector3.up * (h - r), r, floorOverlaps, ~0, QueryTriggerInteraction.Ignore);
+                for (int k = 0; k < n; k++)
+                {
+                    Collider c = floorOverlaps[k];
+                    if (c.transform == floor || IsPlayer(c) || c is CharacterController || (sailors != null && c.transform.IsChildOf(sailors))) continue;
+                    return false;
+                }
+                return true;
+            }
+            var walkable = new bool[nx, nz];
+            var body = new bool[nx, nz];
+            int walked = 0, bodies = 0, start = -1;
             float nearest = float.PositiveInfinity;
             Vector3 spot0 = TavernBuilder.Spot(0) - TavernBuilder.Origin;
             for (int i = 0; i < nx; i++)
                 for (int j = 0; j < nz; j++)
                 {
                     Vector3 feet = TavernBuilder.Origin + At(i, j);
-                    bool free = true;
-                    foreach (var c in Physics.OverlapCapsule(feet + Vector3.up * r, feet + Vector3.up * (h - r), r, ~0, QueryTriggerInteraction.Ignore))
-                    {
-                        if (c.transform == floor || IsPlayer(c) || c is CharacterController || (sailors != null && c.transform.IsChildOf(sailors))) continue;
-                        free = false;
-                        break;
-                    }
-                    standable[i, j] = free;
-                    if (!free) continue;
-                    stood++;
+                    // The body capsule lies inside the walkable one, so a walkable point might hold a body without a second test.
+                    walkable[i, j] = Free(feet, walkR);
+                    body[i, j] = walkable[i, j] || Free(feet, bodyR);
+                    if (body[i, j]) bodies++;
+                    if (!walkable[i, j]) continue;
+                    walked++;
                     float d = Flat(At(i, j), spot0);
                     if (d < nearest) { nearest = d; start = i * nz + j; }
                 }
             var reached = new bool[nx, nz];
             int reach = 0;
-            if (start >= 0) reach = Fill(standable, reached, start / nz, start % nz, null);
-            Debug.Log("tavern-room: floor points tried " + (nx * nz) + ", standable " + stood + ", reached from spot 0 " + reach
-                + " (a capsule " + F4(r) + " m in radius and " + F4(h) + " m tall, points " + F4(FloorGridM) + " m apart)");
+            if (start >= 0) reach = Fill(walkable, reached, start / nz, start % nz, null);
+            // Every cell within NearReachedM of a reached point, marked once per reached point (a dilation over the grid).
+            int span = Mathf.CeilToInt(NearReachedM / FloorGridM);
+            var disc = new System.Collections.Generic.List<Vector2Int>();
+            for (int di = -span; di <= span; di++)
+                for (int dj = -span; dj <= span; dj++)
+                    if ((di * di + dj * dj) * FloorGridM * FloorGridM <= NearReachedM * NearReachedM + 1e-6f) disc.Add(new Vector2Int(di, dj));
+            var near = new bool[nx, nz];
             for (int i = 0; i < nx; i++)
                 for (int j = 0; j < nz; j++)
                 {
-                    if (!standable[i, j] || reached[i, j]) continue;
-                    Vector3 sum = Vector3.zero;
-                    int n = Fill(standable, reached, i, j, p => sum += At(p.x, p.y));
-                    Debug.Log("tavern-room: walled-in floor, " + n + " points about " + (sum / n).ToString("F2"));
+                    if (!reached[i, j]) continue;
+                    foreach (var o in disc)
+                    {
+                        int a = i + o.x, b = j + o.y;
+                        if (a >= 0 && b >= 0 && a < nx && b < nz) near[a, b] = true;
+                    }
                 }
-            return start >= 0 && reach == stood;
+            var failing = new bool[nx, nz];
+            int failed = 0;
+            for (int i = 0; i < nx; i++)
+                for (int j = 0; j < nz; j++)
+                    if (body[i, j] && !near[i, j]) { failing[i, j] = true; failed++; }
+            Debug.Log("tavern-room: floor points tried " + (nx * nz) + ", walkable " + walked + ", might hold a body " + bodies
+                + ", walkable reached from spot 0 " + reach + ", might hold a body but more than " + F4(NearReachedM) + " m from a reached point " + failed
+                + " (capsules " + F4(walkR) + " m (walk) and " + F4(bodyR) + " m (body) in radius and " + F4(h) + " m tall, points "
+                + F4(FloorGridM) + " m apart, " + clock.ElapsedMilliseconds + " ms)");
+            var grouped = new bool[nx, nz];
+            for (int i = 0; i < nx; i++)
+                for (int j = 0; j < nz; j++)
+                {
+                    if (!failing[i, j] || grouped[i, j]) continue;
+                    Vector3 sum = Vector3.zero, lo = Vector3.positiveInfinity, hi = Vector3.negativeInfinity;
+                    int n = Fill(failing, grouped, i, j, p => { Vector3 a = At(p.x, p.y); sum += a; lo = Vector3.Min(lo, a); hi = Vector3.Max(hi, a); });
+                    Debug.Log("tavern-room: walled-in floor, " + n + " points about " + (sum / n).ToString("F2") + ", from " + lo.ToString("F2") + " to " + hi.ToString("F2"));
+                }
+            return start >= 0 && failed == 0;
         }
+
 
         // Marks every standable point joined to (i, j) through its four neighbours as reached, calling each on the newly
         // reached ones; returns how many.
@@ -1005,6 +1057,9 @@ namespace Shipfaced.Game
             t.Report("dressingLeavesTheWaysClear", WaysClear(root));
             t.Report("smallPropsRestOnSomething", PropsRest(root));
             t.Report("noFloorIsWalledIn", NoFloorWalledIn(root));
+            var controller = player.GetComponent<CharacterController>();
+            t.Report("controllerRadiusM", controller.radius, MeasuredRadiusM - 0.001f, MeasuredRadiusM + 0.001f);
+            t.Report("controllerSkinM", controller.skinWidth, MeasuredSkinM - 0.001f, MeasuredSkinM + 0.001f);
             if (art) LogPlacedTriangles(root);
 
             // Pictures. tavern-back first: from the notice board's wall toward the door, which must be on the +z wall.
