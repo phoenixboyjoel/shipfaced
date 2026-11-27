@@ -9,7 +9,9 @@ section 3.
 
 **Joel has seen and chosen these** (2026-11-26, in the design's section 8):
 - The direction: "a little darker but cartoon-y"; low-poly is fine, blocky is not.
-- Tavern concept B, "warmer, fuller, more painted" (`docs/art/review/direction-b/concept-room-a-vs-b.jpg`, right half).
+- Tavern concept B: his recorded word is "warmer" (design section 8). The picture is labelled "B: warmer, fuller,
+  more painted", which is the design's description of it, not his words
+  (`docs/art/review/direction-b/concept-room-a-vs-b.jpg`, right half).
 - Both ways of making a model: scripted Blender, and picture to 3D on his own paid Tripo account.
 - The tavern holds 60 frames a second or better on his current PC at 1600 x 900.
 - The thirteen prop concept pictures for Stage B (twelve as drawn, the chest as option B, "taller trunk").
