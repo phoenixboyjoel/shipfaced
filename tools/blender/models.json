@@ -159,6 +159,40 @@
     ],
     "blender": "5.2.0 LTS fbe6228777e7"
   },
+  "nibbler": {
+    "library_id": "shipfaced.creature.nibbler",
+    "folder": "creatures/shipfaced_nibbler",
+    "blend": "shipfaced_nibbler.blend",
+    "tris": 7366,
+    "verts": 3683,
+    "bounds_m": [
+      0.3327,
+      0.5,
+      0.469
+    ],
+    "parts": [
+      "ArmL",
+      "ArmR",
+      "Body",
+      "EyeL",
+      "EyeR",
+      "PupilL",
+      "PupilR"
+    ],
+    "blender": "5.2.0 LTS fbe6228777e7",
+    "origin": "external",
+    "source": "Q:/PFS-Media/source/_intake/shipfaced_characters/nibbler.glb",
+    "made_with": {
+      "service": "tripo",
+      "account": "owner's paid Tripo account",
+      "model": "hd v3.1-20260211",
+      "job": "01a21c46-1686-7cf0-9d1b-44caf6cfce39",
+      "picture": "Q:/PFS-Media/source/creatures/shipfaced_nibbler/ref/nibbler_tpose_concept.png",
+      "prompt": "",
+      "date": "2026-11-27",
+      "settings": "tripo_multiview_to_model; family hd, model_version v3.1-20260211, texture on, texture_quality standard, pbr off, face_limit 6000; front, back and left pictures, back Q:/PFS-Media/source/creatures/shipfaced_nibbler/ref/nibbler_tpose_back_concept.png, left Q:/PFS-Media/source/creatures/shipfaced_nibbler/ref/nibbler_side_concept.png (generation-log.json); arrived as 5,986 triangles in two closed pieces (the body and one 76-face barnacle shell) with one 2048x2048 JPEG base-colour image"
+    }
+  },
   "sailor_b": {
     "library_id": "shipfaced.character.sailor.b",
     "folder": "characters/shipfaced_sailor",

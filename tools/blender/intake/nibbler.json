@@ -1,0 +1,185 @@
+{
+  "source": "Q:/PFS-Media/source/_intake/shipfaced_characters/nibbler.glb",
+  "library_id": "shipfaced.creature.nibbler",
+  "size": [
+    0.507,
+    0.469,
+    0.5
+  ],
+  "front_yaw_deg": -90,
+  "centre": "base",
+  "budget": 7500,
+  "folder": "creatures/shipfaced_nibbler",
+  "made_with": {
+    "service": "tripo",
+    "account": "owner's paid Tripo account",
+    "model": "hd v3.1-20260211",
+    "job": "01a21c46-1686-7cf0-9d1b-44caf6cfce39",
+    "picture": "Q:/PFS-Media/source/creatures/shipfaced_nibbler/ref/nibbler_tpose_concept.png",
+    "prompt": "",
+    "date": "2026-11-27",
+    "settings": "tripo_multiview_to_model; family hd, model_version v3.1-20260211, texture on, texture_quality standard, pbr off, face_limit 6000; front, back and left pictures, back Q:/PFS-Media/source/creatures/shipfaced_nibbler/ref/nibbler_tpose_back_concept.png, left Q:/PFS-Media/source/creatures/shipfaced_nibbler/ref/nibbler_side_concept.png (generation-log.json); arrived as 5,986 triangles in two closed pieces (the body and one 76-face barnacle shell) with one 2048x2048 JPEG base-colour image"
+  },
+  "parts": {
+    "requires": [
+      "Body",
+      "EyeL",
+      "EyeR",
+      "PupilL",
+      "PupilR",
+      "ArmL",
+      "ArmR"
+    ],
+    "body_budget": 6000,
+    "size": [
+      0.34,
+      0.47,
+      0.5
+    ],
+    "origin": [
+      0,
+      -0.085,
+      0.25
+    ],
+    "centre_slack": 0.1,
+    "cuts": [
+      {
+        "name": "ArmL",
+        "from": "Body",
+        "plane": {
+          "at": [
+            -0.147,
+            0,
+            0.2
+          ],
+          "normal": [
+            -1,
+            0,
+            -0.6
+          ]
+        },
+        "within": {
+          "min": [
+            -1.0,
+            -0.3,
+            0.175
+          ],
+          "max": [
+            -0.06,
+            0.1,
+            0.25
+          ]
+        },
+        "joint": [
+          -0.143,
+          -0.084,
+          0.211
+        ],
+        "rest": {
+          "dir": [
+            0.3,
+            -0.7,
+            -0.65
+          ]
+        },
+        "swing_deg": [
+          75,
+          0,
+          0
+        ],
+        "cap_bulge": 0.6,
+        "cap_rings": 2
+      },
+      {
+        "name": "ArmR",
+        "from": "Body",
+        "plane": {
+          "at": [
+            0.147,
+            0,
+            0.2
+          ],
+          "normal": [
+            1,
+            0,
+            -0.6
+          ]
+        },
+        "within": {
+          "min": [
+            0.06,
+            -0.3,
+            0.175
+          ],
+          "max": [
+            1.0,
+            0.1,
+            0.25
+          ]
+        },
+        "joint": [
+          0.143,
+          -0.084,
+          0.211
+        ],
+        "rest": {
+          "dir": [
+            -0.3,
+            -0.7,
+            -0.65
+          ]
+        },
+        "swing_deg": [
+          -75,
+          0,
+          0
+        ],
+        "cap_bulge": 0.6,
+        "cap_rings": 2
+      }
+    ],
+    "eyes": {
+      "radius": 0.031,
+      "L": [
+        -0.057,
+        -0.196,
+        0.315
+      ],
+      "R": [
+        0.057,
+        -0.196,
+        0.315
+      ],
+      "white_at": [
+        -0.072,
+        -0.189,
+        0.33
+      ],
+      "pupil_at": [
+        0.039,
+        -0.207,
+        0.323
+      ],
+      "lid": {
+        "at": [
+          -0.057,
+          -0.2,
+          0.3348
+        ],
+        "normal": [
+          0.371,
+          0,
+          0.928
+        ]
+      },
+      "ball": [
+        20,
+        10
+      ],
+      "pupil_ball": [
+        12,
+        6
+      ]
+    }
+  }
+}
