@@ -7,6 +7,7 @@ using System.Text;
 using Shipfaced.Net;
 using Shipfaced.Sim;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Shipfaced.Game
 {
@@ -205,6 +206,27 @@ namespace Shipfaced.Game
             return sb.ToString();
         }
 
+        // seaLookRestored: the scene's light is the sea's for this look. Art: trilight in SceneLook's sea colours and full
+        // environment reflections (the tavern sets them to 0). Grey box: the M1 flat ambient (Flat mode lights by
+        // ambientLight alone, so there are no equator or ground colours to compare) and reflections as the scene has them,
+        // 1 (Boot.unity; grey box never changes them).
+        const float SeaReflection = 1f;
+
+        static bool SeaLookRestored(string where)
+        {
+            bool art = !ArtLibrary.Greybox;
+            bool ambient = art
+                ? RenderSettings.ambientMode == AmbientMode.Trilight && PixelProbe.Distance(RenderSettings.ambientSkyColor, SceneLook.SeaSky) < 1e-3f
+                  && PixelProbe.Distance(RenderSettings.ambientEquatorColor, SceneLook.SeaEquator) < 1e-3f
+                  && PixelProbe.Distance(RenderSettings.ambientGroundColor, SceneLook.SeaGround) < 1e-3f
+                : RenderSettings.ambientMode == AmbientMode.Flat && PixelProbe.Distance(RenderSettings.ambientLight, SceneLook.M1Ambient) < 1e-3f;
+            bool ok = ambient && Mathf.Abs(RenderSettings.reflectionIntensity - SeaReflection) < 1e-4f;
+            Debug.Log("sea look " + where + ": mode " + RenderSettings.ambientMode + ", sky " + RenderSettings.ambientSkyColor + ", equator "
+                + RenderSettings.ambientEquatorColor + ", ground " + RenderSettings.ambientGroundColor + ", reflections "
+                + RenderSettings.reflectionIntensity.ToString("F3", CultureInfo.InvariantCulture) + ", restored " + ok);
+            return ok;
+        }
+
         // ---- full-run --------------------------------------------------------------------------------------
 
         IEnumerator FullRun(AutoTest t)
@@ -262,6 +284,9 @@ namespace Shipfaced.Game
             t.Report("sailing", Phase == VoyagePhase.Sailing);
             t.Report("scuttlersSpawnedForCrew", crew.All.Count, 1f, 1f);
             t.Report("joinsClosedWhileSailing", !session.AcceptingJoins);
+            // Come to at sea (Tavern.GoToSea once the departure's fade is black): the tavern's light is gone.
+            yield return AutoTest.Until(() => Tavern.Instance != null && !Tavern.Instance.Ashore, 5f);
+            t.Report("seaLookRestored", Tavern.Instance != null && !Tavern.Instance.Ashore && SeaLookRestored("at sea after departing"));
 
             // Background: the intensity at 25% and 75%, progress samples for the HUD comparison, and a cap on the flood.
             float i25 = float.NaN, i75 = float.NaN;
@@ -776,6 +801,8 @@ namespace Shipfaced.Game
             t.Report("noSignedLeftAfterSessionEnd", noneSigned);
             t.Report("boardWaitingAfterSessionEnd", run.Sign == SignOnState.Waiting);
             t.Report("notDepartingAfterSessionEnd", !run.Departing);
+            // Ended while ashore, back at the menu (whose backdrop is the dinghy at sea): the sea's light.
+            t.Report("seaLookRestored", lastAshore && SeaLookRestored("at the menu after a session ended ashore"));
             t.Report("noLookLeftAfterSessionEnd", LookSync.Instance != null && LookSync.Instance.Count == 0);
             t.Report("endedMidFadeIsClean", before && menu.Visible && !session.InSession && AtSpawn(player) && tavernOff && fadeClear && noneSigned
                 && run.Sign == SignOnState.Waiting && !run.Departing);

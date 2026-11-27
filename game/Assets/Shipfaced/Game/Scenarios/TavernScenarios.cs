@@ -1408,11 +1408,12 @@ namespace Shipfaced.Game
         //   everyLanternLightsTheFloor: for each lantern, the floor under it is brighter by more than LampAdds with that
         //   lantern on than with it off (the camera on the room's middle line, 1.7 m up, the floor point off the screen's centre).
         //   wallsAreLitByLanterns: the +x wall's plaster at 1.5 m between the posts at z = +-1.25, 3.1 m from the two
-        //   lanterns at x = 4.5, is brighter than WallLit with the lanterns on and darker with them off.
+        //   lanterns at x = 4.5, is brighter than WallLit with the lanterns on, and the lanterns add more than WallLampAdds
+        //   to it (the fill alone puts it above WallLit, so the second half is what catches walls gone dull between the pools).
         //   propsCastLanternShadows: a 0.4 x 1.0 x 0.4 m test box on the floor beside the shadow-casting lantern nearest the
         //   room's middle (its near face 0.4 m out from under it): a floor point 1.0 m out, in the box's shadow, is darker by
         //   more than LampAdds than with the box removed.
-        const float LampAdds = 0.03f, WallLit = 0.08f;
+        const float LampAdds = 0.03f, WallLit = 0.08f, WallLampAdds = 0.1f;
 
         IEnumerator LanternLight(Transform root, Action<bool, bool, bool> done)
         {
@@ -1466,7 +1467,7 @@ namespace Shipfaced.Game
             wallSeen &= probe.AllOnScreen;
             foreach (var l in lamps) if (l != null) l.enabled = true;
             Debug.Log("tavern-room: +x wall at 1.5 m: lanterns on " + F4(wallOn) + ", off " + F4(wallOff) + ", on screen " + wallSeen);
-            bool walls = wallSeen && wallOn > WallLit && wallOff < wallOn;
+            bool walls = wallSeen && wallOn > WallLit && wallOn - wallOff > WallLampAdds;
 
             // The test box beside the shadow lantern nearest the middle.
             Light shadowLamp = null;
@@ -1507,7 +1508,7 @@ namespace Shipfaced.Game
             done(floor, walls, shadow);
         }
 
-        const int LanternCount = 8;
+        static int LanternCount => TavernBuilder.LanternCount;
         static string F4(float v) => v.ToString("F4", CultureInfo.InvariantCulture);
 
         IEnumerator ReadFrom(Vector3 at, Vector3 look, Vector3[] points, Action<PixelProbe> done)

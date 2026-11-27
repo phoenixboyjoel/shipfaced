@@ -79,6 +79,7 @@ namespace Shipfaced.Game
             new Vector3(-4.5f, 0f, 1.25f), new Vector3(-1.5f, 0f, 1.25f), new Vector3(1.5f, 0f, 1.25f), new Vector3(4.5f, 0f, 1.25f),
         };
         const float LanternTop = 3.28f, LanternH = 0.6f;
+        public static int LanternCount => LanternAt.Length;   // children Lantern0 .. Lantern(LanternCount - 1)
 
         // Root "Tavern", every body and model under it, switched off.
         public static Transform Build()
