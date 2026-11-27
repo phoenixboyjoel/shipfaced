@@ -10,6 +10,7 @@ namespace Shipfaced.Game
     //   +z wall: the door (centred, it does not open), a night window either side of it; the eight spots just inside it
     //   -x wall: the bar counter with a bottle shelf behind it        -z wall: the notice board, left of centre (NoticeBoard)
     //   -x, -z corner (the bar's end of the room): the looks chest (LooksChest)
+    //   the half of the room where x is below 0 (the bar end) is dressed with taken-in props (Dressing)
     //   eight lanterns hang from the two inner beams, each with a point light (with art, strong and casting shadows; in grey
     //   box, the room's earlier soft light without shadows); the middle of the floor is left clear. It is night: the
     //   lanterns light the room over a warm fill (SceneLook).
@@ -57,8 +58,9 @@ namespace Shipfaced.Game
         // The notice board's middle (at shoulder height on the -z wall, clear of the posts at x = +-2.35) and the middle of
         // the top of the looks chest's lid.
         public static readonly Vector3 BoardCentre = Origin + new Vector3(-1.0f, 1.5f, -HalfDepth + 0.04f);
-        public static readonly Vector3 ChestCentre = Origin + new Vector3(-6.25f, 0.6f, -4.45f);   // lid top; the -x, -z corner, the bar's end of the room
-        static readonly Vector3 BoardSize = new Vector3(1.6f, 1.1f, 0.08f), ChestSize = new Vector3(0.9f, 0.6f, 0.6f);
+        public static readonly Vector3 ChestCentre = Origin + new Vector3(-6.25f, 0.7f, -4.45f);   // lid top; the -x, -z corner, the bar's end of the room
+        // The chest's size is tavern_chest's (tools/blender/intake/tavern_chest.json), its lid facing into the room (+z).
+        static readonly Vector3 BoardSize = new Vector3(1.6f, 1.1f, 0.08f), ChestSize = new Vector3(0.9f, 0.7f, 0.65f);
 
         // The room's interior, world space.
         public static Bounds Inside => new Bounds(Origin + Vector3.up * (Height * 0.5f), new Vector3(2f * HalfWidth, Height, 2f * HalfDepth));
@@ -84,6 +86,142 @@ namespace Shipfaced.Game
         };
         const float LanternTop = 3.28f, LanternH = 0.6f;
         public static int LanternCount => LanternAt.Length;   // children Lantern0 .. Lantern(LanternCount - 1)
+
+        // ---- the bar end, dressed (art direction B, first slice) -----------------------------------------------------
+        // Fixed set dressing from the props taken in from Tripo (tools/blender/intake), all in the half of the room where x
+        // is below 0. A row with a collider is a body as the room's others are (a primitive at the prop's size with a box
+        // collider, its model hung at the body's base: the taken-in models are base-centred); a row without is the model
+        // alone, standing on a table, the counter, a shelf, a barrel or the floor, and is absent in grey box. Every model
+        // keeps its own textured material. Children of "Dressing" under the root, named Dressing0, Dressing1, ...
+        // Placement notes from the props' reviews (task 7):
+        //   tavern_barrel_b has a second tap mirrored on the diagonal behind its front one, on its own -x, -z side. It stands
+        //     yaw 90 with its back to the -x wall, that side between the wall and the crate, so the rear tap is boxed in.
+        //   tavern_stool_a has a thin fused sliver at its back (its -z): the back is turned to the counter or the table.
+        //   The tankards' handles stick out along their depth (their -z at yaw 0): yawed so the handle shows side-on.
+        //   tavern_rope's frayed end (its -x, +z) is turned to the walls: into the -x, +z corner, and on the barrel toward the
+        //     wall and the counter's end.
+        // Stage A's reads in this half are kept at least 0.6 m clear of every prop: the floor under lanterns 0, 1, 4 and 5,
+        // the shadow test box by lantern 1 and its floor point, the counter-front see-through pose and the spots. The ways
+        // from the spots to the board's and the chest's stand points are kept clear for a standing player (tavern-room's
+        // dressingLeavesTheWaysClear).
+        public readonly struct Prop
+        {
+            public readonly string Model;    // a model in Resources/Models
+            public readonly Vector3 At;      // the centre of its base, room frame: y is the top of what it stands on
+            public readonly float Yaw;       // degrees about y; at 0 the model's front faces +z
+            public readonly bool Collider;   // a body of its own (stools, tables, barrels, crates) or none (small things)
+
+            public Prop(string model, float x, float y, float z, float yaw, bool collider)
+            {
+                Model = model;
+                At = new Vector3(x, y, z);
+                Yaw = yaw;
+                Collider = collider;
+            }
+        }
+
+        public const string DressingGroup = "Dressing";
+        public static string DressingName(int index) => "Dressing" + index;
+
+        // The tops of the shelf unit's three boards above the floor (tavern.py SHELF_Z; the model's base is the floor). The
+        // shelf body is one box from ShelfLow to ShelfHigh, so small props stand on these, not on a body's top.
+        public const float ShelfTopLow = 1.2f, ShelfTopMiddle = 1.6f, ShelfTopHigh = 2.0f;
+        public static readonly float[] ShelfTops = { ShelfTopLow, ShelfTopMiddle, ShelfTopHigh };
+        // What the small props stand on: the counter's top, the round table's top, the crate's and a barrel's lid.
+        const float OnFloor = 0f, OnCounter = 1.1f, OnTable = 0.75f, OnCrate = 0.6f, OnBarrel = 0.9f;
+        // The shelf boards' middle, x (the shelf body's: ShelfOffWall + ShelfD / 2 off the -x wall).
+        const float ShelfX = -HalfWidth + 0.1f + 0.12f;
+
+        const string BarrelA = "tavern_barrel_a", BarrelB = "tavern_barrel_b", Crate = "tavern_crate", StoolA = "tavern_stool_a",
+            StoolB = "tavern_stool_b", Table = "tavern_table_round", TankardA = "tavern_tankard_a", TankardB = "tavern_tankard_b",
+            BottleA = "tavern_bottle_a", BottleB = "tavern_bottle_b", BottleC = "tavern_bottle_c", Rope = "tavern_rope";
+
+        public static readonly Prop[] Dressing =
+        {
+            // The -x, +z corner past the counter's end: two barrels along the -x wall (barrel B's rear tap boxed in between the
+            // wall and the crate), the crate, a bottle on it, the rope coil on the floor in the corner.
+            new Prop(BarrelA, -6.65f, OnFloor, 2.64f, 0f, true),
+            new Prop(BarrelB, -6.65f, OnFloor, 3.28f, 90f, true),
+            new Prop(Crate, -6.66f, OnFloor, 3.92f, 0f, true),
+            new Prop(BottleB, -6.62f, OnCrate, 3.85f, 20f, false),
+            new Prop(Rope, -6.62f, OnFloor, 4.6f, 0f, false),
+            // The round table under the -x window, four stools round it (stool A's back to the table), two tankards and a bottle.
+            new Prop(Table, -4.0f, OnFloor, 3.3f, 0f, true),
+            new Prop(StoolA, -4.85f, OnFloor, 3.3f, -90f, true),
+            new Prop(StoolA, -3.15f, OnFloor, 3.3f, 90f, true),
+            new Prop(StoolB, -4.0f, OnFloor, 2.45f, 8f, true),
+            new Prop(StoolB, -4.0f, OnFloor, 4.15f, -10f, true),
+            new Prop(TankardA, -3.8f, OnTable, 3.1f, 25f, false),
+            new Prop(TankardB, -4.25f, OnTable, 3.45f, 200f, false),
+            new Prop(BottleA, -4.05f, OnTable, 3.6f, 100f, false),
+            // Three stools along the counter's front, clear of the floor under lanterns 0 and 4 (stool A's back to the counter).
+            new Prop(StoolA, -5.12f, OnFloor, -0.55f, 90f, true),
+            new Prop(StoolB, -5.12f, OnFloor, 0.05f, 5f, true),
+            new Prop(StoolA, -5.12f, OnFloor, 1.95f, 90f, true),
+            // The counter's top: tankards (handles side-on to the room) and bottles.
+            new Prop(TankardB, -5.62f, OnCounter, -0.9f, 180f, false),
+            new Prop(BottleC, -5.85f, OnCounter, -0.2f, 70f, false),
+            new Prop(TankardA, -5.6f, OnCounter, 0.6f, 15f, false),
+            new Prop(BottleB, -5.8f, OnCounter, 1.0f, 40f, false),
+            new Prop(TankardB, -5.65f, OnCounter, 1.6f, 0f, false),
+            new Prop(BottleA, -5.9f, OnCounter, 2.0f, 110f, false),
+            // The -x, -z end of the counter: a barrel against the wall, the second rope coil on its lid.
+            new Prop(BarrelA, -6.65f, OnFloor, -2.64f, 0f, true),
+            new Prop(Rope, -6.65f, OnBarrel, -2.64f, 0f, false),
+            // The shelves: ten things on each board, labels to the room (yaw about 90), clear of the uprights at z 0 and +-1.73.
+            new Prop(BottleA, ShelfX, ShelfTopLow, -1.5f, 90f, false),
+            new Prop(BottleC, ShelfX, ShelfTopLow, -1.25f, 95f, false),
+            new Prop(BottleB, ShelfX, ShelfTopLow, -0.95f, 30f, false),
+            new Prop(TankardA, ShelfX, ShelfTopLow, -0.5f, 0f, false),
+            new Prop(BottleA, ShelfX, ShelfTopLow, -0.25f, 80f, false),
+            new Prop(BottleC, ShelfX, ShelfTopLow, 0.3f, 90f, false),
+            new Prop(BottleB, ShelfX, ShelfTopLow, 0.55f, 120f, false),
+            new Prop(BottleA, ShelfX, ShelfTopLow, 0.95f, 100f, false),
+            new Prop(BottleC, ShelfX, ShelfTopLow, 1.2f, 85f, false),
+            new Prop(TankardB, ShelfX, ShelfTopLow, 1.5f, 180f, false),
+            new Prop(BottleB, ShelfX, ShelfTopMiddle, -1.5f, 0f, false),
+            new Prop(BottleA, ShelfX, ShelfTopMiddle, -1.2f, 95f, false),
+            new Prop(BottleA, ShelfX, ShelfTopMiddle, -1.0f, 85f, false),
+            new Prop(BottleC, ShelfX, ShelfTopMiddle, -0.6f, 90f, false),
+            new Prop(BottleB, ShelfX, ShelfTopMiddle, -0.3f, 60f, false),
+            new Prop(BottleA, ShelfX, ShelfTopMiddle, 0.25f, 90f, false),
+            new Prop(BottleC, ShelfX, ShelfTopMiddle, 0.5f, 100f, false),
+            new Prop(BottleB, ShelfX, ShelfTopMiddle, 0.9f, 150f, false),
+            new Prop(BottleA, ShelfX, ShelfTopMiddle, 1.25f, 80f, false),
+            new Prop(BottleC, ShelfX, ShelfTopMiddle, 1.5f, 90f, false),
+            new Prop(BottleC, ShelfX, ShelfTopHigh, -1.45f, 90f, false),
+            new Prop(BottleB, ShelfX, ShelfTopHigh, -1.2f, 10f, false),
+            new Prop(BottleA, ShelfX, ShelfTopHigh, -0.8f, 90f, false),
+            new Prop(BottleC, ShelfX, ShelfTopHigh, -0.55f, 80f, false),
+            new Prop(BottleA, ShelfX, ShelfTopHigh, -0.3f, 100f, false),
+            new Prop(BottleB, ShelfX, ShelfTopHigh, 0.3f, 75f, false),
+            new Prop(BottleA, ShelfX, ShelfTopHigh, 0.6f, 85f, false),
+            new Prop(BottleC, ShelfX, ShelfTopHigh, 0.8f, 95f, false),
+            new Prop(BottleB, ShelfX, ShelfTopHigh, 1.2f, 140f, false),
+            new Prop(BottleA, ShelfX, ShelfTopHigh, 1.5f, 90f, false),
+        };
+
+        // A collider prop's body: its spec's size (tools/blender/intake/<model>.json: Blender [x, y, z] is Unity (x, z, y))
+        // and the primitive that draws it in grey box (round things a cylinder, with a box collider all the same).
+        static Vector3 BodySize(string model) => model switch
+        {
+            BarrelA or BarrelB => new Vector3(0.62f, 0.9f, 0.62f),
+            Crate => new Vector3(0.6f, 0.6f, 0.6f),
+            StoolA or StoolB => new Vector3(0.38f, 0.48f, 0.38f),
+            Table => new Vector3(1.3f, 0.75f, 1.3f),
+            _ => throw new System.ArgumentException("no body size for " + model),
+        };
+
+        static PrimitiveType BodyShape(string model) => model == Crate || model == StoolB ? PrimitiveType.Cube : PrimitiveType.Cylinder;
+
+        // Every body whose model is attached with ownMaterials (the textured models), as paths under the root.
+        public static IEnumerable<string> TexturedBodies()
+        {
+            yield return "Floor";
+            yield return "Counter";
+            yield return "Chest";
+            for (int i = 0; i < Dressing.Length; i++) yield return DressingGroup + "/" + DressingName(i);
+        }
 
         // Root "Tavern", every body and model under it, switched off.
         public static Transform Build()
@@ -145,8 +283,15 @@ namespace Shipfaced.Game
 
             // The board as a person uses it: knives, the clock and the use key (NoticeBoard), added once its model hangs under it.
             Body("Board", PrimitiveType.Cube, BoardCentre - Origin, BoardSize, 0f, plank, root, "tavern_board").AddComponent<NoticeBoard>();
-            // The chest as a person uses it: the looks picker and the camera pulled back (LooksChest).
-            Body("Chest", PrimitiveType.Cube, ChestCentre - Origin + Vector3.down * (ChestSize.y * 0.5f), ChestSize, 0f, marker, root, "tavern_chest").AddComponent<LooksChest>();
+            // The chest as a person uses it: the looks picker and the camera pulled back (LooksChest). Its taken-in model is
+            // base-centred, so it hangs at the body's base.
+            var chest = Body("Chest", PrimitiveType.Cube, ChestCentre - Origin + Vector3.down * (ChestSize.y * 0.5f), ChestSize, 0f, marker, root, "tavern_chest",
+                ownMaterials: true);
+            chest.AddComponent<LooksChest>();
+            Transform chestModel = chest.transform.Find("Model");
+            if (chestModel != null) chestModel.position = chest.transform.position + Vector3.down * (ChestSize.y * 0.5f);
+
+            Dress(root, hull, plank, crate);
 
             // Lanterns hang from the beams, a light in the glass. The lantern itself casts no shadow (the light is inside it);
             // with art its glass is drawn unlit so it glows.
@@ -174,6 +319,35 @@ namespace Shipfaced.Game
         }
 
         static Material Load(string name) => Resources.Load<Material>("Mats/" + name);
+
+        // The Dressing table, under a "Dressing" child of the root. Grey box draws the collider rows as primitives (barrels
+        // in barrelMat, the crate in crateMat, the table and stools in woodMat) and leaves the rest out.
+        static void Dress(Transform root, Material barrelMat, Material woodMat, Material crateMat)
+        {
+            var group = new GameObject(DressingGroup).transform;
+            group.SetParent(root, false);
+            for (int i = 0; i < Dressing.Length; i++)
+            {
+                Prop p = Dressing[i];
+                if (p.Collider)
+                {
+                    Vector3 size = BodySize(p.Model);
+                    Material mat = p.Model == BarrelA || p.Model == BarrelB ? barrelMat : p.Model == Crate ? crateMat : woodMat;
+                    var body = Body(DressingName(i), BodyShape(p.Model), p.At + Vector3.up * (size.y * 0.5f), size, p.Yaw, mat, group, p.Model,
+                        ownMaterials: true);
+                    Transform model = body.transform.Find("Model");
+                    if (model != null) model.position = body.transform.position + Vector3.down * (size.y * 0.5f);
+                }
+                else if (ArtLibrary.Has(p.Model))
+                {
+                    var holder = new GameObject(DressingName(i)).transform;
+                    holder.SetParent(group, false);
+                    holder.localPosition = p.At;
+                    holder.localRotation = Quaternion.Euler(0f, p.Yaw, 0f);
+                    ArtLibrary.Attach(p.Model, holder, ownMaterials: true);
+                }
+            }
+        }
 
         // Shadow-only boxes round the room SunBlockerGap outside its interior planes (no collider): the floor, ceiling and
         // four walls, overlapping at the corners so no sunlight slips in.

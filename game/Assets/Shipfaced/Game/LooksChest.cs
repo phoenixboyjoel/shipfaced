@@ -11,7 +11,7 @@ namespace Shipfaced.Game
     //           (RunFlow.Departing, so it is shut before the fade's black), the settings panel (RunFlow.SettingsOpen) or
     //           Tavern.GoToSea close it.
     //   open    the player turns to face away from the chest, or as near that as leaves the camera its full PullBackM inside
-    //           the room with nothing solid between it and the sailor (FacingWithRoom), and is frozen (PlayerController.Frozen: no walking, looking or jumping, scripted or
+    //           the room with nothing solid between it and the sailor, knee to head (FacingWithRoom), and is frozen (PlayerController.Frozen: no walking, looking or jumping, scripted or
     //           not); a person playing gets the cursor free; the local sailor is shown (Sailors.ShowLocal) and the camera
     //           stands PullBackM in front of the player looking back at them (CameraRig.OrbitTarget, OrbitHeightM above the
     //           feet). 2.5 m frames the whole sailor (1.7 m, hat to about 2 m) at the narrowest field of view the settings
@@ -29,6 +29,9 @@ namespace Shipfaced.Game
         public const float ReachM = 2.2f, PullBackM = 2.5f;
         const float OrbitHeightM = 1.1f;    // the point the camera looks at: the sailor's middle, so its feet and hat are in frame
         const float SightRadiusM = 0.25f;   // SightClear: how much clear space the line from the sailor to the camera needs
+        // SightClear sweeps the sailor from knee to head: a capsule between these heights above the feet (with SightRadiusM,
+        // 0.2 to 2.0 m, the hat included), so a stool or crate in front of the legs counts as well as a counter.
+        public const float KneeM = 0.45f, HeadM = 1.75f;
         const float ConfirmSeconds = 2f;
         const int FacingStepDeg = 10;
 
@@ -176,12 +179,15 @@ namespace Shipfaced.Game
             return best;
         }
 
-        // Nothing solid between the orbit point and where the camera would stand: a sphere of SightRadiusM swept from the
-        // orbit point along dir for PullBackM hits no collider but the player's own and a floor (triggers ignored). A counter
-        // or post beside the player would otherwise stand in front of the camera and hide the sailor.
+        // Nothing solid between the sailor and where the camera would stand: a capsule of SightRadiusM from KneeM to HeadM
+        // above the feet (from is the orbit point, OrbitHeightM up), swept along dir for PullBackM, hits no collider but the
+        // player's own and a floor (triggers ignored). A counter, post, stool or barrel beside the player would otherwise
+        // stand in front of the camera and hide some of the sailor.
         static bool SightClear(PlayerController p, Vector3 from, Vector3 dir)
         {
-            foreach (var hit in Physics.SphereCastAll(from, SightRadiusM, dir, PullBackM, ~0, QueryTriggerInteraction.Ignore))
+            Vector3 feet = from + Vector3.down * OrbitHeightM;
+            Vector3 low = feet + Vector3.up * KneeM, high = feet + Vector3.up * HeadM;
+            foreach (var hit in Physics.CapsuleCastAll(low, high, SightRadiusM, dir, PullBackM, ~0, QueryTriggerInteraction.Ignore))
             {
                 if (hit.collider.transform == p.transform || hit.collider.transform.IsChildOf(p.transform)) continue;
                 if (hit.distance > 0f && hit.normal.y > 0.9f) continue;   // a floor, met from above

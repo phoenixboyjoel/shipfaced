@@ -29,8 +29,10 @@ namespace Shipfaced.Game
     // grey box. Each of the eight spots has room for a standing player (no collider but the floor in a 0.3 by 1.7 m capsule).
     // With art the shell and counter keep their own materials and the shell draws its painted floor (eight floor samples
     // under one fixed light are dark warm timber and not all one colour); with -greybox nothing under the room wears a
-    // material other than the grey-box ones. Pictures tavern-back (toward the door), tavern-door, tavern-bar, tavern-board,
-    // tavern-chest. The median frame time from the door with every lantern lit holds 60 frames a second (both looks); with
+    // material other than the grey-box ones. The bar end is dressed (TavernBuilder.Dressing): every prop's model found unless
+    // grey box, the ways from the spots to the board and the chest clear of its colliders, every prop without a collider
+    // resting on a body or a shelf top, and (art) every prop drawing its own texture. Pictures tavern-back (toward the door),
+    // tavern-door, tavern-bar, tavern-board, tavern-chest, tavern-bar-end. The median frame time from the door with every lantern lit holds 60 frames a second (both looks); with
     // art each lantern lights the floor under it, the lanterns light the walls, and a box casts a lantern shadow. With art,
     // nothing but the room is drawn for a moment and six camera poses inside it see no backdrop through any gap
     // (shellShowsNoBackground). Then the looks chest (LooksChestChecks, with the chest camera's sight of the sailor; picture
@@ -337,11 +339,14 @@ namespace Shipfaced.Game
         const float NotMagenta = 0.3f, FloorBrightest = 0.6f, FloorWarmth = 0.05f;
         // shellShowsNoBackground: everything not the room draws this, and a pixel whose green exceeds both its red and its
         // blue by more than GreenDominant counts as seen through (so a hairline seam the MSAA blends with the timber still
-        // counts). The room's own surfaces are warm (green never above red); the one green-dominant thing in it, the old
-        // palette chest, is hidden for the read. Measured (final fix wave): the room's largest green excess at every pose is
+        // counts). The room's own surfaces are warm (green never above red); the chest (green) and every dressing prop (some
+        // greenish, and each hides what is behind it from a player anyway) are hidden for the read: it checks the shell and
+        // the bar. Measured (final fix wave): the room's largest green excess at every pose is
         // 0.0000; the gappy 40cc8f6 models leave blended seam pixels up to 0.094 below a 0.1 margin, so the margin is 0.05.
         static readonly Color Backdrop = new Color(0f, 1f, 0f);
         const float GreenDominant = 0.05f;
+        // tavern-bar-end: where the picture is taken from (on the floor) and the point looked at, room frame.
+        static readonly Vector3 BarEndAt = new Vector3(-1.6f, 0.05f, 4.2f), BarEndLook = new Vector3(-6.2f, 0.9f, -2.6f);
         // Materials only the art look uses: what a grey-box room must not wear.
         static readonly string[] ArtOnlyMats = { "Palette", "PaletteUnlit", "WindowNight", "OceanArt", "SkyArt" };
 
@@ -386,13 +391,13 @@ namespace Shipfaced.Game
             return ok;
         }
 
-        // Art: the textured models (the shell under the floor, the counter's model) are there and none of their renderers
-        // wears the one Palette material.
+        // Art: every model attached with ownMaterials (TavernBuilder.TexturedBodies: the shell under the floor, the counter's
+        // model, the chest and every dressing prop) is there and none of their renderers wears the one Palette material.
         static bool TexturedModelsKeepTheirMaterials(Transform root)
         {
             Material palette = ArtLibrary.Palette;
             bool ok = true;
-            foreach (string body in new[] { "Floor", "Counter" })
+            foreach (string body in TavernBuilder.TexturedBodies())
             {
                 Transform holder = root.Find(body);
                 Transform model = holder != null ? holder.Find("Model") : null;
@@ -407,6 +412,178 @@ namespace Shipfaced.Game
                 ok &= count > 0;
             }
             return ok;
+        }
+
+        // ---- the dressed bar end (tavern-room) ----------------------------------------------------------
+
+        // smallPropsRestOnSomething: a prop without a collider rests when the bottom of its drawn model is within RestWithin
+        // of the top of a body straight under its base's centre, or of a named shelf top (TavernBuilder.ShelfTops) inside
+        // the shelf body's footprint (the shelf is one solid box, so a ray from a shelf board meets nothing).
+        const float RestWithin = 0.02f;
+        // dressingDrawsItsTexture: at least this many dressing props are on screen from the tavern-bar-end pose, and none of
+        // the pixels at their middles is within NotMagenta of magenta.
+        const int DressingSeenAtLeast = 10;
+
+        static Transform DressingHolder(Transform root, int i)
+        {
+            Transform group = root.Find(TavernBuilder.DressingGroup);
+            return group != null ? group.Find(TavernBuilder.DressingName(i)) : null;
+        }
+
+        static string DressingLabel(int i) => TavernBuilder.DressingName(i) + " (" + TavernBuilder.Dressing[i].Model + ")";
+
+        // dressingLoadedUnlessGreybox: with art every Dressing row's model is found and hangs under its holder; with -greybox
+        // none is, the rows with a collider are bodies and the rest are absent.
+        static bool DressingLoaded(Transform root, bool art)
+        {
+            bool ok = root.Find(TavernBuilder.DressingGroup) != null;
+            for (int i = 0; i < TavernBuilder.Dressing.Length; i++)
+            {
+                var p = TavernBuilder.Dressing[i];
+                Transform holder = DressingHolder(root, i);
+                Transform model = holder != null ? holder.Find("Model") : null;
+                bool good = art ? ArtLibrary.Has(p.Model) && model != null
+                    : !ArtLibrary.Has(p.Model) && model == null && (holder != null) == p.Collider;
+                if (!good) Debug.Log("tavern-room: dressing " + DressingLabel(i) + " not as it should be: found " + ArtLibrary.Has(p.Model)
+                    + ", holder " + (holder != null) + ", model " + (model != null));
+                ok &= good;
+            }
+            return ok;
+        }
+
+        // dressingLeavesTheWaysClear: a standing player's capsule swept straight from each of the eight spots to the board's
+        // stand point (AtBoard) and to the chest's (AtChest) hits no dressing collider.
+        bool WaysClear(Transform root)
+        {
+            Transform group = root.Find(TavernBuilder.DressingGroup);
+            if (group == null) { Debug.Log("tavern-room: no dressing group"); return false; }
+            float floorY = TavernBuilder.Origin.y;
+            Vector3 board = TavernBuilder.BoardCentre + AtBoard, chest = AtChest;
+            board.y = floorY;
+            chest.y = floorY;
+            var targets = new[] { ("board", board), ("chest", chest) };
+            bool clear = true;
+            for (int i = 0; i < TavernBuilder.Spots; i++)
+            {
+                Vector3 feet = TavernBuilder.Spot(i);
+                feet.y = floorY;
+                foreach (var (name, to) in targets)
+                {
+                    Vector3 way = to - feet;
+                    float length = way.magnitude;
+                    Vector3 low = feet + Vector3.up * SpotCapsuleRadiusM, high = feet + Vector3.up * (SpotCapsuleHeightM - SpotCapsuleRadiusM);
+                    foreach (var hit in Physics.CapsuleCastAll(low, high, SpotCapsuleRadiusM, way / length, length, ~0, QueryTriggerInteraction.Ignore))
+                    {
+                        if (!hit.collider.transform.IsChildOf(group)) continue;
+                        Debug.Log("tavern-room: the way from spot " + i + " to the " + name + " hits " + hit.collider.name + " after " + F4(hit.distance) + " m");
+                        clear = false;
+                    }
+                }
+            }
+            return clear;
+        }
+
+        // smallPropsRestOnSomething (see RestWithin). With -greybox the props without colliders are absent: true.
+        bool PropsRest(Transform root)
+        {
+            Transform shelf = root.Find("Shelf");
+            Bounds shelfBox = shelf != null ? shelf.GetComponent<Collider>().bounds : default;
+            bool ok = true;
+            for (int i = 0; i < TavernBuilder.Dressing.Length; i++)
+            {
+                if (TavernBuilder.Dressing[i].Collider) continue;
+                Transform holder = DressingHolder(root, i);
+                Transform model = holder != null ? holder.Find("Model") : null;
+                if (model == null) continue;
+                float bottom = RendererBounds(model).min.y;
+                Vector3 c = holder.position;
+                string on = null;
+                foreach (var hit in Physics.RaycastAll(new Vector3(c.x, bottom + 0.1f, c.z), Vector3.down, 0.2f, ~0, QueryTriggerInteraction.Ignore))
+                    if (!IsPlayer(hit.collider) && Mathf.Abs(hit.point.y - bottom) <= RestWithin) on = hit.collider.name;
+                if (on == null && shelf != null && c.x >= shelfBox.min.x && c.x <= shelfBox.max.x && c.z >= shelfBox.min.z && c.z <= shelfBox.max.z)
+                    foreach (float top in TavernBuilder.ShelfTops)
+                        if (Mathf.Abs(bottom - (TavernBuilder.Origin.y + top)) <= RestWithin) on = "the shelf top at " + top.ToString("F2", CultureInfo.InvariantCulture);
+                if (on == null) Debug.Log("tavern-room: " + DressingLabel(i) + " rests on nothing: its bottom is " + F4(bottom - TavernBuilder.Origin.y)
+                    + " m up at " + (c - TavernBuilder.Origin).ToString("F2"));
+                ok &= on != null;
+            }
+            return ok;
+        }
+
+        // dressingDrawsItsTexture, first half: every dressing model's renderers wear their own textured material (not the
+        // Palette or PaletteUnlit, a shader that is supported and is not Unity's magenta error shader, a texture set).
+        static bool DressingKeepsItsTextures(Transform root)
+        {
+            Material palette = ArtLibrary.Palette, unlit = ArtLibrary.PaletteUnlit;
+            bool ok = true;
+            for (int i = 0; i < TavernBuilder.Dressing.Length; i++)
+            {
+                Transform holder = DressingHolder(root, i);
+                Transform model = holder != null ? holder.Find("Model") : null;
+                if (model == null) { Debug.Log("tavern-room: no model for " + DressingLabel(i)); ok = false; continue; }
+                int count = 0;
+                foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+                {
+                    count++;
+                    foreach (var m in r.sharedMaterials)
+                    {
+                        bool own = m != null && m != palette && m != unlit && m.shader != null && m.shader.isSupported
+                            && m.shader.name != "Hidden/InternalErrorShader" && HasTexture(m);
+                        if (!own) Debug.Log("tavern-room: " + DressingLabel(i) + " part " + r.name + " wears " + (m == null ? "nothing" : m.name + " (" + (m.shader != null ? m.shader.name : "no shader") + ")"));
+                        ok &= own;
+                    }
+                }
+                ok &= count > 0;
+            }
+            return ok;
+        }
+
+        static bool HasTexture(Material m)
+        {
+            foreach (string name in m.GetTexturePropertyNames()) if (m.GetTexture(name) != null) return true;
+            return false;
+        }
+
+        // dressingDrawsItsTexture, second half: from where the camera stands now, the pixels at the middles of the dressing
+        // props on screen (DressingSeenAtLeast or more) are none of them magenta.
+        IEnumerator DressingNotMagenta(Transform root, Action<bool> done)
+        {
+            var at = new System.Collections.Generic.List<Vector3>();
+            for (int i = 0; i < TavernBuilder.Dressing.Length; i++)
+            {
+                Transform holder = DressingHolder(root, i);
+                Transform model = holder != null ? holder.Find("Model") : null;
+                if (model != null) at.Add(RendererBounds(model).center);
+            }
+            var probe = new PixelProbe(player.Rig.Camera, at.ToArray());
+            yield return probe.Read();
+            int seen = 0, magenta = 0;
+            for (int k = 0; k < at.Count; k++)
+            {
+                if (!probe.OnScreen[k]) continue;
+                seen++;
+                if (PixelProbe.Distance(probe.Colours[k], Color.magenta) <= NotMagenta) magenta++;
+            }
+            Debug.Log("tavern-room: dressing middles on screen from the bar end " + seen + " of " + at.Count + ", magenta " + magenta);
+            done(seen >= DressingSeenAtLeast && magenta == 0);
+        }
+
+        // The triangles drawn under the room (every enabled renderer's mesh), the dressing's among them: for the report
+        // against the style sheet's 150,000 for the tavern as placed.
+        static void LogPlacedTriangles(Transform root)
+        {
+            Transform group = root.Find(TavernBuilder.DressingGroup);
+            long total = 0, dressing = 0;
+            foreach (var f in root.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var r = f.GetComponent<Renderer>();
+                if (r == null || !r.enabled || f.sharedMesh == null) continue;
+                long n = 0;
+                for (int s = 0; s < f.sharedMesh.subMeshCount; s++) n += f.sharedMesh.GetIndexCount(s) / 3;
+                total += n;
+                if (group != null && f.transform.IsChildOf(group)) dressing += n;
+            }
+            Debug.Log("tavern-room: triangles drawn under the room " + total + ", of them the dressing " + dressing);
         }
 
         IEnumerator TavernRoom(AutoTest t)
@@ -564,6 +741,11 @@ namespace Shipfaced.Game
             foreach (string m in TavernModels) loaded &= ArtLibrary.Has(m) == art;
             t.Report("modelsLoadedUnlessGreybox", loaded);
             t.Report("noTexturedModelInGreybox", art ? TexturedModelsKeepTheirMaterials(root) : OnlyGreyboxMaterials(root));
+            // The dressed bar end.
+            t.Report("dressingLoadedUnlessGreybox", DressingLoaded(root, art));
+            t.Report("dressingLeavesTheWaysClear", WaysClear(root));
+            t.Report("smallPropsRestOnSomething", PropsRest(root));
+            if (art) LogPlacedTriangles(root);
 
             // Pictures. tavern-back first: from the notice board's wall toward the door, which must be on the +z wall.
             Vector3 o = TavernBuilder.Origin;
@@ -572,6 +754,17 @@ namespace Shipfaced.Game
             yield return Picture(t, "tavern-bar", o + new Vector3(-1.5f, 0.05f, 2.2f), o + new Vector3(-5.75f, 1.2f, -0.3f));
             yield return Picture(t, "tavern-board", o + new Vector3(-1.0f, 0.05f, -2.2f), TavernBuilder.BoardCentre);
             yield return Picture(t, "tavern-chest", o + new Vector3(-3.6f, 0.05f, -2.4f), TavernBuilder.ChestCentre);
+            // The bar end close up, from beside the door's -x side: the corner barrels near on the right, the round table,
+            // the counter and shelves along the right, the chest at the far end. The dressing's middles are read from here.
+            yield return Picture(t, "tavern-bar-end", o + BarEndAt, o + BarEndLook);
+            bool dressingDrawn = true;
+            if (art)
+            {
+                bool notMagenta = false;
+                yield return DressingNotMagenta(root, ok => notMagenta = ok);
+                dressingDrawn = DressingKeepsItsTextures(root) && notMagenta;
+            }
+            t.Report("dressingDrawsItsTexture", dressingDrawn);
 
             // Frame time with every lantern lit, looking into the room from the door (both looks).
             float frameMs = float.NaN;
@@ -617,13 +810,14 @@ namespace Shipfaced.Game
         // GameSettings' PlayerPrefs keys for the look (its Prefix + name).
         const string LookColourPref = "shipfaced.lookColour", LookHatPref = "shipfaced.lookHat";
         // Where a player stands to use the chest: on the floor, about 1.6 m from the top of its lid, toward the room. Written
-        // from the chest, so moving it moves these.
-        static readonly Vector3 AtChest = TavernBuilder.ChestCentre + new Vector3(1.05f, -0.55f, 1.05f);
+        // from the chest, so moving it moves these (0.05 m above the floor, ChestLidTop under the lid's top).
+        const float ChestLidTop = 0.65f;
+        static readonly Vector3 AtChest = TavernBuilder.ChestCentre + new Vector3(1.05f, -ChestLidTop, 1.05f);
         // Beside the chest: along the -x wall, and along the -z wall (where facing straight away from it leaves the camera
         // little room).
         static readonly Vector3[] BesideChest =
         {
-            TavernBuilder.ChestCentre + new Vector3(-0.35f, -0.55f, 0.85f), TavernBuilder.ChestCentre + new Vector3(1.05f, -0.55f, -0.15f),
+            TavernBuilder.ChestCentre + new Vector3(-0.35f, -ChestLidTop, 0.85f), TavernBuilder.ChestCentre + new Vector3(1.05f, -ChestLidTop, -0.15f),
         };
 
         // Any renderer of this window's own sailor draws.
@@ -636,16 +830,22 @@ namespace Shipfaced.Game
             return false;
         }
 
-        // With the chest open: the line from the camera's actual position to the point it orbits (the sailor's middle) hits
-        // no collider but the player's own, and the camera itself is not inside one.
+        // With the chest open: the lines from the camera's actual position to the sailor's knee (LooksChest.KneeM), the point
+        // it orbits (the sailor's middle) and its head (LooksChest.HeadM) hit no collider but the player's own, and the
+        // camera itself is not inside one.
         bool CameraSeesSailor(string where)
         {
             var rig = player.Rig;
             if (!rig.OrbitTarget.HasValue) return false;
-            Vector3 cam = rig.transform.position, target = rig.OrbitTarget.Value;
+            Vector3 cam = rig.transform.position, feet = player.transform.position;
             bool clear = true;
-            foreach (var hit in Physics.RaycastAll(cam, target - cam, Vector3.Distance(cam, target), ~0, QueryTriggerInteraction.Ignore))
-                if (!IsPlayer(hit.collider)) { clear = false; Debug.Log("tavern-room: chest camera " + where + ", sight line hits " + hit.collider.name); }
+            foreach (Vector3 target in new[] { feet + Vector3.up * LooksChest.KneeM, rig.OrbitTarget.Value, feet + Vector3.up * LooksChest.HeadM })
+                foreach (var hit in Physics.RaycastAll(cam, target - cam, Vector3.Distance(cam, target), ~0, QueryTriggerInteraction.Ignore))
+                    if (!IsPlayer(hit.collider))
+                    {
+                        clear = false;
+                        Debug.Log("tavern-room: chest camera " + where + ", sight line to " + F4(target.y - feet.y) + " m up the sailor hits " + hit.collider.name);
+                    }
             foreach (var c in Physics.OverlapSphere(cam, 0.05f, ~0, QueryTriggerInteraction.Ignore))
                 if (!IsPlayer(c)) { clear = false; Debug.Log("tavern-room: chest camera " + where + " stands inside " + c.name); }
             Debug.Log("tavern-room: chest camera " + where + " at " + cam.ToString("F2") + ", sees the sailor " + clear);
@@ -1364,7 +1564,7 @@ namespace Shipfaced.Game
             ("counter-front", new Vector3(-4.75f, 0.6f, 0.9f), new Vector3(-5.4f, 0.6f, -0.5f)),
         };
 
-        // For the read only, everything that is not the room is hidden and the camera clears to Backdrop with no post
+        // For the read only, everything that is not the room (and the chest and the dressing) is hidden and the camera clears to Backdrop with no post
         // processing (which would shift the colour) and no HUD over the frame; from each pose, the whole frame is read and
         // pixels near Backdrop are counted. done gets true when every pose counts none. All of it is put back.
         IEnumerator NoBackground(Transform root, Action<bool> done)
@@ -1373,9 +1573,10 @@ namespace Shipfaced.Game
             Camera cam = rig.Camera;
             var camData = cam.GetUniversalAdditionalCameraData();
             var hidden = new System.Collections.Generic.List<Renderer>();
-            Transform chest = root.Find("Chest");
+            Transform chest = root.Find("Chest"), dressing = root.Find(TavernBuilder.DressingGroup);
             foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
-                if (r.enabled && (!r.transform.IsChildOf(root) || (chest != null && r.transform.IsChildOf(chest)))) { r.enabled = false; hidden.Add(r); }
+                if (r.enabled && (!r.transform.IsChildOf(root) || (chest != null && r.transform.IsChildOf(chest))
+                    || (dressing != null && r.transform.IsChildOf(dressing)))) { r.enabled = false; hidden.Add(r); }
             var hud = UnityEngine.Object.FindFirstObjectByType<VoyageHud>();
             bool hudWas = hud != null && hud.enabled, postWas = camData.renderPostProcessing;
             Color clearWas = cam.backgroundColor;
@@ -1525,6 +1726,7 @@ namespace Shipfaced.Game
         //   The shell model's renderer bounds against the room's interior grown by what the model may stand outside it, and
         //   the counter model's against the counter and shelf bodies together, each face within FitWithin.
         //   Each lantern's top is within LanternUnderBeam of the underside of the shell's Beams part straight above it.
+        //   The chest's model and each dressing body's model against that body (FitsItsBody), each face within FitWithin.
         const float ShellBehindWalls = 0.06f;      // tavern.py BOARD_T: the wall boards and backings behind each wall plane
         const float ShellBelowFloor = 0.04f;       // tavern.py FLOOR_T: the floor boards under the floor's top
         const float ShellAboveCeiling = 0.04f;     // tavern.py _wall_model: the wall backings reach Z0 + H + 0.04
@@ -1577,7 +1779,45 @@ namespace Shipfaced.Game
                     + (float.IsNaN(gap) ? "not above it" : F4(gap) + " m above its top") + (readable ? "" : " (a Beams mesh is not readable)") + ", under a beam " + under);
                 ok &= under;
             }
+
+            // The chest and every dressing body with a collider: the model against its own body (FitsItsBody).
+            ok &= FitsItsBody("chest", root.Find("Chest"));
+            for (int i = 0; i < TavernBuilder.Dressing.Length; i++)
+                if (TavernBuilder.Dressing[i].Collider) ok &= FitsItsBody(DressingLabel(i), DressingHolder(root, i));
             return ok;
+        }
+
+        // A body's model, in the body's own frame (turned with it, unscaled, so a yaw does not grow the boxes), against the
+        // body's box collider: each face within FitWithin. The taken-in models are fitted to their specs' sizes by the
+        // intake, and the bodies are built at those sizes, so no allowance is needed.
+        static bool FitsItsBody(string what, Transform body)
+        {
+            BoxCollider box = body != null ? body.GetComponent<BoxCollider>() : null;
+            Transform model = body != null ? body.Find("Model") : null;
+            if (box == null || model == null)
+            {
+                Debug.Log("tavern-room: modelsFitTheirBodies: " + what + ": body " + (body != null) + ", box collider " + (box != null) + ", model " + (model != null));
+                return false;
+            }
+            Matrix4x4 toBody = Matrix4x4.TRS(body.position, body.rotation, Vector3.one).inverse;
+            bool any = false;
+            Bounds b = default;
+            foreach (var f in model.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (f.sharedMesh == null) continue;
+                Bounds mb = f.sharedMesh.bounds;
+                Matrix4x4 m = toBody * f.transform.localToWorldMatrix;
+                for (int k = 0; k < 8; k++)
+                {
+                    Vector3 corner = mb.center + Vector3.Scale(mb.extents, new Vector3((k & 1) == 0 ? -1f : 1f, (k & 2) == 0 ? -1f : 1f, (k & 4) == 0 ? -1f : 1f));
+                    Vector3 p = m.MultiplyPoint3x4(corner);
+                    if (!any) { b = new Bounds(p, Vector3.zero); any = true; }
+                    else b.Encapsulate(p);
+                }
+            }
+            Vector3 scale = body.lossyScale, centre = Vector3.Scale(box.center, scale), size = Vector3.Scale(box.size, scale);
+            if (!any) { Debug.Log("tavern-room: modelsFitTheirBodies: " + what + " has no mesh"); return false; }
+            return FacesFit(what, b, centre - size * 0.5f, centre + size * 0.5f);
         }
 
         static Bounds RendererBounds(Transform model)
