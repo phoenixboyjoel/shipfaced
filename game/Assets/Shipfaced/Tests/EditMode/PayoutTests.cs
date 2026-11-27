@@ -16,6 +16,10 @@ namespace Shipfaced.Sim.Tests
         [Test] public void ConditionNeverGoesBelowZero() { var h = new HullModel(new Vector3[9]); for (int s = 0; s < 9; s++) for (int i = 0; i < 3; i++) h.Hit(s); Assert.AreEqual(0, Payout.Assess(h).ConditionPct); }
         [Test] public void SunkPaysNothing() => Assert.AreEqual(0, Payout.Pay(500, Payout.Assess(new HullModel(new Vector3[4])), true));
 
+        [Test] public void CratesAddAFlatBonus() { var r = new ConditionReport { ConditionPct = 86 }; Assert.AreEqual(550, Payout.Pay(500, r, false, 3, 40)); }
+        [Test] public void SunkPaysNothingWhateverTheCrates() { var r = new ConditionReport { ConditionPct = 86 }; Assert.AreEqual(0, Payout.Pay(500, r, true, 5, 40)); }
+        [Test] public void NoCratesIsTodaysPay() { foreach (int pct in new[] { 0, 37, 86, 100 }) { var r = new ConditionReport { ConditionPct = pct }; Assert.AreEqual(Payout.Pay(500, r, false), Payout.Pay(500, r, false, 0, 40)); } }
+
         [Test] public void CrackedAndIntactSitesCostNothing() { var h = new HullModel(new Vector3[3]); h.Hit(0);
             var r = Payout.Assess(h);
             Assert.AreEqual(0, r.OpenSmall + r.OpenLarge + r.Jammed + r.Taped + r.Pasted + r.Bunged + r.Planked + r.FloodPoints);

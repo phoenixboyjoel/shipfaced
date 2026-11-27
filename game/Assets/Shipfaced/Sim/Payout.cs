@@ -37,5 +37,7 @@ namespace Shipfaced.Sim
         }
 
         public static int Pay(int fee, in ConditionReport r, bool sunk) => sunk ? 0 : fee * r.ConditionPct / 100;
+
+        public static int Pay(int fee, in ConditionReport r, bool sunk, int crates, int bonusPerCrate) => sunk ? 0 : Pay(fee, r, false) + crates * bonusPerCrate;
     }
 }
