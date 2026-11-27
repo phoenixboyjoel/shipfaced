@@ -45,12 +45,20 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   `docs/superpowers/specs/2026-11-24-tavern-lobby-design.md`. Decisions for Joel to confirm or reverse, the placeholder words and
   what no check covers: `docs/superpowers/plans/2026-11-25-tavern-stage-1-rulings.md`. Stage 2 (bottles, whacking, the wobble) is
   not started. The sailor, hats and tavern models are at "review", not approved.
+- Art direction B, first slice: branch `art/direction-b` (cut from `feature/tavern-lobby`, not merged). Stage A (the room
+  only: a textured Blender kit, a 14 x 10 x 3.6 m timbered room and bar, eight shadow-casting lanterns, an intake for models
+  made elsewhere) is built and awaiting Joel's verdict on the pictures in `docs/art/review/direction-b/stage-a-*.png`. Stage B
+  (one dressed end with props taken in from Tripo) is not started. Design: `docs/superpowers/specs/2026-11-26-art-direction-b-design.md`.
+  Decisions for Joel, frame times and what no check covers: `docs/superpowers/plans/2026-11-26-art-direction-b-rulings.md`.
+  The renderer is URP Forward+ with lantern shadows on.
 - Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all [-Greybox]`. Every automated
   launch goes through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or accept an
   invite. `all` runs the 34 rows of `$AllScenarios` in `tools/unity.ps1` (about 20 minutes); `test` runs 96 EditMode tests.
 - Decisions agents made during the M1 build, for Joel to confirm or reverse: `docs/superpowers/plans/2026-11-23-m1-rulings.md`.
 - Art: a style slice is on branch `art/style-slice` (not merged, awaiting Joel's verdict; the playtest zip is still the grey
-  box). Models are Python scripts run in headless Blender: `pwsh tools/art.ps1 build | validate | selftest`. Read
+  box). Models are Python scripts run in headless Blender: `pwsh tools/art.ps1 build | validate | selftest` (the art selftest
+  proves each validator and intake rule can fail; 57 cases). A model made elsewhere (Tripo) is brought to game size by
+  `pwsh tools/art.ps1 intake` (`tools/blender/intake/README.md`). Read
   `docs/art/style-sheet.md` and `docs/art/blender-processes.md` before making or changing a model. `-Greybox` on
   `tools/unity.ps1` runs any scenario with primitives and the M1 sea, sky and light; after changing anything that draws, run
   `all` both ways. Decisions made during the slice: `docs/superpowers/plans/2026-11-24-art-slice-rulings.md`.

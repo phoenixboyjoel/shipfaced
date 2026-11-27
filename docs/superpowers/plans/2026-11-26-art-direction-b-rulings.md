@@ -1,0 +1,357 @@
+# Art direction B, Stage A: decisions made on Joel's behalf
+
+Written by the agents that built Stage A on branch `art/direction-b` (2026-11-26). The plan they worked from is
+`2026-11-26-art-direction-b-slice.md` in this folder; the design is
+`docs/superpowers/specs/2026-11-26-art-direction-b-design.md`, which you approved ("Approve, plan it"). Stage A is
+the room only: a textured kit in Blender, a 14 x 10 m timbered room and bar, the room in the game, the room at night
+under eight shadow-casting lanterns, and an intake for models made elsewhere. No props yet. Stage B (one dressed end
+with the props) waits on your verdict and on the things listed under "Things only you can decide or supply".
+
+Wherever the plan was silent, wrong, or could not be followed to the letter, the call was made on the spot. This is the
+list, grouped by subject, each with what it costs if wrong and how to reverse it. The design's own calls (its
+section 8) are not repeated here unless building them changed something.
+
+**No person has looked at this room in the game, and nobody has played it.** Every check below is an automated run on
+this PC. The pictures to judge it by are `docs/art/review/direction-b/stage-a-*.png`: each shows the old room, the
+new room and concept B side by side. `stage-a-overview.png` has the five new pictures on one sheet.
+
+## Look at these first
+
+These are the ones you are most likely to want changed.
+
+1. **The room is warm and dim, not dark.** The design's starting light gave a floor far too dark and too orange, so
+   the fill was raised to three times its starting values and the lanterns made stronger and whiter (numbers under
+   "The light"). The aim was concept B, which is bright and warm. It is less "night" than the earlier night test.
+   - Cost if wrong: the room reads cosier than you want. Two constants files: `Game/SceneLook.cs` (fill) and
+     `Game/TavernBuilder.cs` (lanterns). Two checks would need their margins retuned if the room goes much darker
+     (`wallsAreLitByLanterns`, `shellDrawsItsTexture`).
+2. **All eight lanterns cast shadows, at 256 px a cube face.** URP fits 48 shadow faces into one 2048 px map, so each
+   is small, and the shadows are soft and blurry. Fewer shadow lanterns would give crisper shadows. Eight cost about
+   1.2 ms a frame on this PC, far inside the 60 frames a second you asked for.
+   - Cost if wrong: blurry shadows. Reverse: lower `ShadowLanterns` in `TavernBuilder.cs`. The development build also
+     prints an info line ("Reduced additional punctual light shadows resolution...") whenever the set of shadowed
+     lights changes.
+3. **Two shared textures were toned down, and the bar front and plaster tinted, by agents, without you.** The plaster
+   was the brightest, yellowest thing in the room with stains repeating panel to panel; the light timber was loud
+   orange. `tone_textures.py` (in `tools/blender/textures/`) lowered both. Then, from pixel readings against
+   concept B, one modest colour pass: bar front multiplied by (0.9, 0.8, 1.0), plaster by (1.0, 0.9, 0.9), half of the
+   measured gap (the full gap would put the bar at the floor's colour and the counter would melt into the room).
+   What that pass did in the game is under "The colour pass, measured".
+   - Cost if wrong: a look. The original textures are in git at commit 49c6b2d; the tints are `COUNTER_FRONT_TINT` and
+     `PLASTER_TINT` in `tools/blender/assets/tavern.py`. Any change is a rebuild.
+4. **The lantern glass is drawn unlit,** so it glows in the dark room. The model is unchanged: at run time the glass
+   faces are drawn with the unlit palette material. It glows, but it is the palette's flat saturated yellow and does
+   not look like glass, and it does not bloom.
+   - Cost if wrong: one line back in `TavernBuilder.cs` (the glass goes dull under the dark fill). A glass that reads
+     as glass needs the lantern remade, which the design left as it is on your word.
+5. **Environment reflections are off in the tavern** (art look only; they come back at sea). Without this, the dark
+   timber reflected the daytime sky and a blue cast lay over every dark surface. A check proves they come back at sea
+   and at the menu.
+   - Cost if wrong: a later shiny prop (tin tankards, glass bottles) shows no reflections ashore; it would need a
+     reflection probe in the room.
+
+## The look
+
+6. **No colour grade on the six textures** (the test's grades were tuned to its old textures). Cost if wrong: one dict
+   in `sf_kit/timber.py`; every textured model's colours change on rebuild.
+7. **Which surfaces get a hue shift per part:** the three woods get brightness and a warm or cool shift; plaster, iron
+   and brass get brightness only. Cost if wrong: plaster may want hue variation too.
+8. **Plaster is tiled at 2.4 m** (the kit's 0.6 m made its stains repeat visibly; 1.7 m still repeated on the widest
+   bay). It is tinted 0.82. The floor is tinted 0.82, ceiling 0.62, posts 0.78, beams 0.72, the counter front 0.9.
+   Cost if wrong: constants in `tavern.py`.
+9. **The counter front stays a distinct lighter wood than the floor**, against concept B, where the bar front sits
+   near the floor's colour. This was deliberate: when it matched the floor, the counter melted into the room.
+10. **The window panes are a flat dark blue at night** (`Mats/WindowNight`), set just behind the window frame. In grey
+    box they keep `Mats/Sky` exactly as before.
+
+## The room and its sizes
+
+11. **The door is on the Blender model's -y side**, which is the game's +z, as the existing code and importer have it.
+    The plan's dispatch said +y; that was a mistake. The first in-game picture proved the axes.
+12. **Lanterns hang under the two inner beams,** at z = -1.25 and +1.25, x at -4.5, -1.5, 1.5 and 4.5. The plan put
+    them at z = +-2.0, where there is no beam to hang from. Cost if wrong: the room's ends are 3.75 m from a lantern;
+    lanterns and beams (`BEAM_Y` in `tavern.py`) move together.
+13. **The bar counter's centre is at z = 0, not the plan's 0.5,** because at 0.5 a shelf upright poked through a wall
+    post. Cost if wrong: the bar sits half a metre nearer the chest corner (still 1.85 m from the counter's end to the
+    chest); one constant.
+14. **The windows keep their glazing bars** (the dispatch said frames only). Cost if wrong: delete five lines in
+    `tavern.py` and rebuild.
+15. **Wall colliders stay on the wall plane.** Posts stand 0.08 m into the room, corner posts about 0.2 m, braces only
+    above 2.5 m. A player can sink 8 cm into a post. Spots and stand points were kept clear of posts. Cost if wrong:
+    thin collider boxes on the posts.
+16. **The shelf unit is 3.4 m long** (not the full 4.6 m of the counter), 0.24 m deep, 0.1 m off the wall, and its
+    body in the game covers the shelves only, not the uprights back to the wall. Cost: a thrown prop could pass
+    through the 0.1 m behind it. Nothing is thrown ashore yet.
+17. **The old flat-colour tables and barrels are out of the room** (as the design said). Their models still exist.
+    The old chest, lantern, board and knife stay. The far end is nearly empty until Stage B.
+18. **The chest keeps its old size (0.9 x 0.6 x 0.6 m) for now.** You picked option B, "taller trunk", for the new
+    chest; the controller read that picture as 0.9 wide, 0.65 deep and 0.7 tall. You chose a shape, not numbers, so
+    the 0.65 depth is the controller's reading. The new size goes in with the new chest in Stage B. Cost if wrong: one
+    spec line and one constant.
+19. **The chest camera refuses a spot where something hides your sailor.** The plan's stand point beside the chest
+    put the camera behind the bar's end, with the sailor hidden. It now also checks its line of sight and turns
+    further if needed. Cost: where room is tight, opening the chest may turn you further than before.
+20. **The room is closed from inside.** The first room in the game showed bright sky through the floor's middle, the
+    ceiling and between dado boards: the kit's culling had deleted the dark underlays, and the dado and counter had
+    nothing behind them. Every wall now has a near-black backing, the counter a dark box inside, the shelves a back
+    panel, and those parts are built with culling off. Cost: a few dozen triangles.
+21. **Board, chest and spots in the bigger room**: the board on the -z wall 1.0 m off centre toward the bar, the chest
+    in the -x, -z corner, the eight spots in two rows of four near the door. Cost if wrong: constants in
+    `TavernBuilder.cs`.
+
+## The light
+
+Final numbers. Fill (trilight, ashore, art look): sky (0.48, 0.33, 0.21), equator (0.39, 0.27, 0.18), ground
+(0.21, 0.15, 0.105). The design's starting values were a third of these. Eight lanterns: colour (1, 0.8, 0.6),
+intensity 7.5, range 8 m (starting values 1, 0.66, 0.36 / 2.6 / 6). No candles were added.
+
+22. **The renderer is now Forward+.** The old Forward path lights each object with at most four extra lights, and the
+    room shell is one object: with eight lanterns, the four outer ones added exactly nothing to the floor. Forward+
+    has no such limit. The project's own shaders do not use extra lights, so nothing else should change; Task 4's
+    full runs passed 34 of 34 both ways, and the final run's one grey-box failure is under "The final run". Not checked by reading their code: that glTFast's shaders behave under Forward+ (proved by
+    behaviour only; every lantern lights the floor and wall).
+23. **The lantern numbers are the same in grey box,** and lantern shadows are a project-wide setting. Grey box keeps
+    the M1 flat ambient. So the grey-box tavern is darker and warmer than before. Cost if wrong: a grey-box-only lamp
+    setting would restore it.
+24. **The roof keeps the sun out with shadow-only boxes 0.25 m outside the room's planes** (art look), separate from
+    the colliders, which did not move. A test showed blockers flush with the planes did no visible harm, so this is a
+    precaution. No check guards the 0.25 m.
+25. **Lanterns cast no shadow themselves.** The light sits inside the glass box, so a lantern that cast shadows would
+    black out its own light.
+
+### Frame times, before and after
+
+The median of 240 frames in the tavern, looking from the door at the board. **From this PC only** (RTX 4070 Ti
+SUPER, Direct3D 12), **windowed at 1600 x 900, with one player.** No other PC, resolution or crowd was measured.
+
+| | Before (Task 3: no shadows, Forward) | After (eight shadowed lanterns, Forward+) |
+|---|---|---|
+| Art look | 1.00 ms | 2.28 to 2.82 ms over 8 runs in Task 4; 2.60 ms in this task's picture run |
+| Grey box | 1.40 ms | 2.48 and 2.68 ms in Task 4 |
+
+60 frames a second is 16.6 ms, so the room is far inside your floor on this PC. With lantern shadows off, the art
+look read 1.33 and 1.28 ms: the eight shadowed lights cost about 1.2 ms. Single slow frames of 12 to 25 ms happened
+before the change too. Whether other windows covered the game window during the measurement was not controlled.
+
+## The colour pass, measured
+
+9 x 9 pixel means from the 1600 x 900 pictures, at the same camera spots and pixels before and after the colour pass
+(before: Task 4's pictures; after: this task's), and from the original concept B picture. Red, green, blue, 0 to 255.
+
+| Surface | Concept B | Before the pass | After the pass |
+|---|---|---|---|
+| Plaster, close (board wall) | 138-201, 74-119, 35-62 (brighter near candles) | 159, 103, 46 | 159, 98, 43 |
+| Plaster, far wall (looking back at the door) | as above | 159, 105, 50 | 160, 100, 47 |
+| Plaster, side wall (bar) | as above | 173, 116, 54 | 173, 111, 50 |
+| Bar front (bar picture, two spots) | 87-118, 38-51, 23-25 | 135, 73, 21 / 118, 60, 18 | 129, 66, 23 / 113, 53, 19 |
+| Bar front (chest picture) | as above | 143, 78, 22 | 138, 69, 23 |
+| Floor, mid-room (door; back) | 129, 64, 34 | 116, 58, 27; 117, 57, 25 | unchanged |
+| Beam face (door; back) | 67-73, 32-33, 22-28 | 83, 42, 21; 85, 42, 20 | unchanged |
+
+What the agent sees, in plain words (a reading of the pictures, not yours):
+- **The plaster does not read pink.** It reads warm tan, a little ochre under the lanterns. The pass took about 5 off
+  its green and 3 to 4 off its blue; red did not move. It is now nearer concept B's plaster, which is more orange
+  still. The worry from the Blender render (that it would turn rosy) did not happen in the game's light.
+- **The bar front still reads as a distinct, lighter wood**: honey-brown planks with grey iron bands, lighter than the
+  floor and posts. It lost about 5 red and 7 to 9 green. In concept B the bar front is darker than the floor; ours is
+  lighter, by choice (item 9).
+- **What looks wrong:** the lantern glass is flat yellow with white edges (item 4); beam faces and the ceiling beyond
+  the first beam go near black at the top of the door and back pictures; the board's yellow backing looks bright and
+  flat; the old green-and-yellow chest looks out of place (it is replaced in Stage B); the room is bare next to
+  concept B, which is full of candles, sconces and clutter that add small warm lights; the dado and floor are close
+  in tone; the HUD panel covers a lantern in the top-left of every picture.
+
+The network address on the HUD panel is covered with a flat patch in every picture, old and new, and each caption
+says so. The pictures are otherwise as the game drew them.
+
+## The kit and the intake
+
+26. **Textured models build the same bytes every time.** The test's kit did not: the same model came out with its
+    triangles in a different order on each build. The media library ties a model's approval to its file's hash, so a
+    drifting model would lose your approval on every rebuild. Fixed in the kit and proven in a fresh Blender. Four
+    older palette models (the Scuttler, the sailor, the bandana, the knitted cap) still drift; that was not this
+    plan's work.
+27. **The kit was made safe for room-sized parts** (up to 15 m): the floor darkening and culling had assumed a small
+    prop.
+28. **One mesh per material** when exporting. Blender's exporter otherwise writes the vertex colours white after the
+    first material.
+29. **Taking in a model gives the same bytes every time,** also in a fresh Blender with a different hash seed. Same
+    reason as item 26. Shown on this PC and Blender 5.2.0 only.
+30. **A taken-in model's library id comes from its file name** (`tavern_stool` becomes `shipfaced.tavern.stool`).
+    The library treats ids as permanent once indexed; now is the time to object.
+31. **Incoming GLBs wait in `Q:\PFS-Media\source\_intake\shipfaced_tavern_props\`** and move to
+    `source\_thirdparty\tripo\shipfaced\` once licence facts and an evidence file exist. Registration refuses while a
+    source is in `_intake`.
+32. **Licence facts are per service, in `tools/blender/intake_licences.json`** (not created; you fill it). If you want
+    licence facts per model, that needs a per-model override.
+33. **A prop more than 15 percent off its game proportions is refused, not stretched** (the design's call). When its
+    width and depth would fit swapped, the refusal says its front is probably to one side and names the yaw to try:
+    in the trial, a Tripo chest arrived facing sideways.
+34. **Reducing a model to its budget may not shrink it by more than 2 percent;** within that it is scaled back to
+    size, past it refused. 2 percent of a 0.9 m chest is 18 mm, about where a gap to the collider starts to show.
+    Tried on one real chest only.
+35. **The intake refuses a GLB that needs an extension Blender cannot read.** The plan's reason was wrong: Blender 5.2
+    reads Meshopt and Draco, so the refusal applies only to other extensions. A real Tripo file using Meshopt was
+    not tried.
+36. **Only the turn (yaw) is corrected.** A model that arrives tilted is not straightened; it shows on the sheet.
+    Tripo's own normals are not kept (smooth shading, edges over 50 degrees hard). An image's transparency is dropped.
+37. **A trial (`-OutDir`) never writes into the media library,** and an intake run with nothing to do fails instead of
+    printing a pass.
+38. **One selftest case per rejection rule**, whatever the count (the plan said eleven; the list had more).
+39. **The design's plan for textures (Higgsfield) and generated props (Tripo) is unchanged.** Higgsfield spend for the
+    slice so far, as the controller's ledger records it: 18 credits (3 textures, 15 concept pictures) against the
+    design's cap of 60. No Tripo model has been made for the game.
+
+## The checks themselves
+
+40. **`shellDrawsItsTexture` was redefined** because, as the plan wrote it, it passed on the palette. It now reads
+    eight floor points under a test light: all must be dark warm timber (no channel above 0.6, red above blue, not
+    magenta) and not all one colour. Cost if wrong: retune if the floor texture or tint changes.
+41. **`wallsAreLitByLanterns` now needs the lanterns to add more than 0.1 to the wall** (today they add 0.36). The fill
+    alone already passes the plan's "brighter than 0.08". Cost: retune if the light goes darker.
+42. **`sunDoesNotReachTheFloor` reads 0.6 m to one side of the screen centre.** Its old readings were mostly the white
+    crosshair. Same world point, same meaning.
+43. **New keys:** `shellShowsNoBackground` (from six camera spots, no pixel of the sky shows through the room),
+    `chestCameraSeesTheSailor`, `spotsAreClearOfBodies`, `noTexturedModelInGreybox`, `everyLanternLightsTheFloor`,
+    `propsCastLanternShadows`, `tavernFrameMs`, and `seaLookRestored` (the sea's light comes back after the tavern, in
+    `full-run` and `session-end-clean`). Each was shown failing under a deliberate break, except as listed under known
+    small issues.
+44. **The three lantern keys are measured with art only;** grey box reports them true. So grey box's lantern light is
+    not checked.
+
+## Things only you can decide or supply
+
+- `TODO(joel):` what the slice may spend on Tripo. Stage B's twelve props are made on your paid Tripo account; what a
+  model costs there is not known to the agents.
+- `TODO(joel):` read the Higgsfield terms. They cover the six shared textures, which ship on every textured model
+  (the room shell and the counter today). No textured model should be approved to ship until then.
+- `TODO(joel):` read the Tripo terms for your plan. The agents read only Tripo's help pages, not its binding terms.
+- `TODO(joel):` fill `tools/blender/intake_licences.json` with the licence facts per service (the template is in
+  `tools/blender/intake/README.md`). Registration refuses every taken-in model until each fact is real: no agent may
+  invent one.
+- `TODO(joel):` name the weakest PC the game must run on. Frame times exist for this PC only.
+- `TODO(joel):` should the room be darker? (Item 1.)
+- `TODO(joel):` how many lanterns should cast shadows? Eight at 256 px a face are soft and blurry; fewer would be
+  crisper. (Item 2.)
+- `TODO(joel):` the lantern glass: keep the glowing flat yellow, or remake the lantern so it reads as glass. (Item 4.)
+- `TODO(joel):` the plaster and bar-front colour, from the pictures. (Item 3 and "The colour pass, measured".)
+- `TODO(joel):` yes, no, or what to change, on the room as a whole. Stage B does not start on a no.
+
+## What no check covers
+
+Nothing in this list has been done by anyone.
+
+- **A person walking the new room**, with real keys and mouse, and how the bigger room feels to wait in.
+- **More than one player in the room's light**: how lanterns light and shadow a crowd of eight sailors, and the frame
+  time with them. Frame time was measured with one player.
+- **Any PC but this one**, any resolution but 1600 x 900 windowed, and fullscreen.
+- **The sea under Forward+ beyond the scenarios passing**: no frame time and no before-and-after picture at sea.
+- **glTFast's own shaders under Forward+**, read in source (reads under `game/Library` were refused); proved by
+  behaviour only.
+- **Gaps in the room from camera spots other than the six the check uses**, and from behind the bar (a player cannot
+  fit there: 0.54 m between counter and shelves).
+- **A picture of a sailor lit and shadowed by the lanterns.** The five room pictures have no sailor in them.
+- **The host leaving a session from ashore** is checked for the ambient light only, not reflections.
+- **A real Tripo model in the game.** Only two throwaway test models went through the intake, in a scratch area;
+  neither was imported into Unity.
+- **Registration of a taken-in model into the real media library.** Only dry runs, the passing one with test values.
+- **Whether the same bytes hold on another machine or another Blender version.**
+- **The lantern-to-beam contact** (judged from pictures at a few metres, not measured).
+- **Whether every way a session ends raises the event that restores the sea's light.** The paths were traced by
+  reading.
+
+## Known small issues
+
+Found in review and not fixed.
+
+The kit and the textures:
+- `glb_textured`'s docstring says JPEG, but a PNG image passes through as PNG (taken-in images are saved as JPEG, so
+  this matters only for a scripted model given a PNG texture).
+- Two comments still say "ACTIVE wrote white"; the fact that matters is one mesh per material.
+- Some `check_textured` branches were never exercised alone (metallic by link, bump into Normal, zero UV sets); the
+  shared-texture check is by material name only.
+- `textures.material` reuses any material named `tex_<name>`.
+- `build_art.py` holds several hundred lines of selftest fixtures and a GLB reader.
+- `tex_room_timing` asserts no time limit.
+- `check_textured` requires a library id for taken-in models too (the intake sets it).
+
+The room model:
+- `_wide_uv` repeats the kit's projection to change the tile size; `_front_paint` copies the kit's private wood-tint
+  ranges, so the counter will not follow a change to them.
+- The validator's parts check accepts a named part empty with no meshes.
+- The plaster's stains are faint; big panels look a little flat.
+- The Blender gap check is not in the repo; the in-game check replaces it.
+- The counter has 43 triangles left in its budget.
+- A stale comment at `tavern.py` lines 419 and 420 ("0.9 reads honey-brown").
+
+The game:
+- `shellShowsNoBackground` puts the sky back outside a try/finally, so a cut-off run would leave it hidden for later
+  pictures.
+- The chest camera's sight check sweeps only 0.85 to 1.35 m high and the key casts one ray to the sailor's middle, so
+  a low body could hide the legs unnoticed; the fallback facing ignores sight.
+- Commit `e9c6b34` was never compiled on its own.
+- No key guards the sun blockers' 0.25 m offset; art casters keep shadow casting on with the renderer off.
+- The glass swatch index 15 is copied from the palette (append-only, so it holds); the glass-mesh cache is never
+  cleared; the lantern-light and frame-time reads have no finally-style restore.
+- `seaLookRestored` cannot fail in grey box; one literal is duplicated; the session-end copy is reported by the
+  joiner only.
+
+The intake:
+- It assumes 8-bit images; some messages are confusing (a ratio line, a budget message, sidecar notes that always say
+  "reduced to budget"); `supported_extensions()` leans on the importer's internals and could crash outside the
+  intake's own error after a Blender upgrade.
+- Welding vertices after the join dropped 6 triangles from one trial barrel (harmless; counts are not kept exactly).
+
+## The final run, and the one row that failed
+
+On 38bd042 (the player built from it in this task; only these documents changed afterwards):
+- EditMode tests: **96 of 96**.
+- `all` with art: **34 of 34**.
+- `all -Greybox`: **33 of 34.** The row that failed is `pair carry-fling`, on the host's key
+  `bystanderInPathBeforeJump`. The scenario puts a loose bung in the middle of the dinghy's floor, waits 0.4 s, and
+  needs it still within 0.1 m of where it was put, so that the crate flung through that spot a moment later really
+  crosses it. In the failing run it was **0.70 m** away. Every other key in that run passed, including the ones the
+  scenario exists for (the flung crate's speed is capped at 14 m/s; the bung stayed aboard).
+- Art selftest **57 of 57**; art validate **22 of 22**.
+
+Run again on the same build, one at a time, after the full run: **3 of 3** passes in grey box straight after, then
+**10 of 10** in grey box and **5 of 5** with art. In all 18 of those runs the bung sat 0.010 m from its spot. So it
+failed once in 14 grey-box runs on this PC, and never in 6 art runs. Every run's results and logs are kept in
+`.superpowers/sdd/2026-11-26-art-direction-b-slice/carry-fling-runs/` (not committed). The failing run's game logs
+were overwritten by later rows before anyone saved them, so the only record of it is its result file.
+
+What could move the bung 0.7 m in 0.4 s, from reading the scenario (`Game/Scenarios/FixScenarios.CarryFling.cs`):
+- **The fling starting early: ruled out.** The other window flings only after a hand-over file the host writes after
+  this reading, and the test tool empties the folder of hand-over files before each run.
+- **A player: unlikely.** Both players stand still at least 1 m from the spot (their bodies are 0.3 m in radius).
+- **The boat or the sea: ruled out.** The boat does not move, and nothing tilts the props' gravity.
+- **Late network state: unlikely.** The host owns every loose prop that nobody holds; the other window holds only the
+  crate, which was where it should be (0.012 m from its start).
+- **Another loose prop already lying at the spot: the most likely cause.** The bung is moved there instantly, not
+  dropped. If setup or carrying the crate to its start had knocked a tape roll, the paste tub or another bung to the
+  middle of the floor, the two would start overlapping and physics would push the bung out at speed. The failing
+  run's other readings fit this: the crate then hit the bung only a glancing blow (the bung's top speed 4.3 m/s,
+  against 12.6 to 15.0 in the 15 measured passes, and it moved 1.9 m in all, against 2.2 to 3.1).
+- How sure: **not sure.** It fits the numbers, but no log shows it, and the test does not record where the other
+  props were.
+
+Could Stage A bear on it? Probably not, but that is not proven. This scenario has no tavern in it (the tavern exists
+only with the run flow on), and no lanterns, so the grey-box room's bodies and lantern shadows are not in its scene.
+Stage A changed no prop, physics, network or carrying code. What it did change for the whole game is the renderer
+(Forward+) and frame time, which do not move physics bodies; the earlier full runs in this stage (Task 4's, 34 of
+34 both ways) passed it.
+
+This needs no decision from you. It is a known fault for the next task that touches carrying: the scenario should
+pick a clear spot or check it is clear before placing the bung, and log where the other props are.
+
+## Models awaiting your approval
+
+`tavern_shell` and `tavern_counter` were rebuilt in this stage (textured, new size). No agent ran `approve`. Every
+tavern model, the sailor and the hats are at "review". Whether the media library's sidecars for the shell and counter
+were updated in this stage was not checked by this document's author (only dry runs of registration are recorded).
+To approve: `pwsh tools/art.ps1 approve -Only <models> -Note 'what you thought'`, or tell an agent which ones in your
+own words.
+
+## Words on screen
+
+None were added or changed in Stage A (`Game/Copy.cs` is untouched on this branch since the plan).
