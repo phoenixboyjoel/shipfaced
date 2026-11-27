@@ -77,6 +77,7 @@ $AllScenarios = @(
     @{ N = 'nibbler-loop'; M = 'pair'; A = @{ LagMs = 100 } }
     @{ N = 'nibbler-two'; M = 'pair' }
     @{ N = 'salvage-drift'; M = 'pair'; A = @{ TimeoutSec = 200 } }
+    @{ N = 'salvage-hands'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 150 } }
     @{ N = 'full-run'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 240 } }
     @{ N = 'session-end-clean'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 130 } }
     @{ N = 'steam-untouched'; M = 'pair' }

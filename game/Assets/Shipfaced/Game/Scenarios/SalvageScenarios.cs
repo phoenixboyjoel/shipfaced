@@ -16,6 +16,14 @@ namespace Shipfaced.Game
     // One more crate is put in the sea and the voyage reset: both windows lose it. Then seed 7, Auto on, clock scale 7.5, cast
     // off: the plan is SalvagePlan.Draw(7, 40), and its first crate appears 30 m ahead at its time in real seconds. The joiner
     // leaves with that crate afloat and keeps none of it.
+    // salvage-hands (pair): a hand at the rail takes a floater (Carry.TryGrab, FloaterSync.RequestHandGrab). Sea calm, not
+    // under way, bilge kept dry, the two buckets moved off the starboard rail. Crates go in the sea amidships to starboard
+    // (HostSpawnAt(true, out, -Dinghy.HalfLength)). The host, against the starboard rail looking at each: is offered
+    // Copy.TakeFromSea and takes a crate 1.5 m out; is refused one 2.5 m out; finds its farthest reach in 0.1 m steps; takes a
+    // tape roll put in the sea 1 m out; is refused a Nibbler there; with a bung in hand is refused by TryGrab, and by a
+    // FloaterGrabMsg sent straight to itself (HostGive says no; the crate must be afloat again in the same frame). The joiner
+    // takes a crate at the rail; sends FloaterGrabMsg straight to the host for a crate 10 m out, and as a swimmer for one 1 m
+    // away (each refused, the crate afloat throughout); then both ask for one crate at one wall-clock moment, five times.
     sealed partial class FixScenarios
     {
         const int SalvageSeed = 7;
@@ -230,6 +238,324 @@ namespace Shipfaced.Game
             crew.Seed = null;
             sim.ClockScale = 1f;
             Signal(t, "host-done");
+        }
+
+        // ---- salvage-hands ---------------------------------------------------------------------
+
+        const float HandsRefuseWatchSeconds = 1.5f;   // "not granted after 1 s", watched every frame (a lag burst included)
+        const int HandsPairTrials = 5;
+        static readonly Vector3 RailSpot = new(1.08f, 0.1f, 0f);   // against the starboard rail amidships
+        static readonly Vector3 HostPairSpot = new(1.08f, 0.1f, -0.4f), JoinerPairSpot = new(1.08f, 0.1f, 0.4f);
+        static readonly Vector3[] BucketAside = { new(-0.3f, 0.14f, 0.5f), new(0.1f, 0.14f, 0.5f) };
+
+        static NetProp HandCrate(SalvageCrew crew, float outM) => crew != null ? crew.HostSpawnAt(true, outM, -Dinghy.HalfLength) : null;
+
+        static string IdText(NetProp p) => p != null ? p.Id.ToString(CultureInfo.InvariantCulture) : "";
+
+        static long[] ReadLongs(AutoTest t, string signal)
+        {
+            if (!HasSignal(t, signal)) return new long[0];
+            string text = File.ReadAllText(SignalPath(t, signal)).Trim();
+            return text.Length == 0 ? new long[0] : Array.ConvertAll(text.Split(' '), v => long.Parse(v, CultureInfo.InvariantCulture));
+        }
+
+        // Host: the buckets stand against the starboard rail amidships; move them to the middle of the floor.
+        void ClearStarboardRail()
+        {
+            int k = 0;
+            foreach (var p in loose)
+            {
+                if (p == null || p.Bucket == null || p.Holder != -1 || p.Mode != PropMode.Free) continue;
+                Vector3 at = BucketAside[k++ % BucketAside.Length];
+                if (!p.Body.isKinematic) { p.Body.linearVelocity = Vector3.zero; p.Body.angularVelocity = Vector3.zero; }
+                p.Body.position = at;
+                p.Body.rotation = Quaternion.identity;
+                p.transform.SetPositionAndRotation(at, Quaternion.identity);
+            }
+        }
+
+        // Host: lets go of a scene prop and puts it back at its spawn on the floor.
+        void HandsPutBack(NetProp p)
+        {
+            if (p == null) return;
+            if (carry.Held == p) carry.Drop();
+            if (p.Mode != PropMode.Free || p.Holder != -1) return;
+            if (!p.Body.isKinematic) { p.Body.linearVelocity = Vector3.zero; p.Body.angularVelocity = Vector3.zero; }
+            p.Body.position = p.SpawnPos;
+            p.Body.rotation = p.SpawnRot;
+            p.transform.SetPositionAndRotation(p.SpawnPos, p.SpawnRot);
+        }
+
+        // Stands at the spot and keeps looking at the prop for a few frames (it bobs).
+        IEnumerator HandsLookFrom(Vector3 spot, NetProp p)
+        {
+            player.TeleportToDeck(spot);
+            for (int i = 0; i < 4; i++)
+            {
+                if (p != null) player.LookAt(p.transform.position);
+                yield return null;
+            }
+        }
+
+        // Watches a floater every frame: done(never held, afloat throughout).
+        static IEnumerator HandsWatch(NetProp p, float seconds, Action<bool, bool> done)
+        {
+            bool held = false, left = p == null;
+            for (float end = Time.realtimeSinceStartup + seconds; Time.realtimeSinceStartup < end && p != null;)
+            {
+                if (p.Holder != -1) held = true;
+                if (!p.Floating) left = true;
+                yield return null;
+            }
+            done(!held && p != null, !left && p != null);
+        }
+
+        IEnumerator SalvageHands(AutoTest t)
+        {
+            if (t.IsHost) { yield return SalvageHandsHost(t); yield break; }
+
+            yield return AutoTest.Until(() => session.InSession, 25f);
+            t.Report("connected", session.InSession);
+            if (!session.InSession) { yield return LeaveSession(); yield break; }
+            var crew = SalvageCrew.Instance;
+            player.TeleportToDeck(JoinerWatchSpot);
+
+            // A crate 1.5 m out: take it at the rail.
+            yield return WaitSignal(t, "take", 90f);
+            int[] take = ReadIds(t, "take");
+            NetProp c = null;
+            yield return AutoTest.Until(() => take.Length == 1 && (c = SalvageById(crew, take[0])) != null && c.Floating, 3f);
+            yield return HandsLookFrom(RailSpot, c);
+            carry.TryGrab();
+            yield return WaitSignal(t, "taken", 8f);
+            yield return AutoTest.Until(() => carry.Held == null, 3f);   // the host removes it
+
+            // A crate 10 m out: ask the host straight, past this window's checks.
+            yield return WaitSignal(t, "far", 10f);
+            int[] far = ReadIds(t, "far");
+            c = null;
+            yield return AutoTest.Until(() => far.Length == 1 && (c = SalvageById(crew, far[0])) != null && c.Floating, 3f);
+            yield return HandsLookFrom(RailSpot, c);
+            for (float end = Time.realtimeSinceStartup + 0.3f; Time.realtimeSinceStartup < end;)   // the host has this hand pose
+            {
+                if (c != null) player.LookAt(c.transform.position);
+                yield return null;
+            }
+            if (far.Length == 1) session.ToHost(new FloaterGrabMsg { Prop = far[0] }, true);
+            Signal(t, "far-sent");
+
+            // Overboard to starboard amidships; as a swimmer, ask the host straight for a crate 1 m away.
+            yield return WaitSignal(t, "swim", 10f);
+            player.TeleportToDeck(new Vector3(Dinghy.HalfBeam - 0.05f, Dinghy.Gunwale + 0.05f, 0f));
+            player.Yaw = 90f;
+            player.Pitch = 0f;
+            player.MoveInput = Vector3.forward;
+            yield return AutoTest.Until(() => player.Swimming, 3f);
+            player.MoveInput = Vector3.zero;
+            yield return new WaitForSeconds(0.6f);   // the host has a swimming pose
+            Signal(t, "swimming", player.Swimming ? "1" : "0");
+            yield return WaitSignal(t, "swim-crate", 10f);
+            int[] swim = ReadIds(t, "swim-crate");
+            if (swim.Length == 1 && player.Swimming) session.ToHost(new FloaterGrabMsg { Prop = swim[0] }, true);
+            Signal(t, "swim-sent");
+            yield return WaitSignal(t, "swim-done", 10f);
+
+            // Both hands on one crate at one wall-clock moment, five times.
+            for (int k = 0; k < HandsPairTrials; k++)
+            {
+                string name = "pair-" + k.ToString(CultureInfo.InvariantCulture);
+                yield return WaitSignal(t, name, 15f);
+                long[] pair = ReadLongs(t, name);
+                if (pair.Length != 2) continue;
+                player.TeleportToDeck(JoinerPairSpot);
+                while (DateTime.UtcNow.Ticks < pair[1])
+                {
+                    c = SalvageById(crew, (int)pair[0]);
+                    if (c != null && c.Floating) player.LookAt(c.transform.position);
+                    yield return null;
+                }
+                carry.TryGrab();
+            }
+
+            yield return WaitSignal(t, "host-done", 20f);
+            t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
+            yield return LeaveSession();
+        }
+
+        IEnumerator SalvageHandsHost(AutoTest t)
+        {
+            yield return AutoTest.Until(() => session.PlayerIds.Count >= 2, 30f);
+            int joiner = OtherPlayer();
+            t.Report("clientJoined", joiner > 0);
+            if (joiner <= 0) yield break;
+            var sim = Sim;
+            var crew = SalvageCrew.Instance;
+            var nibblers = NibblerCrew.Instance;
+            var floaters = carry.Floaters;
+            int me = session.LocalId;
+            sim.HostSetSeaIntensity(0f);
+            sim.HostReset();
+            t.StartCoroutine(KeepDry());
+            crew.HostRemoveAll();
+            ClearStarboardRail();
+            player.TeleportToDeck(RailSpot);
+            yield return new WaitForSeconds(0.5f);
+            bool floats = true;   // every refused floater stays afloat
+
+            // 1.5 m out: offered, then taken.
+            NetProp near = HandCrate(crew, 1.5f);
+            yield return HandsLookFrom(RailSpot, near);
+            t.Report("promptSaysTake", near != null && carry.Held == null && carry.Prompt == Copy.TakeFromSea);
+            carry.TryGrab();
+            yield return AutoTest.Until(() => near != null && near.Holder == me && carry.Held == near, 2f);
+            t.Report("handTakesNearCrate", near != null && near.Holder == me && near.Mode == PropMode.Free && carry.Held == near);
+            crew.HostRemoveAll();
+
+            // 2.5 m out: not offered, not taken.
+            NetProp beyond = HandCrate(crew, 2.5f);
+            yield return HandsLookFrom(RailSpot, beyond);
+            bool notAimed = carry.AimedHandFloater() == null;
+            carry.TryGrab();
+            bool beyondFree = false, beyondAfloat = false;
+            yield return HandsWatch(beyond, HandsRefuseWatchSeconds, (a, b) => { beyondFree = a; beyondAfloat = b; });
+            t.Report("handRefusedAt2p5M", beyond != null && notAimed && beyondFree);
+            floats &= beyondAfloat;
+            crew.HostRemoveAll();
+
+            // The farthest crate out that a hand takes, in 0.1 m steps from 1.5 m.
+            float farthest = float.NaN;
+            for (int i = 0; i <= 15; i++)
+            {
+                float outM = 1.5f + 0.1f * i;
+                NetProp c = HandCrate(crew, outM);
+                yield return HandsLookFrom(RailSpot, c);
+                carry.TryGrab();
+                yield return null;
+                if (c != null && c.Holder == me) farthest = outM;
+                crew.HostRemoveAll();
+            }
+            t.Report("handReachOutM", farthest, 1.5f, 2.4f);
+
+            // A tape roll put in the sea 1 m out.
+            Vector3 sea = new Vector3(Dinghy.HalfBeam + 1f, 0f, 0f);
+            NetProp tape = Tool(ToolKind.TapeRoll, 0);
+            if (tape != null) floaters.HostPutInSea(tape, sea);
+            bool tapeAfloat = tape != null && tape.Floating;
+            yield return HandsLookFrom(RailSpot, tape);
+            carry.TryGrab();
+            yield return AutoTest.Until(() => tape != null && tape.Holder == me && carry.Held == tape, 2f);
+            t.Report("handTakesFloatingTape", tapeAfloat && tape.Holder == me && tape.Mode == PropMode.Free && carry.Held == tape);
+            HandsPutBack(tape);
+
+            // A Nibbler in the sea 1 m out: not offered, not taken. Then a fresh one aboard.
+            NetProp nib = nibblers != null && nibblers.All.Count > 0 && nibblers.All[0] != null ? nibblers.All[0].Prop : null;
+            if (nib != null) floaters.HostPutInSea(nib, sea);
+            bool nibAfloat = nib != null && nib.Floating;
+            yield return HandsLookFrom(RailSpot, nib);
+            bool nibNotAimed = carry.AimedHandFloater() == null;
+            carry.TryGrab();
+            bool nibFree = false, nibStays = false;
+            yield return HandsWatch(nib, HandsRefuseWatchSeconds, (a, b) => { nibFree = a; nibStays = b; });
+            t.Report("handRefusedNibbler", nibAfloat && nibNotAimed && nibFree && nibStays);
+            if (carry.Held != null) carry.Drop();
+            if (nibblers != null) nibblers.HostSpawn(1);
+
+            // A bung in hand: TryGrab asks nothing, and a request straight to the host is refused with the crate back afloat
+            // where it was before this frame ends.
+            NetProp bung = Tool(ToolKind.Bung, 0);
+            bool gotBung = false;
+            yield return Grab(bung, ok => gotBung = ok);
+            NetProp full = HandCrate(crew, 1.5f);
+            yield return HandsLookFrom(RailSpot, full);
+            bool asked = carry.TryGrab();
+            bool fullFree = false, fullAfloat = false;
+            yield return HandsWatch(full, HandsRefuseWatchSeconds, (a, b) => { fullFree = a; fullAfloat = b; });
+            t.Report("handRefusedWhenFull", gotBung && !asked && fullFree && fullAfloat && carry.Held == bung);
+            floats &= fullAfloat;
+            if (full != null && carry.Held == bung)
+            {
+                Vector3 was = full.transform.position;
+                session.ToHost(new FloaterGrabMsg { Prop = full.Id }, true);
+                bool refusedAfloat = full.Floating && full.Holder == -1 && carry.Held == bung;
+                yield return null;
+                Vector3 now = full.transform.position;
+                bool samePlace = new Vector2(now.x - was.x, now.z - was.z).magnitude < 0.05f;
+                floats &= refusedAfloat && full.Floating && samePlace;
+            }
+            else floats = false;
+            HandsPutBack(bung);
+            crew.HostRemoveAll();
+
+            // The joiner's hand takes a crate 1.5 m out.
+            player.TeleportToDeck(Dinghy.Spawn);
+            NetProp jc = HandCrate(crew, 1.5f);
+            Signal(t, "take", IdText(jc));
+            yield return AutoTest.Until(() => jc != null && jc.Holder == joiner, 8f);
+            t.Report("joinerHandTakesCrate", jc != null && jc.Holder == joiner && jc.Mode == PropMode.Free);
+            crew.HostRemoveAll();
+            Signal(t, "taken");
+
+            // The joiner asks straight for a crate 10 m out.
+            NetProp fc = HandCrate(crew, 10f);
+            Signal(t, "far", IdText(fc));
+            yield return WaitSignal(t, "far-sent", 10f);
+            bool farFree = false, farAfloat = false;
+            yield return HandsWatch(fc, HandsRefuseWatchSeconds, (a, b) => { farFree = a; farAfloat = b; });
+            t.Report("hostRefusesFarRequest", HasSignal(t, "far-sent") && farFree);
+            floats &= farAfloat;
+            crew.HostRemoveAll();
+
+            // The joiner, swimming, asks straight for a crate 1 m away.
+            Signal(t, "swim");
+            yield return WaitSignal(t, "swimming", 10f);
+            bool swimmer = players.TryGetLastState(joiner, out Vector3 swimAt, out _, out bool swimming) && swimming && swimAt.x > 0f;
+            NetProp sc = swimmer ? crew.HostSpawnAt(true, swimAt.x + 1f - Dinghy.HalfBeam, swimAt.z - Dinghy.HalfLength) : null;
+            Signal(t, "swim-crate", IdText(sc));
+            yield return WaitSignal(t, "swim-sent", 10f);
+            bool swimFree = false, swimAfloat = false;
+            yield return HandsWatch(sc, HandsRefuseWatchSeconds, (a, b) => { swimFree = a; swimAfloat = b; });
+            bool stillSwimming = players.TryGetLastState(joiner, out _, out _, out bool sw) && sw;
+            t.Report("hostRefusesSwimmer", swimmer && stillSwimming && HasSignal(t, "swim-sent") && swimFree);
+            floats &= swimAfloat;
+            crew.HostRemoveAll();
+            Signal(t, "swim-done");
+            t.Report("refusedCrateStillFloats", floats);
+
+            // Both hands on one crate at one wall-clock moment, five times: one holds it, the other nothing, and it is never
+            // free in the sea.
+            int good = 0;
+            player.TeleportToDeck(HostPairSpot);
+            yield return new WaitForSeconds(1f);   // the joiner is back aboard at its own spot
+            for (int k = 0; k < HandsPairTrials; k++)
+            {
+                NetProp pc = HandCrate(crew, 1.0f);
+                long at = DateTime.UtcNow.AddSeconds(1.2).Ticks;
+                Signal(t, "pair-" + k.ToString(CultureInfo.InvariantCulture), IdText(pc) + " " + at.ToString(CultureInfo.InvariantCulture));
+                while (DateTime.UtcNow.Ticks < at)
+                {
+                    if (pc != null) player.LookAt(pc.transform.position);
+                    yield return null;
+                }
+                carry.TryGrab();
+                bool leftFree = false;
+                for (float end = Time.realtimeSinceStartup + HandsRefuseWatchSeconds; Time.realtimeSinceStartup < end && pc != null;)
+                {
+                    if (pc.Mode == PropMode.Free && pc.Holder == -1) leftFree = true;
+                    yield return null;
+                }
+                bool hostHas = pc != null && pc.Holder == me && carry.Held == pc && players.HeldPropOf(joiner) != pc.Id;
+                bool joinerHas = pc != null && pc.Holder == joiner && carry.Held == null;
+                bool one = pc != null && pc.Mode == PropMode.Free && (hostHas || joinerHas);
+                if (one && !leftFree) good++;
+                else Debug.Log("salvage-hands: pair trial " + k + " mode " + (pc != null ? pc.Mode.ToString() : "gone") + " holder "
+                    + (pc != null ? pc.Holder : -2) + " left free " + leftFree + " joiner holds " + players.HeldPropOf(joiner));
+                crew.HostRemoveAll();
+            }
+            t.Report("twoHandsOneCrate", good == HandsPairTrials);
+
+            t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
+            Signal(t, "host-done");
+            yield return WaitForPlayerToLeave(joiner, 20f);
         }
     }
 }

@@ -32,6 +32,7 @@ namespace Shipfaced.Game
             AutoTest.Register("nibbler-loop", Scene, t => get().NibblerLoop(t));
             AutoTest.Register("nibbler-two", Scene, t => get().NibblerTwo(t));   // in NibblerScenarios.Two.cs
             AutoTest.Register("salvage-drift", Scene, t => get().SalvageDrift(t));   // in SalvageScenarios.cs
+            AutoTest.Register("salvage-hands", Scene, t => get().SalvageHands(t));   // in SalvageScenarios.cs
         }
 
         static Nibbler TheNibbler()
