@@ -59,6 +59,13 @@ So the game stays a repair game. A crate is a temptation that costs seconds away
   `Game/RunFlow.cs:42, 352-360`). The host works it out once and sends it; every window shows the host's numbers
   (`Game/PayoutScreen.cs`). The purse is one number for the crew and lasts until the session ends.
 - **A voyage is 300 seconds.** There is no shop anywhere in the game. The original design puts it with the port, in M2.
+- **Nobody can join during a voyage.** The host closes joins at cast-off and keeps them closed while sailing
+  (`RunFlow.cs:236, 309`).
+- **Many automated checks sail a 40-second voyage** (`RunFlow.FastVoyage`, `RunFlow.cs:44, 270`). That speeds the
+  voyage clock only; the sea still drifts at 2.5 m/s in real seconds.
+- **A Nibbler that goes overboard is a floater too**, and swims back by its own rules. Nibblers hide beside loose
+  props that are not tools or buckets (`Game/NibblerCrew.cs:157`).
+- **When a player leaves, the host frees only what was in their hands** (`Net/PropSync.cs:333-343`).
 
 ## 4. Ways this could have been built
 
@@ -85,6 +92,10 @@ which most of the game's checks rest on, and it removes the drop-one-thing-to-ta
   crates a voyage. These numbers live in one place in the code.
 - The schedule is drawn from a seed, the way the Nibblers' is: a pinned seed gives the same crates every time (for the
   checks), and an unpinned voyage draws a fresh one and logs it.
+- **The schedule counts real seconds of sailing** **[Call]**, because the sea drifts in real seconds. On a 40-second
+  automated voyage the schedule above has no room for a crate, so:
+- **In an automated run, crates appear only when the scenario asks for them**, at the times and places it sets
+  **[Call]**. A person playing always gets them. This keeps the 35 existing rows free of crates they never expected.
 - A crate that drifts **40 m astern** is removed for good. So is every crate when the voyage is reset.
 - A salvage crate is the size and weight of the cargo crates on deck (0.6 m, 12 kg) and behaves like any loose prop
   once aboard: it can be carried, thrown, slid about by the sea, jammed into a hole, and lost over the rail again. One
@@ -100,9 +111,12 @@ which most of the game's checks rest on, and it removes the drop-one-thing-to-ta
   player's hands** as a held prop. From there it is carried, dropped or thrown as today.
 - Arm's reach for a floater is set so that a player standing at the rail can take a crate whose centre is up to 1.5 m
   outside the hull's side and cannot take one 2.5 m out. The builder measures the number that gives this.
-- This works on **anything floating**, not only salvage crates **[Call]**: a tape roll bobbing beside the hull can be
-  picked out of the water by hand too. One rule for hands.
-- The host decides, from where it last knew the player to be, as it does for the hook.
+- This works on **any floating prop**, not only salvage crates **[Call]**: a tape roll bobbing beside the hull can be
+  picked out of the water by hand too. It does not work on a Nibbler in the water **[Call]**, which keeps swimming back
+  by its own rules.
+- The asking window holds the exact line (1.5 m yes, 2.5 m no). The host checks again from where it last knew the
+  player to be, with some slack, as it does for the hook (16 m asked, 20 m allowed) **[Call]**. The builder sets the
+  slack; a crate moves 2.5 m in a second.
 - A prompt shows when it would work. The words are a placeholder (section 9).
 
 ### 5.3 The harpoon and the gadget slot
@@ -111,6 +125,9 @@ which most of the game's checks rest on, and it removes the drop-one-thing-to-ta
   a slot is filled only at the shop **[Joel]**; this build has no shop, so it lends the crew one harpoon.
 - **One harpoon lies on the deck at the start of every voyage.** On the deck it is a loose prop like any other: it can
   be carried, thrown, slid about by the sea and lost overboard.
+- **It is a plain prop, not a repair tool** **[Call]**. So, like anything that is not a tool, it can be jammed into a
+  leaking hole as a plug and pulled out again; while it is in the hole nobody has a harpoon. The repair rules gain
+  nothing new. It is not a place a Nibbler hides beside.
 - **Stowing it** **[Call]**: while holding the harpoon, one key puts it into the player's slot. With empty hands and a
   harpoon in the slot, the same key takes it back out into the hands, to hand over or throw to someone else. The
   builder picks a key that is free today (Q, F, G and R are).
@@ -120,6 +137,11 @@ which most of the game's checks rest on, and it removes the drop-one-thing-to-ta
   9 degrees, 0.9 seconds, lands 1.2 m in front of the player). E at a hole in reach still comes first.
 - **Without the harpoon** **[Call]**: E still hooks the crew's own lost gear, as today, and refuses a salvage crate with
   a prompt that says the harpoon is needed. This keeps repairs exactly as they are. The host enforces it.
+- **Aiming without the harpoon** **[Call]**: the crew's own gear wins. If a lost tool and a salvage crate are both
+  near the crosshair, E takes the tool; the "harpoon needed" prompt shows only when a crate is the only thing aimed at.
+  With the harpoon, the nearest to the crosshair wins, as today.
+- **If the player with the harpoon stowed leaves the game** **[Call]**, the harpoon drops as a loose prop where they
+  last stood, the same as something in their hands would.
 - When the voyage is reset, every slot is emptied and the harpoon is back on the deck where it started.
 - Players ashore in the tavern have no gadgets.
 - The slot is built to hold one kind of thing chosen from a list, with the harpoon as the only entry. Nothing else
@@ -171,7 +193,10 @@ Crew: 4   Nibblers aboard: 2   Crates aboard: 3      <- "Crates aboard" is new, 
 | The harpoon goes overboard as a loose prop | It floats like any tool. It is the crew's own gear, so the free hook or a hand at the rail brings it back. It is never removed astern. |
 | Two players go for one crate | The host grants the first request, as with any grab today. |
 | A crate is in the air on the hook when the boat arrives | It does not pay. |
-| Someone joins mid-voyage | They see the crates in the sea, who has the harpoon, and the count aboard. |
+| Someone tries to join mid-voyage | They cannot, as today. Nothing is built to catch a late joiner up. |
+| The player with the harpoon stowed disconnects | The harpoon drops on the deck where they stood. |
+| Someone presses E at a leak while holding the harpoon | It is jammed into the hole, like any prop that is not a tool. Pull it out to use it again. |
+| No harpoon; a lost tape roll and a crate float side by side | E brings in the tape roll. |
 | The boat sinks with five crates aboard | Pay is nothing. |
 
 ## 7. Rules the builder must keep
@@ -226,8 +251,12 @@ Scenario rows, each run with art and in grey box, each key shown failing under a
   tape roll; with full hands it is refused, as today;
 - at arrival: a crate on deck pays; one in the sea, one jammed in a hole and one held by a swimmer do not; a sunk boat
   pays nothing;
+- without the harpoon, with a tape roll and a crate both near the crosshair, E takes the tape roll;
+- the harpoon jams into a leaking hole and comes out again; the player with it stowed leaves and it drops on the deck;
+- a hand is refused a Nibbler in the water;
 - host and joiner show the same count, bonus, pay and purse (a `pair` scenario);
-- Sail Again: no crates left, slots empty, the harpoon back on deck.
+- Sail Again: no crates left, slots empty, the harpoon back on deck;
+- an existing row that sails a voyage without asking for crates meets none.
 
 ## 11. Decisions Claude made, for Joel to confirm or reverse
 
@@ -244,6 +273,14 @@ Scenario rows, each run with art and in grey box, each key shown failing under a
 8. The count of crates aboard shows on the voyage's top line.
 9. The starting numbers: 30 m ahead, every 20 to 30 seconds, half near and half far, removed 40 m astern.
 10. The three cargo crates already on deck still pay nothing.
+11. The schedule counts real seconds, and automated runs get crates only when a scenario asks.
+12. The harpoon is a plain prop: it can plug a hole, and Nibblers do not hide beside it.
+13. Without the harpoon, the crew's own gear wins the aim over a crate.
+14. A stowed harpoon drops on the deck when its holder leaves the game.
+15. Hands cannot take a Nibbler out of the water. The asking window holds the exact reach; the host allows slack.
+
+Items 11 to 15 answer questions a fresh reader raised when checking this document against the code. The same reader
+found one wrong statement (that someone could join mid-voyage); it is corrected.
 
 ## 12. Left to the builder
 
