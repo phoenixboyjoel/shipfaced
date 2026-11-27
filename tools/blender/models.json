@@ -211,22 +211,6 @@
     ],
     "blender": "5.2.0 LTS fbe6228777e7"
   },
-  "tavern_barrel": {
-    "library_id": "shipfaced.tavern.barrel",
-    "folder": "environments/tavern/shipfaced_tavern",
-    "blend": "shipfaced_tavern_barrel.blend",
-    "tris": 180,
-    "verts": 92,
-    "bounds_m": [
-      0.59,
-      0.9,
-      0.5611
-    ],
-    "parts": [
-      "Body"
-    ],
-    "blender": "5.2.0 LTS fbe6228777e7"
-  },
   "tavern_board": {
     "library_id": "shipfaced.tavern.board",
     "folder": "environments/tavern/shipfaced_tavern",
@@ -237,22 +221,6 @@
       1.6,
       1.1,
       0.08
-    ],
-    "parts": [
-      "Body"
-    ],
-    "blender": "5.2.0 LTS fbe6228777e7"
-  },
-  "tavern_chest": {
-    "library_id": "shipfaced.tavern.chest",
-    "folder": "environments/tavern/shipfaced_tavern",
-    "blend": "shipfaced_tavern_chest.blend",
-    "tris": 216,
-    "verts": 144,
-    "bounds_m": [
-      0.8894,
-      0.5977,
-      0.593
     ],
     "parts": [
       "Body"
@@ -351,22 +319,6 @@
       "WallW_timber_dark",
       "Windows",
       "Windows_timber_dark"
-    ],
-    "blender": "5.2.0 LTS fbe6228777e7"
-  },
-  "tavern_table": {
-    "library_id": "shipfaced.tavern.table",
-    "folder": "environments/tavern/shipfaced_tavern",
-    "blend": "shipfaced_tavern_table.blend",
-    "tris": 140,
-    "verts": 80,
-    "bounds_m": [
-      0.9802,
-      0.7475,
-      0.98
-    ],
-    "parts": [
-      "Body"
     ],
     "blender": "5.2.0 LTS fbe6228777e7"
   }

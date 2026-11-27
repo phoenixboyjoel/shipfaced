@@ -688,14 +688,14 @@ def chest():
     return root
 
 
-# name -> (builder, spec), in the order build_art.py registers them
+# name -> (builder, spec), in the order build_art.py registers them. table(), barrel() and chest() are no longer built:
+# tavern_chest is taken in from Tripo (tools/blender/intake/tavern_chest.json) under the same name, and the table and
+# barrel are replaced by the taken-in tavern_table_round and tavern_barrel_a/_b. The builders stay, unused, until Joel
+# accepts the slice.
 MODELS = {
     "tavern_shell": (shell, SHELL),
     "tavern_counter": (counter, COUNTER),
-    "tavern_table": (table, TABLE),
-    "tavern_barrel": (barrel, BARREL),
     "tavern_lantern": (lantern, LANTERN),
     "tavern_board": (board, BOARD),
     "tavern_knife": (knife, KNIFE),
-    "tavern_chest": (chest, CHEST),
 }
