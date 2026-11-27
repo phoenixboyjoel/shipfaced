@@ -215,10 +215,11 @@ Use `measure` (below) to read these numbers off the raw model before writing any
 The mesh `take_in` returns is renamed `Body`. Cap faces carry the face attribute `sf_cap` (not exported). A cap is a
 dome of `cap_rings` bands from the rim's own vertices up to one new vertex (the apex), following a spherical cap,
 shaded smooth like the surface beside it, and painted with one texel taken from a corner beside its cut: the rim
-corner of the largest face along that rim. The edge where a cap meets the surface shades hard only where the two meet
-at over 50 degrees (`intake.SMOOTH_DEG`): a fan (`cap_rings` 1) usually does, because its triangles run straight from
-the rim to the apex; a dome's first band leaves the rim close to the surface's own slope. Every mesh wears the one
-material `own_<name>`.
+corner of the largest face along that rim. The edge where a cap meets the surface is always hard (`sharp_edge`), so
+the wall's corners at the rim take their normals from the wall's faces alone, as the uncut surface had there, and the
+shading runs straight across the cut at rest; a smooth rim let the hidden cap's faces into those normals and tilted
+them towards the cut's axis (a darker band at every cut). The cap is smooth among its own faces. Every mesh wears the
+one material `own_<name>`.
 
 ### What check_parts refuses
 

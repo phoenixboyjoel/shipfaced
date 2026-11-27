@@ -1719,7 +1719,64 @@ def parts_selftest():
             problems.append("cap_rings 1: %d inner vertices, want 1 (a fan)" % inner)
         bad = _fx_tee_spec(source)
         bad["parts"]["cuts"][0]["cap_rings"] = 0
-        return problems + refused(bad, "cap_rings 0 must be a whole number, 1 or more")
+        problems += refused(bad, "cap_rings 0 must be a whole number, 1 or more")
+
+        # Its shape, on ArmL left as drawn (no rest): the rim lies in the plane x = -0.2 and the cap faces the body
+        # (+x). Every inner vertex stands on the outward side, no higher than the apex; the apex stands cap_bulge
+        # times the rim's mean radius out; the rings stand part way up (not flat); every cap face faces outward.
+        drawn = _fx_tee_spec(source)
+        del drawn["parts"]["cuts"][0]["rest"]
+        arm = _named(made(drawn), "ArmL")
+        me = arm.data
+        caps = me.attributes["sf_cap"].data
+        on_cap, off_cap = set(), set()
+        for p in me.polygons:
+            (on_cap if caps[p.index].value else off_cap).update(p.vertices)
+        world = {i: arm.matrix_world @ me.vertices[i].co for i in on_cap}
+        rim = [world[i] for i in sorted(on_cap & off_cap)]
+        inner = [world[i] for i in sorted(on_cap - off_cap)]
+        plane_x = drawn["parts"]["cuts"][0]["plane"]["at"][0]
+        centre = sum(rim, Vector()) / max(1, len(rim))
+        radius = sum((v - centre).length for v in rim) / max(1, len(rim))
+        h = drawn["parts"]["cuts"][0]["cap_bulge"] * radius
+        heights = [v.x - plane_x for v in inner]
+        if any(z <= 1e-5 or z > h + 1e-4 for z in heights):
+            problems.append("cap vertices stand %.4f..%.4f out from the cut, want inside (0, %.4f]"
+                            % (min(heights), max(heights), h))
+        if abs(max(heights) - h) > 1e-4:
+            problems.append("apex stands %.4f out, want %.4f (cap_bulge times the rim's mean radius)" % (max(heights), h))
+        if sum(1 for z in heights if 1e-4 < z < h - 1e-4) < 2 * len(rim):
+            problems.append("the rings do not stand part way up the dome (flat profile?)")
+        rot = arm.matrix_world.to_3x3()
+        backwards = [p.index for p in me.polygons if caps[p.index].value and (rot @ p.normal).x <= 0.0]
+        if backwards:
+            problems.append("%d cap faces face into the arm (wrong winding)" % len(backwards))
+        return problems
+
+    def rim_normals():
+        # At rest a cap is hidden inside the next part, so it must not bend the shading of the wall beside the cut:
+        # a cut through the tee's flat-sided arm box leaves every wall-side corner normal at the rim exactly its
+        # face's normal (not tilted towards the cut's axis by the cap's faces).
+        problems = []
+        root = made(_fx_tee_spec(source))
+        for side in "LR":
+            me = _named(root, "Arm" + side).data
+            caps = me.attributes["sf_cap"].data
+            on_cap, off_cap = set(), set()
+            for p in me.polygons:
+                (on_cap if caps[p.index].value else off_cap).update(p.vertices)
+            rim = on_cap & off_cap
+            normals = me.corner_normals
+            worst = 0.0
+            for p in me.polygons:
+                if caps[p.index].value:
+                    continue
+                for li in p.loop_indices:
+                    if me.loops[li].vertex_index in rim:
+                        worst = max(worst, math.degrees(Vector(normals[li].vector).angle(p.normal, 0.0)))
+            if worst > 0.5:
+                problems.append("Arm%s: a wall corner at the rim is tilted %.1f degrees off its face" % (side, worst))
+        return problems
 
     def eye_ball():
         # eyes.ball sets the eye whites' resolution; the pupils keep parts.BALL_SEGMENTS.
@@ -1817,7 +1874,7 @@ def parts_selftest():
 
     cases = [("parts_clean", clean), ("parts_missing", missing), ("parts_no_faces", no_faces),
              ("parts_unknown_from", unknown_from), ("parts_origin_off", origin_off), ("parts_uncapped", uncapped),
-             ("parts_cap_colour", cap_colour), ("parts_cap_rings", cap_rings), ("parts_eye_ball", eye_ball),
+             ("parts_cap_colour", cap_colour), ("parts_cap_rings", cap_rings), ("parts_rim_normals", rim_normals), ("parts_eye_ball", eye_ball),
              ("parts_rest_straight", rest_straight), ("parts_pupil_rest", pupil_rest),
              ("parts_hat_room", hat_room), ("parts_widen", widen), ("parts_library_id", library_id),
              ("parts_repeatable", repeatable), ("measure_reports", measure_reports)]

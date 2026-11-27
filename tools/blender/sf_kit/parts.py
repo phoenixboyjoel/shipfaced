@@ -220,7 +220,33 @@ def cut(root, spec):
         if ob.type == "MESH":
             _triangulate(ob.data)
             intake._shade(ob.data)
+            _sharp_rims(ob.data)
     bpy.context.view_layer.update()
+
+
+def _sharp_rims(me):
+    """Marks every edge between a cap face and a face of the surface hard. At rest a cap is hidden inside the next
+    part, but a smooth edge would let its faces into the rim vertices' normals and tilt the wall's shading towards the
+    cut's axis (a band at every cut). Hard, the wall's corners at the rim take their normals from the wall's faces
+    alone, as the uncut surface did there, and the cap stays smooth among its own faces."""
+    caps = me.attributes.get(CAP_LAYER)
+    if caps is None:
+        return
+    flags = [bool(d.value) for d in caps.data]
+    seen = {}
+    for p in me.polygons:
+        for key in p.edge_keys:
+            seen.setdefault(key, set()).add(flags[p.index])
+    rims = {key for key, kinds in seen.items() if len(kinds) == 2}
+    if not rims:
+        return
+    sharp = me.attributes.get("sharp_edge") or me.attributes.new("sharp_edge", "BOOLEAN", "EDGE")
+    values = [False] * len(me.edges)
+    sharp.data.foreach_get("value", values)
+    for e in me.edges:
+        if e.key in rims:
+            values[e.index] = True
+    sharp.data.foreach_set("value", values)
 
 
 def _triangulate(me):
