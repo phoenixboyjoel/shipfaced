@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -9,12 +10,14 @@ namespace Shipfaced.Game
     //   +z wall: the door (centred, it does not open), a night window either side of it; the eight spots just inside it
     //   -x wall: the bar counter with a bottle shelf behind it        -z wall: the notice board, left of centre (NoticeBoard)
     //   -x, -z corner (the bar's end of the room): the looks chest (LooksChest)
-    //   eight lanterns hang from the two inner beams, each with a point light; the middle of the floor is left clear
+    //   eight lanterns hang from the two inner beams, each with a point light that casts shadows; the middle of the floor is
+    //   left clear. It is night: the lanterns light the room over a warm fill (SceneLook).
     // Every body is a primitive with its collider (none on the lanterns and windows); a Blender model hangs under it and the
-    // primitive stops drawing. The floor, walls and ceiling bodies stand outside the interior planes and cast shadows so the
-    // sun does not reach inside: with the art look they draw nothing else (the tavern_shell model under the floor draws the
-    // room in its own painted materials and casts no shadow of its own). The shell's posts stand up to 0.2 m into the room;
-    // nothing collides with them, and the spots, stand points, chest and board are placed clear of them (tavern.py).
+    // primitive stops drawing. The floor, walls and ceiling bodies stand outside the interior planes. In grey box they are
+    // the room, drawn and casting shadows so the sun does not reach inside. With the art look they only collide: the
+    // tavern_shell model under the floor draws the room in its own painted materials and casts no shadow of its own, and
+    // shadow-only sun blockers stand SunBlockerGap further out (SunBlockers). The shell's posts stand up to 0.2 m into the
+    // room; nothing collides with them, and the spots, stand points, chest and board are placed clear of them (tavern.py).
     public static class TavernBuilder
     {
         public static readonly Vector3 Origin = new Vector3(20f, 60f, 0f);    // floor centre, world space
@@ -23,8 +26,18 @@ namespace Shipfaced.Game
         const float Wall = 0.3f;                 // thickness of the floor, walls and ceiling bodies, outside the interior
         const float ShellPlank = 0.04f;          // tavern_shell's base is this far below the floor's top (tavern.py FLOOR_T)
         const float CounterModelBack = 0.45f;    // tavern_counter's origin is this far behind the counter (tavern.py COUNTER_Y)
-        const float LampRange = 7f, LampIntensity = 1.6f;
-        static readonly Color LampColour = new Color(1f, 0.87f, 0.68f);
+        // The lanterns light the room at night (the same in both looks). The first ShadowLanterns of the eight cast soft
+        // shadows, as many as hold 60 frames a second (the shadow switch itself is project-wide: Editor/BuildTools.cs).
+        // Tuned against concept B (docs/art/review/direction-b/concept-room-a-vs-b.jpg): strong enough that the floor under
+        // a lantern reads as warm mid-brown, reaching the walls 5 m off, a warm white rather than orange (the timber and
+        // plaster bring the orange).
+        const float LampRange = 8f, LampIntensity = 7.5f;
+        static readonly Color LampColour = new Color(1f, 0.8f, 0.6f);
+        public const int ShadowLanterns = 8;
+        // With art the sun is kept out by shadow-only boxes this far outside the interior planes, apart from the bodies that
+        // collide: a lantern's shadow map then never holds a caster on the very surface it lights.
+        const float SunBlockerGap = 0.25f;
+        const int GlassSwatch = 15;   // palette.INDEX["marker"]: the lantern's glass
 
         // Arrival spots near the door: two rows of four just inside it, facing into the room, 0.9 m apart. Spot 0 is
         // nearest the door's middle; any index wraps onto the eight.
@@ -76,7 +89,7 @@ namespace Shipfaced.Game
             Material deck = Load("Deck"), rail = Load("Rail"), hull = Load("Hull"), crate = Load("Crate"), plank = Load("Plank");
             Material marker = Load("Marker"), sky = Load("Sky"), night = Load("WindowNight"), lamp = Load("Cloud");
 
-            // The shell: shadow casters (drawn too in grey box), the model under the floor in its own materials.
+            // The shell: the bodies that collide, the model under the floor in its own materials.
             var floor = Box("Floor", new Vector3(-w - t, -t, -d - t), new Vector3(w + t, 0f, d + t), deck, root);
             var casters = new[]
             {
@@ -94,7 +107,14 @@ namespace Shipfaced.Game
                 shell.position = Origin + Vector3.down * ShellPlank;
                 foreach (var r in shell.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
             }
-            foreach (var c in casters) c.GetComponent<Renderer>().shadowCastingMode = modelled ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            // Grey box: the bodies are the room, drawn and casting. Art: the bodies only collide, and the sun blockers stand
+            // SunBlockerGap further out, closed at the corners.
+            foreach (var c in casters)
+            {
+                c.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.On;
+                Draw(c, !modelled);
+            }
+            if (modelled) SunBlockers(root, hull);
             Draw(Box("Door", new Vector3(-DoorW * 0.5f, 0f, d - 0.08f), new Vector3(DoorW * 0.5f, DoorH, d), hull, root), !modelled);
             // The window panes are always drawn: in grey box sky-blue just inside the wall; with art the night colour behind
             // the model's glazing bars, in the opening of the wall boards.
@@ -119,11 +139,15 @@ namespace Shipfaced.Game
             // The chest as a person uses it: the looks picker and the camera pulled back (LooksChest).
             Body("Chest", PrimitiveType.Cube, ChestCentre - Origin + Vector3.down * (ChestSize.y * 0.5f), ChestSize, 0f, marker, root, "tavern_chest").AddComponent<LooksChest>();
 
-            // Lanterns hang from the beams, a light in the glass.
+            // Lanterns hang from the beams, a light in the glass. The lantern itself casts no shadow (the light is inside it);
+            // with art its glass is drawn unlit so it glows.
             for (int i = 0; i < LanternAt.Length; i++)
             {
                 var lantern = Body("Lantern" + i, PrimitiveType.Cube, LanternAt[i] + Vector3.up * (LanternTop - LanternH * 0.5f), new Vector3(0.26f, LanternH, 0.26f), 0f, lamp, root, "tavern_lantern");
                 Object.Destroy(lantern.GetComponent<Collider>());
+                foreach (var r in lantern.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
+                Transform lanternModel = lantern.transform.Find("Model");
+                if (lanternModel != null) GlowingGlass(lanternModel);
                 var glow = new GameObject("Light").AddComponent<Light>();
                 glow.transform.SetParent(lantern.transform, false);
                 glow.transform.position = lantern.transform.position + Vector3.down * 0.18f;
@@ -131,7 +155,8 @@ namespace Shipfaced.Game
                 glow.range = LampRange;
                 glow.intensity = LampIntensity;
                 glow.color = LampColour;
-                glow.shadows = LightShadows.None;
+                // Eight point lights are 48 shadow faces; URP scales their resolution down to fit the 2048 atlas.
+                glow.shadows = i < ShadowLanterns ? LightShadows.Soft : LightShadows.None;
             }
 
             root.gameObject.SetActive(false);
@@ -139,6 +164,71 @@ namespace Shipfaced.Game
         }
 
         static Material Load(string name) => Resources.Load<Material>("Mats/" + name);
+
+        // Shadow-only boxes round the room SunBlockerGap outside its interior planes (no collider): the floor, ceiling and
+        // four walls, overlapping at the corners so no sunlight slips in.
+        static void SunBlockers(Transform root, Material mat)
+        {
+            float w = HalfWidth + SunBlockerGap, d = HalfDepth + SunBlockerGap, lo = -SunBlockerGap, hi = Height + SunBlockerGap, t = Wall;
+            var blockers = new[]
+            {
+                Box("SunBlockerFloor", new Vector3(-w - t, lo - t, -d - t), new Vector3(w + t, lo, d + t), mat, root),
+                Box("SunBlockerCeiling", new Vector3(-w - t, hi, -d - t), new Vector3(w + t, hi + t, d + t), mat, root),
+                Box("SunBlockerW", new Vector3(-w - t, lo - t, -d - t), new Vector3(-w, hi + t, d + t), mat, root),
+                Box("SunBlockerE", new Vector3(w, lo - t, -d - t), new Vector3(w + t, hi + t, d + t), mat, root),
+                Box("SunBlockerS", new Vector3(-w, lo - t, -d - t), new Vector3(w, hi + t, -d), mat, root),
+                Box("SunBlockerN", new Vector3(-w, lo - t, d), new Vector3(w, hi + t, d + t), mat, root),
+            };
+            foreach (var b in blockers)
+            {
+                Object.Destroy(b.GetComponent<Collider>());
+                b.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+            }
+        }
+
+        // The lantern model's glass (its faces painted the marker swatch) drawn with PaletteUnlit, the rest with Palette: a
+        // run-time copy of its mesh with those faces in a second submesh, made once per source mesh. The model is unchanged.
+        static readonly Dictionary<Mesh, Mesh> glassMeshes = new Dictionary<Mesh, Mesh>();
+
+        static void GlowingGlass(Transform model)
+        {
+            foreach (var filter in model.GetComponentsInChildren<MeshFilter>(true))
+            {
+                Mesh source = filter.sharedMesh;
+                if (source == null || !source.isReadable) continue;
+                if (!glassMeshes.TryGetValue(source, out Mesh split))
+                {
+                    var uv = new List<Vector2>();
+                    source.GetUVs(0, uv);
+                    var lit = new List<int>();
+                    var glass = new List<int>();
+                    for (int s = 0; s < source.subMeshCount; s++)
+                    {
+                        int[] tris = source.GetTriangles(s);
+                        for (int k = 0; k + 2 < tris.Length; k += 3)
+                        {
+                            bool isGlass = uv.Count > 0 && PaletteSwap.SwatchAt(uv[tris[k]]) == GlassSwatch
+                                && PaletteSwap.SwatchAt(uv[tris[k + 1]]) == GlassSwatch && PaletteSwap.SwatchAt(uv[tris[k + 2]]) == GlassSwatch;
+                            (isGlass ? glass : lit).AddRange(new[] { tris[k], tris[k + 1], tris[k + 2] });
+                        }
+                    }
+                    split = null;
+                    if (glass.Count > 0)
+                    {
+                        split = Object.Instantiate(source);
+                        split.name = source.name + "_glass";
+                        split.subMeshCount = 2;
+                        split.SetTriangles(lit, 0);
+                        split.SetTriangles(glass, 1);
+                    }
+                    glassMeshes[source] = split;
+                }
+                if (split == null) continue;
+                filter.sharedMesh = split;
+                var r = filter.GetComponent<MeshRenderer>();
+                if (r != null) r.sharedMaterials = new[] { ArtLibrary.Palette, ArtLibrary.PaletteUnlit };
+            }
+        }
 
         // A box from min to max in the room's frame (relative to Origin), with its collider.
         static GameObject Box(string name, Vector3 min, Vector3 max, Material mat, Transform parent)

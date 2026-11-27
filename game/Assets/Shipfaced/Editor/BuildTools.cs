@@ -115,14 +115,20 @@ namespace Shipfaced.EditorTools
             Set(so, "m_MSAA", 4);
             var distance = so.FindProperty("m_ShadowDistance") ?? throw new Exception("m_ShadowDistance not found");
             distance.floatValue = 30f;
+            // The tavern's lanterns cast shadows (point lights, six faces each, in one atlas).
+            Set(so, "m_AdditionalLightShadowsSupported", 1);
+            Set(so, "m_AdditionalLightsShadowmapResolution", 2048);
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(pipeline);
 
+            // Forward+: no limit on the lights an object takes (Forward's per-object limit would leave the tavern's big
+            // floor and walls lit by only some of its eight lanterns). URP's RenderingMode.ForwardPlus is 2.
             var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererPath) ?? throw new Exception("renderer asset not found");
             var post = AssetDatabase.LoadAssetAtPath<PostProcessData>(PostDataPath) ?? throw new Exception(PostDataPath + " not found");
-            if (renderer.postProcessData != post)
+            if (renderer.postProcessData != post || renderer.renderingMode != UnityEngine.Rendering.Universal.RenderingMode.ForwardPlus)
             {
                 renderer.postProcessData = post;
+                renderer.renderingMode = UnityEngine.Rendering.Universal.RenderingMode.ForwardPlus;
                 EditorUtility.SetDirty(renderer);
             }
             return pipeline;

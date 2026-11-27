@@ -22,11 +22,11 @@ namespace Shipfaced.Game
         // The art look at sea: cool sky light from above, a grey-green horizon, warm shade from below.
         public static readonly Color SeaSky = new Color(0.60f, 0.72f, 0.90f), SeaEquator = new Color(0.52f, 0.58f, 0.62f),
             SeaGround = new Color(0.34f, 0.31f, 0.28f);
-        // The art look in the tavern (the style sheet's first indoor light): the roof keeps the sun out, so this warm fill
-        // does most of the lighting with the lanterns on top. Bright late-afternoon gold on the floor, a little less on the
-        // walls, a warm brown on the ceiling. Not a dark pub.
-        public static readonly Color TavernSky = new Color(0.92f, 0.87f, 0.78f), TavernEquator = new Color(0.84f, 0.79f, 0.71f),
-            TavernGround = new Color(0.58f, 0.52f, 0.46f);
+        // The art look in the tavern at night (art direction B): the roof keeps the sun out and the lanterns
+        // (TavernBuilder) do most of the lighting; this warm fill, three times the art-b test's night fill, keeps the
+        // corners and the beams' far sides readable, as concept B has them. (Ambient ashore with -greybox stays M1Ambient.)
+        public static readonly Color TavernSky = new Color(0.48f, 0.33f, 0.21f), TavernEquator = new Color(0.39f, 0.27f, 0.18f),
+            TavernGround = new Color(0.21f, 0.15f, 0.105f);
 
         // Ambient light for the scene: once when the scene is built, then whenever this window's player goes ashore or back
         // to sea (Tavern). ashore gives the tavern's warm fill with the art look; with -greybox it is the M1 flat ambient
@@ -43,6 +43,8 @@ namespace Shipfaced.Game
             RenderSettings.ambientSkyColor = ashore ? TavernSky : SeaSky;
             RenderSettings.ambientEquatorColor = ashore ? TavernEquator : SeaEquator;
             RenderSettings.ambientGroundColor = ashore ? TavernGround : SeaGround;
+            // Indoors at night nothing reflects the daylit sky: without this the dark timber shows it blue at a grazing angle.
+            RenderSettings.reflectionIntensity = ashore ? 0f : 1f;
         }
 
         // Post-processing on this camera, and the one global volume that grades the picture. Art look only.

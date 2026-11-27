@@ -27,9 +27,11 @@ namespace Shipfaced.Game
     // flow, which holds the dock sea at 0.4 every frame, is paused for those 6 s), brought back from 30 m below, the sun
     // kept off the floor by the room, the tavern's fill light on (the M1 one in grey box), and every model loaded unless
     // grey box. Each of the eight spots has room for a standing player (no collider but the floor in a 0.3 by 1.7 m capsule).
-    // With art the shell keeps its own materials and draws its painted floor (eight floor samples under one fixed light are
-    // dark warm timber and not all one colour); with -greybox nothing under the room wears a material other than the
-    // grey-box ones. Pictures tavern-back (toward the door), tavern-door, tavern-bar, tavern-board, tavern-chest. With art,
+    // With art the shell and counter keep their own materials and the shell draws its painted floor (eight floor samples
+    // under one fixed light are dark warm timber and not all one colour); with -greybox nothing under the room wears a
+    // material other than the grey-box ones. Pictures tavern-back (toward the door), tavern-door, tavern-bar, tavern-board,
+    // tavern-chest. The median frame time from the door with every lantern lit holds 60 frames a second (both looks); with
+    // art each lantern lights the floor under it, the lanterns light the walls, and a box casts a lantern shadow. With art,
     // nothing but the room is drawn for a moment and six camera poses inside it see no backdrop through any gap
     // (shellShowsNoBackground). Then the looks chest (LooksChestChecks, with the chest camera's sight of the sailor; picture
     // chest-open), ending with the board's go while it is open. Leaving the session puts everything back, this PC's saved
@@ -380,22 +382,27 @@ namespace Shipfaced.Game
             return ok;
         }
 
-        // Art: the shell model is there and none of its renderers wears the one Palette material.
-        static bool ShellKeepsItsMaterials(Transform root)
+        // Art: the textured models (the shell under the floor, the counter's model) are there and none of their renderers
+        // wears the one Palette material.
+        static bool TexturedModelsKeepTheirMaterials(Transform root)
         {
-            Transform floor = root.Find("Floor");
-            Transform shell = floor != null ? floor.Find("Model") : null;
-            if (shell == null) return false;
             Material palette = ArtLibrary.Palette;
-            int count = 0;
             bool ok = true;
-            foreach (var r in shell.GetComponentsInChildren<Renderer>(true))
+            foreach (string body in new[] { "Floor", "Counter" })
             {
-                count++;
-                foreach (var m in r.sharedMaterials)
-                    if (m == palette) { ok = false; Debug.Log("tavern-room: shell part " + r.name + " wears Palette"); }
+                Transform holder = root.Find(body);
+                Transform model = holder != null ? holder.Find("Model") : null;
+                if (model == null) { Debug.Log("tavern-room: no model under " + body); ok = false; continue; }
+                int count = 0;
+                foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+                {
+                    count++;
+                    foreach (var m in r.sharedMaterials)
+                        if (m == palette) { ok = false; Debug.Log("tavern-room: " + body + " model part " + r.name + " wears Palette"); }
+                }
+                ok &= count > 0;
             }
-            return ok && count > 0;
+            return ok;
         }
 
         IEnumerator TavernRoom(AutoTest t)
@@ -487,7 +494,8 @@ namespace Shipfaced.Game
             // The sun does not light the floor: with the lanterns' lights off, the floor centre is no brighter with the sun
             // on than with it off too.
             var cam = rig.Camera;
-            player.LookAt(TavernBuilder.Origin);
+            // Looking 0.6 m to one side of the floor centre, so the point read is not under the crosshair.
+            player.LookAt(TavernBuilder.Origin + Vector3.right * 0.6f);
             var lamps = root.GetComponentsInChildren<Light>(true);
             Light sun = null;
             foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
@@ -506,6 +514,7 @@ namespace Shipfaced.Game
             bool textured = true;
             if (art)
             {
+                player.LookAt(TavernBuilder.Origin);
                 var test = new GameObject("TestLight").AddComponent<Light>();
                 test.type = LightType.Directional;
                 test.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
@@ -550,7 +559,7 @@ namespace Shipfaced.Game
             bool loaded = true;
             foreach (string m in TavernModels) loaded &= ArtLibrary.Has(m) == art;
             t.Report("modelsLoadedUnlessGreybox", loaded);
-            t.Report("noTexturedModelInGreybox", art ? ShellKeepsItsMaterials(root) : OnlyGreyboxMaterials(root));
+            t.Report("noTexturedModelInGreybox", art ? TexturedModelsKeepTheirMaterials(root) : OnlyGreyboxMaterials(root));
 
             // Pictures. tavern-back first: from the notice board's wall toward the door, which must be on the +z wall.
             Vector3 o = TavernBuilder.Origin;
@@ -559,6 +568,18 @@ namespace Shipfaced.Game
             yield return Picture(t, "tavern-bar", o + new Vector3(-1.5f, 0.05f, 2.2f), o + new Vector3(-5.75f, 1.2f, -0.3f));
             yield return Picture(t, "tavern-board", o + new Vector3(-1.0f, 0.05f, -2.2f), TavernBuilder.BoardCentre);
             yield return Picture(t, "tavern-chest", o + new Vector3(-3.6f, 0.05f, -2.4f), TavernBuilder.ChestCentre);
+
+            // Frame time with every lantern lit, looking into the room from the door (both looks).
+            float frameMs = float.NaN;
+            yield return MedianFrameMs(o + new Vector3(0f, 0.05f, 4.0f), o + new Vector3(0f, 1.1f, -TavernBuilder.HalfDepth), ms => frameMs = ms);
+            t.Report("tavernFrameMs", frameMs, 0f, FrameMsFloor);
+
+            // The lanterns light the room and cast shadows (art; with -greybox these report true).
+            bool floorLit = true, wallsLit = true, propShadow = true;
+            if (art) yield return LanternLight(root, (f, w, p) => { floorLit = f; wallsLit = w; propShadow = p; });
+            t.Report("everyLanternLightsTheFloor", floorLit);
+            t.Report("wallsAreLitByLanterns", wallsLit);
+            t.Report("propsCastLanternShadows", propShadow);
 
             bool closed = true;
             if (art) yield return NoBackground(root, ok => closed = ok);
@@ -702,7 +723,7 @@ namespace Shipfaced.Game
                 && Quaternion.Angle(rig.transform.rotation, Quaternion.Euler(player.Pitch, player.Yaw, 0f)) <= 0.5f);
 
             // Opened from beside the chest, along either wall: the camera still stands its full distance from the sailor,
-            // inside the room (picture chest-open-from-the-side, from along the +x wall).
+            // inside the room (picture chest-open-from-the-side, from along the -x wall).
             bool roomy = true;
             for (int i = 0; i < BesideChest.Length; i++)
             {
@@ -1380,6 +1401,152 @@ namespace Shipfaced.Game
             foreach (var r in hidden) if (r != null) r.enabled = true;
             yield return null;
             done(none);
+        }
+
+        // The lantern light keys, read from the rendered frame (post-processing as the player sees it) with the camera set
+        // to a pose for each read (the rig off, the HUD off; the player stands at spot 0, out of every line read):
+        //   everyLanternLightsTheFloor: for each lantern, the floor under it is brighter by more than LampAdds with that
+        //   lantern on than with it off (the camera on the room's middle line, 1.7 m up, the floor point off the screen's centre).
+        //   wallsAreLitByLanterns: the +x wall's plaster at 1.5 m between the posts at z = +-1.25, 3.1 m from the two
+        //   lanterns at x = 4.5, is brighter than WallLit with the lanterns on and darker with them off.
+        //   propsCastLanternShadows: a 0.4 x 1.0 x 0.4 m test box on the floor beside the shadow-casting lantern nearest the
+        //   room's middle (its near face 0.4 m out from under it): a floor point 1.0 m out, in the box's shadow, is darker by
+        //   more than LampAdds than with the box removed.
+        const float LampAdds = 0.03f, WallLit = 0.08f;
+
+        IEnumerator LanternLight(Transform root, Action<bool, bool, bool> done)
+        {
+            var rig = player.Rig;
+            var hud = UnityEngine.Object.FindFirstObjectByType<VoyageHud>();
+            bool hudWas = hud != null && hud.enabled;
+            player.TeleportToDeck(TavernBuilder.Spot(0));
+            yield return new WaitForSeconds(0.3f);
+            if (hud != null) hud.enabled = false;
+            rig.enabled = false;
+            Vector3 posWas = rig.transform.position;
+            Quaternion rotWas = rig.transform.rotation;
+            Vector3 o = TavernBuilder.Origin;
+            var lamps = new Light[LanternCount];
+            for (int i = 0; i < LanternCount; i++)
+            {
+                Transform l = root.Find("Lantern" + i);
+                lamps[i] = l != null ? l.GetComponentInChildren<Light>(true) : null;
+            }
+            PixelProbe probe = null;
+
+            // Each lantern on, then off.
+            bool floor = true;
+            for (int i = 0; i < LanternCount; i++)
+            {
+                if (lamps[i] == null) { floor = false; Debug.Log("tavern-room: no light in Lantern" + i); continue; }
+                Vector3 l = lamps[i].transform.position, under = new Vector3(l.x, o.y, l.z);
+                Vector3 at = new Vector3(l.x, o.y + 1.7f, o.z), aim = under + Vector3.right * 0.4f;
+                yield return ReadFrom(at, aim, new[] { under }, p => probe = p);
+                float on = probe.MeanBrightness;
+                bool seen = probe.AllOnScreen;
+                lamps[i].enabled = false;
+                yield return ReadFrom(at, aim, new[] { under }, p => probe = p);
+                float off = probe.MeanBrightness;
+                seen &= probe.AllOnScreen;
+                lamps[i].enabled = true;
+                Debug.Log("tavern-room: floor under lantern " + i + " " + (under - o).ToString("F2") + ": on " + F4(on) + ", off " + F4(off)
+                    + ", shadows " + lamps[i].shadows + ", on screen " + seen);
+                floor &= seen && on - off > LampAdds;
+            }
+
+            // The +x wall, every lantern on, then every lantern off.
+            Vector3 wall = o + new Vector3(TavernBuilder.HalfWidth, 1.5f, 0f);
+            Vector3 wallAt = o + new Vector3(3.5f, 1.6f, -1.5f), wallAim = wall + new Vector3(0f, 0.2f, 0.5f);
+            yield return ReadFrom(wallAt, wallAim, new[] { wall }, p => probe = p);
+            float wallOn = probe.MeanBrightness;
+            bool wallSeen = probe.AllOnScreen;
+            foreach (var l in lamps) if (l != null) l.enabled = false;
+            yield return ReadFrom(wallAt, wallAim, new[] { wall }, p => probe = p);
+            float wallOff = probe.MeanBrightness;
+            wallSeen &= probe.AllOnScreen;
+            foreach (var l in lamps) if (l != null) l.enabled = true;
+            Debug.Log("tavern-room: +x wall at 1.5 m: lanterns on " + F4(wallOn) + ", off " + F4(wallOff) + ", on screen " + wallSeen);
+            bool walls = wallSeen && wallOn > WallLit && wallOff < wallOn;
+
+            // The test box beside the shadow lantern nearest the middle.
+            Light shadowLamp = null;
+            foreach (var l in lamps)
+                if (l != null && l.shadows != LightShadows.None && (shadowLamp == null || Flat(l.transform.position, o) < Flat(shadowLamp.transform.position, o)))
+                    shadowLamp = l;
+            bool shadow = false;
+            if (shadowLamp == null) Debug.Log("tavern-room: no lantern casts shadows");
+            else
+            {
+                Vector3 l = shadowLamp.transform.position, under = new Vector3(l.x, o.y, l.z);
+                Vector3 outward = new Vector3(Mathf.Sign(l.x - o.x), 0f, 0f), toMiddle = new Vector3(0f, 0f, -Mathf.Sign(l.z - o.z));
+                var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                box.name = "TestBox";
+                box.transform.SetParent(root, true);
+                box.transform.position = under + outward * 0.6f + Vector3.up * 0.5f;
+                box.transform.localScale = new Vector3(0.4f, 1.0f, 0.4f);
+                box.GetComponent<Renderer>().sharedMaterial = Resources.Load<Material>("Mats/Tool");
+                Vector3 dark = under + outward * 1.0f;
+                Vector3 boxAt = dark + toMiddle * 1.6f + Vector3.up * 1.6f, boxAim = dark + outward * 0.4f;
+                yield return ReadFrom(boxAt, boxAim, new[] { dark }, p => probe = p);
+                float with = probe.MeanBrightness;
+                bool seen = probe.AllOnScreen;
+                box.SetActive(false);
+                yield return ReadFrom(boxAt, boxAim, new[] { dark }, p => probe = p);
+                float without = probe.MeanBrightness;
+                seen &= probe.AllOnScreen;
+                UnityEngine.Object.Destroy(box);
+                Debug.Log("tavern-room: floor in the test box's shadow at " + (dark - o).ToString("F2") + " (lantern " + shadowLamp.transform.parent.name
+                    + "): with the box " + F4(with) + ", without " + F4(without) + ", on screen " + seen);
+                shadow = seen && without - with > LampAdds;
+            }
+
+            rig.transform.SetPositionAndRotation(posWas, rotWas);
+            rig.enabled = true;
+            if (hud != null) hud.enabled = hudWas;
+            yield return null;
+            done(floor, walls, shadow);
+        }
+
+        const int LanternCount = 8;
+        static string F4(float v) => v.ToString("F4", CultureInfo.InvariantCulture);
+
+        IEnumerator ReadFrom(Vector3 at, Vector3 look, Vector3[] points, Action<PixelProbe> done)
+        {
+            player.Rig.transform.SetPositionAndRotation(at, Quaternion.LookRotation(look - at, Vector3.up));
+            var p = new PixelProbe(player.Rig.Camera, points);
+            yield return p.Read();
+            done(p);
+        }
+
+        // tavernFrameMs: the median of FrameSamples frame times (after FrameSettle frames), with vertical sync off and no
+        // frame cap for the sample, both restored after. The design's floor is 60 frames a second.
+        const int FrameSamples = 240, FrameSettle = 30;
+        const float FrameMsFloor = 16.6f;
+
+        IEnumerator MedianFrameMs(Vector3 stand, Vector3 look, Action<float> done)
+        {
+            player.TeleportToDeck(stand);
+            yield return new WaitForSeconds(0.3f);
+            player.LookAt(look);
+            int vsync = QualitySettings.vSyncCount, target = Application.targetFrameRate;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            for (int i = 0; i < FrameSettle; i++) yield return null;
+            var ms = new float[FrameSamples];
+            for (int i = 0; i < FrameSamples; i++)
+            {
+                yield return null;
+                ms[i] = Time.unscaledDeltaTime * 1000f;
+            }
+            QualitySettings.vSyncCount = vsync;
+            Application.targetFrameRate = target;
+            Array.Sort(ms);
+            float median = ms[FrameSamples / 2];
+            Debug.Log("tavern-room: frame ms over " + FrameSamples + " frames from the door: median " + median.ToString("F2", CultureInfo.InvariantCulture)
+                + ", fastest " + ms[0].ToString("F2", CultureInfo.InvariantCulture) + ", 90th " + ms[FrameSamples * 9 / 10].ToString("F2", CultureInfo.InvariantCulture)
+                + ", slowest " + ms[FrameSamples - 1].ToString("F2", CultureInfo.InvariantCulture) + ", " + Screen.width + " x " + Screen.height
+                + ", vsync was " + vsync + ", lights " + UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None).Length);
+            done(median);
         }
 
         IEnumerator Picture(AutoTest t, string name, Vector3 stand, Vector3 look)
