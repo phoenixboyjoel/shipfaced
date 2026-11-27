@@ -18,6 +18,39 @@ For each spec the verb writes what `art.ps1 build` writes for a scripted model:
 It prints `SF_ART_INTAKE <name> glb=<path> sha256=<hash>` for each model taken in. Look at the review sheet before
 anything else: a picture-to-3D service invents the back, and a plain or broken back shows only there.
 
+`intake` is the only verb for taken-in models: `art.ps1 build` and `art.ps1 validate` work from `build_art.MODELS`
+(the scripted models) and skip them. To check or rebuild one, run `intake -Only <name>`. `intake` with no specs, or
+with an `-Only` name that has no spec, fails and lists the specs it has.
+
+For a trial, `-Specs <dir> -OutDir <dir>` reads specs from one folder and writes the GLB, sheet, manifest **and the
+`.blend`** (under `<OutDir>\source\<folder>\`) into the other, so nothing reaches the game, the docs,
+`tools/blender/models.json` or the media library. `-Media` then only says where sources must be.
+
+## Before you start: what each prop needs
+
+- **Its game size.** From the plan's Task 7 table (`docs/superpowers/plans/2026-11-26-art-direction-b-slice.md`):
+  chest 0.9 x 0.65 x 0.7, barrels 0.62 x 0.62 x 0.9, crate 0.6 x 0.6 x 0.6, stools 0.38 x 0.38 x 0.48, round table
+  1.0 x 1.0 x 0.75, tankards 0.12 x 0.16 x 0.16, bottles 0.09 x 0.09 x 0.30, rope 0.5 x 0.5 x 0.18 (Blender axes:
+  width, depth, height). The model hangs under a code-built body in `game/Assets/Shipfaced/Game/TavernBuilder.cs`
+  that keeps the collider (`Body(...)`, e.g. `ChestSize`); that body is in Unity axes (x, **y up**, z), so a spec's
+  `[x, y, z]` is the body's `(x, z, y)`. Spec and body must agree; today's `ChestSize` is still the old
+  0.9 x 0.6 x 0.6 until Task 8 changes it.
+- **Its concept picture.** It belongs beside the subject it describes, as the library's `source\README.md` says
+  ("`ref/` photo and concept reference beside the subject it belongs to"):
+  `Q:\PFS-Media\source\props\shipfaced_tavern_props\ref\<name>_concept.png` (lowercase, no spaces). The pictures
+  sit in a session scratch folder today; the controller moves them. `made_with.picture` gives that path.
+- **Its `ABOUT` entry** in `tools/blender/register_art.py`, which registration needs (the incoming `_intake` folder
+  itself needs no sidecar: nothing in `_intake` is registered). For example:
+  ```python
+  "tavern_stool_a": dict(name="Shipfaced Tavern: Stool A", subkind="prop", pivot="base-center", script="intake",
+                         summary="Three-legged tavern stool for Shipfaced, 0.38 m across and 0.48 m tall, made with Tripo from a concept picture.",
+                         tags=["model", "prop", "stylized-hand-painted", "tavern", "furniture", "stool", "shipfaced"]),
+  ```
+  (The summary must be 20 to 200 characters and say only what is true of the model.)
+- **A clean model.** Only yaw is corrected: a model that arrives tilted stays tilted (and probably fails the
+  proportions check). The fit uses the bounding box of everything in the file, so a loose part, a stray triangle or
+  a ground plane changes the measured size and the fit. Look at the raw file if a refusal's numbers look wrong.
+
 ## Where incoming GLBs wait
 
 **`Q:\PFS-Media\source\_intake\shipfaced_tavern_props\`**, under their own names (`chest.glb`, `barrel.glb`, ...).
@@ -89,7 +122,10 @@ stop the intake but do stop registration. Write only what is known. Never fill o
    material are dropped; the one image every material shows as its colour is kept.
 3. Turns it by `front_yaw_deg`, scales it uniformly to the spec's height, then compares width and depth with the spec.
    Within 15 percent (`STRETCH_MAX`) each is stretched to fit; further off, it is refused.
-4. Triangulates, and if over `budget` reduces it with Blender's Decimate (collapse, which keeps UV seams).
+4. Triangulates, and if over `budget` reduces it with Blender's Decimate (collapse, which keeps UV seams). Decimate
+   can pull the outline in: if any axis lost 2% or less (`SHRINK_MAX`) the model is scaled back to the spec's size
+   exactly; more, and it is refused. Measured on the real Tripo chest: to a 1,500 budget it lost 0.2% (re-fitted),
+   to 1,000 it lost 2.5% (refused).
 5. Puts the centre of its base at the origin, shades it smooth with edges over 50 degrees hard.
 6. Makes the image a JPEG no larger than 1024 px on its long side (a JPEG already that small keeps its bytes;
    anything else is scaled, aspect kept, and saved at quality 90), and gives the model one material `own_<name>`:
@@ -104,7 +140,8 @@ Every refusal starts with the model's name. Nothing is written for a refused mod
 | Message (shape) | Means | Do |
 |---|---|---|
 | `width 0.52 m is 31% under 0.76 m; redo the picture at the game's proportions` (or `depth ...`, `over`) | Scaled to the game height, it is more than 15% too narrow, wide, shallow or deep. | Make the concept picture again at the game's proportions and generate again. Do not raise `STRETCH_MAX` for one model. |
-| `...; turned a quarter it would fit, so its front is probably to one side: set front_yaw_deg to 90 or -90 and check the review sheet` | Width and depth fit if swapped: the model faces sideways. Tripo does not always put the front at +Z: the test chest arrived with its lock facing +X and needed `-90`. | Set `front_yaw_deg` to `-90` (front was +X) or `90` (front was -X), run again, and check the front tile of the sheet shows the front. |
+| `...; turned a quarter it would fit, so its front is probably to one side: try front_yaw_deg A or B and check the review sheet` | Width and depth fit if swapped: the model faces sideways. A and B are a quarter turn either way from the spec's current `front_yaw_deg` (from 0: 90 or -90; from -90: 0 or 180). Tripo does not always put the front at +Z: the test chest arrived with its lock facing +X and needed `-90`. | Try one, run again, and check the front tile of the sheet shows the front; if it shows the back, use the other. |
+| `reducing it to its budget shrank it (width ... is N% under ...)` | Decimate lost more than 2% of the outline getting to the budget. | Give it a larger budget (up to the design's limits) or generate it with fewer faces. |
 | `the GLB requires glTF extension X, which Blender 5.2.0 LTS's importer cannot read; ... gltf-transform copy in.glb out.glb` | The file needs an extension this Blender cannot decode. | Write the file out without it, for example with the glTF Transform CLI, put that file in the intake folder, point `source` at it. Nobody has run gltf-transform here; check its output loads before trusting it. |
 | `material 'M' has no image for its colour; take in a model made with its texture on` | A material shows no image. | Generate again with texture on. |
 | `its materials use different images (A, B); it must arrive with one texture` | Several textures. Baking them into one is not done here. | Generate again as one textured model. |
@@ -115,6 +152,7 @@ Every refusal starts with the model's name. Nothing is written for a refused mod
 | verb only: `source ... is not under the media library` | The incoming file is outside `Q:\PFS-Media`. | Move it to the intake folder above. |
 | verb only: `NAME is already a scripted model's name` | See the file name row above. | Rename the spec. |
 | verb only: `the spec has no 'folder'` / `'made_with'` | Records missing. | Fill them in. |
+| verb only: `no specs (<name>.json) in DIR` / `-Only asked for 'X', but DIR has no X.json; have: ...` | Nothing to take in, or a misspelt name. | Check the folder and the names. |
 
 ## Tripo settings
 
@@ -127,9 +165,11 @@ section 7). Ask before generating.
 ## The same bytes every time
 
 The media library ties Joel's approval of a model to the GLB's hash (`tools/blender/reviews.json`). Taking in the same
-source with the same spec must give the same GLB, byte for byte, in any process; `take_in` uses only arithmetic,
-Blender's Decimate in collapse mode and its image scaler, which repeat exactly (selftest `intake_repeatable`; three
-runs of the verb on one source gave one hash). Anything that changes the GLB (a new source, a changed spec, a change
+source with the same spec must give the same GLB, byte for byte. What has been shown, on this machine with Blender
+5.2.0: the selftest case `intake_repeatable` takes two fixtures in (one with reduction and an image resize) in its own
+process and again in a fresh headless Blender with a different hash seed, and the bytes match; three separate runs of
+the verb on one source gave one hash; the real Tripo chest gave one hash in two processes. Nothing has shown it holds
+on another machine or another Blender version, so treat either as a change. Anything that changes the GLB (a new source, a changed spec, a change
 to `intake.py` or the exporter settings, a Blender upgrade) puts an approved model back to "review" until Joel
 approves it again. If two runs ever give two hashes, stop and find out why before anyone approves.
 
@@ -143,19 +183,34 @@ kept per service in **`tools/blender/intake_licences.json`** (it does not exist 
 ```json
 {
   "tripo": {
-    "spdx": "...", "source_url": "...", "order_ref": "...", "seat_bound": false, "commercial_use": true,
-    "modification_allowed": true, "redistributable": false, "attribution_required": false, "attribution_text": null,
-    "engine_restrictions": [], "nft_or_ai_training_restricted": false,
-    "evidence": ["source/_library/provenance/licenses/..."], "reviewed_by": "...", "reviewed_on": "YYYY-MM-DD",
-    "given_by": "Joel Z", "given_on": "YYYY-MM-DD", "words": "what Joel said, in his words"
+    "spdx": "TODO(joel): SPDX id or LicenseRef-* for Tripo outputs on his plan",
+    "source_url": "TODO(joel): https address of the terms that apply",
+    "order_ref": "TODO(joel): order or invoice id of the paid plan, or null if there is none",
+    "seat_bound": "TODO(joel): true or false",
+    "commercial_use": "TODO(joel): true or false",
+    "modification_allowed": "TODO(joel): true or false",
+    "redistributable": "TODO(joel): true or false",
+    "attribution_required": "TODO(joel): true or false",
+    "attribution_text": "TODO(joel): the credit line, or null if none is required",
+    "engine_restrictions": "TODO(joel): [] or a list of unity, godot, roblox, web",
+    "nft_or_ai_training_restricted": "TODO(joel): true or false",
+    "evidence": ["TODO(joel): source/_library/provenance/... file that shows the terms or the plan"],
+    "reviewed_by": "TODO(joel): who read the terms",
+    "reviewed_on": "TODO(joel): YYYY-MM-DD",
+    "given_by": "TODO(joel): who gave these facts",
+    "given_on": "TODO(joel): YYYY-MM-DD",
+    "words": "TODO(joel): what he said, in his words"
   }
 }
 ```
 
-The values above are placeholders, not facts. Never write, guess or default one; never copy another asset's block.
-Until every key is there, the evidence file exists under `Q:\PFS-Media\source\_library\provenance\`, the model has an
-`ABOUT` entry in `register_art.py`, every `made_with` field is filled and the incoming file has left `_intake`, the
-script refuses the model and lists each missing item, for example:
+Every value above is a placeholder, and a copied template is refused field by field. Each fact must be of its real
+type with a real value: text non-empty and not starting with `TODO`, the yes/no facts `true` or `false` (not text),
+dates real `YYYY-MM-DD` dates, `source_url` an http(s) address, `evidence` at least one existing file under
+`Q:\PFS-Media\source\_library\provenance\`; `order_ref` may be `null`, and `attribution_text` may be `null` only when
+`attribution_required` is `false`. Never write, guess or default one; never copy another asset's block. Until every
+fact passes, the model has an `ABOUT` entry in `register_art.py`, every `made_with` field is filled and the incoming
+file has left `_intake`, the script refuses the model and lists each problem, for example:
 
 ```
 SF_REGISTER tavern_stool REFUSED: a model made elsewhere is filed only from facts Joel has given; missing:

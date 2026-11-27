@@ -337,24 +337,82 @@ def external_problems(name, built, licences, media, licences_path=LICENCES):
     if name not in ABOUT:
         problems.append("no entry in ABOUT (name, summary, subkind, pivot, tags) in tools/blender/register_art.py")
     made = built.get("made_with") or {}
-    empty = [k for k in MADE_WITH if not made.get(k)]
+    empty = [k for k in MADE_WITH if not _given_text(made.get(k))]
     if empty:
         problems.append("made_with in its spec (tools/blender/intake/%s.json) lacks %s" % (name, ", ".join(empty)))
+    elif not _given_date(made["date"]):
+        problems.append("made_with.date %r is not a date (YYYY-MM-DD)" % made["date"])
     service = made.get("service")
-    facts = licences.get(service) if service else None
+    facts = licences.get(service) if _given_text(service) else None
     if facts is None:
         problems.append("no licence facts for service %r in %s; Joel gives them: %s, and who gave them (%s)"
                         % (service, licences_path.replace("\\", "/"), ", ".join(GIVEN), ", ".join(GIVEN_RECORD)))
     else:
-        missing = [k for k in GIVEN + GIVEN_RECORD if k not in facts]
-        if missing:
-            problems.append("licence facts for service %r lack %s" % (service, ", ".join(missing)))
-        if not facts.get("evidence"):
-            problems.append("licence facts for service %r have no evidence file (the library requires one under "
-                            "source/_library/provenance/ for anything not made in-house)" % service)
-        for ev in facts.get("evidence") or []:
+        problems += ["licence facts for service %r: %s" % (service, p) for p in licence_fact_problems(facts, media)]
+    if "/_intake/" in built.get("source", "").replace("\\", "/"):
+        problems.append("its incoming file %s is still in source/_intake; move it to source/_thirdparty/<service>/"
+                        "shipfaced/, point the spec's source there and take it in again (README)" % built.get("source"))
+    return problems
+
+
+def _given_text(v):
+    """A real piece of text: a non-empty string that is not a placeholder ("TODO(joel): ...")."""
+    return isinstance(v, str) and v.strip() != "" and not v.strip().upper().startswith("TODO")
+
+
+def _given_date(v):
+    if not _given_text(v):
+        return False
+    try:
+        return datetime.date.fromisoformat(v).isoformat() == v
+    except ValueError:
+        return False
+
+
+ENGINES = ("unity", "godot", "roblox", "web")
+
+
+def licence_fact_problems(facts, media):
+    """Every licence fact present, of its real type, with a real value: text non-empty and not "TODO...", yes/no facts
+    true or false (not text), dates real dates, evidence files that exist. One line per field that fails."""
+    out = []
+
+    def bad(key, why):
+        out.append("%s %s (got %s)" % (key, why, json.dumps(facts.get(key)) if key in facts else "nothing"))
+
+    for key in ("spdx", "reviewed_by", "given_by", "words"):
+        if not _given_text(facts.get(key)):
+            bad(key, "must be real text, not empty, null or TODO")
+    for key in ("reviewed_on", "given_on"):
+        if not _given_date(facts.get(key)):
+            bad(key, "must be a real date, YYYY-MM-DD")
+    for key in ("seat_bound", "commercial_use", "modification_allowed", "redistributable", "attribution_required",
+                "nft_or_ai_training_restricted"):
+        if not isinstance(facts.get(key), bool):
+            bad(key, "must be true or false")
+    url = facts.get("source_url")
+    if not (_given_text(url) and url.startswith(("https://", "http://"))):
+        bad("source_url", "must be the http(s) address of the terms or the service")
+    if "order_ref" not in facts or not (facts["order_ref"] is None or _given_text(facts["order_ref"])):
+        bad("order_ref", "must be the order or invoice id, or null when there is none")
+    if "attribution_text" not in facts or not (_given_text(facts["attribution_text"]) or (
+            facts["attribution_text"] is None and facts.get("attribution_required") is False)):
+        bad("attribution_text", "must be the credit line, or null when attribution_required is false")
+    engines = facts.get("engine_restrictions")
+    if not (isinstance(engines, list) and all(e in ENGINES for e in engines)):
+        bad("engine_restrictions", "must be a list of %s (empty for none)" % ", ".join(ENGINES))
+    evidence = facts.get("evidence")
+    if not (isinstance(evidence, list) and evidence and all(
+            _given_text(e) and e.startswith("source/_library/provenance/") for e in evidence)):
+        bad("evidence", "must list at least one file under source/_library/provenance/ (the library requires one for "
+                        "anything not made in-house)")
+    else:
+        for ev in evidence:
             if not os.path.isfile(os.path.join(media, *ev.split("/"))):
-                problems.append("evidence %s does not exist in the media library" % ev)
+                out.append("evidence %s does not exist in the media library" % ev)
+    for key in sorted(set(facts) - set(GIVEN) - set(GIVEN_RECORD)):
+        out.append("%s is not a licence fact this script knows (typo?)" % key)
+    return out
     if "/_intake/" in built.get("source", "").replace("\\", "/"):
         problems.append("its incoming file %s is still in source/_intake; move it to source/_thirdparty/<service>/"
                         "shipfaced/, point the spec's source there and take it in again (README)" % built.get("source"))

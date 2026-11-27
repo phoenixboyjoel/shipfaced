@@ -6,8 +6,10 @@
 #   pwsh tools/art.ps1 intake [-Only chest,barrel]  take in GLBs made elsewhere (tools/blender/intake/<name>.json specs,
 #                                                   tools/blender/intake/README.md): same outputs as build, and the
 #                                                   review sheet adds the back. A spec's source must be under -Media.
-#        [-Specs DIR] [-OutDir DIR]                 for trials: specs from DIR; GLB, sheet and manifest into -OutDir
-#                                                   instead of the game, docs and tools/blender/models.json
+#        [-Specs DIR] [-OutDir DIR]                 for trials: specs from DIR; GLB, sheet, manifest and .blend all into
+#                                                   -OutDir (the .blend under -OutDir\source), never the game, docs,
+#                                                   tools/blender/models.json or the media library. An -Only name
+#                                                   with no spec, or no specs at all, fails.
 #   pwsh tools/art.ps1 register                     write or update each model's sidecar in the media library
 #                                                   (run after build; then run 'pfs asset index' to rebuild the index)
 #   pwsh tools/art.ps1 approve -Only crate,bucket [-Note '...']
@@ -27,7 +29,7 @@ param(
     [string[]]$Only = @(),
     [string]$Note = '',          # approve: what Joel said about them, in his words
     [string]$Specs = '',         # intake: folder of <name>.json specs (default tools/blender/intake)
-    [string]$OutDir = '',        # intake: write GLB, review sheet and manifest here instead of the repo (trials)
+    [string]$OutDir = '',        # intake: write GLB, sheet, manifest and .blend here, not the repo or library (trials)
     [string]$Blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe',
     # .blend files never live on C: (studio rule): they go into the media library's source tree, beside their sidecars.
     [string]$Media = 'Q:\PFS-Media'
@@ -59,14 +61,16 @@ if ($Verb -eq 'build') {
     )
 }
 if ($Verb -eq 'intake') {
-    $argv += @('--media', (Join-Path $Media 'source'), '--library', $Media)
+    # -Media is where sources must be. With -OutDir (a trial) nothing goes into the media library or the repo: the
+    # .blend lands in <OutDir>\source\<folder>\, whatever -Media is.
+    $argv += @('--library', $Media)
     if ($Specs) { $argv += @('--specs', $Specs) }
     if ($OutDir) {
         $argv += @('--glb', (Join-Path $OutDir 'glb'), '--review', (Join-Path $OutDir 'review'),
-                   '--manifest', (Join-Path $OutDir 'models.json'))
+                   '--manifest', (Join-Path $OutDir 'models.json'), '--media', (Join-Path $OutDir 'source'))
     } else {
         $argv += @('--glb', (Join-Path $repo 'game\Assets\Shipfaced\Resources\Models'),
-                   '--review', (Join-Path $repo 'docs\art\review'))
+                   '--review', (Join-Path $repo 'docs\art\review'), '--media', (Join-Path $Media 'source'))
     }
 }
 

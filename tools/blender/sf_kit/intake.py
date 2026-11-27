@@ -20,6 +20,11 @@ from mathutils import Matrix, Vector
 from . import textures
 
 STRETCH_MAX = 0.15          # width or depth may be stretched by up to this fraction to fit; past it, refuse
+# Reduction may pull the outline in by up to this fraction on any axis (then it is scaled back to the spec); past it,
+# refuse. Measured: the real Tripo chest cut from 2,709 to a 1,500 budget lost 0.2% of its depth (re-fitted); cut to a
+# 1,000 budget it lost 2.5% of width and depth (refused); the selftest box cut by 75% lost nothing. 2% of a 0.9 m
+# chest is 18 mm, about where a gap to its collider starts to show, and a model losing that much has lost its shape.
+SHRINK_MAX = 0.02
 SMOOTH_DEG = 50.0           # edges sharper than this shade hard (as timber.py)
 JPEG_QUALITY = 90           # as the shared textures were saved
 MERGE_M = 1e-5              # vertices closer than this are welded after joining (glTF splits them at UV seams)
@@ -47,7 +52,7 @@ def take_in(spec):
 
     before = set(bpy.data.objects)
     images_before = set(bpy.data.images)
-    result =bpy.ops.import_scene.gltf(filepath=source, import_shading="SMOOTH", merge_vertices=True,
+    result = bpy.ops.import_scene.gltf(filepath=source, import_shading="SMOOTH", merge_vertices=True,
                                        import_scene_as_collection=False)
     if "FINISHED" not in result:
         raise IntakeError("%s: Blender could not import %s (%s)" % (name, source, result))
@@ -77,7 +82,8 @@ def take_in(spec):
     _triangulate(me)
     ob = bpy.data.objects.new(name + "_body", me)
     bpy.context.scene.collection.objects.link(ob)
-    _reduce(name, ob, int(spec["budget"]))
+    if _reduce(name, ob, int(spec["budget"])):
+        _refit(name, ob.data, [float(v) for v in spec["size"]])
     _to_base(ob.data)
     _shade(ob.data)
     ob.data.materials.clear()
@@ -231,10 +237,37 @@ def _turn_and_size(name, me, spec):
             off.append("%s %.2f m is %.0f%% %s %.2f m" % (label, got, diff * 100, "under" if got < goal else "over", goal))
     if off:
         if all(abs(ext[1 - axis] - want[axis]) / want[axis] <= STRETCH_MAX for axis in (0, 1)):
-            raise IntakeError("%s: %s; turned a quarter it would fit, so its front is probably to one side: set "
-                              "front_yaw_deg to 90 or -90 and check the review sheet" % (name, "; ".join(off)))
+            a, b = quarter_turns(float(spec["front_yaw_deg"]))
+            raise IntakeError("%s: %s; turned a quarter it would fit, so its front is probably to one side: try "
+                              "front_yaw_deg %g or %g and check the review sheet" % (name, "; ".join(off), a, b))
         raise IntakeError("%s: %s; redo the picture at the game's proportions" % (name, "; ".join(off)))
     me.transform(Matrix.Diagonal((want[0] / ext.x, want[1] / ext.y, 1.0, 1.0)))
+
+
+def quarter_turns(yaw):
+    """The two front_yaw_deg values a quarter turn either way from `yaw`, in (-180, 180]: 0 -> (90, -90),
+    -90 -> (0, 180)."""
+    out = []
+    for v in (yaw + 90.0, yaw - 90.0):
+        v = (v + 180.0) % 360.0 - 180.0
+        out.append(180.0 if v == -180.0 else v)
+    return tuple(out)
+
+
+def _refit(name, me, want):
+    """After a reduction: Decimate pulls the outline in a little. Within SHRINK_MAX on every axis the mesh is scaled
+    back to the spec's size exactly; further, the reduction ate the shape and the model is refused."""
+    lo, hi = _bounds(me)
+    ext = hi - lo
+    short = []
+    for axis, label in enumerate(("width", "depth", "height")):
+        lost = (want[axis] - ext[axis]) / want[axis]
+        if lost > SHRINK_MAX:
+            short.append("%s %.3f m is %.1f%% under %.3f m" % (label, ext[axis], lost * 100, want[axis]))
+    if short:
+        raise IntakeError("%s: reducing it to its budget shrank it (%s); give it a larger budget or generate it with "
+                          "fewer faces" % (name, "; ".join(short)))
+    me.transform(Matrix.Diagonal((want[0] / ext.x, want[1] / ext.y, want[2] / ext.z, 1.0)))
 
 
 def _triangulate(me):
@@ -246,12 +279,13 @@ def _triangulate(me):
 
 
 def _reduce(name, ob, budget):
-    """If over budget, collapses edges (Blender's Decimate, which keeps UV seams) until it is within budget."""
+    """If over budget, collapses edges (Blender's Decimate, which keeps UV seams) until it is within budget. Returns
+    True if it reduced anything."""
     tris = len(ob.data.polygons)
     ratio = 1.0
-    for _ in range(8):
+    for n in range(8):
         if tris <= budget:
-            return
+            return n > 0
         ratio *= budget / tris * 0.98
         mod = ob.modifiers.new("reduce", "DECIMATE")
         mod.decimate_type = "COLLAPSE"

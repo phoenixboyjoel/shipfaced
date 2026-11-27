@@ -185,12 +185,20 @@ def intake_main(opts):
     for key in ("glb", "media", "review", "library"):
         if key not in opts:
             raise SystemExit("intake needs --" + key)
-    specs = intake_specs(opts.get("specs", INTAKE_DIR))
-    names = [n for n in opts.get("only", "").split(",") if n] or list(specs)
+    folder = opts.get("specs", INTAKE_DIR)
+    specs = intake_specs(folder)
+    asked = [n for n in opts.get("only", "").split(",") if n]
+    have = ", ".join(specs) or "none"
     passed = failed = 0
-    for name in names:
+    if not specs and not asked:     # taking in nothing is a mistake, not a pass
+        print("SF_ART_PROBLEM intake: no specs (<name>.json) in %s; have: none" % folder)
+        failed = 1
+    for name in asked or list(specs):
         if name not in specs:
-            raise SystemExit("no intake spec named %r (have: %s)" % (name, ", ".join(specs) or "none"))
+            print("SF_ART_PROBLEM intake: -Only asked for %r, but %s has no %s.json; have: %s"
+                  % (name, folder, name, have))
+            failed += 1
+            continue
         good = intake_one(name, specs[name], opts)
         passed += good
         failed += not good
@@ -815,6 +823,42 @@ def _raw_glb(path, gltf):
     return path
 
 
+CHILD_HASHSEED = "20261127"
+
+
+def intake_in_child(jobs):
+    """Takes each job's spec in and exports it to job["out"] in a fresh headless Blender (this executable, factory
+    startup), with its own explicit PYTHONHASHSEED, so anything that depends on the process (hash order, a process id,
+    an unseeded random value) shows as different bytes. Returns (the child's hash('shipfaced') as text, problems)."""
+    import subprocess
+
+    path = os.path.join(INTAKE_OUT, "child_jobs.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(jobs, f)
+    for job in jobs:
+        if os.path.isfile(job["out"]):
+            os.remove(job["out"])
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON")}
+    env.update(PYTHONHASHSEED=CHILD_HASHSEED, PYTHONNOUSERSITE="1")
+    cmd = [bpy.app.binary_path, "--background", "--factory-startup", "--python-use-system-env", "--python-exit-code",
+           "1", "-P", os.path.abspath(__file__), "--", "intake_child", "--jobs", path]
+    run = subprocess.run(cmd, env=env, capture_output=True, text=True, errors="replace", timeout=600)
+    lines = (run.stdout + run.stderr).splitlines()
+    seen = [ln.split("=", 1)[1] for ln in lines if ln.startswith("SF_ART_CHILD hash=")]
+    problems = [] if run.returncode == 0 and seen else \
+        ["child Blender failed (exit %d): %s" % (run.returncode, " | ".join(lines[-8:]))]
+    return (seen[0] if seen else "?"), problems
+
+
+def intake_child(opts):
+    """The child side of intake_in_child: no checks, just take_in and export each job."""
+    print("SF_ART_CHILD hash=%d" % hash("shipfaced"))
+    for job in json.load(open(opts["jobs"], encoding="utf-8")):
+        shapes.reset_scene()
+        export.glb_textured(intake.take_in(job["spec"]), job["out"])
+    return True
+
+
 def intake_selftest():
     """One case per thing take_in must do or refuse (sf_kit/intake.py, tools/blender/intake/README.md). Each case writes
     a small GLB the way an outside model may arrive, takes it in, and checks the result or the refusal's words."""
@@ -857,7 +901,11 @@ def intake_selftest():
 
     def side_on():      # front to one side (yaw 0 on the fixture that needs -90): refused, with the quarter turn named
         return refused(_fx_spec(_fx_glb("side_on"), yaw=0.0), "fx: width 0.32 m is 60% under 0.80 m",
-                       "turned a quarter it would fit", "front_yaw_deg to 90 or -90")
+                       "turned a quarter it would fit", "try front_yaw_deg 90 or -90")
+
+    def side_on_turned():   # a spec that already has a yaw (-90 on a fixture already facing front): the hint is relative
+        return refused(_fx_spec(_fx_glb("side_on_turned", turn_deg=0.0), yaw=-90.0), "turned a quarter it would fit",
+                       "try front_yaw_deg 0 or 180")
 
     def stretched():    # 10 percent narrower than the spec: stretched to fit
         spec = _fx_spec(_fx_glb("stretch"), size=(0.8 / 0.9, 0.32, 0.6))
@@ -873,6 +921,27 @@ def intake_selftest():
             problems.append("triangles %d, want 250..500" % tris)
         if not _faces_front(root):
             problems.append("does not face front after reduction")
+        sizes(root, spec["size"], problems)   # re-fitted after the reduction: exact, within the 2 mm the others allow
+        return problems
+
+    def reduce_shrunk():    # what reduction may cost: 1% short is scaled back to the spec, 5% short is refused
+        problems = []
+        want = [0.8, 0.32, 0.6]
+        for short, refuse in ((0.01, False), (0.05, True)):
+            shapes.reset_scene()
+            me = _fx_box("fx_shrunk", size=(0.8 * (1 - short), 0.32, 0.6), nub=0.0).data
+            try:
+                intake._refit("fx", me, want)
+                lo, hi = intake._bounds(me)
+                if refuse:
+                    problems.append("%.0f%% short was re-fitted, wanted a refusal" % (short * 100))
+                elif abs((hi - lo).x - want[0]) > 1e-4:
+                    problems.append("1%% short came out %.4f wide, want %.4f" % ((hi - lo).x, want[0]))
+            except intake.IntakeError as e:
+                if not refuse:
+                    problems.append("1%% short was refused: %s" % e)
+                elif "reducing it to its budget shrank it (width 0.760 m is 5.0% under 0.800 m)" not in str(e):
+                    problems.append("refused with %r" % str(e))
         return problems
 
     def image_shrunk():
@@ -1010,17 +1079,27 @@ def intake_selftest():
             problems.append("does not face front (-Y)")
         return problems
 
-    def repeatable():   # same source and spec twice in this process: the same GLB bytes (decimation and resize too)
-        digests = {}
+    def repeatable():   # same source and spec in this process and in a fresh Blender: the same GLB bytes
+        jobs, here = [], {}
         for case, kw, budget in (("rep_clean", {}, 3000), ("rep_reduce", dict(cuts=12, image_px=(2048, 1024)), 500)):
-            path = _fx_glb(case, **kw)
-            for run in range(2):
-                root, _ = took(_fx_spec(path, budget=budget))
-                out = export.glb_textured(root, os.path.join(INTAKE_OUT, "%s_out.glb" % case))
-                with open(out, "rb") as f:
-                    digests.setdefault(case, []).append(hashlib.sha256(f.read()).hexdigest())
-        print("SF_ART_INTAKE_HASH %s" % " ".join("%s=%s" % (k, ",".join(d)) for k, d in sorted(digests.items())))
-        return [] if all(len(set(d)) == 1 for d in digests.values()) else ["hashes differ: %s" % digests]
+            spec = _fx_spec(_fx_glb(case, **kw), budget=budget)
+            root, _ = took(spec)
+            with open(export.glb_textured(root, os.path.join(INTAKE_OUT, "%s_here.glb" % case)), "rb") as f:
+                here[case] = f.read()
+            jobs.append(dict(spec=spec, out=os.path.join(INTAKE_OUT, "%s_child.glb" % case)))
+        start = time.perf_counter()
+        child_hash, problems = intake_in_child(jobs)
+        took_s = time.perf_counter() - start
+        print("SF_ART_INTAKE_HASH this process (hash('shipfaced')=%d) vs child (PYTHONHASHSEED=%s, hash('shipfaced')=%s)"
+              " in %.1fs" % (hash("shipfaced"), CHILD_HASHSEED, child_hash, took_s))
+        for job in jobs:
+            case = os.path.basename(job["out"])[:-len("_child.glb")]
+            mine = hashlib.sha256(here[case]).hexdigest()
+            theirs = hashlib.sha256(open(job["out"], "rb").read()).hexdigest() if os.path.isfile(job["out"]) else None
+            print("SF_ART_INTAKE_HASH %s here=%s child=%s" % (case, mine, theirs))
+            if mine != theirs:
+                problems.append("%s: this process %s, child %s" % (case, mine[:12], (theirs or "none")[:12]))
+        return problems
 
     def outside_library():
         return [] if any("not under" in p for p in intake_spec_problems(
@@ -1032,7 +1111,8 @@ def intake_selftest():
             ["a spec named like a scripted model was allowed"]
 
     cases = [("intake_clean", clean), ("intake_too_narrow", too_narrow), ("intake_too_deep", too_deep),
-             ("intake_side_on", side_on), ("intake_stretched", stretched), ("intake_reduced", reduced), ("intake_image_shrunk", image_shrunk),
+             ("intake_side_on", side_on), ("intake_side_on_turned", side_on_turned), ("intake_stretched", stretched),
+             ("intake_reduced", reduced), ("intake_reduce_shrunk", reduce_shrunk), ("intake_image_shrunk", image_shrunk),
              ("intake_jpeg_out", jpeg_out), ("intake_unreadable", unreadable), ("intake_meshopt", meshopt),
              ("intake_joined", joined), ("intake_two_images", two_images), ("intake_no_image", no_image),
              ("intake_no_uv", no_uv), ("intake_no_mesh", no_mesh), ("intake_pbr_dropped", pbr_dropped),
@@ -1056,6 +1136,8 @@ def main():
         return selftest()
     if verb == "intake":
         return intake_main(opts)
+    if verb == "intake_child":
+        return intake_child(opts)
     names = [n for n in opts.get("only", "").split(",") if n] or list(MODELS) + list(VARIANT_SHEETS)
     write = verb == "build"
     if write:
