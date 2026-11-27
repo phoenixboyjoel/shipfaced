@@ -6,6 +6,7 @@ using Shipfaced.Net;
 using Shipfaced.Sim;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Shipfaced.Game
 {
@@ -26,10 +27,11 @@ namespace Shipfaced.Game
     // flow, which holds the dock sea at 0.4 every frame, is paused for those 6 s), brought back from 30 m below, the sun
     // kept off the floor by the room, the tavern's fill light on (the M1 one in grey box), and every model loaded unless
     // grey box. Each of the eight spots has room for a standing player (no collider but the floor in a 0.3 by 1.7 m capsule).
-    // With art the shell keeps its own materials and draws its painted floor (two floor points read under one fixed light
-    // differ); with -greybox nothing under the room wears a material other than the grey-box ones. Pictures tavern-back
-    // (toward the door), tavern-door, tavern-bar, tavern-board, tavern-chest. Then the looks chest (LooksChestChecks, with the
-    // chest camera's sight of the sailor; picture
+    // With art the shell keeps its own materials and draws its painted floor (eight floor samples under one fixed light are
+    // dark warm timber and not all one colour); with -greybox nothing under the room wears a material other than the
+    // grey-box ones. Pictures tavern-back (toward the door), tavern-door, tavern-bar, tavern-board, tavern-chest. With art,
+    // nothing but the room is drawn for a moment and six camera poses inside it see no backdrop through any gap
+    // (shellShowsNoBackground). Then the looks chest (LooksChestChecks, with the chest camera's sight of the sailor; picture
     // chest-open), ending with the board's go while it is open. Leaving the session puts everything back, this PC's saved
     // look included.
     //
@@ -325,9 +327,15 @@ namespace Shipfaced.Game
 
         // A standing player at a spot: a capsule this wide and tall from the floor up.
         const float SpotCapsuleRadiusM = 0.3f, SpotCapsuleHeightM = 1.7f;
-        // shellDrawsItsTexture: floor points this far apart along x, across the boards (tavern.py _floor: boards 0.29 to
-        // 0.38 m wide, running the room's depth); a reading this near magenta is Unity's missing-shader colour.
-        const float FloorProbeApartM = 0.5f, NotMagenta = 0.3f;
+        // shellDrawsItsTexture: eight floor samples across the boards (tavern.py _floor: boards 0.29 to 0.38 m wide, running
+        // the room's depth), none within 0.1 m of the x = 0 line; a reading this near magenta is Unity's missing-shader
+        // colour. The dark timber reads well under FloorBrightest in every channel and warm (red above blue); the Palette
+        // swatches the textured UVs land on read about 0.88.
+        static readonly float[] FloorSampleX = { -1.1f, -0.5f, 0.5f, 1.1f }, FloorSampleZ = { -0.4f, 0.4f };
+        const float NotMagenta = 0.3f, FloorBrightest = 0.6f, FloorWarmth = 0.05f;
+        // shellShowsNoBackground: everything not the room draws this, and a pixel this near it counts as seen through.
+        static readonly Color Backdrop = new Color(0f, 1f, 0f);
+        const float BackdropNear = 0.1f;
         // Materials only the art look uses: what a grey-box room must not wear.
         static readonly string[] ArtOnlyMats = { "Palette", "PaletteUnlit", "WindowNight", "OceanArt", "SkyArt" };
 
@@ -492,8 +500,9 @@ namespace Shipfaced.Game
             var sunOff = new PixelProbe(cam, TavernBuilder.Origin);
             yield return sunOff.Read();
             // The shell draws its own painted floor: under one fixed light (the sun and lanterns off, a shadowless light
-            // straight down), two floor points 0.5 m apart across the boards read differently, and neither is the
-            // missing-shader magenta. With -greybox there is no shell model, so there is nothing to read.
+            // straight down), floor samples away from the middle seam are all dark warm timber (not magenta, no channel at
+            // or above FloorBrightest, red at least FloorWarmth above blue) and not all one colour. With -greybox there is
+            // no shell model, so there is nothing to read.
             bool textured = true;
             if (art)
             {
@@ -503,14 +512,27 @@ namespace Shipfaced.Game
                 test.intensity = 1f;
                 test.color = Color.white;
                 test.shadows = LightShadows.None;
-                var boards = new PixelProbe(cam, TavernBuilder.Origin, TavernBuilder.Origin + new Vector3(FloorProbeApartM, 0f, 0f));
+                var at = new Vector3[FloorSampleX.Length * FloorSampleZ.Length];
+                for (int i = 0; i < FloorSampleX.Length; i++)
+                    for (int j = 0; j < FloorSampleZ.Length; j++)
+                        at[i * FloorSampleZ.Length + j] = TavernBuilder.Origin + new Vector3(FloorSampleX[i], 0f, FloorSampleZ[j]);
+                var boards = new PixelProbe(cam, at);
                 yield return boards.Read();
                 UnityEngine.Object.Destroy(test.gameObject);
-                float apart = boards.AllOnScreen ? PixelProbe.Distance(boards.Colours[0], boards.Colours[1]) : float.NaN;
-                float magenta = boards.AllOnScreen ? Mathf.Min(PixelProbe.Distance(boards.Colours[0], Color.magenta), PixelProbe.Distance(boards.Colours[1], Color.magenta)) : float.NaN;
-                Debug.Log("tavern-room: floor under the test light " + boards.Colours[0] + " and " + boards.Colours[1] + ", "
-                    + apart.ToString("F4", CultureInfo.InvariantCulture) + " apart, nearest magenta " + magenta.ToString("F4", CultureInfo.InvariantCulture));
-                textured = !float.IsNaN(apart) && apart > 0.02f && magenta > NotMagenta;
+                textured = boards.AllOnScreen;
+                float most = 0f;
+                var line = new System.Text.StringBuilder("tavern-room: floor samples under the test light:");
+                for (int i = 0; i < at.Length; i++)
+                {
+                    Color c = boards.Colours[i];
+                    line.Append(' ').Append(c.r.ToString("F3", CultureInfo.InvariantCulture)).Append('/').Append(c.g.ToString("F3", CultureInfo.InvariantCulture))
+                        .Append('/').Append(c.b.ToString("F3", CultureInfo.InvariantCulture));
+                    textured &= PixelProbe.Distance(c, Color.magenta) > NotMagenta && Mathf.Max(c.r, Mathf.Max(c.g, c.b)) < FloorBrightest
+                        && c.r - c.b >= FloorWarmth;
+                    for (int j = i + 1; j < at.Length; j++) most = Mathf.Max(most, PixelProbe.Distance(c, boards.Colours[j]));
+                }
+                textured &= most > 0.02f;
+                Debug.Log(line + "; most apart " + most.ToString("F4", CultureInfo.InvariantCulture) + ", all on screen " + boards.AllOnScreen);
             }
             t.Report("shellDrawsItsTexture", textured);
             if (sun != null) sun.enabled = true;
@@ -537,6 +559,10 @@ namespace Shipfaced.Game
             yield return Picture(t, "tavern-bar", o + new Vector3(-1.5f, 0.05f, 2.2f), o + new Vector3(-5.75f, 1.2f, -0.3f));
             yield return Picture(t, "tavern-board", o + new Vector3(-1.0f, 0.05f, -2.2f), TavernBuilder.BoardCentre);
             yield return Picture(t, "tavern-chest", o + new Vector3(-3.6f, 0.05f, -2.4f), TavernBuilder.ChestCentre);
+
+            bool closed = true;
+            if (art) yield return NoBackground(root, ok => closed = ok);
+            t.Report("shellShowsNoBackground", closed);
 
             // The looks chest; this PC's saved look is put back afterwards.
             int savedColour = GameSettings.LookColour, savedHat = GameSettings.LookHat;
@@ -1292,6 +1318,68 @@ namespace Shipfaced.Game
             float sum = 0f;
             for (int i = 0; i < a.Length; i++) sum += PixelProbe.Distance(a[i], b[i]);
             return sum / a.Length;
+        }
+
+        // shellShowsNoBackground: camera poses inside the room (position, then the point looked at; null looks straight up),
+        // room frame. The tavern-back and tavern-door views at eye height, 0.3 m above the floor along the middle seam,
+        // straight up at the ceiling's middle, grazing along the +x wall's dado, and close on the counter's front.
+        static readonly (string name, Vector3 at, Vector3? look)[] SeeThroughPoses =
+        {
+            ("back", new Vector3(0f, 1.65f, -4.0f), new Vector3(0f, 1.4f, TavernBuilder.HalfDepth)),
+            ("door", new Vector3(0f, 1.65f, 4.0f), new Vector3(0f, 1.1f, -TavernBuilder.HalfDepth)),
+            ("low-middle", new Vector3(0f, 0.3f, 4.6f), new Vector3(0f, 0.3f, -TavernBuilder.HalfDepth)),
+            ("ceiling", new Vector3(0f, 1.6f, 0f), null),
+            ("east-dado", new Vector3(6.7f, 0.8f, -4.4f), new Vector3(6.95f, 0.6f, 4.6f)),
+            ("counter-front", new Vector3(-4.75f, 0.6f, 0.9f), new Vector3(-5.4f, 0.6f, -0.5f)),
+        };
+
+        // For the read only, everything that is not the room is hidden and the camera clears to Backdrop with no post
+        // processing (which would shift the colour) and no HUD over the frame; from each pose, the whole frame is read and
+        // pixels near Backdrop are counted. done gets true when every pose counts none. All of it is put back.
+        IEnumerator NoBackground(Transform root, Action<bool> done)
+        {
+            var rig = player.Rig;
+            Camera cam = rig.Camera;
+            var camData = cam.GetUniversalAdditionalCameraData();
+            var hidden = new System.Collections.Generic.List<Renderer>();
+            foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                if (r.enabled && !r.transform.IsChildOf(root)) { r.enabled = false; hidden.Add(r); }
+            var hud = UnityEngine.Object.FindFirstObjectByType<VoyageHud>();
+            bool hudWas = hud != null && hud.enabled, postWas = camData.renderPostProcessing;
+            Color clearWas = cam.backgroundColor;
+            CameraClearFlags flagsWas = cam.clearFlags;
+            if (hud != null) hud.enabled = false;
+            camData.renderPostProcessing = false;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Backdrop;
+            rig.enabled = false;
+            Vector3 posWas = rig.transform.position;
+            Quaternion rotWas = rig.transform.rotation;
+
+            bool none = true;
+            Vector3 o = TavernBuilder.Origin;
+            foreach (var pose in SeeThroughPoses)
+            {
+                Vector3 at = o + pose.at;
+                Quaternion turn = pose.look.HasValue ? Quaternion.LookRotation(o + pose.look.Value - at, Vector3.up) : Quaternion.LookRotation(Vector3.up, Vector3.forward);
+                rig.transform.SetPositionAndRotation(at, turn);
+                int count = -1;
+                RectInt where = default;
+                yield return PixelProbe.CountFrame(Backdrop, BackdropNear, (n, rect) => { count = n; where = rect; });
+                Debug.Log("tavern-room: see-through at pose " + pose.name + ": " + count + " backdrop pixels"
+                    + (count > 0 ? " within x " + where.xMin + "-" + (where.xMax - 1) + ", y " + where.yMin + "-" + (where.yMax - 1) + " (from bottom left, " + Screen.width + " x " + Screen.height + ")" : ""));
+                none &= count == 0;
+            }
+
+            rig.transform.SetPositionAndRotation(posWas, rotWas);
+            rig.enabled = true;
+            cam.backgroundColor = clearWas;
+            cam.clearFlags = flagsWas;
+            camData.renderPostProcessing = postWas;
+            if (hud != null) hud.enabled = hudWas;
+            foreach (var r in hidden) if (r != null) r.enabled = true;
+            yield return null;
+            done(none);
         }
 
         IEnumerator Picture(AutoTest t, string name, Vector3 stand, Vector3 look)

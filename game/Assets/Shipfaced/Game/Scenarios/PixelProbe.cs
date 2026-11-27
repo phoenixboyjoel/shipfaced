@@ -62,6 +62,27 @@ namespace Shipfaced.Game
             }
         }
 
+        // The whole rendered frame (anything drawn over it included): how many pixels lie within maxDistance of colour, and
+        // the screen rectangle (pixels, origin bottom left) that holds them; done gets (0, empty) when none do.
+        public static IEnumerator CountFrame(Color colour, float maxDistance, System.Action<int, RectInt> done)
+        {
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            Texture2D frame = ScreenCapture.CaptureScreenshotAsTexture();
+            Color32[] px = frame.GetPixels32();
+            int w = frame.width, n = 0, minX = int.MaxValue, minY = int.MaxValue, maxX = -1, maxY = -1;
+            for (int i = 0; i < px.Length; i++)
+            {
+                if (Distance(px[i], colour) > maxDistance) continue;
+                n++;
+                int x = i % w, y = i / w;
+                minX = Mathf.Min(minX, x); maxX = Mathf.Max(maxX, x);
+                minY = Mathf.Min(minY, y); maxY = Mathf.Max(maxY, y);
+            }
+            Object.Destroy(frame);
+            done(n, n > 0 ? new RectInt(minX, minY, maxX - minX + 1, maxY - minY + 1) : new RectInt());
+        }
+
         public static float Distance(Color a, Color b) =>
             Mathf.Sqrt((a.r - b.r) * (a.r - b.r) + (a.g - b.g) * (a.g - b.g) + (a.b - b.b) * (a.b - b.b));
     }
