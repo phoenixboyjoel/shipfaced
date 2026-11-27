@@ -94,8 +94,9 @@ namespace Shipfaced.Game
         // alone, standing on a table, the counter, a shelf, a barrel or the floor, and is absent in grey box. Every model
         // keeps its own textured material. Children of "Dressing" under the root, named Dressing0, Dressing1, ...
         // Placement notes from the props' reviews (task 7):
-        //   tavern_barrel_b has a second tap mirrored on the diagonal behind its front one, on its own -x, -z side. It stands
-        //     yaw 90 with its back to the -x wall, that side between the wall and the crate, so the rear tap is boxed in.
+        //   tavern_barrel_b is not placed: its second tap, mirrored on the diagonal behind its front one, showed from on top
+        //     of the crate and of the barrel itself (both a jump up) even with its back in the -x wall and the crate beside it
+        //     (task 8, fix round 1). Barrel A stands wherever a barrel is wanted until barrel B is made again.
         //   tavern_stool_a has a thin fused sliver at its back (its -z): the back is turned to the counter or the table.
         //   The tankards' handles stick out along their depth (their -z at yaw 0): yawed so the handle shows side-on.
         //   tavern_rope's frayed end (its -x, +z) is turned to the walls: into the -x, +z corner, and on the barrel toward the
@@ -132,16 +133,17 @@ namespace Shipfaced.Game
         // The shelf boards' middle, x (the shelf body's: ShelfOffWall + ShelfD / 2 off the -x wall).
         const float ShelfX = -HalfWidth + 0.1f + 0.12f;
 
-        const string BarrelA = "tavern_barrel_a", BarrelB = "tavern_barrel_b", Crate = "tavern_crate", StoolA = "tavern_stool_a",
+        const string BarrelA = "tavern_barrel_a", Crate = "tavern_crate", StoolA = "tavern_stool_a",
             StoolB = "tavern_stool_b", Table = "tavern_table_round", TankardA = "tavern_tankard_a", TankardB = "tavern_tankard_b",
             BottleA = "tavern_bottle_a", BottleB = "tavern_bottle_b", BottleC = "tavern_bottle_c", Rope = "tavern_rope";
 
         public static readonly Prop[] Dressing =
         {
-            // The -x, +z corner past the counter's end: two barrels along the -x wall (barrel B's rear tap boxed in between the
-            // wall and the crate), the crate, a bottle on it, the rope coil on the floor in the corner.
+            // The -x, +z corner past the counter's end: two barrel A's along the -x wall, the first showing the room a plain side
+            // (yaw 0), the second turned a quarter so its cracked, weathered front faces the room (yaw 90) and the two do not read
+            // as clones; the crate, a bottle on it, the rope coil on the floor in the corner.
             new Prop(BarrelA, -6.65f, OnFloor, 2.64f, 0f, true),
-            new Prop(BarrelB, -6.65f, OnFloor, 3.28f, 90f, true),
+            new Prop(BarrelA, -6.65f, OnFloor, 3.28f, 90f, true),
             new Prop(Crate, -6.66f, OnFloor, 3.92f, 0f, true),
             new Prop(BottleB, -6.62f, OnCrate, 3.85f, 20f, false),
             new Prop(Rope, -6.62f, OnFloor, 4.6f, 0f, false),
@@ -205,7 +207,7 @@ namespace Shipfaced.Game
         // and the primitive that draws it in grey box (round things a cylinder, with a box collider all the same).
         static Vector3 BodySize(string model) => model switch
         {
-            BarrelA or BarrelB => new Vector3(0.62f, 0.9f, 0.62f),
+            BarrelA => new Vector3(0.62f, 0.9f, 0.62f),
             Crate => new Vector3(0.6f, 0.6f, 0.6f),
             StoolA or StoolB => new Vector3(0.38f, 0.48f, 0.38f),
             Table => new Vector3(1.3f, 0.75f, 1.3f),
@@ -332,7 +334,7 @@ namespace Shipfaced.Game
                 if (p.Collider)
                 {
                     Vector3 size = BodySize(p.Model);
-                    Material mat = p.Model == BarrelA || p.Model == BarrelB ? barrelMat : p.Model == Crate ? crateMat : woodMat;
+                    Material mat = p.Model == BarrelA ? barrelMat : p.Model == Crate ? crateMat : woodMat;
                     var body = Body(DressingName(i), BodyShape(p.Model), p.At + Vector3.up * (size.y * 0.5f), size, p.Yaw, mat, group, p.Model,
                         ownMaterials: true);
                     Transform model = body.transform.Find("Model");
