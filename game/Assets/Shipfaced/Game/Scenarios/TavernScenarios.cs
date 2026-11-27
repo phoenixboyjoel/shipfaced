@@ -335,9 +335,13 @@ namespace Shipfaced.Game
         // swatches the textured UVs land on read about 0.88.
         static readonly float[] FloorSampleX = { -1.1f, -0.5f, 0.5f, 1.1f }, FloorSampleZ = { -0.4f, 0.4f };
         const float NotMagenta = 0.3f, FloorBrightest = 0.6f, FloorWarmth = 0.05f;
-        // shellShowsNoBackground: everything not the room draws this, and a pixel this near it counts as seen through.
+        // shellShowsNoBackground: everything not the room draws this, and a pixel whose green exceeds both its red and its
+        // blue by more than GreenDominant counts as seen through (so a hairline seam the MSAA blends with the timber still
+        // counts). The room's own surfaces are warm (green never above red); the one green-dominant thing in it, the old
+        // palette chest, is hidden for the read. Measured (final fix wave): the room's largest green excess at every pose is
+        // 0.0000; the gappy 40cc8f6 models leave blended seam pixels up to 0.094 below a 0.1 margin, so the margin is 0.05.
         static readonly Color Backdrop = new Color(0f, 1f, 0f);
-        const float BackdropNear = 0.1f;
+        const float GreenDominant = 0.05f;
         // Materials only the art look uses: what a grey-box room must not wear.
         static readonly string[] ArtOnlyMats = { "Palette", "PaletteUnlit", "WindowNight", "OceanArt", "SkyArt" };
 
@@ -589,6 +593,7 @@ namespace Shipfaced.Game
             bool closed = true;
             if (art) yield return NoBackground(root, ok => closed = ok);
             t.Report("shellShowsNoBackground", closed);
+            t.Report("modelsFitTheirBodies", !art || ModelsFitTheirBodies(root));
 
             // The looks chest; this PC's saved look is put back afterwards.
             int savedColour = GameSettings.LookColour, savedHat = GameSettings.LookHat;
@@ -1368,8 +1373,9 @@ namespace Shipfaced.Game
             Camera cam = rig.Camera;
             var camData = cam.GetUniversalAdditionalCameraData();
             var hidden = new System.Collections.Generic.List<Renderer>();
+            Transform chest = root.Find("Chest");
             foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
-                if (r.enabled && !r.transform.IsChildOf(root)) { r.enabled = false; hidden.Add(r); }
+                if (r.enabled && (!r.transform.IsChildOf(root) || (chest != null && r.transform.IsChildOf(chest)))) { r.enabled = false; hidden.Add(r); }
             var hud = UnityEngine.Object.FindFirstObjectByType<VoyageHud>();
             bool hudWas = hud != null && hud.enabled, postWas = camData.renderPostProcessing;
             Color clearWas = cam.backgroundColor;
@@ -1391,9 +1397,11 @@ namespace Shipfaced.Game
                 rig.transform.SetPositionAndRotation(at, turn);
                 int count = -1;
                 RectInt where = default;
-                yield return PixelProbe.CountFrame(Backdrop, BackdropNear, (n, rect) => { count = n; where = rect; });
-                Debug.Log("tavern-room: see-through at pose " + pose.name + ": " + count + " backdrop pixels"
-                    + (count > 0 ? " within x " + where.xMin + "-" + (where.xMax - 1) + ", y " + where.yMin + "-" + (where.yMax - 1) + " (from bottom left, " + Screen.width + " x " + Screen.height + ")" : ""));
+                float rest = float.NaN;
+                yield return PixelProbe.CountGreenDominant(GreenDominant, (n, rect, most) => { count = n; where = rect; rest = most; });
+                Debug.Log("tavern-room: see-through at pose " + pose.name + ": " + count + " green-dominant pixels"
+                    + (count > 0 ? " within x " + where.xMin + "-" + (where.xMax - 1) + ", y " + where.yMin + "-" + (where.yMax - 1) + " (from bottom left, " + Screen.width + " x " + Screen.height + ")" : "")
+                    + "; largest green excess among the rest " + F4(rest));
                 none &= count == 0;
             }
 
@@ -1511,6 +1519,117 @@ namespace Shipfaced.Game
             if (hud != null) hud.enabled = hudWas;
             yield return null;
             done(floor, walls, shadow);
+        }
+
+        // modelsFitTheirBodies (art): the Blender models and the bodies players collide with have not drifted apart.
+        //   The shell model's renderer bounds against the room's interior grown by what the model may stand outside it, and
+        //   the counter model's against the counter and shelf bodies together, each face within FitWithin.
+        //   Each lantern's top is within LanternUnderBeam of the underside of the shell's Beams part straight above it.
+        const float ShellBehindWalls = 0.06f;      // tavern.py BOARD_T: the wall boards and backings behind each wall plane
+        const float ShellBelowFloor = 0.04f;       // tavern.py FLOOR_T: the floor boards under the floor's top
+        const float ShellAboveCeiling = 0.04f;     // tavern.py _wall_model: the wall backings reach Z0 + H + 0.04
+        // tavern.py counter(): the shelf uprights run back to COUNTER_BACK / 2 - 0.005, 0.095 behind the shelf body's back
+        // (the body stands SHELF_GAP 0.1 off the wall, as the back board does); the counter faces +x, so that is -x.
+        const float ShelfUprightsBehind = 0.095f;
+        const float FitWithin = 0.02f, LanternUnderBeam = 0.05f;
+
+        static bool ModelsFitTheirBodies(Transform root)
+        {
+            bool ok = true;
+            Transform floor = root.Find("Floor"), counter = root.Find("Counter"), shelf = root.Find("Shelf");
+            Transform shell = floor != null ? floor.Find("Model") : null, counterModel = counter != null ? counter.Find("Model") : null;
+            if (shell == null || counterModel == null || shelf == null)
+            {
+                Debug.Log("tavern-room: modelsFitTheirBodies: shell model " + (shell != null) + ", counter model " + (counterModel != null) + ", shelf " + (shelf != null));
+                return false;
+            }
+            Bounds inside = TavernBuilder.Inside;
+            Vector3 roomMin = inside.min - new Vector3(ShellBehindWalls, ShellBelowFloor, ShellBehindWalls);
+            Vector3 roomMax = inside.max + new Vector3(ShellBehindWalls, ShellAboveCeiling, ShellBehindWalls);
+            ok &= FacesFit("shell", RendererBounds(shell), roomMin, roomMax);
+
+            Bounds bodies = counter.GetComponent<Collider>().bounds;
+            bodies.Encapsulate(shelf.GetComponent<Collider>().bounds);
+            ok &= FacesFit("counter", RendererBounds(counterModel), bodies.min - new Vector3(ShelfUprightsBehind, 0f, 0f), bodies.max);
+
+            // The lanterns hang from the beams: a ray straight up from 0.1 m under each lantern's top meets the Beams part
+            // within LanternUnderBeam of that top.
+            Transform beams = ArtLibrary.Part(shell, "Beams");
+            var filters = beams != null ? beams.GetComponentsInChildren<MeshFilter>(true) : new MeshFilter[0];
+            if (filters.Length == 0) { Debug.Log("tavern-room: modelsFitTheirBodies: no Beams part in the shell model"); return false; }
+            for (int i = 0; i < TavernBuilder.LanternCount; i++)
+            {
+                Transform lantern = root.Find("Lantern" + i);
+                if (lantern == null) { ok = false; continue; }
+                Vector3 top = lantern.position + Vector3.up * (lantern.lossyScale.y * 0.5f);
+                float hit = float.PositiveInfinity;
+                bool readable = true;
+                foreach (var f in filters)
+                {
+                    Mesh m = f.sharedMesh;
+                    if (m == null) continue;
+                    if (!m.isReadable) { readable = false; continue; }
+                    hit = Mathf.Min(hit, UpwardHit(m, f.transform.localToWorldMatrix, top + Vector3.down * 0.1f));
+                }
+                float gap = float.IsInfinity(hit) ? float.NaN : hit - 0.1f;
+                bool under = readable && !float.IsNaN(gap) && Mathf.Abs(gap) <= LanternUnderBeam;
+                Debug.Log("tavern-room: Lantern" + i + " top " + (top - TavernBuilder.Origin).ToString("F3") + ": beam underside "
+                    + (float.IsNaN(gap) ? "not above it" : F4(gap) + " m above its top") + (readable ? "" : " (a Beams mesh is not readable)") + ", under a beam " + under);
+                ok &= under;
+            }
+            return ok;
+        }
+
+        static Bounds RendererBounds(Transform model)
+        {
+            var rs = model.GetComponentsInChildren<Renderer>(true);
+            Bounds b = rs.Length > 0 ? rs[0].bounds : new Bounds(model.position, Vector3.zero);
+            foreach (var r in rs) b.Encapsulate(r.bounds);
+            return b;
+        }
+
+        // Logs every face's difference (model minus body, outward positive) and passes when each is within FitWithin.
+        static bool FacesFit(string what, Bounds model, Vector3 min, Vector3 max)
+        {
+            float[] diff =
+            {
+                min.x - model.min.x, model.max.x - max.x, min.y - model.min.y, model.max.y - max.y, min.z - model.min.z, model.max.z - max.z,
+            };
+            string[] faces = { "-x", "+x", "-y", "+y", "-z", "+z" };
+            bool ok = true;
+            var line = new System.Text.StringBuilder("tavern-room: " + what + " model bounds against its bodies (outward positive):");
+            for (int k = 0; k < 6; k++)
+            {
+                line.Append(' ').Append(faces[k]).Append(' ').Append(F4(diff[k]));
+                ok &= Mathf.Abs(diff[k]) <= FitWithin;
+            }
+            Debug.Log(line.Append(", fits ").Append(ok).ToString());
+            return ok;
+        }
+
+        // The distance up from `from` to the nearest triangle of the mesh (world space) straight above it; infinity if none.
+        static float UpwardHit(Mesh mesh, Matrix4x4 toWorld, Vector3 from)
+        {
+            Vector3[] v = mesh.vertices;
+            for (int k = 0; k < v.Length; k++) v[k] = toWorld.MultiplyPoint3x4(v[k]);
+            float best = float.PositiveInfinity;
+            for (int s = 0; s < mesh.subMeshCount; s++)
+            {
+                int[] tri = mesh.GetTriangles(s);
+                for (int k = 0; k + 2 < tri.Length; k += 3)
+                {
+                    Vector3 a = v[tri[k]], b = v[tri[k + 1]], c = v[tri[k + 2]];
+                    // Where the vertical line through `from` crosses the triangle, by barycentric coordinates in x-z.
+                    float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                    if (Mathf.Abs(d) < 1e-9f) continue;
+                    float u = ((b.z - c.z) * (from.x - c.x) + (c.x - b.x) * (from.z - c.z)) / d;
+                    float w = ((c.z - a.z) * (from.x - c.x) + (a.x - c.x) * (from.z - c.z)) / d;
+                    if (u < 0f || w < 0f || u + w > 1f) continue;
+                    float y = u * a.y + w * b.y + (1f - u - w) * c.y;
+                    if (y >= from.y) best = Mathf.Min(best, y - from.y);
+                }
+            }
+            return best;
         }
 
         // greyboxRoomIsReadable: from the door pose (the shellShowsNoBackground "door" pose, room frame), the HUD off and every

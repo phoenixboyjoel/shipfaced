@@ -62,25 +62,29 @@ namespace Shipfaced.Game
             }
         }
 
-        // The whole rendered frame (anything drawn over it included): how many pixels lie within maxDistance of colour, and
-        // the screen rectangle (pixels, origin bottom left) that holds them; done gets (0, empty) when none do.
-        public static IEnumerator CountFrame(Color colour, float maxDistance, System.Action<int, RectInt> done)
+        // The whole rendered frame (anything drawn over it included): how many pixels are green-dominant (green above both
+        // red and blue by more than margin, so a backdrop of pure green blended into a thin seam still counts), the screen
+        // rectangle (pixels, origin bottom left) that holds them, and the largest green excess (green minus the larger of
+        // red and blue) among the pixels not counted; done gets (0, empty, excess) when none are.
+        public static IEnumerator CountGreenDominant(float margin, System.Action<int, RectInt, float> done)
         {
             yield return null;
             yield return new WaitForEndOfFrame();
             Texture2D frame = ScreenCapture.CaptureScreenshotAsTexture();
             Color32[] px = frame.GetPixels32();
             int w = frame.width, n = 0, minX = int.MaxValue, minY = int.MaxValue, maxX = -1, maxY = -1;
+            float restMost = -1f;
             for (int i = 0; i < px.Length; i++)
             {
-                if (Distance(px[i], colour) > maxDistance) continue;
+                float excess = (px[i].g - Mathf.Max(px[i].r, px[i].b)) / 255f;
+                if (excess <= margin) { restMost = Mathf.Max(restMost, excess); continue; }
                 n++;
                 int x = i % w, y = i / w;
                 minX = Mathf.Min(minX, x); maxX = Mathf.Max(maxX, x);
                 minY = Mathf.Min(minY, y); maxY = Mathf.Max(maxY, y);
             }
             Object.Destroy(frame);
-            done(n, n > 0 ? new RectInt(minX, minY, maxX - minX + 1, maxY - minY + 1) : new RectInt());
+            done(n, n > 0 ? new RectInt(minX, minY, maxX - minX + 1, maxY - minY + 1) : new RectInt(), restMost);
         }
 
         public static float Distance(Color a, Color b) =>
