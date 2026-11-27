@@ -446,6 +446,7 @@ def selftest():
     results += parts_selftest()
     results += crew_selftest()
     results.append(prune_selftest())
+    results.append(review_selftest())
     print("SF_ART_RESULT blender=%s selftest ok=%d failed=%d"
           % (bpy.app.version_string, results.count(True), results.count(False)))
     return all(results)
@@ -2202,6 +2203,127 @@ def prune_selftest():
     if left != ["crate", "fx_taken_in"]:
         problems.append("left %s, expected ['crate', 'fx_taken_in']" % left)
     print("SF_ART_SELFTEST prune %s %s" % ("ok" if not problems else "FAIL", problems))
+    return not problems
+
+
+# The checks of review_selftest, as source so they also run as a script in the system Python with the real modules
+# (`python <file> <tools/blender> <scratch repo> <scratch records>`). They work on a scratch repo and a scratch records
+# file: the real tools/blender/reviews.json is never read or written. Names are real ABOUT keys because approve()
+# refuses others; the files are stand-in bytes (approve() only hashes them).
+REVIEW_DRIVER = r'''
+import json, os, sys
+args = globals().get("ARGS") or sys.argv[1:4]
+sys.path.insert(0, args[0])
+import register_art as ra
+
+repo, reviews = args[1], args[2]
+models = os.path.join(repo, "game", "Assets", "Shipfaced", "Resources", "Models")
+specs = os.path.join(repo, "tools", "blender", "intake")
+os.makedirs(models)
+os.makedirs(specs)
+problems = []
+
+
+def put(path, data):
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+def crew(n):
+    return os.path.join(models, "sailor_b_crew_%d.jpg" % n)
+
+
+put(os.path.join(models, "sailor_b.glb"), b"sailor glb")
+put(os.path.join(models, "nibbler.glb"), b"nibbler glb")
+for n in range(8):
+    put(crew(n), b"crew %d" % n)
+with open(os.path.join(specs, "sailor_b.json"), "w") as f:
+    json.dump({"crew": {"hue_deg": 2}}, f)
+with open(os.path.join(specs, "nibbler.json"), "w") as f:
+    json.dump({"budget": 1}, f)
+manifest = {"sailor_b": {"origin": "external"}, "nibbler": {"origin": "external"}}
+
+ra.approve(["sailor_b", "nibbler"], repo, "selftest", "fixture", reviews, "2026-01-01", manifest, {}, "")
+rec = json.load(open(reviews))
+want = {"sailor_b_crew_%d.jpg" % n: ra.b3(crew(n)) for n in range(8)}
+if rec["sailor_b"].get("crew") != want:
+    problems.append("sailor_b's record carries crew %r, not the eight textures' hashes" % rec["sailor_b"].get("crew"))
+if "crew" in rec["nibbler"]:
+    problems.append("nibbler (no crew in its spec) got a crew field")
+
+state = getattr(ra, "review_state", None)
+now = getattr(ra, "reviewed_now", None)
+if state is None or now is None:
+    problems.append("register_art has no review_state / reviewed_now to say whether a review still holds")
+else:
+    def check(label, name, review, expect):
+        got = state(review, now(repo, name))
+        if got != expect:
+            problems.append("%s: %s, expected %s" % (label, got, expect))
+
+    check("as approved", "sailor_b", rec["sailor_b"], "approved")
+    check("nibbler as approved", "nibbler", rec["nibbler"], "approved")
+    put(crew(3), b"crew 3 retuned")
+    check("crew_3 retuned", "sailor_b", rec["sailor_b"], "changed")
+    put(crew(3), b"crew 3")
+    check("crew_3 put back", "sailor_b", rec["sailor_b"], "approved")
+    put(os.path.join(models, "sailor_b.glb"), b"sailor glb, changed")
+    check("glb changed", "sailor_b", rec["sailor_b"], "changed")
+    put(os.path.join(models, "sailor_b.glb"), b"sailor glb")
+    old = {k: v for k, v in rec["sailor_b"].items() if k != "crew"}
+    check("a crew model's record without crew hashes", "sailor_b", old, "changed")
+    plain = {"by": "Joel Z", "on": "2026-11-24", "glb": rec["nibbler"]["glb"], "note": "an old-shape record"}
+    check("an old-shape record of a model without crew", "nibbler", plain, "approved")
+    check("no record", "sailor_b", None, "none")
+
+before = open(reviews, "rb").read()
+os.remove(crew(5))
+try:
+    ra.approve(["sailor_b"], repo, "selftest", "fixture", reviews, "2026-01-02", manifest, {}, "")
+    problems.append("approve recorded sailor_b with sailor_b_crew_5.jpg missing")
+except SystemExit as e:
+    if "sailor_b_crew_5.jpg" not in str(e):
+        problems.append("approve refused without naming the missing texture: %s" % e)
+if open(reviews, "rb").read() != before:
+    problems.append("a refused approve changed the records file")
+print("SF_REVIEW_PROBLEMS " + json.dumps(problems))
+'''
+
+
+def review_selftest():
+    """register_art.py: a review of a model whose intake spec has a `crew` section records each of its eight crew
+    textures' hashes beside the GLB's; a later change to any of them reads as changed, as a changed GLB does; a record
+    of the old shape (no crew field) still holds for a model without crew; approve refuses, recording nothing, when a
+    crew texture is missing.
+
+    register_art.py imports blake3 and jsonschema at the top. Blender's Python has neither, and the system Python's
+    copies cannot be reached from `art.ps1` on this PC (under pwsh its user site-packages folder does not show), so a
+    module this Python lacks is stood in for here: blake3 by hashlib's blake2b (the checks compare a file's hash with a
+    later hash of the same file, never with a known value), jsonschema by an empty module (approve and the review
+    checks do not use it). The real modules are used when present."""
+    import shutil
+    import types
+
+    stood_in = []
+    for mod in ("blake3", "jsonschema"):
+        try:
+            __import__(mod)
+        except ImportError:
+            stub = types.ModuleType(mod)
+            if mod == "blake3":
+                stub.blake3 = lambda: hashlib.blake2b(digest_size=32)
+            sys.modules[mod] = stub
+            stood_in.append(mod)
+    work = tempfile.mkdtemp(prefix="sf_review_")
+    ns = {"__name__": "sf_review_driver", "ARGS": [HERE, os.path.join(work, "repo"), os.path.join(work, "reviews.json")]}
+    try:
+        exec(compile(REVIEW_DRIVER, "<review_driver>", "exec"), ns)  # noqa: S102 - our own source, above
+        problems = ns["problems"]
+    except Exception as e:  # noqa: BLE001 - a crash in the checks is this case failing
+        problems = ["the checks crashed: %r" % e]
+    shutil.rmtree(work, ignore_errors=True)
+    print("SF_ART_SELFTEST review_covers_crew %s %s%s" % ("ok" if not problems else "FAIL", problems,
+                                                         (" (stood in: %s)" % ", ".join(stood_in)) if stood_in else ""))
     return not problems
 
 

@@ -357,7 +357,8 @@ section 7). Ask before generating.
 
 ## The same bytes every time
 
-The media library ties Joel's approval of a model to the GLB's hash (`tools/blender/reviews.json`). Taking in the same
+The media library ties Joel's approval of a model to the GLB's hash, and for a spec with `crew` to its eight crew
+textures' hashes too (`tools/blender/reviews.json`; Registration below). Taking in the same
 source with the same spec must give the same GLB, byte for byte. What has been shown, on this machine with Blender
 5.2.0: the selftest case `intake_repeatable` takes two fixtures in (one with reduction and an image resize) in its own
 process and again in a fresh headless Blender with a different hash seed, and the bytes match; three separate runs of
@@ -418,5 +419,7 @@ through the Tripo Studio MCP server; the concept pictures are made with Higgsfie
 no agent has read either service's terms.
 
 A taken-in model is filed at status "review" and is never "released" without Joel's approval recorded in
-`reviews.json`. Only Joel approves: never run `tools/art.ps1 approve` or `register_art.py --approve` for a model he has
+`reviews.json`. For a spec with `crew`, the record also carries the hash of each `<name>_crew_<n>.jpg` (the game
+draws those, not the GLB's own image), and a change to any of them puts the model back to "review" just as a changed
+GLB does; a missing one stops `approve` and registration (selftest `review_covers_crew`). Only Joel approves: never run `tools/art.ps1 approve` or `register_art.py --approve` for a model he has
 not named as approved, in his words.

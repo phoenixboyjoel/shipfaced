@@ -15,7 +15,10 @@ The owner's review is the human pass. The library holds an AI-generated asset at
 is recorded, and Joel decided on 2026-11-24 that he reviews each model himself. `--approve <name>` records that he
 approved the model as it is now (the .glb's hash, the date, his note) in tools/blender/reviews.json; a model whose
 recorded hash matches its current .glb is filed as "released", and any later change to the .glb puts it back to
-"review" until he approves it again. An approval is a statement by Joel: an agent runs --approve only for a model
+"review" until he approves it again. A crew-coloured model (its intake spec has a "crew" section, like sailor_b) is
+drawn in the game from its eight crew textures (<name>_crew_0.jpg to _7.jpg beside the .glb), not the .glb's own
+image, so its record also carries each texture's hash ("crew"), and a change to any of them puts it back to "review"
+the same way. A record without a "crew" field still holds for a model without crew. An approval is a statement by Joel: an agent runs --approve only for a model
 Joel has named as approved, in his own words, and never on its own judgment.
 
 A scripted model with "look": "textured" (its .glb embeds images) wears the shared painted textures, which were
@@ -213,6 +216,46 @@ def glb_path(repo, name):
     return os.path.join(repo, "game", "Assets", "Shipfaced", "Resources", "Models", name + ".glb")
 
 
+CREW_COLOURS = 8   # Sim/Looks.cs colours 0 to 7; the intake's crew step writes one texture each
+
+
+def crew_paths(repo, name):
+    """The crew textures a crew-coloured model wears beside its .glb (<name>_crew_0.jpg to _7.jpg), in order, when its
+    intake spec (tools/blender/intake/<name>.json) has a "crew" section; [] for any other model. The game draws these,
+    not the .glb's own image, so they are part of what a review approves."""
+    spec = os.path.join(repo, "tools", "blender", "intake", name + ".json")
+    if not os.path.isfile(spec) or "crew" not in json.load(open(spec, encoding="utf-8")):
+        return []
+    models = os.path.dirname(glb_path(repo, name))
+    return [os.path.join(models, "%s_crew_%d.jpg" % (name, n)) for n in range(CREW_COLOURS)]
+
+
+def reviewed_now(repo, name, built=None):
+    """What a review of `name` covers, as its files are now: {"glb": hash}, plus for a crew-coloured model
+    {"crew": {file name: hash}} for each of its crew textures. A missing file stops the run, naming it."""
+    glb = glb_path(repo, name)
+    crew = crew_paths(repo, name)
+    for needed in [glb] + crew:
+        if not os.path.isfile(needed):
+            raise SystemExit("missing %s: run `%s` first" % (needed, remedy(built)))
+    now = {"glb": b3(glb)}
+    if crew:
+        now["crew"] = {os.path.basename(p): b3(p) for p in crew}
+    return now
+
+
+def review_state(review, now):
+    """"none" (no review recorded), "approved" (the recorded hashes are the files' hashes now) or "changed" (the .glb or
+    any crew texture differs from what was reviewed, or a crew-coloured model's record has no crew hashes). A record
+    of a model without crew needs no crew field, so every record written before crew textures were covered stays as
+    it was."""
+    if review is None:
+        return "none"
+    if review.get("glb") != now["glb"] or review.get("crew") != now.get("crew"):
+        return "changed"
+    return "approved"
+
+
 def remedy(built):
     """The command that makes a model's files: the intake for a taken-in model, the build for a scripted one."""
     return "pwsh tools/art.ps1 intake" if (built or {}).get("origin") == "external" else "pwsh tools/art.ps1 build"
@@ -237,24 +280,26 @@ def textures_problems(licences, media, licences_path=LICENCES):
 
 def approve(names, repo, by, note, reviews_path, today, manifest=None, licences=None, media=None,
             licences_path=LICENCES):
-    """Records the owner's approval of each named model as its .glb is right now. Refuses (recording nothing) a
-    textured scripted model while its textures' licence facts are missing or fail the gate."""
+    """Records the owner's approval of each named model as its .glb is right now, and for a crew-coloured model as each
+    of its crew textures is right now (reviewed_now). Refuses (recording nothing) a missing file, and a textured
+    scripted model while its textures' licence facts are missing or fail the gate."""
     reviews = load_reviews(reviews_path)
     manifest, licences = manifest or {}, licences or {}
     for name in names:
         if name not in ABOUT:
             raise SystemExit("no model named %r (have: %s)" % (name, ", ".join(sorted(ABOUT))))
         glb = glb_path(repo, name)
-        if not os.path.isfile(glb):
-            raise SystemExit("missing %s: run `%s` first" % (glb, remedy(manifest.get(name))))
+        now = reviewed_now(repo, name, manifest.get(name))
         if textured_scripted(manifest.get(name, {}), glb):
             missing = textures_problems(licences, media or "", licences_path)
             if missing:
                 raise SystemExit("SF_APPROVE %s REFUSED, nothing recorded: it wears the shared generated textures, and "
                                  "a textured model is approved only once their licence is given; missing:\n  - %s"
                                  % (name, "\n  - ".join(missing)))
-        reviews[name] = {"by": by, "on": today, "glb": b3(glb), "note": note}
-        print("SF_APPROVE %s by %s on %s" % (name, by, today))
+        reviews[name] = dict({"by": by, "on": today}, **now)
+        reviews[name]["note"] = note
+        print("SF_APPROVE %s by %s on %s%s" % (name, by, today,
+                                              " (with its %d crew textures)" % len(now["crew"]) if "crew" in now else ""))
     with open(reviews_path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(dict(sorted(reviews.items())), f, indent=2)
         f.write("\n")
@@ -301,16 +346,20 @@ def sidecar_for(name, built, repo, media, today, reviews, licences=None):
             "(bright chunky low-poly in the family of How to Fish and R.E.P.O.; docs/art/style-sheet.md) and run in "
             "%s. The build is seeded and repeatable; the script is the prompt." % built["blender"])
     review = reviews.get(name)
-    passed = review is not None and review.get("glb") == glb_hash
+    now = reviewed_now(repo, name, built)
+    state = review_state(review, now)
+    passed = state == "approved"
+    crew = " and its %d crew textures" % len(now["crew"]) if "crew" in now else ""
     if passed:
         license_block["ai_detail"] += (
-            " Human pass: reviewed and approved as built by %s on %s (this .glb, %s)%s. The owner's review is the "
+            " Human pass: reviewed and approved as built by %s on %s (this .glb, %s%s)%s. The owner's review is the "
             "studio's human pass for this project; nobody modelled it by hand."
-            % (review["by"], review["on"], glb_hash, (": " + review["note"]) if review.get("note") else ""))
-    elif review is not None:
+            % (review["by"], review["on"], glb_hash, crew, (": " + review["note"]) if review.get("note") else ""))
+    elif state == "changed":
         license_block["ai_detail"] += (
-            " A review by %s on %s approved an earlier build; the .glb has changed since, so it is back at status "
-            "review until it is approved again." % (review["by"], review["on"]))
+            " A review by %s on %s approved an earlier build; the .glb%s has changed since, so it is back at status "
+            "review until it is approved again."
+            % (review["by"], review["on"], " or one of its %d crew textures" % len(now["crew"]) if "crew" in now else ""))
     else:
         license_block["ai_detail"] += " No human pass has been recorded, so this asset stays at status review."
     return path, {
@@ -594,8 +643,8 @@ def main():
     failed = 0
     for name in sorted(manifest):
         built = manifest[name]
-        lost = [p for p in (os.path.join(args.media, "source", *built.get("folder", "").split("/"), built.get("blend", "")),
-                            glb_path(args.repo, name)) if not os.path.isfile(p)]
+        lost = [p for p in [os.path.join(args.media, "source", *built.get("folder", "").split("/"), built.get("blend", "")),
+                            glb_path(args.repo, name)] + crew_paths(args.repo, name) if not os.path.isfile(p)]
         if lost:
             failed += 1
             print("SF_REGISTER %s FAIL missing %s: run `%s` first (carrying on with the rest)"
