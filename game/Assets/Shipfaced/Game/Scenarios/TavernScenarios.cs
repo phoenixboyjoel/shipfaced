@@ -58,7 +58,7 @@ namespace Shipfaced.Game
     // board at full speed (FastSignOn off) until the countdown restarts. Pictures board-two-knives, tavern-hud. Then the
     // host's window reads the rendered clock with nothing in front and with the joiner standing between its camera and
     // the clock (ClockBehindASailor; picture clock-behind-sailor).
-    sealed class TavernScenarios
+    sealed partial class TavernScenarios
     {
         public const string Scene = DinghyScenarios.Scene;
         static readonly string[] TavernModels =
@@ -100,6 +100,7 @@ namespace Shipfaced.Game
             AutoTest.Register("looks", Scene, t => get().Looks(t));
             AutoTest.Register("tavern-room", Scene, t => get().TavernRoom(t), runFlow: true);
             AutoTest.Register("tavern-signon", Scene, t => get().TavernSignOn(t), runFlow: true);
+            AutoTest.Register("controller-gaps", Scene, t => get().ControllerGaps(t), runFlow: true);
         }
 
         IEnumerator LeaveSession()

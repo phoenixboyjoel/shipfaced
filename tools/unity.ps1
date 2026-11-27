@@ -85,6 +85,7 @@ $AllScenarios = @(
     @{ N = 'looks'; M = 'pair' }
     @{ N = 'tavern-room'; M = 'selftest'; A = @{ TimeoutSec = 150 } }
     @{ N = 'tavern-signon'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 150 } }
+    @{ N = 'controller-gaps'; M = 'selftest'; A = @{ TimeoutSec = 150 } }
 )
 
 $EditorTimeoutMs = 15 * 60 * 1000
