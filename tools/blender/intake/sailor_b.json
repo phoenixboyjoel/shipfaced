@@ -8,7 +8,7 @@
   ],
   "front_yaw_deg": -90,
   "centre": "base",
-  "budget": 14500,
+  "budget": 14700,
   "crew": {
     "hue_deg": 2,
     "hue_width_deg": 9,
@@ -325,6 +325,10 @@
       "ball": [
         24,
         12
+      ],
+      "pupil_ball": [
+        20,
+        10
       ]
     },
     "hat_room": {
