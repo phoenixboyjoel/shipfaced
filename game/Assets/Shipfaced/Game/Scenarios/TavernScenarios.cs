@@ -723,22 +723,27 @@ namespace Shipfaced.Game
         // noFloorIsWalledIn: points FloorGridM apart over the floor inside the walls, two tests at each, each a capsule of the
         // player's height standing on the floor there that must overlap no collider (the floor, triggers and any player or
         // sailor body aside). Walkable: radius WalkGapM / 2, so a point is walkable where the player was measured to walk
-        // through. Might hold a body: DropGapM / 2 less half the grid's diagonal, so wherever the player was measured to drop
-        // in, at least one point passes however the grid falls. The walkable points are flood-filled (four neighbours) from
-        // the walkable point nearest spot 0. Every point that might hold a body must lie within NearReachedM (flat) of a
-        // reached walkable point: that covers the fringe along walls and in corners ((0.31 - 0.2746) * 1.414 + 0.035 = 0.085)
-        // and cannot reach across a collider (the two radii sum to 0.585 m before the collider's own thickness). Each group
-        // (four neighbours) of failing points is logged with its size and centre, room frame.
-        const float FloorGridM = 0.05f, NearReachedM = 0.25f;
-        // Measured 2026-11-27 (task 4b round 2) in tavern-room with the real player (PlayerController driven by MoveInput
-        // and Yaw, its own movement and gravity; controller radius 0.30, skinWidth 0.08, stepOffset 0.30, height 1.70),
-        // between temporary boxes on clear floor, widths bisected in 0.02 steps. WalkGapM: the narrowest gap between two
-        // 2 m boxes (0.4 m deep) it walked through at walking speed, from 1 m before it, centred and 0.1 m off centre
-        // alike (0.60 stopped it). DropGapM: the narrowest slot between two 1.2 m boxes it fell into under gravity, put with
-        // its feet 0.02 m above their tops and no input, open 1.5 m long and closed 0.9 m long alike (at 0.60 it stayed
-        // perched on the edges); in the 0.62 slot it walked out of either end.
+        // through. Might hold a body: DropGapM / 2 less half the grid's diagonal (0.3029), so wherever the player was measured
+        // to drop in, at least one point passes, within the measurement's 0.02 m resolution. The walkable points are
+        // flood-filled (four neighbours) from the walkable point nearest spot 0. Every point that might hold a body must lie
+        // within NearReachedM (flat) of a reached walkable point. That covers the fringe the two radii leave: along a wall
+        // (0.31 - 0.3029) + 0.01 = 0.017, in a square corner (0.31 - 0.3029) * 1.414 + 0.014 = 0.024, and in a wedge of angle
+        // A, 0.0071 / sin(A / 2) + 0.014, which is 0.05 at about 23 degrees. It reaches 0.05 m and no further, so through an
+        // opening narrower than WalkGapM it covers at most 0.05 m of the floor behind it, and it cannot reach across a
+        // collider (the radii sum to 0.613 m before the collider's own thickness). Each group (four neighbours) of failing
+        // points is logged with its size, centre and extent, room frame.
+        // What it still cannot do: a real gap between 0.62 and about 0.634 m can read as closed, because no row or chain of
+        // samples may fall in its band of walkable centres (0.01 m wide is needed square to the grid, 0.014 m on the
+        // diagonal); that fails safe. A wedge sharper than about 23 degrees can read as a place a body fits and nobody
+        // reaches; that also fails safe. And colliders that belong to any CharacterController are left out, so a future
+        // creature that moves by one would be invisible to it.
+        const float FloorGridM = 0.01f, NearReachedM = 0.05f;
+        // The narrowest gap the player walks through and the narrowest slot it drops into, measured 2026-11-27 and again on
+        // every run by the controller-gaps scenario (TavernScenarios.ControllerGaps.cs, whose header gives the method; its
+        // keys controllerWalksGapM and controllerDropsGapM must come within 0.011 of these). In both, 0.60 m did not pass.
         const float WalkGapM = 0.62f, DropGapM = 0.62f;
-        // The controller the two gaps were measured with (controllerRadiusM, controllerSkinM).
+        // The controller the two gaps were measured with: tavern-room reports its radius and skin (controllerRadiusM,
+        // controllerSkinM); controller-gaps also its step, height and scale.
         const float MeasuredRadiusM = 0.30f, MeasuredSkinM = 0.08f;
         readonly Collider[] floorOverlaps = new Collider[64];
 
@@ -821,26 +826,29 @@ namespace Shipfaced.Game
             return start >= 0 && failed == 0;
         }
 
-
-        // Marks every standable point joined to (i, j) through its four neighbours as reached, calling each on the newly
-        // reached ones; returns how many.
-        static int Fill(bool[,] standable, bool[,] reached, int i, int j, Action<Vector2Int> each)
+        // Marks every point set in `set` and joined to (i, j) through its four neighbours as reached, calling each on the
+        // newly reached ones; returns how many.
+        static int Fill(bool[,] set, bool[,] reached, int i, int j, Action<Vector2Int> each)
         {
-            int nx = standable.GetLength(0), nz = standable.GetLength(1), n = 0;
+            int nx = set.GetLength(0), nz = set.GetLength(1), n = 0;
             var open = new System.Collections.Generic.Stack<Vector2Int>();
             reached[i, j] = true;
             open.Push(new Vector2Int(i, j));
+            void Visit(int a, int b)
+            {
+                if (a < 0 || b < 0 || a >= nx || b >= nz || !set[a, b] || reached[a, b]) return;
+                reached[a, b] = true;
+                open.Push(new Vector2Int(a, b));
+            }
             while (open.Count > 0)
             {
                 Vector2Int p = open.Pop();
                 n++;
                 each?.Invoke(p);
-                foreach (var q in new[] { new Vector2Int(p.x + 1, p.y), new Vector2Int(p.x - 1, p.y), new Vector2Int(p.x, p.y + 1), new Vector2Int(p.x, p.y - 1) })
-                {
-                    if (q.x < 0 || q.y < 0 || q.x >= nx || q.y >= nz || !standable[q.x, q.y] || reached[q.x, q.y]) continue;
-                    reached[q.x, q.y] = true;
-                    open.Push(q);
-                }
+                Visit(p.x + 1, p.y);
+                Visit(p.x - 1, p.y);
+                Visit(p.x, p.y + 1);
+                Visit(p.x, p.y - 1);
             }
             return n;
         }
