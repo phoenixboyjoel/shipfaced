@@ -212,17 +212,17 @@ def intake_one(name, path, opts):
         print("SF_ART_PROBLEM %s: %s" % (name, p))
     if problems:
         return False
-    glb = export.glb_textured(root, os.path.join(opts["glb"], name + ".glb"))
-    with open(glb, "rb") as f:
-        print("SF_ART_INTAKE %s glb=%s sha256=%s" % (name, glb, hashlib.sha256(f.read()).hexdigest()))
     crew = None
-    if "crew" in spec:
+    if "crew" in spec:      # before the GLB, so a refused crew run writes nothing at all (it reads, never changes, root)
         try:
             crew = crew_textures(root, spec, name, opts["glb"])
         except intake.IntakeError as e:
             print("SF_ART %s refused problems=1" % name)
             print("SF_ART_PROBLEM %s: %s" % (name, e))
             return False
+    glb = export.glb_textured(root, os.path.join(opts["glb"], name + ".glb"))
+    with open(glb, "rb") as f:
+        print("SF_ART_INTAKE %s glb=%s sha256=%s" % (name, glb, hashlib.sha256(f.read()).hexdigest()))
     built = facts(name, root, spec["folder"])
     built["origin"] = "external"
     built["source"] = spec["source"].replace("\\", "/")
@@ -260,19 +260,19 @@ def _eye_texels(root, spec):
 
 
 def crew_textures(root, spec, name, out_dir):
-    """A spec with "crew": the model's image in the eight crew colours (crew_tint.write_all) into out_dir, one
-    SF_ART_CREW line with its hash each; then the eye white and pupil texels read from each one, refused if either
-    moved (crew_tint.kept), one "kept" line each. The GLB is not touched. Returns the eight paths."""
+    """A spec with "crew": the model's image in the eight crew colours, written and checked in a temporary folder and
+    only then copied into out_dir (crew_tint.write_checked: the eye white and pupil texels read from each, refused if
+    either moved, and a refusal writes nothing). One SF_ART_CREW line with its hash each, then one "kept" line each.
+    The GLB is not touched. Returns the eight paths."""
     image = _image_node(root).image
-    paths = crew_tint.write_all(image, spec["crew"], out_dir, name)
+    texels = _eye_texels(root, spec)
+    paths, found = crew_tint.write_checked(image, spec["crew"], out_dir, name, crew_tint.pixels(image), texels)
     for n, path in enumerate(paths):
         with open(path, "rb") as f:
             print("SF_ART_CREW %s %d sha256=%s" % (name, n, hashlib.sha256(f.read()).hexdigest()))
-    texels = _eye_texels(root, spec)
-    if texels:
-        for n, got in enumerate(crew_tint.kept(name, crew_tint.pixels(image), paths, texels)):
-            print("SF_ART_CREW %s %d kept %s" % (name, n, " ".join(
-                "%s=(%d,%d,%d)" % ((label,) + got[label]) for label in texels)))
+    for n, got in enumerate(found):
+        print("SF_ART_CREW %s %d kept %s" % (name, n, " ".join(
+            "%s=(%d,%d,%d)" % ((label,) + got[label]) for label in texels)))
     return paths
 
 
@@ -2034,10 +2034,92 @@ def crew_selftest():
             problems.append("with edge_px 0 the blended texel is not reddish, so this case could not fail")
         return problems
 
+    def strip(*bands):
+        """8 rows of plain bands, left to right: (colour 8-bit, width)."""
+        img = np.empty((8, sum(wd for _, wd in bands), 3), np.float32)
+        x = 0
+        for colour, wd in bands:
+            img[:, x:x + wd] = np.array(colour, np.float32) / 255.0
+            x += wd
+        return img
+
+    def edge_keeps_brown_and_brass():
+        # A brown or brass texel right beside the paint is not a blend of paint and anything: the edge rule must leave
+        # it, even where its far neighbourhood is another colour (the reviewer's case: brown 5a3a22 between red and
+        # cream measured a paint share of about 0.55 and went blue-green).
+        red, brown, brass, cream = (0xd7, 0x26, 0x1e), (0x5a, 0x3a, 0x22), (0xc9, 0xa2, 0x4a), (0xf1, 0xea, 0xd6)
+        problems = []
+        for label, img, cols in (("red|brown|cream", strip((red, 12), (brown, 2), (cream, 18)), (12, 13)),
+                                 ("red|brass|brown", strip((red, 12), (brass, 2), (brown, 18)), (12, 13, 14, 15))):
+            for n, colour in enumerate(crew_tint.COLOURS):
+                out = crew_tint.tinted(img, colour, CREW_SPEC)
+                for x in cols:
+                    moved = float(np.abs(out[4, x] - img[4, x]).max())
+                    if moved > 2.0 / 255.0:
+                        problems.append("%s crew %d: texel %d moved %d/255, %s -> %s" % (
+                            label, n, x, round(moved * 255), np.round(img[4, x] * 255), np.round(out[4, x] * 255)))
+        return problems[:6] + (["... %d more" % (len(problems) - 6)] if len(problems) > 6 else [])
+
+    def reference_is_the_lit_paint():
+        # Shadow (0.55 of the red) is most of the paint here, as on the sailor: the brightest paint must still land on
+        # the target, not the shadow (a median reference puts the lit red at 1.8 times the target, clamped).
+        red = (0xd7, 0x26, 0x1e)
+        dark = tuple(round(c * 0.55) for c in red)
+        img = strip((red, 4), (dark, 28))
+        return ["crew %d: lit red became %s, want %s" % (n, np.round(out * 255), c)
+                for n, c in enumerate(crew_tint.COLOURS)
+                for out in [crew_tint.tinted(img, c, CREW_SPEC)[4, 1]]
+                if dist(out, np.array(c, np.float32) / 255.0) > 0.08]
+
+    def fills_shadow_specks():
+        # A texel darker than min_value inside the paint (the deep painted shadow) takes the crew colour; the same
+        # dark red with no paint round it (the pupil's texel on the boot band) stays as it is.
+        red, brown = np.array((0xd7, 0x26, 0x1e), np.float32) / 255.0, np.array((0x5a, 0x3a, 0x22), np.float32) / 255.0
+        speck = np.array((30, 6, 4), np.float32) / 255.0
+        pupil = np.array((27, 7, 6), np.float32) / 255.0
+        img = np.empty((24, 48, 3), np.float32)
+        img[:, :24] = red
+        img[:, 24:] = brown
+        img[12, 12] = speck
+        img[12, 36] = pupil
+        problems = []
+        ref = float(red.max())
+        for n, c in enumerate(crew_tint.COLOURS):
+            out = crew_tint.tinted(img, c, CREW_SPEC)
+            want = np.clip(np.array(c, np.float32) / 255.0 * (speck.max() / ref), 0, 1)
+            if dist(out[12, 12], want) > 0.03:
+                problems.append("crew %d: speck became %s, want %s" % (n, np.round(out[12, 12] * 255), np.round(want * 255)))
+            if np.abs(out[12, 36] - pupil).max() > 2.0 / 255.0:
+                problems.append("crew %d: lone dark red became %s, was %s" % (n, np.round(out[12, 36] * 255),
+                                                                              np.round(pupil * 255)))
+        return problems
+
+    def refused_leaves_nothing():
+        # A refused crew run writes nothing where the textures go (the README: nothing is written for a refused
+        # model); a passing one writes all eight there.
+        texels = {"white": where["white"], "pupil": where["pupil"]}
+        out = tempfile.mkdtemp(prefix="sf_crew_out_")
+        problems = []
+        try:
+            crew_tint.write_checked(image, dict(CREW_SPEC, min_value=0.05), out, "fx_wide", rgb, texels)
+            problems.append("min_value 0.05 was not refused")
+        except intake.IntakeError:
+            pass
+        left = sorted(os.listdir(out))
+        if left:
+            problems.append("a refused run left %s in the output folder" % left)
+        paths, _ = crew_tint.write_checked(image, CREW_SPEC, out, "fx", rgb, texels)
+        if sorted(os.path.basename(p) for p in paths) != ["fx_crew_%d.jpg" % n for n in range(8)] or \
+                not all(os.path.dirname(p) == out and os.path.isfile(p) for p in paths):
+            problems.append("a passing run gave %s, want the eight in %s" % (paths, out))
+        return problems
+
     cases = [("crew_red_becomes_each", red_becomes_each), ("crew_keeps_others", keeps_others),
              ("crew_keeps_shading", keeps_shading), ("crew_eight_differ", eight_differ),
              ("crew_repeatable", repeatable), ("crew_keeps_eye_texels", keeps_eye_texels),
-             ("crew_no_red_fringe", no_red_fringe)]
+             ("crew_no_red_fringe", no_red_fringe), ("crew_edge_keeps_brown_and_brass", edge_keeps_brown_and_brass),
+             ("crew_reference_is_the_lit_paint", reference_is_the_lit_paint),
+             ("crew_fills_shadow_specks", fills_shadow_specks), ("crew_refused_leaves_nothing", refused_leaves_nothing)]
     results = []
     for name, case in cases:
         try:

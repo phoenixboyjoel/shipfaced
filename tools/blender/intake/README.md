@@ -281,14 +281,25 @@ between N's and R's, the larger of two measures (r - (g + b) / 2, which sees the
 cream; and the same over the value, which sees a dark shadowed red fading into bright brass). A share under 0.1 counts
 as none; a measure on which R leans less than 0.1 further to red than N gives none. Where the share is more than the
 colour test's weight, the texel's paint is R and its weight the share, so a red-to-cream edge becomes a
-target-to-cream edge and a plain cream, brown or brass texel beside the paint stays as it is. Summed-area tables in
-float64: the same bytes every run.
+target-to-cream edge. A texel that is not on the way from N to R (more than 0.25 in RGB from N moved by its share
+towards R) is its own colour, not a blend, and is never repainted: a plain brown or brass texel right beside the
+paint stays as it is, whatever lies further off (selftest `crew_edge_keeps_brown_and_brass`).
 
-After the GLB (whose bytes do not change), the verb writes `<name>_crew_0.jpg` to `_7.jpg` beside it (the image's size,
-JPEG quality 90) and prints `SF_ART_CREW <name> <n> sha256=<hash>` for each. With `eyes`, it then reads the texel the
-eye whites and the pupils are painted from (`white_at`, `pupil_at`) in each of the eight and refuses the model if either
-moved by more than 2 of 255 in any channel (`<name>: <name>_crew_3.jpg moved the pupil texel at uv (...) from (...) to
-(...)`); otherwise it prints `SF_ART_CREW <name> <n> kept white=(r,g,b) pupil=(r,g,b)`. It also writes two sheets:
+**Shadow specks.** A texel that is still not paint, leans to red ((r - (g + b) / 2) / max at least 0.55), and either
+has paint over 0.6 of its neighbourhood (within `edge_px`) or lies in a patch so small that nothing but paint is in
+reach (no texel more than `edge_px` from the paint within 2 x `edge_px`, so the edge rule has no N) takes the crew
+colour at its own brightness. This is the deep painted shadow where the value falls under `min_value` or the hue
+drifts, and small painted marks on the paint. A dark red with little paint round it (the pupil's texel on the boot
+band) is left alone (`crew_fills_shadow_specks`). Summed-area tables in float64: the same bytes every run.
+
+Before the GLB is written (the crew step only reads the model; the GLB's bytes do not change), the verb writes the
+eight textures (the image's size, JPEG quality 90) into
+a temporary folder. With `eyes`, it reads the texel the eye whites and the pupils are painted from (`white_at`,
+`pupil_at`) in each of the eight and refuses the model if either moved by more than 2 of 255 in any channel
+(`<name>: <name>_crew_3.jpg moved the pupil texel at uv (...) from (...) to (...)`). Only when every check passes are
+they copied beside the GLB as `<name>_crew_0.jpg` to `_7.jpg`, so a refusal writes nothing: no texture
+(`crew_refused_leaves_nothing`) and no GLB. It prints `SF_ART_CREW <name> <n>
+sha256=<hash>` for each, then `SF_ART_CREW <name> <n> kept white=(r,g,b) pupil=(r,g,b)`. It also writes two sheets:
 `docs/art/review/<name>_crew.png` (the front view once per texture, in a row) and `<name>_crew_close.png` (head and
 shoulders, then belt and boots, close: the painted image, then crews 1, 2, 6 and 7). `Editor/BuildTools.cs`
 (`ConfigureCrewTextures`) gives every `Resources/Models/*_crew_*.jpg` its import settings on `unity.ps1 setup`.

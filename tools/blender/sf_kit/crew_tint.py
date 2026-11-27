@@ -36,6 +36,9 @@ REFERENCE_PERCENTILE = 95   # optional crew.reference_percentile
 EDGE_PX = 2                 # optional crew.edge_px; 0 turns the edge rule off
 MIN_SHARE = 0.1             # an edge texel with less paint share than this is left alone (JPEG noise in cream)
 MIN_SPAN = 0.1              # the paint must lean this much further to red than its neighbour for the edge rule to act
+EDGE_FIT = 0.25             # an edge texel must lie this close (RGB, 0..1) to N moved by its share towards R
+FILL_SHARE = 0.6            # a shadow speck is filled when paint covers this much of its neighbourhood
+FILL_REDNESS = 0.55         # ...and it leans to red at least this much: (r - (g + b) / 2) / max
 JPEG_QUALITY = 90
 KEEP_TOLERANCE = 2          # a texel that must not move may differ from the source by this much (of 255) per channel
 
@@ -141,9 +144,25 @@ def _crew(rgb, spec):
         part = np.clip((qp - qn) / np.where(span > MIN_SPAN, span, 1.0), 0.0, 1.0)
         share = np.maximum(share, np.where(span > MIN_SPAN, part, 0.0))
     share = np.where((share >= MIN_SHARE) & (n_core > 0) & (n_far > 0), share, 0.0)
+    # A blend lies on the way from N to R: its colour is close to N moved by its share towards R. A texel that is
+    # itself plain brown or brass is not (its own colour, not a mix), so it is never repainted. (Brightness counts:
+    # set aside, a plain brown lies as close to the cream-to-red line as the pink halo does.)
+    off = np.linalg.norm(rgb - (N + share[..., None] * (R - N)), axis=2)
+    share = np.where(off <= EDGE_FIT, share, 0.0)
     edge = zone & (share > w0)
-    w = np.where(edge, share, w0).astype(np.float32)
-    paint = np.where(edge[..., None], R, rgb).astype(np.float32)
+    w = np.where(edge, share, w0)
+    paint = np.where(edge[..., None], R, rgb)
+    # Shadow specks: a texel that is not paint by the tests above, leans to red, and either has paint over FILL_SHARE
+    # of its neighbourhood (within edge_px) or lies in a patch so small that nothing but paint is in reach (no far
+    # texel within 2 x edge_px, so the edge rule has no N to measure against) is the deep painted shadow where its
+    # value falls under min_value or its hue drifts, or a small painted mark on the paint: it takes the crew colour
+    # at its own brightness. A dark red with little paint round it (the pupil's texel on the boot band) is left alone.
+    ones = np.ones(w0.shape, dtype=bool)
+    around = _box_sum(core, e) / _box_sum(ones, e)
+    enclosed = near & (n_far == 0)
+    fill = (w < 0.5) & ((around >= FILL_SHARE) | enclosed) & (_hue_redness(rgb) >= FILL_REDNESS)
+    w = np.where(fill, 1.0, w).astype(np.float32)
+    paint = np.where(fill[..., None], rgb, paint).astype(np.float32)
     return w, paint, core
 
 
@@ -244,3 +263,25 @@ def kept(name, source_rgb, paths, texels):
                                       want[label], got[label], KEEP_TOLERANCE))
         found.append(got)
     return found
+
+
+def write_checked(image, spec, out_dir, name, source_rgb, texels):
+    """write_all into a fresh temporary folder, kept() on those eight, and only when every check passes copy them to
+    <out_dir>/<name>_crew_<n>.jpg. A refusal (intake.IntakeError) leaves out_dir as it was. Returns (the eight paths in
+    out_dir, kept's list: one {label: colour} per texture, empty without texels)."""
+    import shutil
+    import tempfile
+
+    work = tempfile.mkdtemp(prefix="sf_crew_")
+    try:
+        staged = write_all(image, spec, work, name)
+        found = kept(name, source_rgb, staged, texels) if texels else []
+        os.makedirs(out_dir, exist_ok=True)
+        paths = []
+        for path in staged:
+            dest = os.path.join(out_dir, os.path.basename(path))
+            shutil.copyfile(path, dest)
+            paths.append(dest)
+        return paths, found
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
