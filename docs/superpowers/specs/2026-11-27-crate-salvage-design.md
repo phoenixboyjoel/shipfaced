@@ -1,7 +1,8 @@
 # Crate salvage, first build: design
 
-Status: written 2026-11-27 for Joel's approval. Nothing here is built. Branch `feature/crate-salvage`, cut from
-`art/direction-b` at `5bf152c`.
+Status: approved by Joel on 2026-11-27 as written ("Approve"), which confirms the fifteen calls in section 11. He has
+not set the bonus per crate; 40 stays a marked stand-in. Nothing here is built. Branch `feature/crate-salvage`, cut
+from `art/direction-b` at `5bf152c`.
 
 Words marked **[Joel]** are his. Words marked **[Call]** are decisions Claude made for him to confirm or reverse; they
 are collected in section 11.
@@ -93,7 +94,7 @@ which most of the game's checks rest on, and it removes the drop-one-thing-to-ta
 - The schedule is drawn from a seed, the way the Nibblers' is: a pinned seed gives the same crates every time (for the
   checks), and an unpinned voyage draws a fresh one and logs it.
 - **The schedule counts real seconds of sailing** **[Call]**, because the sea drifts in real seconds. On a 40-second
-  automated voyage the schedule above has no room for a crate, so:
+  automated voyage the schedule above has room for one crate at most, so:
 - **In an automated run, crates appear only when the scenario asks for them**, at the times and places it sets
   **[Call]**. A person playing always gets them. This keeps the 35 existing rows free of crates they never expected.
 - A crate that drifts **40 m astern** is removed for good. So is every crate when the voyage is reset.
@@ -205,8 +206,8 @@ Crew: 4   Nibblers aboard: 2   Crates aboard: 3      <- "Crates aboard" is new, 
   code and say what was found; one concern per commit; no secrets; nothing in OneDrive.
 - **Repairs do not change.** Grab, drop, throw, jam, fix, bail and the free hook on the crew's own gear behave as
   today. All 35 scenario rows still pass with art and in grey box, and the 96 unit tests still pass.
-- The order of the loose props in `DinghyBuilder.LooseProps` is not changed; prop ids depend on it. Salvage crates and
-  the harpoon get their ids another way (the Nibblers show one).
+- The order of the existing loose props in `DinghyBuilder.LooseProps` is not changed; prop ids depend on it. The
+  harpoon may be added as a new last entry. Salvage crates get ids in a range of their own, as the Nibblers do.
 - The host decides everything: spawning, removing, every grab and hook, who has the harpoon, the count, the pay. A
   joiner's window only asks and shows.
 - Every automated launch goes through `tools/unity.ps1` with `-autotest`. No automated run creates a Steam lobby,
