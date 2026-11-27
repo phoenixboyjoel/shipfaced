@@ -5,7 +5,8 @@ tools/blender/intake/README.md, "Cutting a character into parts".
 Every point in the spec is in the sized frame take_in leaves (metres; x across, -y the front, z up from the floor; the
 centre of the base at 0, 0, 0; limbs as drawn). In order, cut():
   1. renames the mesh "Body" and, with "widen", scales x and y of every vertex under below_z about the vertical axis;
-  2. reads the texels under eyes.white_at and eyes.pupil_at (before any cut, on the whole model);
+  2. reads the texels under eyes.white_at and eyes.pupil_at (before any cut, on the whole model); with eyes.cover,
+     moves the UVs of the painted eye's faces onto one body-coloured texel (cover);
   3. makes each cut in turn: the faces of `from` (inside `within`, if given) on the normal's side of the plane become
      the part; both holes are capped with a dome painted with one texel from a corner beside the cut;
   4. turns each part with a `rest`, and everything under it, about its joint (baked into the vertices);
@@ -39,6 +40,8 @@ PLANE_EPS = 1e-4                # a vertex this close to a cut plane is on it, s
 BOX_EPS = 1e-6
 NEAR_M = 0.02                   # white_at and pupil_at must be this close to a face
 TOP_TIE_M = 1e-3                # vertices this close to the highest one share the hat socket's line (their mean x, y)
+COVER_SAMPLES = 4               # eyes.cover reads each face's texels on a triangular grid of this many steps a side
+COVER_MAX_SHARE = 0.08          # eyes.cover refuses to take more than this share of the mesh's faces (both eyes)
 _REGION = "sf_region"           # a scratch face layer marking the faces a cut may take; removed before writing
 
 _POSED = {}                     # spec name -> {part name: the turn its rest and its parents' rests gave it}; cut fills it
@@ -75,6 +78,13 @@ def _parts(spec):
         for key in ("radius", "L", "R", "white_at", "pupil_at"):
             if key not in eyes:
                 raise PartsError("%s: eyes has no %r" % (name, key))
+        cover = eyes.get("cover")
+        if cover is not None:
+            for key in ("box", "cover_at", "white_min", "white_spread", "dark_max"):
+                if key not in cover:
+                    raise PartsError("%s: eyes.cover has no %r" % (name, key))
+            if "min" not in cover["box"] or "max" not in cover["box"]:
+                raise PartsError("%s: eyes.cover.box needs 'min' and 'max'" % name)
         for key in ("ball", "pupil_ball"):
             ball = eyes.get(key, list(BALL_SEGMENTS))
             if (not isinstance(ball, (list, tuple)) or len(ball) != 2
@@ -153,6 +163,8 @@ def cut(root, spec):
     if eyes:
         white = _texel(name, body.data, image, eyes["white_at"], "white_at")
         pupil = _texel(name, body.data, image, eyes["pupil_at"], "pupil_at")
+        if eyes.get("cover"):           # after the eye texels are read, before any cut (cuts copy the UVs)
+            cover(name, body.data, image, eyes["cover"])
 
     objs = {"Body": body}
     parent = {}
@@ -309,6 +321,92 @@ def _texel(name, me, image, at, label):
     u = (min(w - 1, math.floor((uv.x % 1.0) * w)) + 0.5) / w
     v = (min(h - 1, math.floor((uv.y % 1.0) * h)) + 0.5) / h
     return (u, v)
+
+
+def eye_coloured(rgb, cover):
+    """True for a texel (0..255 numbers) the cover treats as painted eye: white or pale grey (every channel at least
+    cover.white_min and no more than cover.white_spread apart) or very dark (every channel at most cover.dark_max)."""
+    lo, hi = min(rgb), max(rgb)
+    return (lo >= cover["white_min"] and hi - lo <= cover["white_spread"]) or hi <= cover["dark_max"]
+
+
+def _mirror_box(box):
+    lo, hi = box["min"], box["max"]
+    return [-hi[0], lo[1], lo[2]], [-lo[0], hi[1], hi[2]]
+
+
+def cover(name, me, image, spec):
+    """Covers a model's painted eyes: in each eye's region (cover.box for EyeL, its mirror across x = 0 for EyeR), every
+    face whose centre is in the region and any of whose sampled texels is eye-coloured (eye_coloured) has all its
+    corners' UVs moved onto the centre of the texel under cover.cover_at (EyeR: under its mirror). Faces are taken in
+    mesh order and nothing else changes, so the result is the same every time; the image is not touched. A face that
+    straddles the eye's edge is covered whole. Refuses a region with no eye-coloured face, a cover that would take more
+    than COVER_MAX_SHARE of the mesh's faces, and a cover_at whose texel is itself eye-coloured. Returns the number of
+    faces covered for EyeL and EyeR."""
+    import numpy as np
+
+    w, h = image.size
+    px = np.empty(w * h * 4, dtype=np.float32)
+    image.pixels.foreach_get(px)
+    px = np.round(px.reshape(h, w, 4)[:, :, :3] * 255.0).astype(np.int32)
+
+    def rgb(u, v):
+        return tuple(int(c) for c in px[min(h - 1, int(math.floor((v % 1.0) * h))),
+                                        min(w - 1, int(math.floor((u % 1.0) * w)))])
+
+    uvs = me.uv_layers[0].data
+    picks = []
+    for side, mirror in (("L", 1.0), ("R", -1.0)):
+        lo, hi = (spec["box"]["min"], spec["box"]["max"]) if mirror > 0 else _mirror_box(spec["box"])
+        at = list(spec["cover_at"])
+        if mirror < 0:
+            at[0] = -at[0]
+        faces = []
+        for poly in me.polygons:
+            if not _inside(poly.center, lo, hi):
+                continue
+            li = list(poly.loop_indices)
+            corners = [uvs[i].uv for i in li]
+            hit = False
+            for k in range(1, len(corners) - 1):
+                tri = (corners[0], corners[k], corners[k + 1])
+                for a in range(COVER_SAMPLES + 1):
+                    for b in range(COVER_SAMPLES + 1 - a):
+                        s, t = a / COVER_SAMPLES, b / COVER_SAMPLES
+                        u = tri[0][0] * (1 - s - t) + tri[1][0] * s + tri[2][0] * t
+                        v = tri[0][1] * (1 - s - t) + tri[1][1] * s + tri[2][1] * t
+                        if eye_coloured(rgb(u, v), spec):
+                            hit = True
+                            break
+                    if hit:
+                        break
+                if hit:
+                    break
+            if hit:
+                faces.append(poly.index)
+        if not faces:
+            raise PartsError("%s: eyes.cover: Eye%s's region holds no eye-coloured face" % (name, side))
+        picks.append((side, at, faces))
+    total = sum(len(f) for _, _, f in picks)
+    if total > COVER_MAX_SHARE * len(me.polygons):
+        raise PartsError("%s: eyes.cover would cover %d of %d faces, over %d%% of the model; narrow its box or its "
+                         "colour test" % (name, total, len(me.polygons), round(COVER_MAX_SHARE * 100)))
+    paint = []                      # both texels are read before any UV moves
+    for side, at, faces in picks:
+        uv = _texel(name, me, image, at, "eyes.cover.cover_at" + ("" if side == "L" else " (mirrored)"))
+        got = rgb(*uv)
+        if eye_coloured(got, spec):
+            raise PartsError("%s: eyes.cover: cover_at%s lands on an eye-coloured texel %s; pick a point on the body's "
+                             "own colour" % (name, "" if side == "L" else " (mirrored for EyeR)", got))
+        paint.append(uv)
+    counts = []
+    for (side, at, faces), uv in zip(picks, paint):
+        for f in faces:
+            for li in me.polygons[f].loop_indices:
+                uvs[li].uv = uv
+        counts.append(len(faces))
+    print("SF_ART_COVER %s EyeL=%d EyeR=%d faces of %d" % (name, counts[0], counts[1], len(me.polygons)))
+    return counts
 
 
 def _inside(co, lo, hi):

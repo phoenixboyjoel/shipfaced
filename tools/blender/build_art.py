@@ -1807,6 +1807,63 @@ def parts_selftest():
         bad["parts"]["eyes"]["pupil_ball"] = [12, 1]
         return problems + refused(bad, "eyes.pupil_ball [12, 1] must be [segments, rings]")
 
+    def eye_cover():
+        # eyes.cover moves the UVs of the painted eye's faces onto one texel of the body's own colour. On the tee the
+        # "painted eye" is the head's two pale middle stripes (u 0.375..0.625: x -0.139..0.139, above z 1.0), caught by
+        # white_min 150 / white_spread 80; cover_at (x -0.22) is on the pale yellow stripe, its mirror (x 0.22) on the
+        # pale blue one, neither of which passes that test.
+        def spec_cover(**over):
+            spec = _fx_tee_spec(source)
+            cover = {"box": {"min": [-0.3, -0.2, 1.05], "max": [-0.02, -0.08, 1.4]}, "cover_at": [-0.22, -0.1, 1.2],
+                     "white_min": 150, "white_spread": 80, "dark_max": -1}
+            cover.update(over)
+            spec["parts"]["eyes"]["cover"] = cover
+            return spec
+
+        def flat_faces(root):
+            # Body faces (caps aside) whose corners all sit on one UV, with that UV and the face's centre in the
+            # sized frame. The tee's planar UVs give every uncovered face corners on different UVs.
+            body = _named(root, "Body")
+            me = body.data
+            caps = me.attributes["sf_cap"].data if "sf_cap" in me.attributes else None
+            uv = me.uv_layers[0].data
+            out = []
+            for p in me.polygons:
+                if caps is not None and caps[p.index].value:
+                    continue
+                corners = {tuple(round(c, 6) for c in uv[li].uv) for li in p.loop_indices}
+                if len(corners) == 1:
+                    out.append((next(iter(corners)), body.matrix_world @ p.center + Vector(spec0["parts"]["origin"])))
+            return out
+
+        spec0 = _fx_tee_spec(source)
+        problems = []
+        if flat_faces(made(spec0)):
+            problems.append("without eyes.cover the tee already has faces on one UV")
+        root = made(spec_cover())
+        flat = flat_faces(root)
+        left = [(u, c) for u, c in flat if c.x < 0]
+        right = [(u, c) for u, c in flat if c.x > 0]
+        if not left or not right:
+            problems.append("eyes.cover covered EyeL %d, EyeR %d faces; want some on each side" % (len(left), len(right)))
+        for (u, v), c in left:
+            if not (0.25 <= u < 0.375 and c.z > 1.0 and c.y < -0.08):
+                problems.append("an EyeL face at %s is on uv %s, want the pale yellow stripe (cover_at)"
+                                % (tuple(round(k, 3) for k in c), (round(u, 3), round(v, 3))))
+        for (u, v), c in right:
+            if not (0.625 <= u < 0.75 and c.z > 1.0 and c.y < -0.08):
+                problems.append("an EyeR face at %s is on uv %s, want the pale blue stripe (cover_at mirrored)"
+                                % (tuple(round(k, 3) for k in c), (round(u, 3), round(v, 3))))
+        problems += refused(spec_cover(box={"min": [-0.3, -0.2, 0.2], "max": [-0.02, -0.08, 0.5]}),
+                            "tee: eyes.cover: EyeL's region holds no eye-coloured face")
+        problems += refused(spec_cover(cover_at=[-0.07, -0.1, 1.2]),
+                            "tee: eyes.cover: cover_at lands on an eye-coloured texel")
+        problems += refused(spec_cover(box={"min": [-1.0, -1.0, -1.0], "max": [-0.0001, 1.0, 2.0]}, white_min=0,
+                                       white_spread=255), "tee: eyes.cover would cover")
+        bad = spec_cover()
+        del bad["parts"]["eyes"]["cover"]["cover_at"]
+        return problems + refused(bad, "tee: eyes.cover has no 'cover_at'")
+
     def rest_straight():
         spec = _fx_tee_spec(source)
         straight = _fx_tee_spec(source)
@@ -1886,6 +1943,7 @@ def parts_selftest():
     cases = [("parts_clean", clean), ("parts_missing", missing), ("parts_no_faces", no_faces),
              ("parts_unknown_from", unknown_from), ("parts_origin_off", origin_off), ("parts_uncapped", uncapped),
              ("parts_cap_colour", cap_colour), ("parts_cap_rings", cap_rings), ("parts_rim_normals", rim_normals), ("parts_eye_ball", eye_ball),
+             ("parts_eye_cover", eye_cover),
              ("parts_rest_straight", rest_straight), ("parts_pupil_rest", pupil_rest),
              ("parts_hat_room", hat_room), ("parts_widen", widen), ("parts_library_id", library_id),
              ("parts_repeatable", repeatable), ("measure_reports", measure_reports)]
