@@ -175,6 +175,28 @@ namespace Shipfaced.Net
             SetMode(p, PropMode.Hooking);
         }
 
+        // Host: this free prop is a floater at this world position from now (on the surface there, kept off the hull), without
+        // waiting to find it in the sea. Salvage crates are put into the sea this way.
+        public void HostPutInSea(NetProp p, Vector3 world)
+        {
+            if (p == null || p.Mode != PropMode.Free || p.Holder != -1 || !session.IsHost) return;
+            if (!p.Body.isKinematic)
+            {
+                p.Body.linearVelocity = Vector3.zero;
+                p.Body.angularVelocity = Vector3.zero;
+            }
+            PropSync.SetKinematic(p, true);
+            SeaPose pose = CurrentPose;
+            var e = E(p);
+            e.Local = pose.ToOcean(world);
+            e.Local.y = 0f;
+            KeepOffHull(e, pose, SimSync.Instance);
+            Vector3 w = pose.ToWorld(e.Local);
+            p.Body.position = w;
+            p.transform.position = w;
+            SetMode(p, PropMode.Floating);
+        }
+
         // ---- both ------------------------------------------------------------------------------
 
         // Every machine places floaters from its own sea pose and sea time: a bob and a slow rock on the surface.

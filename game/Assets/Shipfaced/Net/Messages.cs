@@ -100,6 +100,12 @@ namespace Shipfaced.Net
     // the tell. Phase is a NibblerPhase; Site is -1 unless it is walking to or winding up on a site.
     public struct NibblerStateMsg : IBroadcast { public int Prop; public byte Phase; public int Site; }
 
+    // ---- salvage crates (Game/SalvageCrew.cs) ----
+
+    // Host to all, reliable, whenever crates are added or removed (and to a joiner on join): the prop id and world position
+    // of every live salvage crate. A window creates the ones it lacks and removes the ones not listed.
+    public struct SalvageRosterMsg : IBroadcast { public int[] Props; public Vector3[] At; }
+
     // ---- bailing (BailSync) ----
 
     // Client to host: scoop water into the bucket prop the sender holds / tip it out. Only the bucket's prop id travels:

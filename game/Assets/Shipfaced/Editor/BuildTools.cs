@@ -167,6 +167,8 @@ namespace Shipfaced.EditorTools
             Mat("Hull", LitShader, new Color(0.33f, 0.21f, 0.13f));
             Mat("Rail", LitShader, new Color(0.45f, 0.30f, 0.18f));
             Mat("Crate", LitShader, new Color(0.85f, 0.70f, 0.40f));
+            // A salvage crate in the sea (SalvageCrate, grey box): red, plainly not the cargo crates' tan, and against the blue sea.
+            Mat("Salvage", LitShader, new Color(0.85f, 0.10f, 0.10f));
             Mat("Tool", LitShader, new Color(0.55f, 0.57f, 0.60f));
             Mat("Nibbler", LitShader, new Color(0.60f, 0.25f, 0.70f));
             Mat("Marker", LitShader, new Color(0.95f, 0.85f, 0.10f));

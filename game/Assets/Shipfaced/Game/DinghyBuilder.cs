@@ -157,6 +157,18 @@ namespace Shipfaced.Game
             return crew;
         }
 
+        // The salvage crates on the Net object: the host puts them in the sea from a seeded schedule while sailing and removes
+        // them astern or on a reset; the other windows create theirs from the host's roster (Game/SalvageCrew.cs).
+        public static SalvageCrew AddSalvage(GameObject net, PropSync props, FloaterSync floaters, PhysicsMaterial material)
+        {
+            var salvage = net.AddComponent<SalvageCrew>();
+            salvage.Session = net.GetComponent<NetSession>();
+            salvage.Props = props;
+            salvage.Floaters = floaters;
+            salvage.Material = material;
+            return salvage;
+        }
+
         static Material Load(string name) => Resources.Load<Material>("Mats/" + name);
 
         static GameObject Box(string name, Vector3 min, Vector3 max, Material mat, Transform parent, bool collider)
