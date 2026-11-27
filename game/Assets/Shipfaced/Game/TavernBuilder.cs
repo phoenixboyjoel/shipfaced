@@ -147,15 +147,18 @@ namespace Shipfaced.Game
             new Prop(Crate, -6.66f, OnFloor, 3.92f, 0f, true),
             new Prop(BottleB, -6.62f, OnCrate, 3.85f, 20f, false),
             new Prop(Rope, -6.62f, OnFloor, 4.6f, 0f, false),
-            // The round table under the -x window, four stools round it (stool A's back to the table), two tankards and a bottle.
-            new Prop(Table, -4.0f, OnFloor, 3.3f, 0f, true),
-            new Prop(StoolA, -4.85f, OnFloor, 3.3f, -90f, true),
-            new Prop(StoolA, -3.15f, OnFloor, 3.3f, 90f, true),
-            new Prop(StoolB, -4.0f, OnFloor, 2.45f, 8f, true),
-            new Prop(StoolB, -4.0f, OnFloor, 4.15f, -10f, true),
-            new Prop(TankardA, -3.8f, OnTable, 3.1f, 25f, false),
-            new Prop(TankardB, -4.25f, OnTable, 3.45f, 200f, false),
-            new Prop(BottleA, -4.05f, OnTable, 3.6f, 100f, false),
+            // The round table under the -x window (x -3.6), four stools round it (stool A's back to the table), two tankards and a
+            // bottle. The table's collider stands 0.85 m (corner to corner) from the counter stool at z 1.95, so the floor
+            // between the table and the corner barrels opens to the room there (at x -4.0 that gap was 0.58 m and the floor
+            // was walled in); the gap between its north stool and the door wall is only about 0.63 m.
+            new Prop(Table, -3.6f, OnFloor, 3.3f, 0f, true),
+            new Prop(StoolA, -4.45f, OnFloor, 3.3f, -90f, true),
+            new Prop(StoolA, -2.75f, OnFloor, 3.3f, 90f, true),
+            new Prop(StoolB, -3.6f, OnFloor, 2.45f, 8f, true),
+            new Prop(StoolB, -3.6f, OnFloor, 4.15f, -10f, true),
+            new Prop(TankardA, -3.4f, OnTable, 3.1f, 25f, false),
+            new Prop(TankardB, -3.85f, OnTable, 3.45f, 200f, false),
+            new Prop(BottleA, -3.65f, OnTable, 3.6f, 100f, false),
             // Three stools along the counter's front, clear of the floor under lanterns 0 and 4 (stool A's back to the counter).
             new Prop(StoolA, -5.12f, OnFloor, -0.55f, 90f, true),
             new Prop(StoolB, -5.12f, OnFloor, 0.05f, 5f, true),
@@ -170,6 +173,11 @@ namespace Shipfaced.Game
             // The -x, -z end of the counter: a barrel against the wall, the second rope coil on its lid.
             new Prop(BarrelA, -6.65f, OnFloor, -2.64f, 0f, true),
             new Prop(Rope, -6.65f, OnBarrel, -2.64f, 0f, false),
+            // Behind each end of the counter, a crate fills the floor between the wall, the counter's back, the shelf's end and
+            // the end barrel (the floor left round it is 0.15 m wide or less), so nobody can drop into a pit there. A player
+            // on its lid (0.6 m) hops 0.5 m up to the counter or 0.3 m up to the barrel; the shelf starts 0.9 m up, above it.
+            new Prop(Crate, -6.55f, OnFloor, 2.0f, 0f, true),
+            new Prop(Crate, -6.55f, OnFloor, -2.0f, 90f, true),
             // The shelves: ten things on each board, labels to the room (yaw about 90), clear of the uprights at z 0 and +-1.73.
             new Prop(BottleA, ShelfX, ShelfTopLow, -1.5f, 90f, false),
             new Prop(BottleC, ShelfX, ShelfTopLow, -1.25f, 95f, false),

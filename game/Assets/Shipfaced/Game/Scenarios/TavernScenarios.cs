@@ -30,7 +30,8 @@ namespace Shipfaced.Game
     // With art the shell and counter keep their own materials and the shell draws its painted floor (eight floor samples
     // under one fixed light are dark warm timber and not all one colour); with -greybox nothing under the room wears a
     // material other than the grey-box ones. The bar end is dressed (TavernBuilder.Dressing): every prop's model found unless
-    // grey box, the ways from the spots to the board and the chest clear of its colliders, every prop without a collider
+    // grey box, the ways from the spots to the board and the chest clear of its colliders, no floor a standing player fits on
+    // walled off from spot 0 (noFloorIsWalledIn), every prop without a collider
     // resting on a body or a shelf top, and (art) every prop drawing its own texture. Pictures tavern-back (toward the door),
     // tavern-door, tavern-bar, tavern-board, tavern-chest, tavern-bar-end. The median frame time from the door with every lantern lit holds 60 frames a second (both looks); with
     // art each lantern lights the floor under it, the lanterns light the walls, and a box casts a lantern shadow. With art,
@@ -510,6 +511,80 @@ namespace Shipfaced.Game
             return ok;
         }
 
+        // noFloorIsWalledIn: points FloorGridM apart over the floor inside the walls. A point is standable when a capsule the
+        // size of the player's own collider, standing on the floor there, overlaps no collider (the floor, triggers and any
+        // player or sailor body aside). Flood-filled (four neighbours) from the standable point nearest spot 0, every
+        // standable point must be reached; each unreached region is logged with its size and centre, room frame.
+        const float FloorGridM = 0.1f;
+
+        bool NoFloorWalledIn(Transform root)
+        {
+            Transform floor = root.Find("Floor");
+            var cc = player.GetComponent<CharacterController>();
+            Transform sailors = Sailors.Instance != null ? Sailors.Instance.transform : null;
+            float r = cc.radius, h = cc.height;
+            int nx = Mathf.RoundToInt(2f * TavernBuilder.HalfWidth / FloorGridM) - 1, nz = Mathf.RoundToInt(2f * TavernBuilder.HalfDepth / FloorGridM) - 1;
+            Vector3 At(int i, int j) => new Vector3(-TavernBuilder.HalfWidth + (i + 1) * FloorGridM, 0f, -TavernBuilder.HalfDepth + (j + 1) * FloorGridM);
+            var standable = new bool[nx, nz];
+            int stood = 0, start = -1;
+            float nearest = float.PositiveInfinity;
+            Vector3 spot0 = TavernBuilder.Spot(0) - TavernBuilder.Origin;
+            for (int i = 0; i < nx; i++)
+                for (int j = 0; j < nz; j++)
+                {
+                    Vector3 feet = TavernBuilder.Origin + At(i, j);
+                    bool free = true;
+                    foreach (var c in Physics.OverlapCapsule(feet + Vector3.up * r, feet + Vector3.up * (h - r), r, ~0, QueryTriggerInteraction.Ignore))
+                    {
+                        if (c.transform == floor || IsPlayer(c) || c is CharacterController || (sailors != null && c.transform.IsChildOf(sailors))) continue;
+                        free = false;
+                        break;
+                    }
+                    standable[i, j] = free;
+                    if (!free) continue;
+                    stood++;
+                    float d = Flat(At(i, j), spot0);
+                    if (d < nearest) { nearest = d; start = i * nz + j; }
+                }
+            var reached = new bool[nx, nz];
+            int reach = 0;
+            if (start >= 0) reach = Fill(standable, reached, start / nz, start % nz, null);
+            Debug.Log("tavern-room: floor points tried " + (nx * nz) + ", standable " + stood + ", reached from spot 0 " + reach
+                + " (a capsule " + F4(r) + " m in radius and " + F4(h) + " m tall, points " + F4(FloorGridM) + " m apart)");
+            for (int i = 0; i < nx; i++)
+                for (int j = 0; j < nz; j++)
+                {
+                    if (!standable[i, j] || reached[i, j]) continue;
+                    Vector3 sum = Vector3.zero;
+                    int n = Fill(standable, reached, i, j, p => sum += At(p.x, p.y));
+                    Debug.Log("tavern-room: walled-in floor, " + n + " points about " + (sum / n).ToString("F2"));
+                }
+            return start >= 0 && reach == stood;
+        }
+
+        // Marks every standable point joined to (i, j) through its four neighbours as reached, calling each on the newly
+        // reached ones; returns how many.
+        static int Fill(bool[,] standable, bool[,] reached, int i, int j, Action<Vector2Int> each)
+        {
+            int nx = standable.GetLength(0), nz = standable.GetLength(1), n = 0;
+            var open = new System.Collections.Generic.Stack<Vector2Int>();
+            reached[i, j] = true;
+            open.Push(new Vector2Int(i, j));
+            while (open.Count > 0)
+            {
+                Vector2Int p = open.Pop();
+                n++;
+                each?.Invoke(p);
+                foreach (var q in new[] { new Vector2Int(p.x + 1, p.y), new Vector2Int(p.x - 1, p.y), new Vector2Int(p.x, p.y + 1), new Vector2Int(p.x, p.y - 1) })
+                {
+                    if (q.x < 0 || q.y < 0 || q.x >= nx || q.y >= nz || !standable[q.x, q.y] || reached[q.x, q.y]) continue;
+                    reached[q.x, q.y] = true;
+                    open.Push(q);
+                }
+            }
+            return n;
+        }
+
         // dressingDrawsItsTexture, first half: every dressing model's renderers wear their own textured material (not the
         // Palette or PaletteUnlit, a shader that is supported and is not Unity's magenta error shader, a texture set).
         static bool DressingKeepsItsTextures(Transform root)
@@ -745,6 +820,7 @@ namespace Shipfaced.Game
             t.Report("dressingLoadedUnlessGreybox", DressingLoaded(root, art));
             t.Report("dressingLeavesTheWaysClear", WaysClear(root));
             t.Report("smallPropsRestOnSomething", PropsRest(root));
+            t.Report("noFloorIsWalledIn", NoFloorWalledIn(root));
             if (art) LogPlacedTriangles(root);
 
             // Pictures. tavern-back first: from the notice board's wall toward the door, which must be on the +z wall.
