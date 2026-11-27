@@ -113,6 +113,25 @@ def record(name, built, path):
         f.write("\n")
 
 
+def prune(path, builders):
+    """Removes from the manifest every scripted model no builder makes any more (its name not in `builders`), and
+    prints each one removed. Never removes a taken-in model ("origin": "external"): those come from the intake, not a
+    builder. Returns the removed names. Run by a full build only; a -Only build removes nothing."""
+    if not os.path.isfile(path):
+        return []
+    manifest = json.load(open(path, encoding="utf-8"))
+    gone = sorted(n for n, built in manifest.items() if n not in builders and built.get("origin") != "external")
+    for name in gone:
+        del manifest[name]
+        print("SF_ART_PRUNED %s: no builder makes it any more; removed from %s (its sidecar and .blend on the media "
+              "library are the owner's to retire)" % (name, path))
+    if gone:
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(dict(sorted(manifest.items())), f, indent=2)
+            f.write("\n")
+    return gone
+
+
 def intake_specs(folder):
     """name -> spec path for every tools/blender/intake/<name>.json."""
     if not os.path.isdir(folder):
@@ -317,6 +336,7 @@ def selftest():
     results.append(textured_repeatable())
     results += textured_room_parts()
     results += intake_selftest()
+    results.append(prune_selftest())
     print("SF_ART_RESULT blender=%s selftest ok=%d failed=%d"
           % (bpy.app.version_string, results.count(True), results.count(False)))
     return all(results)
@@ -1173,6 +1193,24 @@ def intake_selftest():
     return results
 
 
+def prune_selftest():
+    """prune() on a scratch manifest: a scripted entry no builder makes goes, a taken-in entry with no builder stays,
+    an entry a builder makes stays."""
+    path = os.path.join(tempfile.mkdtemp(prefix="sf_prune_"), "models.json")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"crate": {"folder": "props/shipfaced_crate"}, "tavern_gone": {"folder": "x"},
+                   "fx_taken_in": {"folder": "y", "origin": "external"}}, f)
+    gone = prune(path, MODELS)
+    left = sorted(json.load(open(path, encoding="utf-8")))
+    problems = []
+    if gone != ["tavern_gone"]:
+        problems.append("removed %s, expected ['tavern_gone']" % gone)
+    if left != ["crate", "fx_taken_in"]:
+        problems.append("left %s, expected ['crate', 'fx_taken_in']" % left)
+    print("SF_ART_SELFTEST prune %s %s" % ("ok" if not problems else "FAIL", problems))
+    return not problems
+
+
 def main():
     verb, opts = args_after_dashes()
     if verb == "selftest":
@@ -1199,6 +1237,8 @@ def main():
             raise SystemExit("no model named %r (have: %s)" % (name, ", ".join(list(MODELS) + list(VARIANT_SHEETS))))
         passed += good
         failed += not good
+    if write and not opts.get("only"):
+        prune(opts.get("manifest", MANIFEST), MODELS)
     print("SF_ART_RESULT blender=%s ok=%d failed=%d" % (bpy.app.version_string, passed, failed))
     return failed == 0
 

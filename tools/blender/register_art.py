@@ -24,6 +24,10 @@ the library's licence block has no honest way to say "not known" (origin "unknow
 evidence file, and the yes/no facts have no third value). So until intake_licences.json has a "higgsfield" entry that
 passes the same gate as a taken-in model's service, such a model is held at status review: no sidecar is written for
 it, --approve for it is refused, and the run prints what is missing.
+
+The run carries on past a model it cannot file (a missing .glb or .blend, a refused model) and fails at the end. It
+refuses to file a model whose library id already has a sidecar in another folder of the media library's source tree:
+the owner retires the old one first.
 """
 
 import argparse
@@ -173,6 +177,11 @@ def glb_path(repo, name):
     return os.path.join(repo, "game", "Assets", "Shipfaced", "Resources", "Models", name + ".glb")
 
 
+def remedy(built):
+    """The command that makes a model's files: the intake for a taken-in model, the build for a scripted one."""
+    return "pwsh tools/art.ps1 intake" if (built or {}).get("origin") == "external" else "pwsh tools/art.ps1 build"
+
+
 def textured_scripted(built, glb):
     """A scripted model ("look": "textured" in its spec) that wears the shared generated textures: its .glb embeds
     images and it was not taken in."""
@@ -201,7 +210,7 @@ def approve(names, repo, by, note, reviews_path, today, manifest=None, licences=
             raise SystemExit("no model named %r (have: %s)" % (name, ", ".join(sorted(ABOUT))))
         glb = glb_path(repo, name)
         if not os.path.isfile(glb):
-            raise SystemExit("missing %s: run `pwsh tools/art.ps1 build` first" % glb)
+            raise SystemExit("missing %s: run `%s` first" % (glb, remedy(manifest.get(name))))
         if textured_scripted(manifest.get(name, {}), glb):
             missing = textures_problems(licences, media or "", licences_path)
             if missing:
@@ -223,7 +232,7 @@ def sidecar_for(name, built, repo, media, today, reviews, licences=None):
     glb = glb_path(repo, name)
     for needed in (blend, glb):
         if not os.path.isfile(needed):
-            raise SystemExit("missing %s: run `pwsh tools/art.ps1 build` first" % needed)
+            raise SystemExit("missing %s: run `%s` first" % (needed, remedy(built)))
     path =os.path.join(media, "source", *folder.split("/"), "shipfaced_%s.asset.json" % name)
     old = json.load(open(path, encoding="utf-8")) if os.path.isfile(path) else None
 
@@ -502,6 +511,27 @@ def textured_licence(about, built, licences):
     return block
 
 
+def library_id_elsewhere(media, library_id, path):
+    """Every sidecar under the media library's source tree that already holds `library_id` at a path other than
+    `path` (where this run would file it)."""
+    want = os.path.normcase(os.path.abspath(path))
+    found = []
+    for folder, _dirs, files in os.walk(os.path.join(media, "source")):
+        for f in files:
+            if not f.endswith(".asset.json"):
+                continue
+            p = os.path.join(folder, f)
+            if os.path.normcase(os.path.abspath(p)) == want:
+                continue
+            try:
+                held = json.load(open(p, encoding="utf-8")).get("id")
+            except (OSError, ValueError, AttributeError):
+                continue
+            if held == library_id:
+                found.append(p)
+    return sorted(found)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", required=True)
@@ -528,6 +558,13 @@ def main():
     failed = 0
     for name in sorted(manifest):
         built = manifest[name]
+        lost = [p for p in (os.path.join(args.media, "source", *built.get("folder", "").split("/"), built.get("blend", "")),
+                            glb_path(args.repo, name)) if not os.path.isfile(p)]
+        if lost:
+            failed += 1
+            print("SF_REGISTER %s FAIL missing %s: run `%s` first (carrying on with the rest)"
+                  % (name, " and ".join(p.replace("\\", "/") for p in lost), remedy(built)))
+            continue
         if textured_scripted(built, glb_path(args.repo, name)):
             missing = textures_problems(licences, args.media, args.licences)
             if missing:
@@ -539,6 +576,15 @@ def main():
                 for m in missing:
                     print("SF_REGISTER %s   - %s" % (name, m))
                 continue
+        target = os.path.join(args.media, "source", *built["folder"].split("/"), "shipfaced_%s.asset.json" % name)
+        elsewhere = library_id_elsewhere(args.media, built["library_id"], target)
+        if elsewhere:
+            failed += 1
+            print("SF_REGISTER %s REFUSED: its library id %s is already filed at %s; this run would file it at %s. The "
+                  "owner retires the old sidecar first (an agent does not touch it)."
+                  % (name, built["library_id"], ", ".join(p.replace("\\", "/") for p in elsewhere),
+                     target.replace("\\", "/")))
+            continue
         if manifest[name].get("origin") == "external":
             missing = external_problems(name, manifest[name], licences, args.media, args.licences)
             if missing:

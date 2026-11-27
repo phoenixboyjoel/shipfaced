@@ -162,6 +162,11 @@ Registration of a taken-in model refuses until Joel's licence facts are in `tool
 (the file does not exist yet), the `made_with` fields are filled, an evidence file exists and the source GLB has left
 the `_intake` folder.
 
+`register` carries on past a model whose `.glb` or `.blend` is missing (it names the command that makes it: `build`
+or `intake`) and fails at the end. It refuses a model whose library id already has a sidecar in another folder of
+`Q:\PFS-Media\source`, naming both paths: the owner retires the old sidecar first. A full `build` (no `-Only`) removes
+from `models.json` every scripted model no builder makes any more and prints each one; it never removes a taken-in one.
+
 ## Adding a palette model
 
 1. Write a builder in `tools/blender/assets/` using `sf_kit.shapes` (`box`, `cyl`, `ico`, `ball`, `lathe`,
