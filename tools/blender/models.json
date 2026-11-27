@@ -192,12 +192,12 @@
     "library_id": "shipfaced.character.sailor.b",
     "folder": "characters/shipfaced_sailor",
     "blend": "shipfaced_sailor_b.blend",
-    "tris": 6482,
-    "verts": 3261,
+    "tris": 14232,
+    "verts": 7138,
     "bounds_m": [
-      0.9454,
+      1.0961,
       1.7,
-      0.8806
+      0.8731
     ],
     "parts": [
       "ArmL",
