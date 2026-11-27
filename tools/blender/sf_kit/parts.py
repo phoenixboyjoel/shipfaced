@@ -31,7 +31,7 @@ PUPIL_REST = 0.72               # a pupil's centre sits this fraction of its eye
 # at 0.3 deep it stood only 0.02 proud and the facets notched its edge. Narrow enough in x and z that the disc seen
 # where it leaves the eye is about 0.33 of the radius across, as before.
 PUPIL_RADII = (0.26, 0.36, 0.26)
-BALL_SEGMENTS = (12, 7)         # a pupil ball, and an eye ball unless eyes.ball says: around, and top to bottom
+BALL_SEGMENTS = (12, 7)         # an eye or pupil ball unless eyes.ball / eyes.pupil_ball say: around, top to bottom
 CAP_BULGE = 0.5                 # a cap's middle stands out from its cut by this times the rim's mean radius
 CAP_RINGS = 3                   # bands of a cap's dome from rim to apex; 1 is a fan of triangles about the apex
 CAP_LAYER = "sf_cap"            # the face attribute marking cap faces (check_parts reads it)
@@ -75,10 +75,12 @@ def _parts(spec):
         for key in ("radius", "L", "R", "white_at", "pupil_at"):
             if key not in eyes:
                 raise PartsError("%s: eyes has no %r" % (name, key))
-        ball = eyes.get("ball", list(BALL_SEGMENTS))
-        if (not isinstance(ball, (list, tuple)) or len(ball) != 2
-                or any(not isinstance(k, int) or isinstance(k, bool) for k in ball) or ball[0] < 3 or ball[1] < 2):
-            raise PartsError("%s: eyes.ball %r must be [segments, rings], whole numbers, at least [3, 2]" % (name, ball))
+        for key in ("ball", "pupil_ball"):
+            ball = eyes.get(key, list(BALL_SEGMENTS))
+            if (not isinstance(ball, (list, tuple)) or len(ball) != 2
+                    or any(not isinstance(k, int) or isinstance(k, bool) for k in ball) or ball[0] < 3 or ball[1] < 2):
+                raise PartsError("%s: eyes.%s %r must be [segments, rings], whole numbers, at least [3, 2]"
+                                 % (name, key, ball))
     made = names(spec)
     twice = sorted({n for n in made if made.count(n) > 1})
     if twice:
@@ -193,7 +195,8 @@ def cut(root, spec):
                 plane = (at - centre, no.normalized())
             objs["Eye" + side] = _ball(name, "Eye" + side, (r, r, r), white, mat, plane,
                                        tuple(eyes.get("ball", BALL_SEGMENTS)))
-            objs["Pupil" + side] = _ball(name, "Pupil" + side, tuple(k * r for k in PUPIL_RADII), pupil, mat, None)
+            objs["Pupil" + side] = _ball(name, "Pupil" + side, tuple(k * r for k in PUPIL_RADII), pupil, mat, None,
+                                         tuple(eyes.get("pupil_ball", BALL_SEGMENTS)))
             world["Eye" + side] = centre - origin
             world["Pupil" + side] = world["Eye" + side] + Vector((0.0, -PUPIL_REST * r, 0.0))
             parent["Eye" + side] = "Body"

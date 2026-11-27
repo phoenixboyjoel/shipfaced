@@ -1779,7 +1779,7 @@ def parts_selftest():
         return problems
 
     def eye_ball():
-        # eyes.ball sets the eye whites' resolution; the pupils keep parts.BALL_SEGMENTS.
+        # eyes.ball sets the eye whites' resolution; the pupils keep parts.BALL_SEGMENTS unless eyes.pupil_ball.
         def tris(spec):
             root = made(spec)
             return len(_named(root, "EyeL").data.polygons), len(_named(root, "PupilL").data.polygons)
@@ -1794,7 +1794,19 @@ def parts_selftest():
             problems.append("PupilL changed with eyes.ball (%d, was %d)" % (pupil1, pupil0))
         bad = _fx_tee_spec(source)
         bad["parts"]["eyes"]["ball"] = [2, 12]
-        return problems + refused(bad, "eyes.ball [2, 12] must be [segments, rings]")
+        problems += refused(bad, "eyes.ball [2, 12] must be [segments, rings]")
+        # eyes.pupil_ball sets the pupils' resolution and leaves the whites alone.
+        round_ = _fx_tee_spec(source)
+        round_["parts"]["eyes"]["pupil_ball"] = [20, 10]
+        eye2, pupil2 = tris(round_)
+        if pupil2 < 2 * pupil0:
+            problems.append("PupilL has %d triangles with pupil_ball [20, 10], %d with the default; want about 2.6 times"
+                            % (pupil2, pupil0))
+        if eye2 != eye0:
+            problems.append("EyeL changed with eyes.pupil_ball (%d, was %d)" % (eye2, eye0))
+        bad = _fx_tee_spec(source)
+        bad["parts"]["eyes"]["pupil_ball"] = [12, 1]
+        return problems + refused(bad, "eyes.pupil_ball [12, 1] must be [segments, rings]")
 
     def rest_straight():
         spec = _fx_tee_spec(source)
