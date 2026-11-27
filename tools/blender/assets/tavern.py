@@ -46,6 +46,7 @@ PLATE_W, PLATE_IN = 0.2, 0.06              # the wall plate under the ceiling
 PLASTER_BACK = 0.02                        # plaster panels sit this far behind the interior plane
 PLASTER_TILE_M = 2.4                       # one plaster texture tile per this many metres (timber keeps TILE_M)
 PLASTER_DARK = 0.82                        # the plaster panels' tint
+PLASTER_TINT = (1.0, 0.9, 0.9)             # and a colour multiply on top: less yellow under lantern light
 BACKING_BACK = 0.055                       # the near-black backing behind each wall's face, inside BOARD_T
 BACKING_TINT = (0.16, 0.12, 0.09)          # backings and underlays: near-black, shown only through joints
 DADO_IN = 0.0                              # the dado boards' face is on the interior plane
@@ -194,7 +195,7 @@ def _wall_model(name, seed, wall, posts, corners=(), door=False, windows=False):
                 M = timber.frame(up, wall.IN, wall.at(uc, Z0 + zc, -PLASTER_BACK - 0.01))   # local x runs along the wall
                 m.emit(_rim_panel(wu, wz, max(1, round(wu / 0.9)), max(1, round(wz / 0.9)), 0.01), "plaster", M,
                        uv=_wide_uv(ou + sx * uc / PLASTER_TILE_M, ov + zc / PLASTER_TILE_M, PLASTER_TILE_M),
-                       tint=bay_tint, dark=PLASTER_DARK)
+                       tint=tuple(c * k for c, k in zip(bay_tint, PLASTER_TINT)), dark=PLASTER_DARK)
         # the wall plate under the ceiling
         L = b0 - a0 + 0.04
         M = timber.frame(wall.U, wall.IN, wall.at((a0 + b0) / 2, Z0 + H - PLATE_W / 2, -0.06))
@@ -418,6 +419,17 @@ UPRIGHT_X = (-SHELF_L / 2 - 0.03, 0.0, SHELF_L / 2 + 0.03)
 # The counter's planks: the texture, and how much darker. With the toned timber_light (8991fef), 0.9 reads honey-brown:
 # clearly lighter than the dark timber, duller than the plaster.
 COUNTER_FRONT, COUNTER_FRONT_DARK = "timber_light", 0.9
+COUNTER_FRONT_TINT = (0.9, 0.8, 1.0)       # a colour multiply on the planks' own wood tint: darker, less yellow
+
+
+def _front_paint(r):
+    """emit() arguments for a counter plank: the UV offset and the per-part wood tint drawn from r exactly as
+    TexturedModel.emit draws them for a wood texture (two draws for the offset, then brightness and hue), so the
+    random stream is unchanged, times COUNTER_FRONT_TINT (emit's dark is one factor for all three channels)."""
+    uv = timber.box_uv(r.random(), r.random())
+    b, h = r.uniform(0.80, 1.06), r.uniform(-0.05, 0.05)
+    tint = (b * (1 + h) * COUNTER_FRONT_TINT[0], b * COUNTER_FRONT_TINT[1], b * (1 - h) * COUNTER_FRONT_TINT[2])
+    return {"uv": uv, "tint": tint, "dark": COUNTER_FRONT_DARK}
 
 
 def counter():
@@ -446,7 +458,7 @@ def counter():
         L = plank_hi - plank_lo
         M = timber.frame((0, 0, 1), out, (xc, face + 0.03, (plank_lo + plank_hi) / 2), spin=math.radians(r.uniform(-0.4, 0.4)))
         m.emit(timber.slab(timber.plank_outline(r, w - 0.006, L, segs=1), 0.03, 0.006), COUNTER_FRONT, M,
-               warp=timber.bend(L, bow=r.uniform(-0.003, 0.003)), dark=COUNTER_FRONT_DARK)
+               warp=timber.bend(L, bow=r.uniform(-0.003, 0.003)), **_front_paint(r))
     for s in (-1, 1):                            # ends: three planks facing +-x
         depth_lo, depth_hi = front + 0.12, back - 0.02
         n = 3
@@ -455,7 +467,8 @@ def counter():
             yc = depth_lo + (k + 0.5) * w
             L = plank_hi - plank_lo
             M = timber.frame((0, 0, 1), (s, 0, 0), (s * (half - 0.05), yc, (plank_lo + plank_hi) / 2))
-            m.emit(timber.slab(timber.plank_outline(r, w - 0.006, L, segs=1), 0.03, 0.006), COUNTER_FRONT, M, dark=COUNTER_FRONT_DARK)
+            m.emit(timber.slab(timber.plank_outline(r, w - 0.006, L, segs=1), 0.03, 0.006), COUNTER_FRONT, M,
+                   **_front_paint(r))
         m.emit(_hewn(r, 0.11, 0.11, COUNTER_H - 0.07, segs=2, c=0.015, jit=0.003, closed=True, swell=0.02), "timber_dark",
                Matrix.Translation((s * (half - 0.06), front + 0.11, (COUNTER_H - 0.07) / 2)) @
                Matrix.Rotation(-math.pi / 2, 4, "X"), dark=0.75)
