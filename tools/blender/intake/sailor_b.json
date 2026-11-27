@@ -14,7 +14,9 @@
     "hue_width_deg": 9,
     "min_saturation": 0.5,
     "min_value": 0.15,
-    "soft": 0.3
+    "soft": 0.3,
+    "reference_percentile": 99,
+    "edge_px": 3
   },
   "folder": "characters/shipfaced_sailor",
   "made_with": {

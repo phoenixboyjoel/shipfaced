@@ -155,7 +155,7 @@ Every refusal starts with the model's name. Nothing is written for a refused mod
 | verb only: `source ... is not under the media library` | The incoming file is outside `Q:\PFS-Media`. | Move it to the intake folder above. |
 | verb only: `NAME is already a scripted model's name` | See the file name row above. | Rename the spec. |
 | verb only: `the spec has no 'folder'` / `'made_with'` | Records missing. | Fill them in. |
-| verb only: `crew has no 'soft'` / `crew 'hue_deg' is 'x', not a number` | The `crew` section is incomplete. | Give all five numbers ("Crew colours"). |
+| verb only: `crew has no 'soft'` / `crew 'hue_deg' is 'x', not a number` | The `crew` section is incomplete, or `reference_percentile` / `edge_px` is out of range. | Give all five numbers; the two optional ones as "Crew colours" says. |
 | verb only: `<name>_crew_N.jpg moved the pupil texel ...` (or `white`) | A crew texture repainted a texel the eyes are painted from. | Narrow the crew spec (usually `min_value`). |
 | verb only: `no specs (<name>.json) in DIR` / `-Only asked for 'X', but DIR has no X.json; have: ...` | Nothing to take in, or a misspelt name. | Check the folder and the names. |
 
@@ -256,17 +256,31 @@ colour 0 to 7). A spec with a `crew` section gets eight copies of the image, eac
 crew colour (`sf_kit/crew_tint.py`):
 
 ```json
-"crew": { "hue_deg": 2, "hue_width_deg": 9, "min_saturation": 0.5, "min_value": 0.15, "soft": 0.3 }
+"crew": { "hue_deg": 2, "hue_width_deg": 9, "min_saturation": 0.5, "min_value": 0.15, "soft": 0.3,
+          "reference_percentile": 99, "edge_px": 3 }
 ```
 
 | Field | Meaning |
 |---|---|
 | `hue_deg`, `hue_width_deg` | A pixel is crew paint only if its hue (HSV, on the sRGB numbers) is within `hue_width_deg` of `hue_deg`. |
-| `min_saturation`, `soft` | ...and its saturation is at least `min_saturation`. Its weight ramps from 0 at that floor to 1 at `min_saturation + soft`, so an edge pixel that is part paint, part cream is moved part way. |
-| `min_value` | ...and its value (the largest channel) is at least `min_value`. This is what keeps a very dark red (the sailor's pupil texel, RGB about 27, 7, 6) as it is. |
+| `min_saturation`, `soft` | ...and its saturation is at least `min_saturation`. Its weight ramps from 0 at that floor to 1 at `min_saturation + soft`. Pixels of weight 0.5 or more are the core. |
+| `min_value` | ...and its value (the largest channel) is at least `min_value`. This is what keeps a very dark red (the sailor's pupil texel, RGB about 25, 10, 5) as it is; the edge rule below never touches a texel under it either. |
+| `reference_percentile` (optional, default 95) | The core's value at this percentile is the reference: paint that bright lands on the target colour itself, darker paint is shaded below it. Tune it so the lit top of a head is the palette colour or a touch under it, never clamped. |
+| `edge_px` (optional, default 2; 0 turns it off) | The edge rule's reach, in texels from the core. |
 
-A crew pixel becomes the target colour times (its value / the median value of the crew pixels), clamped, so the
-painted shading stays; its weight blends that with the pixel as it was. Every other pixel is unchanged.
+A crew pixel's paint becomes the target colour times (the paint's value / the reference), clamped, and only the
+pixel's share of paint is replaced: out = pixel + weight x (new paint - paint). Every other pixel is unchanged.
+
+**The edge rule.** A texel where the paint meets cream or brown is a blend of the two, so its hue and saturation fall
+outside the test and it would stay a red line. For each texel within `edge_px` of the core, not fully weighted and at
+least `min_value`: the local paint R is the mean of the core within 2 x `edge_px`; the local neighbour N is the mean of
+the texels within 2 x `edge_px` that are more than `edge_px` from the core; its paint share is its redness placed
+between N's and R's, the larger of two measures (r - (g + b) / 2, which sees the bright pink halo a red edge leaves on
+cream; and the same over the value, which sees a dark shadowed red fading into bright brass). A share under 0.1 counts
+as none; a measure on which R leans less than 0.1 further to red than N gives none. Where the share is more than the
+colour test's weight, the texel's paint is R and its weight the share, so a red-to-cream edge becomes a
+target-to-cream edge and a plain cream, brown or brass texel beside the paint stays as it is. Summed-area tables in
+float64: the same bytes every run.
 
 After the GLB (whose bytes do not change), the verb writes `<name>_crew_0.jpg` to `_7.jpg` beside it (the image's size,
 JPEG quality 90) and prints `SF_ART_CREW <name> <n> sha256=<hash>` for each. With `eyes`, it then reads the texel the
@@ -277,13 +291,14 @@ moved by more than 2 of 255 in any channel (`<name>: <name>_crew_3.jpg moved the
 shoulders, then belt and boots, close: the painted image, then crews 1, 2, 6 and 7). `Editor/BuildTools.cs`
 (`ConfigureCrewTextures`) gives every `Resources/Models/*_crew_*.jpg` its import settings on `unity.ps1 setup`.
 
-Tuning, from the sailor (round 1, 2026-11-27): look at the close sheet at full size, not only the row. On the sailor
-the lit red is hue -2 to 10 and saturation 0.85 or more; the belt and boot browns are hue 10 to 22, saturation 0.5 to
-0.72 and dark (value 0.1 to 0.35); the buckle's brass is hue 16 to 28; the dark painted shadow on the red keeps
-saturation 0.85 or more at value 0.15 to 0.4. The brief's starting values (hue 0 +- 18, saturation 0.5 over 0.1) painted
-most of the browns. A saturation floor of 0.72 kept them but left a red line one texel wide at every stripe edge;
-the values above thin that line to a faint one. Lifting `min_value` to shut the browns out and widening the hue
-removes the line, but leaves the shadowed red unpainted. The five numbers cannot do better than this on the sailor.
+Tuning, from the sailor (2026-11-27): look at the close sheet at full size, not only the row. On the sailor the lit
+red is hue -2 to 10 and saturation 0.85 or more; the belt and boot browns are hue 10 to 22, saturation 0.5 to 0.72 and
+dark (value 0.1 to 0.35); the buckle's brass is hue 16 to 28; the dark painted shadow on the red keeps saturation 0.85
+or more at value 0.15 to 0.4. The brief's starting values (hue 0 +- 18, saturation 0.5 over 0.1) painted most of the
+browns. Without the edge rule no setting of the five numbers removes the one-texel red line at the stripe edges
+without painting the browns or leaving the shadowed red unpainted; the edge rule removes it. The brief's median
+reference (0.64 here, where the shadow is much of the paint) put lit paint at 1.4 times the target and clamped it;
+percentile 95 put the lit head top at 1.02 times; 99 (value 0.965) puts it at 0.99 times with nothing clamped.
 
 ### Before cutting: measure
 

@@ -1837,8 +1837,8 @@ def parts_selftest():
 CREW_SPEC = {"hue_deg": 0, "hue_width_deg": 18, "min_saturation": 0.5, "min_value": 0.15, "soft": 0.1}
 # The fixture's flat patches, each one 16 px cell of a 4 x 4 grid, so a JPEG macroblock (16 px, with its colour
 # halved in size) never straddles two of them; on 8 px cells a white cell beside a tinted one moved 5 of 255. Red holds
-# the other cells, so the median value of the crew pixels is the red's (as on a painted model, where most crew paint
-# is lit).
+# the other cells and is the brightest paint, so the reference value (a high percentile of the crew pixels' values) is
+# the red's: red lands on the target and the dark red at 0.55 of it.
 CREW_PATCHES = (("red", (0xd7, 0x26, 0x1e)), ("dark_red", tuple(round(c * 0.55) for c in (0xd7, 0x26, 0x1e))),
                 ("cream", (0xf1, 0xea, 0xd6)), ("brown", (0x5a, 0x3a, 0x22)), ("brass", (0xc9, 0xa2, 0x4a)),
                 ("white", (255, 255, 255)), ("black", (0, 0, 0)), ("pupil", (27, 7, 6)))
@@ -1940,9 +1940,35 @@ def crew_selftest():
                 problems.append("refused with %r, want the texture and the pupil texel named" % str(e))
         return problems
 
+    def no_red_fringe():
+        # Red paint beside cream, joined by one texel that is a blend of the two, 0.55 red (as a painted, compressed
+        # edge is; not 0.5, where it would be exactly as close to red as to cream). Tinted to blue, no texel of the
+        # edge may be closer to the source red than to both blue and cream. With the edge rule off (edge_px 0) the
+        # blend fails the colour test and stays reddish: the case can fail.
+        red, cream = np.array((0xd7, 0x26, 0x1e), np.float32) / 255.0, np.array((0xf1, 0xea, 0xd6), np.float32) / 255.0
+        blue = np.array(crew_tint.COLOURS[1], np.float32) / 255.0
+        img = np.empty((8, 32, 3), np.float32)
+        img[:, :15] = red
+        img[:, 15] = 0.55 * red + 0.45 * cream
+        img[:, 16:] = cream
+        problems = []
+
+        def reddish(out, x):
+            t = out[4, x]
+            return dist(t, red) < min(dist(t, blue), dist(t, cream))
+        out = crew_tint.tinted(img, crew_tint.COLOURS[1], CREW_SPEC)
+        for x in (14, 15, 16):
+            if reddish(out, x):
+                problems.append("texel %d became %s: closer to red %s than to blue %s and cream %s"
+                                % (x, out[4, x], red, blue, cream))
+        if not reddish(crew_tint.tinted(img, crew_tint.COLOURS[1], dict(CREW_SPEC, edge_px=0)), 15):
+            problems.append("with edge_px 0 the blended texel is not reddish, so this case could not fail")
+        return problems
+
     cases = [("crew_red_becomes_each", red_becomes_each), ("crew_keeps_others", keeps_others),
              ("crew_keeps_shading", keeps_shading), ("crew_eight_differ", eight_differ),
-             ("crew_repeatable", repeatable), ("crew_keeps_eye_texels", keeps_eye_texels)]
+             ("crew_repeatable", repeatable), ("crew_keeps_eye_texels", keeps_eye_texels),
+             ("crew_no_red_fringe", no_red_fringe)]
     results = []
     for name, case in cases:
         try:
