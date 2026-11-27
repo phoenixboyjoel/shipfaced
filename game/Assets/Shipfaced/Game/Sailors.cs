@@ -5,13 +5,15 @@ using UnityEngine;
 
 namespace Shipfaced.Game
 {
-    // Draws every player as the sailor (tools/blender/assets/sailor.py) in the colour and hat the host settled for them
-    // (LookSync). The capsule PlayerSync makes stays the body that rules and scenarios read; the sailor only hangs under it
-    // (ArtLibrary.Attach, real size) and the capsule's own renderer and the hand sphere are switched off. With -greybox, or
-    // without the model, the capsule is drawn as before, tinted the player's colour, with a primitive for the hat.
-    //   colour  every mesh of the sailor and its hat is drawn as PaletteSwap.Recoloured(mesh, Crew0, Crew0 + colour). A colour
-    //           of 8 or more draws as 0 and a hat of 6 or more as none (the host's bytes are not range-checked on arrival).
-    //   hat     HatModels[hat] under HatSocket; none for 0. Rebuilt whenever LookSync changes.
+    // Draws every player as the sailor (Model: the painted bobblehead taken in from Tripo, cut into thirteen rigid parts) in
+    // the colour and hat the host settled for them (LookSync). The capsule PlayerSync makes stays the body that rules and
+    // scenarios read; the sailor only hangs under it (ArtLibrary.Attach, real size, its own materials) and the capsule's own
+    // renderer and the hand sphere are switched off. With -greybox, or without the model, the capsule is drawn as before,
+    // tinted the player's colour, with a primitive for the hat.
+    //   colour  every renderer of the sailor draws CrewMaterial(its imported material, colour): the painted material with the
+    //           crew's copy of the texture. The hat's meshes are drawn as PaletteSwap.Recoloured(mesh, Crew0, Crew0 + colour).
+    //           A colour of 8 or more draws as 0 and a hat of 6 or more as none (the host's bytes are not range-checked).
+    //   hat     HatModels[hat] under HatSocket at HatScale; none for 0. Rebuilt whenever LookSync changes.
     //   motion  per window and cosmetic, nothing sent: a walk bob (up to 3 cm, at a rate set by ground speed), the feet
     //           alternating, both arms hanging as damped pendulums pushed by the body's acceleration, the pupils lagging as
     //           the Scuttler's do. While a player holds something ArmR and ForearmR turn so HandR points at the hand target.
@@ -20,6 +22,65 @@ namespace Shipfaced.Game
     {
         // The model for each hat number (Sim Looks: 1 bandana, 2 tricorn, 3 cap, 4 pot, 5 bucket; 0 is none).
         internal static readonly string[] HatModels = { null, "hat_bandana", "hat_tricorn", "hat_cap", "hat_pot", "hat_bucket" };
+
+        // The painted sailor taken in from Tripo (tools/blender/intake/sailor_b.json), with one copy of its texture per crew
+        // colour beside it in Resources/Models (sailor_b_crew_<colour>, tools/blender/sf_kit/crew_tint.py).
+        internal const string Model = "sailor_b";
+        internal const float HatScale = 1.25f;                     // hat_room.radius / hats.ROOM radius (0.2375 / 0.19); change both together
+
+        static readonly Texture2D[] crewTextures = new Texture2D[Shipfaced.Sim.Looks.Colours];
+        static readonly bool[] crewTried = new bool[Shipfaced.Sim.Looks.Colours];
+        static readonly Dictionary<(Material, int), Material> crewMaterials = new Dictionary<(Material, int), Material>();
+        static bool namesLogged;
+
+        // How many CrewTexture has loaded; 0 in grey box (nothing asks for one without a model).
+        internal static int CrewTexturesLoaded
+        {
+            get
+            {
+                int n = 0;
+                foreach (var t in crewTextures) if (t != null) n++;
+                return n;
+            }
+        }
+
+        // Resources "Models/sailor_b_crew_<colour>", loaded once; null if missing or out of range.
+        internal static Texture2D CrewTexture(int colour)
+        {
+            if (colour < 0 || colour >= crewTextures.Length) return null;
+            if (!crewTried[colour])
+            {
+                crewTried[colour] = true;
+                crewTextures[colour] = Resources.Load<Texture2D>("Models/" + Model + "_crew_" + colour);
+            }
+            return crewTextures[colour];
+        }
+
+        // A copy of the model's painted material, made once per (painted, colour), with every texture property that held a
+        // texture now holding CrewTexture(colour); painted itself if that texture is missing. The property names are read from
+        // the material (glTFast names them), not assumed.
+        internal static Material CrewMaterial(Material painted, int colour)
+        {
+            if (painted == null) return null;
+            Texture2D tex = CrewTexture(colour);
+            if (tex == null) return painted;
+            if (crewMaterials.TryGetValue((painted, colour), out Material done) && done != null) return done;
+            var copy = new Material(painted) { name = painted.name + "_crew" + colour };
+            var swapped = new List<string>();
+            foreach (string property in painted.GetTexturePropertyNames())
+                if (painted.GetTexture(property) != null)
+                {
+                    copy.SetTexture(property, tex);
+                    swapped.Add(property);
+                }
+            if (!namesLogged)
+            {
+                namesLogged = true;
+                Debug.Log("Sailors: " + painted.name + " (" + painted.shader.name + ") holds a texture in " + string.Join(", ", swapped) + "; each now holds " + tex.name);
+            }
+            crewMaterials[(painted, colour)] = copy;
+            return copy;
+        }
 
         const float CentreAboveFeet = 0.85f;      // the capsule's centre, which is the sailor's origin
         const float BobM = 0.03f, StrideM = 0.9f, FullStrideSpeed = 1.5f, FootSwingDeg = 22f, FootLiftM = 0.03f;
@@ -46,7 +107,9 @@ namespace Shipfaced.Game
             public float PupilUnit = 1f;
             public Quaternion ArmLRest, ArmRRest, ForeLRest, ForeRRest, FootLRest, FootRRest;
             public Vector3 FootLPos, FootRPos;
-            public MeshFilter BodyFilter;
+            public Renderer BodyRenderer;
+            public readonly List<Renderer> Painted = new List<Renderer>();          // the sailor's renderers (the hat's are not)
+            public readonly List<Material[]> Imported = new List<Material[]>();     // each one's materials as glTFast made them
             public readonly List<MeshFilter> Filters = new List<MeshFilter>();
             public readonly List<Mesh> Sources = new List<Mesh>();
             public int SailorFilters;              // Filters[0, SailorFilters) are the sailor's; the rest the hat's
@@ -61,7 +124,6 @@ namespace Shipfaced.Game
         }
 
         readonly Dictionary<int, Sailor> sailors = new Dictionary<int, Sailor>();
-        readonly List<Vector2> uvs = new List<Vector2>();
         Sailor local;
         Material avatarMat;
 
@@ -111,8 +173,8 @@ namespace Shipfaced.Game
         // The hat drawn on this player, null for none.
         public Transform HatOf(int id) => Find(id)?.Hat;
 
-        // The colour this player is drawn in, read from what is drawn: the crew swatch the body mesh's UVs sit on, or in
-        // grey box the capsule's tint. Clear when it cannot be read.
+        // The colour this player is drawn in, read from what is drawn: the crew swatch of the crew texture the Body renderer
+        // draws, or in grey box the capsule's tint. Clear when it cannot be read.
         public Color ColourOf(int id)
         {
             Sailor s = Find(id);
@@ -123,13 +185,14 @@ namespace Shipfaced.Game
                 s.Capsule.GetPropertyBlock(s.Tint);
                 return s.Tint.GetColor(BaseColor);
             }
-            Mesh mesh = s.BodyFilter != null ? s.BodyFilter.sharedMesh : null;
-            if (mesh == null || !mesh.isReadable) return Color.clear;
-            mesh.GetUVs(0, uvs);
-            foreach (Vector2 uv in uvs)
+            Material drawn = s.BodyRenderer != null ? s.BodyRenderer.sharedMaterial : null;
+            if (drawn == null) return Color.clear;
+            foreach (string property in drawn.GetTexturePropertyNames())
             {
-                int swatch = PaletteSwap.SwatchAt(uv);
-                if (swatch >= PaletteSwap.Crew0 && swatch < PaletteSwap.Crew0 + Shipfaced.Sim.Looks.Colours) return PaletteSwap.Swatch(swatch);
+                Texture tex = drawn.GetTexture(property);
+                if (tex == null) continue;
+                for (int c = 0; c < Shipfaced.Sim.Looks.Colours; c++)
+                    if (tex == CrewTexture(c)) return PaletteSwap.Swatch(PaletteSwap.Crew0 + c);
             }
             return Color.clear;
         }
@@ -204,8 +267,8 @@ namespace Shipfaced.Game
             s.Tint = new MaterialPropertyBlock();
             s.InvScaleY = 1f / Mathf.Max(1e-4f, s.Root.lossyScale.y);
             s.LastPos = s.Root.position;
-            if (!ArtLibrary.Has("sailor")) return;
-            Transform m = ArtLibrary.Attach("sailor", s.Root);
+            if (!ArtLibrary.Has(Model)) return;
+            Transform m = ArtLibrary.Attach(Model, s.Root, ownMaterials: true);
             s.Body = ArtLibrary.Part(m, "Body");
             s.HatSocket = ArtLibrary.Part(m, "HatSocket");
             s.ArmL = ArtLibrary.Part(m, "ArmL");
@@ -242,7 +305,12 @@ namespace Shipfaced.Game
             for (int i = 0; i < 2; i++) s.PupilRest[i] = s.Pupils[i].localPosition;
             // The pupil rests 0.72 of the eye's radius out, as the Scuttler's does at 0.36 of its unit (the eye's diameter).
             s.PupilUnit = s.PupilRest[0].magnitude / 0.36f;
-            s.BodyFilter = s.Body.GetComponent<MeshFilter>();
+            s.BodyRenderer = s.Body.GetComponent<Renderer>();
+            foreach (var r in m.GetComponentsInChildren<Renderer>(true))
+            {
+                s.Painted.Add(r);
+                s.Imported.Add(r.sharedMaterials);
+            }
             foreach (var f in m.GetComponentsInChildren<MeshFilter>(true))
             {
                 s.Filters.Add(f);
@@ -263,7 +331,15 @@ namespace Shipfaced.Game
             s.ColourShown = colour;
             if (s.Model != null)
             {
-                for (int i = 0; i < s.Filters.Count; i++)
+                // The sailor draws its crew's texture; only the hat's palette meshes are swatch-swapped.
+                for (int i = 0; i < s.Painted.Count; i++)
+                {
+                    if (s.Painted[i] == null) continue;
+                    Material[] imported = s.Imported[i], mats = new Material[imported.Length];
+                    for (int k = 0; k < imported.Length; k++) mats[k] = CrewMaterial(imported[k], colour);
+                    s.Painted[i].sharedMaterials = mats;
+                }
+                for (int i = s.SailorFilters; i < s.Filters.Count; i++)
                     if (s.Filters[i] != null) s.Filters[i].sharedMesh = PaletteSwap.Recoloured(s.Sources[i], PaletteSwap.Crew0, PaletteSwap.Crew0 + colour);
                 return;
             }
@@ -301,6 +377,7 @@ namespace Shipfaced.Game
                 Transform h = ArtLibrary.Attach(HatModels[hat], s.HatSocket);
                 if (h == null) return;
                 h.name = HatModels[hat];
+                h.localScale *= HatScale;   // the hats were made for the old, smaller head
                 foreach (var f in h.GetComponentsInChildren<MeshFilter>(true))
                 {
                     s.Filters.Add(f);

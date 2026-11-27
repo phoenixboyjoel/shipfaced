@@ -6,9 +6,10 @@ namespace Shipfaced.Game
     // Recolouring a model by moving its UVs from one palette swatch to another (tools/blender/sf_kit/palette.py). The
     // palette is an 8 x 8 grid of swatches in one texture, row 0 at the top; a face is painted by putting all its UVs on
     // the centre of one swatch, so a recoloured mesh is a copy with every UV that sits on the old swatch's centre moved to
-    // the new one's, and every other UV left where it was. The player's parts are painted crew_0 (Crew0) and drawn as
-    // crew_<colour>. The source mesh must be readable: glTFast's editor import leaves its meshes readable in the player (the
-    // looks scenario reads the swapped UVs back from what is drawn). A mesh that is not is drawn as it is, with a warning.
+    // the new one's, and every other UV left where it was. The hats' player-coloured parts are painted crew_0 (Crew0) and
+    // drawn as crew_<colour>; the sailor itself is painted and takes its crew's texture instead (Sailors.CrewMaterial). The
+    // source mesh must be readable: glTFast's editor import leaves its meshes readable in the player. A mesh that is not is
+    // drawn as it is, with a warning.
     public static class PaletteSwap
     {
         public const int Crew0 = 34;   // palette.INDEX["crew_0"]; `eightCrewSwatchesDiffer` fails if they drift apart

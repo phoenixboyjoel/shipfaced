@@ -9,14 +9,15 @@ namespace Shipfaced.Game
 {
     // art-slice (single window, dinghy scene): the Blender models are drawn, and drawing them changed nothing a rule or
     // the network depends on. Run normally it requires every model of the slice to be loaded; run with -greybox it
-    // requires none to be, and the same body checks to hold. Screenshots: art-wide, art-props, art-bucket, art-scuttler.
+    // requires none to be, and the same body checks to hold. Screenshots: art-wide, art-props, art-bucket, art-scuttler,
+    // art-creature-far (the creature on open deck from a standing player 3 m away).
     sealed class ArtScenarios
     {
         public const string Scene = DinghyScenarios.Scene;
         static readonly string[] SliceModels =
         {
             "crate", "bucket", "scuttler", "cloud_1", "cloud_2", "cloud_3",
-            "sailor", "hat_bandana", "hat_tricorn", "hat_cap", "hat_pot", "hat_bucket",
+            "sailor_b", "hat_bandana", "hat_tricorn", "hat_cap", "hat_pot", "hat_bucket",
         };
         const float InsideSlackM = 0.02f;
 
@@ -187,6 +188,16 @@ namespace Shipfaced.Game
                 player.LookAt(s.transform.position + Vector3.up * 0.05f);
                 yield return new WaitForSeconds(0.2f);
                 yield return t.Shot("art-scuttler");
+
+                // The same creature on open deck as a standing player sees it from 3 m.
+                s.Prop.Body.position = new Vector3(0f, Scuttler.Height * 0.5f + 0.02f, 1.2f);
+                s.Prop.Body.linearVelocity = Vector3.zero;
+                s.FaceForTheCamera(180f);
+                player.TeleportToDeck(new Vector3(0f, 0f, -1.8f));
+                yield return new WaitForSeconds(0.4f);
+                player.LookAt(s.transform.position);
+                yield return new WaitForSeconds(0.2f);
+                yield return t.Shot("art-creature-far");
             }
 
             // ---- the look: graded, and under way the sea slides aft and leaves a wake ----

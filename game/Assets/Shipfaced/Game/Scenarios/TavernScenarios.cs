@@ -18,8 +18,9 @@ namespace Shipfaced.Game
     // picker and a refused choice there (ChestPicker; picture chest-picker-taken), and leaves. A paired scenario's session starts before its body runs, so the scenario
     // changes looks with Request, not Wanted.
     // After the change both windows stand two metres apart facing each other and check how they draw the other player
-    // (a sailor in the other's colour and hat, the capsule unmoved; picture looks-other); then the host grabs a crate and
-    // the joiner checks that the host's sailor points its arm at it (picture looks-holding).
+    // (a sailor in the other's colour and hat, the capsule unmoved, built and painted as ModelChecks says; picture looks-other);
+    // then the host grabs a crate and the joiner checks that the host's sailor points its arm at it (pictures looks-holding,
+    // sailor-shoulder-pointing).
     //
     // tavern-room (single window, run flow on, dinghy scene): the room and the switch that puts a player ashore. The tavern
     // is off at the menu; hosting puts the player ashore by itself (nothing in the scenario calls GoAshore).
@@ -36,8 +37,9 @@ namespace Shipfaced.Game
     // tavern-door, tavern-bar, tavern-board, tavern-chest, tavern-bar-end. The median frame time from the door with every lantern lit holds 60 frames a second (both looks); with
     // art each lantern lights the floor under it, the lanterns light the walls, and a box casts a lantern shadow. With art,
     // nothing but the room is drawn for a moment and six camera poses inside it see no backdrop through any gap
-    // (shellShowsNoBackground). Then the looks chest (LooksChestChecks, with the chest camera's sight of the sailor; picture
-    // chest-open), ending with the board's go while it is open. Leaving the session puts everything back, this PC's saved
+    // (shellShowsNoBackground). A display creature stands in the room for pictures (DisplayCreature). Then the looks chest
+    // (LooksChestChecks, with the chest camera's sight of the sailor; picture chest-open; this window's sailor read and
+    // pictured in every colour and hat, ChestLooks), ending with the board's go while it is open. Leaving the session puts everything back, this PC's saved
     // look included.
     //
     // tavern-signon (pair, run flow on, FastSignOn and FastVoyage): both windows arrive ashore by themselves at their own
@@ -247,6 +249,184 @@ namespace Shipfaced.Game
             return ArtLibrary.Greybox || drawn.name == Sailors.HatModels[hat];
         }
 
+        // ---- the sailor model (looks and tavern-room) ---------------------------------------------------
+
+        static readonly string[] SailorParts =
+        {
+            "Body", "HatSocket", "ArmL", "ArmR", "ForearmL", "ForearmR", "HandR", "FootL", "FootR", "EyeL", "EyeR", "PupilL", "PupilR",
+        };
+        // headInsideTheHatRoom: the hats' room (tools/blender/assets/hats.py ROOM, radius across and height up) at hat scale 1.
+        const float HatRoomRadiusM = 0.19f, HatRoomHeightM = 0.22f, HatRoomSlackM = 0.002f;
+
+        // The sailor model hanging under a player's body (a remote capsule or this window's local anchor).
+        static Transform SailorModel(Transform root) => root != null ? root.Find("Model") : null;
+
+        // Both windows of looks: how the other player's sailor is built and drawn. "Art only" keys report true with -greybox.
+        //   otherSailorHasAllParts      all thirteen part names are found under the other's avatar
+        //   crewTexturesLoadUnlessGreybox  art: every crew texture loads; grey box: none has been loaded
+        //   otherDrawsItsCrewPaint      every sailor renderer, the hat aside, wears its own (not Palette) supported material whose
+        //                               only texture is the crew texture of the other's colour; every hat renderer wears Palette
+        //   sailorMeshesNotRecoloured   no sailor mesh is a palette-swapped copy (its name holds no "_swatch")
+        //   hatScaledAndOnTheSocket     the hat is drawn at HatScale and stands on HatSocket (no hat: none drawn)
+        //   headInsideTheHatRoom        every Body vertex above HatSocket is inside the hats' room at the hat's own scale
+        void ModelChecks(AutoTest t, Transform avatar, int other, Look look)
+        {
+            bool art = !ArtLibrary.Greybox;
+            Transform model = SailorModel(avatar);
+            bool parts = model != null;
+            foreach (string name in SailorParts)
+                if (ArtLibrary.Part(model, name) == null) { parts = false; Debug.Log("looks: the other's sailor has no part " + name); }
+            t.Report("otherSailorHasAllParts", !art || parts);
+
+            bool textures = true;
+            if (art) for (int c = 0; c < Shipfaced.Sim.Looks.Colours; c++) textures &= Sailors.CrewTexture(c) != null;
+            else textures = Sailors.CrewTexturesLoaded == 0;
+            t.Report("crewTexturesLoadUnlessGreybox", textures);
+
+            Transform hat = Sailors.Instance.HatOf(other);
+            t.Report("otherDrawsItsCrewPaint", !art || DrawsCrewPaint("looks: the other's sailor", model, hat, look.Colour));
+            t.Report("sailorMeshesNotRecoloured", !art || NotRecoloured(model, hat));
+            t.Report("hatScaledAndOnTheSocket", !art || HatOnTheSocket(model, hat, look.Hat));
+            t.Report("headInsideTheHatRoom", !art || HeadInsideHatRoom(model, hat));
+        }
+
+        // Every renderer of the sailor model, the hat aside: its own material (not Palette or PaletteUnlit, nor a copy of either:
+        // a copy made from the Palette keeps its shader, and Sailors.CrewMaterial would copy it if the model were attached
+        // without its own materials), a supported shader that is not the error shader, and every texture it holds is CrewTexture(colour) (at least one). Every hat renderer
+        // wears Palette.
+        static bool DrawsCrewPaint(string who, Transform model, Transform hat, int colour)
+        {
+            Texture2D want = Sailors.CrewTexture(colour);
+            if (model == null || want == null) { Debug.Log(who + ": model " + (model != null) + ", crew texture " + colour + " " + (want != null)); return false; }
+            Material palette = ArtLibrary.Palette, unlit = ArtLibrary.PaletteUnlit;
+            bool ok = true;
+            int painted = 0;
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+            {
+                bool onHat = hat != null && r.transform.IsChildOf(hat);
+                foreach (var m in r.sharedMaterials)
+                {
+                    bool good;
+                    if (onHat) good = m == palette;
+                    else
+                    {
+                        painted++;
+                        good = m != null && m != palette && m != unlit && m.shader != null && m.shader.isSupported
+                            && (palette == null || m.shader != palette.shader) && (unlit == null || m.shader != unlit.shader)
+                            && m.shader.name != "Hidden/InternalErrorShader" && OnlyTexture(m, want);
+                    }
+                    if (!good) Debug.Log(who + ": " + (onHat ? "hat " : "") + r.name + " wears " + (m == null ? "nothing" : m.name + " (" + (m.shader != null ? m.shader.name : "no shader") + ")"));
+                    ok &= good;
+                }
+            }
+            return ok && painted > 0;
+        }
+
+        // Every texture the material holds is want, and it holds one.
+        static bool OnlyTexture(Material m, Texture want)
+        {
+            bool any = false;
+            foreach (string name in m.GetTexturePropertyNames())
+            {
+                Texture tex = m.GetTexture(name);
+                if (tex == null) continue;
+                if (tex != want) return false;
+                any = true;
+            }
+            return any;
+        }
+
+        static bool NotRecoloured(Transform model, Transform hat)
+        {
+            if (model == null) return false;
+            bool ok = true;
+            foreach (var f in model.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (hat != null && f.transform.IsChildOf(hat)) continue;
+                if (f.sharedMesh != null && f.sharedMesh.name.Contains("_swatch")) { ok = false; Debug.Log("looks: sailor mesh " + f.sharedMesh.name + " is palette-swapped"); }
+            }
+            return ok;
+        }
+
+        static bool HatOnTheSocket(Transform model, Transform hat, int wanted)
+        {
+            if (wanted == 0) return hat == null;
+            Transform socket = ArtLibrary.Part(model, "HatSocket");
+            if (hat == null || socket == null) { Debug.Log("looks: hat " + (hat != null) + ", socket " + (socket != null)); return false; }
+            Vector3 s = hat.lossyScale;
+            float gap = Vector3.Distance(hat.position, socket.position);
+            Debug.Log("looks: hat " + hat.name + " lossyScale " + s.ToString("F4") + " (want " + Sailors.HatScale + "), " + F4(gap) + " m from HatSocket");
+            float k = Sailors.HatScale;
+            return Mathf.Abs(s.x - k) <= 0.001f && Mathf.Abs(s.y - k) <= 0.001f && Mathf.Abs(s.z - k) <= 0.001f && gap <= 0.001f;
+        }
+
+        // Every Body vertex above HatSocket (in the model's own upright frame) inside the half-ellipsoid HatRoomRadiusM across
+        // by HatRoomHeightM up, times the hat's lossyScale.x (HatScale with no hat), within HatRoomSlackM.
+        static bool HeadInsideHatRoom(Transform model, Transform hat)
+        {
+            Transform body = ArtLibrary.Part(model, "Body"), socket = ArtLibrary.Part(model, "HatSocket");
+            Mesh mesh = body != null && body.GetComponent<MeshFilter>() != null ? body.GetComponent<MeshFilter>().sharedMesh : null;
+            if (mesh == null || socket == null || !mesh.isReadable) { Debug.Log("looks: Body mesh " + (mesh != null) + ", socket " + (socket != null)); return false; }
+            float k = hat != null ? hat.lossyScale.x : Sailors.HatScale;
+            float r = HatRoomRadiusM * k + HatRoomSlackM, h = HatRoomHeightM * k + HatRoomSlackM;
+            Quaternion unturn = Quaternion.Inverse(model.rotation);
+            Vector3[] v = mesh.vertices;
+            int above = 0, outside = 0;
+            float worst = 0f;
+            Vector3 worstAt = Vector3.zero;
+            foreach (Vector3 p in v)
+            {
+                Vector3 d = unturn * (body.TransformPoint(p) - socket.position);
+                if (d.y <= 0f) continue;
+                above++;
+                float e = (d.x * d.x + d.z * d.z) / (r * r) + d.y * d.y / (h * h);
+                if (e > worst) { worst = e; worstAt = d; }
+                if (e > 1f) outside++;
+            }
+            Debug.Log("looks: head above HatSocket: " + above + " vertices, " + outside + " outside the hat room (" + F4(r) + " by " + F4(h)
+                + " m), worst " + F4(Mathf.Sqrt(worst)) + " of the room at " + worstAt.ToString("F3"));
+            return above > 0 && outside == 0;
+        }
+
+        // A picture from about 1 m of a point on a sailor: in front of the body, or (fromSide) between its front and the side the
+        // point is on, or (turnDeg) that many degrees round from the front. The camera rig is stopped for it and put back after.
+        IEnumerator CloseShot(AutoTest t, string name, Transform body, Vector3 at, bool fromSide, float turnDeg = 0f)
+        {
+            var rig = player.Rig;
+            Vector3 forward = body.forward;
+            forward.y = 0f;
+            forward.Normalize();
+            // From the side asked for, swung toward the front 15 degrees at a time until nothing solid (but the players) stands
+            // between the camera and the point: a post or the bar would otherwise fill the picture.
+            float sideDeg = turnDeg;
+            if (fromSide)
+            {
+                Vector3 side = at - body.position;
+                side.y = 0f;
+                if (side.sqrMagnitude > 1e-4f) sideDeg = Vector3.SignedAngle(forward, side, Vector3.up) * 0.5f;
+            }
+            Vector3 dir = forward, cam = at + forward + Vector3.up * 0.1f;
+            float deg = 0f;
+            for (int step = 0; step <= 6; step++)
+            {
+                deg = sideDeg - Mathf.Sign(sideDeg) * Mathf.Min(Mathf.Abs(sideDeg), step * 15f);
+                dir = Quaternion.Euler(0f, deg, 0f) * forward;
+                cam = at + dir * 1f + Vector3.up * 0.1f;
+                bool blocked = false;
+                foreach (var hit in Physics.SphereCastAll(cam, 0.1f, at - cam, Vector3.Distance(cam, at), ~0, QueryTriggerInteraction.Ignore))
+                    blocked |= !IsPlayer(hit.collider) && !hit.collider.transform.IsChildOf(body) && hit.collider.transform != body;
+                if (!blocked || Mathf.Abs(deg) < 1e-3f) break;
+            }
+            Debug.Log("close picture " + name + " from " + F4(deg) + " degrees off the front (asked " + F4(sideDeg) + ")");
+            bool was = rig.enabled;
+            rig.enabled = false;
+            rig.transform.SetPositionAndRotation(cam, Quaternion.LookRotation(at - cam, Vector3.up));
+            yield return null;
+            yield return t.Shot(name);
+            rig.enabled = was;
+            yield return null;
+        }
+
         // Both windows: stand two metres apart facing each other and check how the other player is drawn; then the host
         // holds a crate and the joiner checks the host's pointing arm. done gets whether the other's hat matched its look.
         IEnumerator CheckSailors(AutoTest t, bool host, int other, Action<bool> done)
@@ -271,6 +451,7 @@ namespace Shipfaced.Game
             t.Report("otherColourMatchesLook", PixelProbe.Distance(sailors.ColourOf(other), want) <= 0.02f);
             done(HatMatches(other));
             Transform avatar = players.AvatarOf(other);
+            ModelChecks(t, avatar, other, look);
             t.Report("avatarStillAtChestHeight", avatar != null && Mathf.Abs(avatar.position.y - theirFeet - 0.85f) <= 0.05f);
             bool differ = true;
             for (int a = 0; a < Shipfaced.Sim.Looks.Colours; a++)
@@ -321,6 +502,9 @@ namespace Shipfaced.Game
                         && Vector3.Angle(hand.position - arm.position, target - arm.position) < 25f);
                 }
                 yield return t.Shot("looks-holding");
+                // The pointing shoulder close up, from about 1 m, front and to the side of the right arm.
+                Transform shoulder = ArtLibrary.Part(avatarNow, "ArmR");
+                if (avatarNow != null) yield return CloseShot(t, "sailor-shoulder-pointing", avatarNow, shoulder != null ? shoulder.position : avatarNow.position + Vector3.up * 0.6f, true);
                 FixScenarios.Signal(t, "joiner-saw-holding");
             }
         }
@@ -841,6 +1025,7 @@ namespace Shipfaced.Game
                 dressingDrawn = DressingKeepsItsTextures(root) && notMagenta;
             }
             t.Report("dressingDrawsItsTexture", dressingDrawn);
+            yield return DisplayCreature(t);
 
             // Frame time with every lantern lit, looking into the room from the door (both looks).
             float frameMs = float.NaN;
@@ -998,6 +1183,9 @@ namespace Shipfaced.Game
                 && PlayerPrefs.GetInt(LookColourPref, -9) == 3 && PlayerPrefs.GetInt(LookHatPref, -9) == 2);
             yield return new WaitForSeconds(0.5f);   // the new hat built and coloured
             yield return t.Shot("chest-open");
+            yield return ChestLooks(t, me);
+            sync.Request(L(3, 2));   // back to the look chosen above
+            yield return AutoTest.Until(() => sync.LookOf(me) == L(3, 2), 2f);
 
             // The use key again: shut, the sailor hidden, the camera back at the eye looking where the player looks.
             bool closed = player.AshoreUse != null && player.AshoreUse(player);
@@ -1068,6 +1256,280 @@ namespace Shipfaced.Game
                 + ", fade " + alpha.ToString("F2", CultureInfo.InvariantCulture));
             t.Report("chestClosesWhenTheBoardSaysGo", reopened && departing && !chest.Open && !OwnSailorDrawn() && rig.OrbitTarget == null
                 && !player.Frozen && alpha < 1f);
+        }
+
+        // ---- this window's sailor at the chest (tavern-room) --------------------------------------------
+
+        // crewColoursNearTheirSwatch: under the test light, after one brightness factor fitted to all eight readings, each
+        // reading is nearer its own swatch than any other and within CrewNearSwatch of it, and no raw reading is within
+        // CrewFarFromMagenta of magenta. crewColoursSmallestGap: the eight under the tavern's own light, nearest pair at least
+        // SmallestCrewGap apart. keptPaintStaysPut: the kept probe moves less than KeptMoves across the eight (test light).
+        // chestCameraFramesEveryHat: at ChestFov, every point at least FrameEdge of the screen's height inside its edges.
+        const float CrewNearSwatch = 0.2f, CrewFarFromMagenta = 0.3f, SmallestCrewGap = 0.08f, KeptMoves = 0.03f;
+        const float ChestFov = 50f, FrameEdge = 0.02f;
+        // The creature stood in the room for its pictures (Task 6 makes it the new model).
+        const string DisplayCreatureModel = "scuttler";
+        const float DisplayCreatureIntoRoomM = 1.5f, DisplayCreatureShotM = 1.2f;
+
+        // With the chest open, this window's own sailor: modelled unless grey box; the eight colours read at ProbeCrew under a
+        // white shadowless test light from the camera (lanterns, sun and post-processing off) and under the tavern's own light,
+        // ProbeKept under the test light (pictures chest-colour-0 to -7); every hat and the whole sailor framed at the
+        // narrowest field of view (pictures chest-hat-1 to -5, hat-front-1 to -5, hat-side-1 to -5); then pictures from the side, the back, a shoulder and the face.
+        IEnumerator ChestLooks(AutoTest t, int me)
+        {
+            var sailors = Sailors.Instance;
+            var sync = LookSync.Instance;
+            var rig = player.Rig;
+            var cam = rig.Camera;
+            bool art = !ArtLibrary.Greybox;
+            t.Report("ownSailorIsModelledUnlessGreybox", sailors.Modelled(me) == art);
+            Transform anchor = sailors.LocalSailor, model = SailorModel(anchor);
+            Transform probeCrew = ArtLibrary.Part(model, "ProbeCrew"), probeKept = ArtLibrary.Part(model, "ProbeKept");
+            Transform eye = ArtLibrary.Part(model, "EyeL"), pupil = ArtLibrary.Part(model, "PupilL");
+            bool probes = art && probeCrew != null && probeKept != null && eye != null && pupil != null;
+            if (art && !probes)
+                Debug.Log("tavern-room: the sailor lacks a probe: ProbeCrew " + (probeCrew != null) + ", ProbeKept " + (probeKept != null)
+                    + ", EyeL " + (eye != null) + ", PupilL " + (pupil != null));
+
+            int n = Shipfaced.Sim.Looks.Colours;
+            var swatch = new Color[n];
+            for (int c = 0; c < n; c++) swatch[c] = PaletteSwap.Swatch(PaletteSwap.Crew0 + c);
+            var tavern = new PixelProbe[n];
+            var test = new PixelProbe[n];
+            var lamps = Tavern.Instance != null && Tavern.Instance.Root != null ? Tavern.Instance.Root.GetComponentsInChildren<Light>(true) : new Light[0];
+            var camData = UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(cam);
+            bool seen = true;
+            for (int c = 0; c < n; c++)
+            {
+                sync.Request(L((byte)c, 0));
+                yield return AutoTest.Until(() => sync.LookOf(me) == L((byte)c, 0), 2f);
+                yield return new WaitForSeconds(0.3f);
+                yield return t.Shot("chest-colour-" + c);
+                if (!probes) continue;
+                yield return ReadSailor(cam, probeCrew, probeKept, eye, pupil, p => tavern[c] = p);
+                // The test light: the lanterns and the sun off, one white shadowless light along the camera, no grade.
+                var sun = new System.Collections.Generic.List<Light>();
+                foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                    if (l.enabled && l.type == LightType.Directional) sun.Add(l);
+                var lit = new System.Collections.Generic.List<Light>();
+                foreach (var l in lamps) if (l.enabled) { l.enabled = false; lit.Add(l); }
+                foreach (var l in sun) l.enabled = false;
+                bool postWas = camData.renderPostProcessing;
+                camData.renderPostProcessing = false;
+                var light = new GameObject("CrewTestLight").AddComponent<Light>();
+                light.type = LightType.Directional;
+                light.transform.rotation = cam.transform.rotation;
+                light.intensity = 1f;
+                light.color = Color.white;
+                light.shadows = LightShadows.None;
+                yield return ReadSailor(cam, probeCrew, probeKept, eye, pupil, p => test[c] = p);
+                UnityEngine.Object.Destroy(light.gameObject);
+                camData.renderPostProcessing = postWas;
+                foreach (var l in lit) l.enabled = true;
+                foreach (var l in sun) l.enabled = true;
+                seen &= tavern[c].AllOnScreen && test[c].AllOnScreen;
+            }
+            probes &= seen;
+
+            bool near = false, kept = false;
+            float gap = float.NaN;
+            if (probes)
+            {
+                // One brightness factor for all eight: the least-squares fit of the readings onto their swatches.
+                float num = 0f, den = 0f;
+                for (int c = 0; c < n; c++)
+                {
+                    Color r = test[c].Colours[0];
+                    num += r.r * swatch[c].r + r.g * swatch[c].g + r.b * swatch[c].b;
+                    den += r.r * r.r + r.g * r.g + r.b * r.b;
+                }
+                float k = den > 0f ? num / den : float.NaN;
+                near = !float.IsNaN(k);
+                var line = new System.Text.StringBuilder("tavern-room: crew colours at ProbeCrew under the test light (brightness factor " + F4(k) + "):");
+                for (int c = 0; c < n; c++)
+                {
+                    Color raw = test[c].Colours[0], scaled = raw * k;
+                    float own = PixelProbe.Distance(scaled, swatch[c]), nearestOther = float.PositiveInfinity;
+                    for (int o = 0; o < n; o++) if (o != c) nearestOther = Mathf.Min(nearestOther, PixelProbe.Distance(scaled, swatch[o]));
+                    float magenta = PixelProbe.Distance(raw, Color.magenta);
+                    near &= own <= CrewNearSwatch && own < nearestOther && magenta > CrewFarFromMagenta;
+                    line.Append(' ').Append(c).Append(": raw ").Append(Rgb(raw)).Append(" scaled ").Append(Rgb(scaled)).Append(" swatch ").Append(Rgb(swatch[c]))
+                        .Append(" own ").Append(F4(own)).Append(" nearest other ").Append(F4(nearestOther)).Append(" magenta ").Append(F4(magenta)).Append(';');
+                }
+                Debug.Log(line.ToString());
+
+                gap = float.PositiveInfinity;
+                line = new System.Text.StringBuilder("tavern-room: crew colours at ProbeCrew under the tavern's light:");
+                for (int c = 0; c < n; c++) line.Append(' ').Append(c).Append(' ').Append(Rgb(tavern[c].Colours[0])).Append(';');
+                line.Append(" pairwise:");
+                for (int a = 0; a < n; a++)
+                    for (int b = a + 1; b < n; b++)
+                    {
+                        float d = PixelProbe.Distance(tavern[a].Colours[0], tavern[b].Colours[0]);
+                        gap = Mathf.Min(gap, d);
+                        line.Append(' ').Append(a).Append('-').Append(b).Append(' ').Append(F4(d));
+                    }
+                Debug.Log(line.Append("; smallest ").Append(F4(gap)).ToString());
+
+                float spread = 0f;
+                line = new System.Text.StringBuilder("tavern-room: ProbeKept under the test light:");
+                for (int a = 0; a < n; a++)
+                {
+                    line.Append(' ').Append(a).Append(' ').Append(Rgb(test[a].Colours[1])).Append(';');
+                    for (int b = a + 1; b < n; b++) spread = Mathf.Max(spread, PixelProbe.Distance(test[a].Colours[1], test[b].Colours[1]));
+                }
+                kept = spread < KeptMoves;
+                Debug.Log(line.Append(" most apart ").Append(F4(spread)).ToString());
+
+                line = new System.Text.StringBuilder("tavern-room: EyeL white and PupilL (tavern light | test light):");
+                for (int c = 0; c < n; c++)
+                    line.Append(' ').Append(c).Append(": white ").Append(Rgb(tavern[c].Colours[2])).Append(" | ").Append(Rgb(test[c].Colours[2]))
+                        .Append(", pupil ").Append(Rgb(tavern[c].Colours[3])).Append(" | ").Append(Rgb(test[c].Colours[3])).Append(';');
+                Debug.Log(line.ToString());
+            }
+            t.Report("crewColoursNearTheirSwatch", !art || near);
+            if (art) t.Report("crewColoursSmallestGap", gap, SmallestCrewGap, 2f);
+            else t.Report("crewColoursSmallestGap", true);
+            t.Report("crewColoursDifferInTavernLight", !art || (!float.IsNaN(gap) && gap >= SmallestCrewGap && gap <= 2f));
+            t.Report("keptPaintStaysPut", !art || kept);
+
+            // Every hat, the top of the head and the feet inside the frame at the narrowest field of view.
+            bool framed = true;
+            for (int h = 0; h < Shipfaced.Sim.Looks.Hats; h++)
+            {
+                sync.Request(L(3, (byte)h));
+                yield return AutoTest.Until(() => sync.LookOf(me) == L(3, (byte)h), 2f);
+                yield return new WaitForSeconds(0.3f);
+                if (h > 0)
+                {
+                    yield return t.Shot("chest-hat-" + h);
+                    // The hat on the head, close: from the front and from the side.
+                    Transform socket = ArtLibrary.Part(model, "HatSocket");
+                    Vector3 hatAt = socket != null ? socket.position : anchor.position + Vector3.up * 0.8f;
+                    yield return CloseShot(t, "hat-front-" + h, anchor, hatAt, false);
+                    yield return CloseShot(t, "hat-side-" + h, anchor, hatAt, false, 90f);
+                }
+                float fovWas = GameSettings.Fov;
+                GameSettings.Fov = ChestFov;
+                yield return null;
+                yield return null;   // the camera has taken the field of view
+                framed &= (sailors.HatOf(me) != null) == (h > 0) && Framed(cam, anchor, sailors.HatOf(me), "hat " + h);
+                GameSettings.Fov = fovWas;
+            }
+            yield return null;
+            t.Report("chestCameraFramesEveryHat", framed);
+
+            // From the side and the back: the camera where the rig would put it with the player turned 90 and 180 degrees.
+            sync.Request(L(3, 2));
+            yield return AutoTest.Until(() => sync.LookOf(me) == L(3, 2), 2f);
+            yield return new WaitForSeconds(0.3f);
+            foreach (var (deg, name) in new[] { (90f, "sailor-side"), (180f, "sailor-back") })
+            {
+                if (!rig.OrbitTarget.HasValue) break;
+                rig.enabled = false;
+                Vector3 target = rig.OrbitTarget.Value, dir = Quaternion.Euler(0f, player.Yaw + deg, 0f) * Vector3.forward;
+                float d = Mathf.Clamp(CameraRig.RoomAhead(target, dir), 0f, LooksChest.PullBackM);
+                rig.transform.SetPositionAndRotation(target + dir * d, Quaternion.LookRotation(-dir, Vector3.up));
+                yield return null;
+                yield return t.Shot(name);
+                rig.enabled = true;
+                yield return null;
+            }
+
+            // A shoulder and the face from about 1 m, without a hat.
+            sync.Request(L(3, 0));
+            yield return AutoTest.Until(() => sync.LookOf(me) == L(3, 0), 2f);
+            yield return new WaitForSeconds(0.3f);
+            if (anchor != null)
+            {
+                Transform armR = ArtLibrary.Part(model, "ArmR"), eyeR = ArtLibrary.Part(model, "EyeR");
+                yield return CloseShot(t, "sailor-shoulder-rest", anchor, armR != null ? armR.position : anchor.position + Vector3.up * 0.6f, true);
+                Vector3 face = eye != null && eyeR != null ? (eye.position + eyeR.position) * 0.5f : anchor.position + Vector3.up * 0.5f;
+                yield return CloseShot(t, "sailor-face", anchor, face, false);
+            }
+        }
+
+        // The rendered pixels at ProbeCrew, ProbeKept, a point on the left eye's white and the left pupil.
+        static IEnumerator ReadSailor(Camera cam, Transform crew, Transform kept, Transform eye, Transform pupil, Action<PixelProbe> done)
+        {
+            var p = new PixelProbe(cam, crew.position, kept.position, EyeWhitePoint(cam, eye, pupil), pupil.position);
+            yield return p.Read();
+            done(p);
+        }
+
+        // A point on the eye's white as the camera sees it: off the eye's centre, away from the pupil across the screen, by
+        // 0.55 of the eye's radius.
+        static Vector3 EyeWhitePoint(Camera cam, Transform eye, Transform pupil)
+        {
+            var r = eye.GetComponent<Renderer>();
+            float radius = r != null ? Mathf.Max(r.bounds.extents.x, Mathf.Max(r.bounds.extents.y, r.bounds.extents.z)) : 0.1f;
+            Vector3 away = eye.position - pupil.position;
+            away -= Vector3.Project(away, cam.transform.forward);
+            if (away.sqrMagnitude < 1e-4f) away = cam.transform.up;
+            return eye.position + away.normalized * (0.55f * radius);
+        }
+
+        // Every corner of the hat's renderer bounds (each renderer's own box), the top of the sailor (its highest renderer, the hat aside) and its feet
+        // (the player's position) on screen, at least FrameEdge of the screen's height inside every edge.
+        bool Framed(Camera cam, Transform sailor, Transform hat, string what)
+        {
+            if (sailor == null) return false;
+            var points = new System.Collections.Generic.List<Vector3> { player.transform.position };
+            float top = float.NegativeInfinity;
+            foreach (var r in sailor.GetComponentsInChildren<Renderer>())
+                if (r.enabled && (hat == null || !r.transform.IsChildOf(hat))) top = Mathf.Max(top, r.bounds.max.y);
+            points.Add(new Vector3(player.transform.position.x, top, player.transform.position.z));
+            if (hat != null)
+            {
+                // The corners of each hat renderer's own box (its local bounds, turned and scaled with it). The world box would
+                // stand corners up to 0.7 m in front of the head when the player faces a diagonal.
+                var rs = hat.GetComponentsInChildren<Renderer>();
+                if (rs.Length == 0) return false;
+                foreach (var r in rs)
+                {
+                    Bounds lb = r.localBounds;
+                    for (int k = 0; k < 8; k++)
+                        points.Add(r.transform.TransformPoint(lb.center + Vector3.Scale(lb.extents, new Vector3((k & 1) == 0 ? -1f : 1f, (k & 2) == 0 ? -1f : 1f, (k & 4) == 0 ? -1f : 1f))));
+                }
+            }
+            float edge = FrameEdge * cam.pixelHeight, least = float.PositiveInfinity;
+            bool ok = !float.IsInfinity(top);
+            foreach (Vector3 p in points)
+            {
+                Vector3 s = cam.WorldToScreenPoint(p);
+                float room = s.z > 0f ? Mathf.Min(Mathf.Min(s.x, cam.pixelWidth - s.x), Mathf.Min(s.y, cam.pixelHeight - s.y)) : float.NegativeInfinity;
+                least = Mathf.Min(least, room);
+                ok &= room >= edge;
+            }
+            Debug.Log("tavern-room: chest camera at " + F4(cam.fieldOfView) + " degrees, " + what + ": nearest point " + F4(least) + " px inside an edge (want "
+                + F4(edge) + "), top of the sailor " + F4(top - player.transform.position.y) + " m above the feet, framed " + ok);
+            return ok;
+        }
+
+        static string Rgb(Color c) => "(" + F4(c.r) + ", " + F4(c.g) + ", " + F4(c.b) + ")";
+
+        // A creature model stood on the floor DisplayCreatureIntoRoomM into the room from spot 0, facing the door: pictures
+        // creature-front, creature-side and creature-back from DisplayCreatureShotM away. Nothing with -greybox.
+        IEnumerator DisplayCreature(AutoTest t)
+        {
+            var rig = player.Rig;
+            var holder = new GameObject("DisplayCreature").transform;
+            Vector3 floor = TavernBuilder.Spot(0) + Vector3.back * DisplayCreatureIntoRoomM;
+            floor.y = TavernBuilder.Origin.y;
+            holder.SetPositionAndRotation(floor + Vector3.up * (Scuttler.Height * 0.5f), Quaternion.identity);
+            ArtLibrary.Attach(DisplayCreatureModel, holder);
+            bool was = rig.enabled;
+            rig.enabled = false;
+            foreach (var (name, dir) in new[] { ("creature-front", holder.forward), ("creature-side", holder.right), ("creature-back", -holder.forward) })
+            {
+                Vector3 at = holder.position + dir * DisplayCreatureShotM + Vector3.up * 0.35f;
+                rig.transform.SetPositionAndRotation(at, Quaternion.LookRotation(holder.position - at, Vector3.up));
+                yield return null;
+                yield return t.Shot(name);
+            }
+            rig.enabled = was;
+            UnityEngine.Object.Destroy(holder.gameObject);
+            yield return null;
         }
 
         // ---- tavern-signon ------------------------------------------------------------------------------
