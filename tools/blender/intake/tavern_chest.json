@@ -1,0 +1,22 @@
+{
+  "source": "Q:/PFS-Media/source/_intake/shipfaced_tavern_props/tavern_chest.glb",
+  "size": [
+    0.9,
+    0.65,
+    0.7
+  ],
+  "front_yaw_deg": -90,
+  "centre": "base",
+  "budget": 3000,
+  "folder": "props/shipfaced_tavern_props",
+  "made_with": {
+    "service": "tripo",
+    "account": "owner's paid Tripo account",
+    "model": "hd v3.1-20260211",
+    "job": "01a21b8a-b5a1-7693-b1a4-be282ff7569c",
+    "picture": "Q:/PFS-Media/source/props/shipfaced_tavern_props/ref/tavern_chest_concept.png",
+    "prompt": "",
+    "date": "2026-11-26",
+    "settings": "tripo_image_to_model; family hd, model_version v3.1-20260211, texture on, texture_quality standard, pbr off, face_limit 3000, quad off (generation-log.json arguments_sent); arrived with one 2048x2048 JPEG base-colour image"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "source": "Q:/PFS-Media/source/_intake/shipfaced_tavern_props/tavern_crate.glb",
+  "size": [
+    0.6,
+    0.6,
+    0.6
+  ],
+  "front_yaw_deg": 0,
+  "centre": "base",
+  "budget": 3000,
+  "folder": "props/shipfaced_tavern_props",
+  "made_with": {
+    "service": "tripo",
+    "account": "owner's paid Tripo account",
+    "model": "hd v3.1-20260211",
+    "job": "01a21b8b-1f5c-7ec5-b812-1359febd1b5f",
+    "picture": "Q:/PFS-Media/source/props/shipfaced_tavern_props/ref/tavern_crate_concept.png",
+    "prompt": "",
+    "date": "2026-11-26",
+    "settings": "tripo_image_to_model; family hd, model_version v3.1-20260211, texture on, texture_quality standard, pbr off, face_limit 3000, quad off (generation-log.json arguments_sent); arrived with one 2048x2048 JPEG base-colour image"
+  }
+}
