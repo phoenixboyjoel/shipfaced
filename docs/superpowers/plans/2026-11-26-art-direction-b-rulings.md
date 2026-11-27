@@ -348,13 +348,11 @@ new or changed key was shown failing under a deliberate break, except where the 
     chest (the only green thing in the room) is hidden for the read. Today's room reads at most 0.0000 green excess
     at every pose; the gappy models of commit 40cc8f6 count 2,965 to 5,109 pixels a pose at a margin of 0.1 (48 to
     1,896 with the old rule) and leave blended pixels up to 0.094 below it, hence 0.05. Cost if wrong: none seen.
-51. **`greyboxRoomIsReadable` (grey box)**: from the door, the floor 2 m ahead and the far wall at 1.5 m must each
-    have their brightest channel between 0.15 and 0.85. With the old grey-box light they read 0.455 and 0.266.
-    **Its break did not fail it:** with the art lamp numbers in grey box the floor read 0.839 and the wall 0.471, both
-    under 0.85. The point 2 m ahead of the door is between lantern pools, not under one. The key catches a much
-    brighter or a black grey-box room, not the exact fault the final review found. It was left as ruled; a ceiling of
-    0.8, or a floor point under a lantern, would make it bite. Cost if wrong: the grey-box light could creep back up
-    unnoticed until a picture shows it.
+51. **`greyboxRoomIsReadable` (grey box)**: the floor directly under each lantern must read with its brightest channel
+    between 0.15 and 0.65, and the far wall at 1.5 m from the door between 0.15 and 0.37. As committed they read 0.455
+    to 0.486 and 0.266; with the art lamp numbers in grey box (the break) 0.828 to 0.901 and 0.471, and the key fails.
+    (Its first version read a floor point between lantern pools with a 0.85 ceiling and did not fail under that break;
+    the coordinator had the bounds re-chosen from the readings.) Cost if wrong: none seen.
 52. **The tavern door's collider sits flush with the wall** (art look). It stood 0.08 m into the room in front of the
     recessed drawn door, an invisible step. With art it now sits inside the wall body, its face on the interior plane;
     grey box is unchanged. `spotsAreClearOfBodies` still passes. No key reads the door's position. Cost if wrong:
