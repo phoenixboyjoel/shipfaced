@@ -89,7 +89,7 @@ ABOUT = {
                    summary="Shipfaced's player sailor: a smooth bean in the crew colour with googly eyes, a drop jaw, floppy two-part arms, rigid parts moved by code.",
                    tags=["model", "character", "stylized-low-poly", "lowpoly", "player", "rigid-parts", "shipfaced"]),
     "sailor_b": dict(name="Shipfaced Sailor B", subkind="character", pivot="center", script="intake",
-                     summary="Shipfaced's player sailor, 1.7 m tall: red ball head with big eyes, striped jersey, belt, mitts and boots; made with Tripo, cut into rigid parts moved by code.",
+                     summary="Shipfaced's player sailor, 1.7 m tall, in eight crew colours: ball head with big eyes, striped jersey, belt, mitts and boots; made with Tripo, cut into rigid parts moved by code.",
                      tags=["model", "character", "stylized-hand-painted", "player", "rigid-parts", "sailor", "shipfaced"]),
     "nibbler": dict(name="Shipfaced Nibbler", subkind="creature", pivot="center", script="intake",
                     summary="Shipfaced's purple deck creature, 0.5 m tall: scowling eyes, buck teeth, spiky crest, barnacles, flat tail; made with Tripo, cut into rigid parts moved by code.",
