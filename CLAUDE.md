@@ -57,7 +57,7 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
 - Decisions agents made during the M1 build, for Joel to confirm or reverse: `docs/superpowers/plans/2026-11-23-m1-rulings.md`.
 - Art: a style slice is on branch `art/style-slice` (not merged, awaiting Joel's verdict; the playtest zip is still the grey
   box). Models are Python scripts run in headless Blender: `pwsh tools/art.ps1 build | validate | selftest` (the art selftest
-  proves each validator and intake rule can fail; 57 cases). A model made elsewhere (Tripo) is brought to game size by
+  proves each validator and intake rule can fail; 58 cases). A model made elsewhere (Tripo) is brought to game size by
   `pwsh tools/art.ps1 intake` (`tools/blender/intake/README.md`). Read
   `docs/art/style-sheet.md` and `docs/art/blender-processes.md` before making or changing a model. `-Greybox` on
   `tools/unity.ps1` runs any scenario with primitives and the M1 sea, sky and light; after changing anything that draws, run

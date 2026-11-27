@@ -413,10 +413,6 @@ def licence_fact_problems(facts, media):
     for key in sorted(set(facts) - set(GIVEN) - set(GIVEN_RECORD)):
         out.append("%s is not a licence fact this script knows (typo?)" % key)
     return out
-    if "/_intake/" in built.get("source", "").replace("\\", "/"):
-        problems.append("its incoming file %s is still in source/_intake; move it to source/_thirdparty/<service>/"
-                        "shipfaced/, point the spec's source there and take it in again (README)" % built.get("source"))
-    return problems
 
 
 def external_licence(name, built, licences):

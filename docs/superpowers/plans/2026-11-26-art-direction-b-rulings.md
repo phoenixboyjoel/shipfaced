@@ -312,7 +312,7 @@ On 38bd042 (the player built from it in this task; only these documents changed 
   needs it still within 0.1 m of where it was put, so that the crate flung through that spot a moment later really
   crosses it. In the failing run it was **0.70 m** away. Every other key in that run passed, including the ones the
   scenario exists for (the flung crate's speed is capped at 14 m/s; the bung stayed aboard).
-- Art selftest **57 of 57**; art validate **22 of 22**.
+- Art selftest **57 of 57** (58 after a later case was added); art validate **22 of 22**.
 
 Run again on the same build, one at a time, after the full run: **3 of 3** passes in grey box straight after, then
 **10 of 10** in grey box and **5 of 5** with art. In all 18 of those runs the bung sat 0.010 m from its spot. So it

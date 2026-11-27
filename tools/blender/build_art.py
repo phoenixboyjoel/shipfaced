@@ -766,6 +766,23 @@ def _fx_glb(case, image_px=(512, 512), nub=0.1, cuts=0, turn_deg=90.0, at=(3.0, 
     return _fx_export([ob], os.path.join(INTAKE_OUT, case + ".glb"), **settings)
 
 
+def _fx_sphere_glb(case, segments=64, rings=32):
+    """A textured UV sphere 1 m across, off the origin: round, so a reduction pulls its outline in (unlike the box).
+    Written to INTAKE_OUT/<case>.glb; returns the path."""
+    shapes.reset_scene()
+    bm = bmesh.new()
+    bm.loops.layers.uv.new("UVMap")            # calc_uvs fills an existing layer
+    bmesh.ops.create_uvsphere(bm, u_segments=segments, v_segments=rings, radius=0.5, calc_uvs=True)
+    me = bpy.data.meshes.new("fx_sphere")
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("fx_sphere", me)
+    ob.location = (1.0, 2.0, 3.0)
+    bpy.context.scene.collection.objects.link(ob)
+    me.materials.append(_fx_material("fx_mat", _fx_image("fx_colour", 512, 512)))
+    return _fx_export([ob], os.path.join(INTAKE_OUT, case + ".glb"))
+
+
 def _fx_spec(source, size=(0.8, 0.32, 0.6), yaw=-90.0, budget=3000):
     """Spec for the standard fixture: scaled to 0.6 m tall it is exactly 0.8 wide and 0.32 deep (body and nub)."""
     return dict(name="fx", source=source, size=list(size), front_yaw_deg=yaw, centre="base", budget=budget,
@@ -922,6 +939,27 @@ def intake_selftest():
         if not _faces_front(root):
             problems.append("does not face front after reduction")
         sizes(root, spec["size"], problems)   # re-fitted after the reduction: exact, within the 2 mm the others allow
+        return problems
+
+    def refit_through_take_in():
+        # A sphere of about 4,000 triangles reduced to 300 through take_in: Decimate pulls its width in by about 0.6% (6 mm at
+        # 1 m), past the 2 mm every size check here allows, so only the re-fit brings the exported model to the spec.
+        # Reduced to 20 it loses 2.5% of its height (measured), past SHRINK_MAX: refused, also through take_in.
+        path = _fx_sphere_glb("refit_sphere")
+        spec = _fx_spec(path, size=(1.0, 1.0, 1.0), yaw=0.0, budget=300)
+        root, problems = took(spec)
+        if validate.triangles(root) > 300:
+            problems.append("triangles %d over 300" % validate.triangles(root))
+        js, blob = _glb_parts(export.glb_textured(root, os.path.join(INTAKE_OUT, "refit_sphere_out.glb")))
+        pos = [js["accessors"][p["attributes"]["POSITION"]] for m in js["meshes"] for p in m["primitives"]]
+        lo = [min(a["min"][i] for a in pos) for i in range(3)]
+        hi = [max(a["max"][i] for a in pos) for i in range(3)]
+        got = [hi[0] - lo[0], hi[2] - lo[2], hi[1] - lo[1]]     # glTF x, y up, z -> Blender x, y, z
+        for axis, label in enumerate("xyz"):
+            if abs(got[axis] - spec["size"][axis]) > 0.002:
+                problems.append("exported %s extent %.4f, want %.4f" % (label, got[axis], spec["size"][axis]))
+        problems += refused(_fx_spec(path, size=(0.4, 0.4, 0.4), yaw=0.0, budget=20),
+                            "fx: reducing it to its budget shrank it (height")
         return problems
 
     def reduce_shrunk():    # what reduction may cost: 1% short is scaled back to the spec, 5% short is refused
@@ -1081,8 +1119,12 @@ def intake_selftest():
 
     def repeatable():   # same source and spec in this process and in a fresh Blender: the same GLB bytes
         jobs, here = [], {}
-        for case, kw, budget in (("rep_clean", {}, 3000), ("rep_reduce", dict(cuts=12, image_px=(2048, 1024)), 500)):
-            spec = _fx_spec(_fx_glb(case, **kw), budget=budget)
+        for case, kw, budget in (("rep_clean", {}, 3000), ("rep_reduce", dict(cuts=12, image_px=(2048, 1024)), 500),
+                                 ("rep_sphere", None, 300)):
+            if kw is None:      # the sphere whose reduction moves its outline, so the re-fit runs (intake_refit_through_take_in)
+                spec = _fx_spec(_fx_sphere_glb(case), size=(1.0, 1.0, 1.0), yaw=0.0, budget=budget)
+            else:
+                spec = _fx_spec(_fx_glb(case, **kw), budget=budget)
             root, _ = took(spec)
             with open(export.glb_textured(root, os.path.join(INTAKE_OUT, "%s_here.glb" % case)), "rb") as f:
                 here[case] = f.read()
@@ -1112,7 +1154,8 @@ def intake_selftest():
 
     cases = [("intake_clean", clean), ("intake_too_narrow", too_narrow), ("intake_too_deep", too_deep),
              ("intake_side_on", side_on), ("intake_side_on_turned", side_on_turned), ("intake_stretched", stretched),
-             ("intake_reduced", reduced), ("intake_reduce_shrunk", reduce_shrunk), ("intake_image_shrunk", image_shrunk),
+             ("intake_reduced", reduced), ("intake_reduce_shrunk", reduce_shrunk),
+             ("intake_refit_through_take_in", refit_through_take_in), ("intake_image_shrunk", image_shrunk),
              ("intake_jpeg_out", jpeg_out), ("intake_unreadable", unreadable), ("intake_meshopt", meshopt),
              ("intake_joined", joined), ("intake_two_images", two_images), ("intake_no_image", no_image),
              ("intake_no_uv", no_uv), ("intake_no_mesh", no_mesh), ("intake_pbr_dropped", pbr_dropped),
