@@ -36,6 +36,7 @@ namespace Shipfaced.EditorTools
             AssignPipeline(TunePipeline(CreatePipeline()));
             CreateMaterials();
             CreatePalette();
+            ConfigureCrewTextures();
             CreateBootScene();
             AssetDatabase.SaveAssets();
             Debug.Log("SHIPFACED_SETUP_DONE");
@@ -224,6 +225,31 @@ namespace Shipfaced.EditorTools
             var unlit = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/PaletteUnlit.mat");
             unlit.SetTexture("_BaseMap", texture);
             EditorUtility.SetDirty(unlit);
+        }
+
+        // A painted model's image in the eight crew colours, written by tools/art.ps1 intake beside its GLB
+        // (<name>_crew_<n>.jpg, tools/blender/intake/README.md "Crew colours"). Read as painted pictures on a model:
+        // sRGB, mipmapped, smoothed, at most the 1024 px the intake writes, compressed at high quality.
+        static void ConfigureCrewTextures()
+        {
+            const string dir = Root + "/Resources/Models";
+            foreach (string file in Directory.GetFiles(dir, "*_crew_*.jpg"))
+            {
+                string path = file.Replace('\\', '/');
+                AssetDatabase.ImportAsset(path);
+                var importer = AssetImporter.GetAtPath(path) as TextureImporter
+                    ?? throw new Exception(path + " did not import as a texture");
+                importer.textureType = TextureImporterType.Default;
+                importer.sRGBTexture = true;
+                importer.mipmapEnabled = true;
+                importer.wrapMode = TextureWrapMode.Repeat;
+                importer.filterMode = FilterMode.Bilinear;
+                importer.maxTextureSize = 1024;
+                importer.textureCompression = TextureImporterCompression.CompressedHQ;
+                importer.isReadable = false;
+                importer.SaveAndReimport();
+                Debug.Log("SHIPFACED_CREW_TEXTURE " + path);
+            }
         }
 
         // A material that is exactly its shader's defaults. The art shaders hold their own colours and sizes, so tuning

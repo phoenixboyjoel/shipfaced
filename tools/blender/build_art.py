@@ -29,7 +29,7 @@ import bmesh  # noqa: E402
 import bpy  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
 
-from sf_kit import export, intake, palette, parts, render, shapes, textures, timber, validate  # noqa: E402
+from sf_kit import crew_tint, export, intake, palette, parts, render, shapes, textures, timber, validate  # noqa: E402
 from assets import hats, props, sailor, scuttler, sky, tavern  # noqa: E402
 
 # name -> (builder, spec, exported to the game, folder under Q:\PFS-Media\source that holds its .blend and sidecar)
@@ -159,6 +159,8 @@ def intake_spec_problems(name, spec, library):
     for key in ("folder", "made_with"):
         if not spec.get(key):
             problems.append("the spec has no %r" % key)
+    if "crew" in spec:
+        problems += crew_tint.check_spec(spec["crew"])
     return problems
 
 
@@ -213,6 +215,14 @@ def intake_one(name, path, opts):
     glb = export.glb_textured(root, os.path.join(opts["glb"], name + ".glb"))
     with open(glb, "rb") as f:
         print("SF_ART_INTAKE %s glb=%s sha256=%s" % (name, glb, hashlib.sha256(f.read()).hexdigest()))
+    crew = None
+    if "crew" in spec:
+        try:
+            crew = crew_textures(root, spec, name, opts["glb"])
+        except intake.IntakeError as e:
+            print("SF_ART %s refused problems=1" % name)
+            print("SF_ART_PROBLEM %s: %s" % (name, e))
+            return False
     built = facts(name, root, spec["folder"])
     built["origin"] = "external"
     built["source"] = spec["source"].replace("\\", "/")
@@ -225,7 +235,78 @@ def intake_one(name, path, opts):
         with parts.swung(root, spec):
             tiles = render.stills(root, opts["review"], name + "_moved", views=render.INTAKE_VIEWS)
         render.sheet(tiles, os.path.join(opts["review"], name + "_moved.png"), cols=len(tiles))
+    if crew:
+        crew_sheets(root, name, crew, opts["review"])
     return True
+
+
+def _image_node(root):
+    """The image node of the taken-in model's one material."""
+    for ob in shapes.meshes(root):
+        for mat in ob.data.materials:
+            if mat is not None and mat.node_tree is not None:
+                for node in mat.node_tree.nodes:
+                    if node.type == "TEX_IMAGE" and node.image is not None:
+                        return node
+    raise intake.IntakeError("%s: its material has no image" % root.name)
+
+
+def _eye_texels(root, spec):
+    """{"white": uv, "pupil": uv}: the one UV EyeL and PupilL are painted with (parts.cut puts every corner on it)."""
+    if not spec.get("parts", {}).get("eyes"):
+        return {}
+    return {label: tuple(_named(root, part).data.uv_layers[0].data[0].uv)
+            for label, part in (("white", "EyeL"), ("pupil", "PupilL"))}
+
+
+def crew_textures(root, spec, name, out_dir):
+    """A spec with "crew": the model's image in the eight crew colours (crew_tint.write_all) into out_dir, one
+    SF_ART_CREW line with its hash each; then the eye white and pupil texels read from each one, refused if either
+    moved (crew_tint.kept), one "kept" line each. The GLB is not touched. Returns the eight paths."""
+    image = _image_node(root).image
+    paths = crew_tint.write_all(image, spec["crew"], out_dir, name)
+    for n, path in enumerate(paths):
+        with open(path, "rb") as f:
+            print("SF_ART_CREW %s %d sha256=%s" % (name, n, hashlib.sha256(f.read()).hexdigest()))
+    texels = _eye_texels(root, spec)
+    if texels:
+        for n, got in enumerate(crew_tint.kept(name, crew_tint.pixels(image), paths, texels)):
+            print("SF_ART_CREW %s %d kept %s" % (name, n, " ".join(
+                "%s=(%d,%d,%d)" % ((label,) + got[label]) for label in texels)))
+    return paths
+
+
+# Close views on the crew sheet: (label, centre above the model's origin, radius), front and a little above.
+CREW_CLOSE = (("head", (0.0, 0.0, 0.32), 0.48), ("belt", (0.0, 0.0, -0.5), 0.42))
+CREW_CLOSE_COLOURS = (1, 2, 6, 7)       # blue, yellow, cyan, navy: the hard ones against cream, shading and brown
+
+
+def crew_sheets(root, name, paths, review):
+    """docs/art/review/<name>_crew.png: the front view once per crew texture, in a row. <name>_crew_close.png: the
+    head and shoulders (top row) and the belt and boots (bottom row), close, for the painted image and then crews
+    1, 2, 6 and 7. The model's own image is put back afterwards."""
+    node = _image_node(root)
+    own = node.image
+    tiles, close = [], {label: [] for label, _, _ in CREW_CLOSE}
+    try:
+        for label, centre, radius in CREW_CLOSE:
+            close[label] += render.stills(root, review, "%s_crew_close_painted_%s" % (name, label),
+                                          views=(("front", 0.0, 8.0),), frame=(centre, radius))
+        for n, path in enumerate(paths):
+            img = bpy.data.images.load(path, check_existing=False)
+            node.image = img
+            tiles += render.stills(root, review, "%s_crew_%d" % (name, n), views=(("front", 0.0, 12.0),))
+            if n in CREW_CLOSE_COLOURS:
+                for label, centre, radius in CREW_CLOSE:
+                    close[label] += render.stills(root, review, "%s_crew_close_%d_%s" % (name, n, label),
+                                                  views=(("front", 0.0, 8.0),), frame=(centre, radius))
+            node.image = own
+            bpy.data.images.remove(img)
+    finally:
+        node.image = own
+    render.sheet(tiles, os.path.join(review, name + "_crew.png"), cols=len(tiles))
+    rows = [t for label, _, _ in CREW_CLOSE for t in close[label]]
+    render.sheet(rows, os.path.join(review, name + "_crew_close.png"), cols=1 + len(CREW_CLOSE_COLOURS))
 
 
 def intake_main(opts):
@@ -365,6 +446,7 @@ def selftest():
     results += textured_room_parts()
     results += intake_selftest()
     results += parts_selftest()
+    results += crew_selftest()
     results.append(prune_selftest())
     print("SF_ART_RESULT blender=%s selftest ok=%d failed=%d"
           % (bpy.app.version_string, results.count(True), results.count(False)))
@@ -1739,6 +1821,128 @@ def parts_selftest():
              ("parts_rest_straight", rest_straight), ("parts_pupil_rest", pupil_rest),
              ("parts_hat_room", hat_room), ("parts_widen", widen), ("parts_library_id", library_id),
              ("parts_repeatable", repeatable), ("measure_reports", measure_reports)]
+    results = []
+    for name, case in cases:
+        try:
+            problems = case()
+        except Exception as e:  # noqa: BLE001 - a crash in one case is that case's failure
+            problems = ["crashed: %s: %s" % (type(e).__name__, e)]
+        print("SF_ART_SELFTEST %s %s %s" % (name, "ok" if not problems else "FAIL", problems))
+        results.append(not problems)
+    return results
+
+
+# ---- crew colours on a taken-in model's image (sf_kit/crew_tint.py) ------------------------------
+
+CREW_SPEC = {"hue_deg": 0, "hue_width_deg": 18, "min_saturation": 0.5, "min_value": 0.15, "soft": 0.1}
+# The fixture's flat patches, each one 16 px cell of a 4 x 4 grid, so a JPEG macroblock (16 px, with its colour
+# halved in size) never straddles two of them; on 8 px cells a white cell beside a tinted one moved 5 of 255. Red holds
+# the other cells, so the median value of the crew pixels is the red's (as on a painted model, where most crew paint
+# is lit).
+CREW_PATCHES = (("red", (0xd7, 0x26, 0x1e)), ("dark_red", tuple(round(c * 0.55) for c in (0xd7, 0x26, 0x1e))),
+                ("cream", (0xf1, 0xea, 0xd6)), ("brown", (0x5a, 0x3a, 0x22)), ("brass", (0xc9, 0xa2, 0x4a)),
+                ("white", (255, 255, 255)), ("black", (0, 0, 0)), ("pupil", (27, 7, 6)))
+
+
+def _crew_cells():
+    """cell index (0..15 on the 4 x 4 grid of 16 px cells) -> patch name: every patch but red one cell, red the rest."""
+    cells = {(i * 5) % 16: name for i, (name, _) in enumerate(CREW_PATCHES[1:])}
+    return {c: cells.get(c, "red") for c in range(16)}
+
+
+def _fx_crew_image():
+    """64 px fixture image of flat patches (CREW_PATCHES). Returns (bpy image, {patch: uv of a cell centre})."""
+    import numpy as np
+
+    colours = dict(CREW_PATCHES)
+    px = np.ones((64, 64, 4), dtype=np.float32)
+    where = {}
+    for cell, name in _crew_cells().items():
+        row, col = divmod(cell, 4)
+        px[row * 16:row * 16 + 16, col * 16:col * 16 + 16, :3] = np.array(colours[name], dtype=np.float32) / 255.0
+        where.setdefault(name, ((col * 16 + 8) / 64.0, (row * 16 + 8) / 64.0))
+    img = bpy.data.images.new("fx_crew", 64, 64, alpha=False)
+    img.pixels.foreach_set(px.ravel())
+    img.pack()
+    return img, where
+
+
+def crew_selftest():
+    """One case per thing sf_kit/crew_tint.py must do (the README's "Crew colours"), on a fixture of flat patches."""
+    import numpy as np
+
+    shapes.reset_scene()
+    image, where = _fx_crew_image()
+    rgb = crew_tint.pixels(image)
+
+    def at(arr, patch):
+        return np.array(crew_tint.texel(arr, where[patch]), dtype=np.float32) / 255.0
+
+    def dist(a, b):
+        return float(np.linalg.norm(np.asarray(a, dtype=np.float32) - np.asarray(b, dtype=np.float32)))
+
+    outs = [crew_tint.tinted(rgb, c, CREW_SPEC) for c in crew_tint.COLOURS]
+    targets = [np.array(c, dtype=np.float32) / 255.0 for c in crew_tint.COLOURS]
+
+    def red_becomes_each():
+        return ["crew %d: red became %s, want %s (%.3f off)" % (n, at(o, "red"), t, dist(at(o, "red"), t))
+                for n, (o, t) in enumerate(zip(outs, targets)) if dist(at(o, "red"), t) > 0.08]
+
+    def keeps_others():
+        problems = []
+        for n, o in enumerate(outs):
+            for patch in ("cream", "brown", "brass", "white", "black"):
+                if np.abs(at(o, patch) - at(rgb, patch)).max() > 2.0 / 255.0:
+                    problems.append("crew %d: %s became %s, was %s" % (n, patch, at(o, patch), at(rgb, patch)))
+        return problems
+
+    def keeps_shading():
+        problems = []
+        for n, (o, t) in enumerate(zip(outs, targets)):
+            dark, red = at(o, "dark_red"), at(o, "red")
+            if dark.sum() >= red.sum():
+                problems.append("crew %d: dark red %s is not darker than red %s" % (n, dark, red))
+            if dist(dark, 0.55 * red) > 0.12:
+                problems.append("crew %d: dark red %s is %.3f from 0.55 x red %s" % (n, dark, dist(dark, 0.55 * red),
+                                                                                    0.55 * red))
+        return problems
+
+    def eight_differ():
+        reds = [at(o, "red") for o in outs]
+        return ["crews %d and %d: reds only %.3f apart" % (a, b, dist(reds[a], reds[b]))
+                for a in range(8) for b in range(a + 1, 8) if dist(reds[a], reds[b]) <= 0.15]
+
+    def repeatable():
+        hashes = []
+        for k in (0, 1):
+            paths = crew_tint.write_all(image, CREW_SPEC, os.path.join(INTAKE_OUT, "crew_%d" % k), "fx")
+            hashes.append([hashlib.sha256(open(p, "rb").read()).hexdigest() for p in paths])
+        problems = [] if len(hashes[0]) == 8 else ["write_all wrote %d files, want 8" % len(hashes[0])]
+        return problems + ["fx_crew_%d.jpg differs between two writes" % n
+                           for n, (a, b) in enumerate(zip(*hashes)) if a != b]
+
+    def keeps_eye_texels():
+        # The pupil texel is a very dark red, inside the crew hue: only min_value keeps it. The spec as given keeps
+        # both texels; a deliberately wide one (min_value 0.05) repaints the pupil and must be refused.
+        texels = {"white": where["white"], "pupil": where["pupil"]}
+        out = os.path.join(INTAKE_OUT, "crew_eyes")
+        problems = []
+        try:
+            crew_tint.kept("fx", rgb, crew_tint.write_all(image, CREW_SPEC, out, "fx"), texels)
+        except intake.IntakeError as e:
+            problems.append("the spec as given was refused: %s" % e)
+        wide = dict(CREW_SPEC, min_value=0.05)
+        try:
+            crew_tint.kept("fx", rgb, crew_tint.write_all(image, wide, out, "fx_wide"), texels)
+            problems.append("min_value 0.05 repainted nothing the check saw; want a refusal naming the pupil texel")
+        except intake.IntakeError as e:
+            if "pupil texel" not in str(e) or "fx_wide_crew_" not in str(e):
+                problems.append("refused with %r, want the texture and the pupil texel named" % str(e))
+        return problems
+
+    cases = [("crew_red_becomes_each", red_becomes_each), ("crew_keeps_others", keeps_others),
+             ("crew_keeps_shading", keeps_shading), ("crew_eight_differ", eight_differ),
+             ("crew_repeatable", repeatable), ("crew_keeps_eye_texels", keeps_eye_texels)]
     results = []
     for name, case in cases:
         try:

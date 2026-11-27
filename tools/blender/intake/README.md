@@ -15,7 +15,8 @@ For each spec the verb writes what `art.ps1 build` writes for a scripted model:
 | The `.blend` | `Q:\PFS-Media\source\<folder>\shipfaced_<name>.blend` |
 | The manifest entry, with `"origin": "external"`, the spec's `made_with` and `source` | `tools/blender/models.json` |
 
-It prints `SF_ART_INTAKE <name> glb=<path> sha256=<hash>` for each model taken in. Look at the review sheet before
+It prints `SF_ART_INTAKE <name> glb=<path> sha256=<hash>` for each model taken in (and, for a spec with `crew`,
+eight crew-colour copies of its image: "Crew colours" below). Look at the review sheet before
 anything else: a picture-to-3D service invents the back, and a plain or broken back shows only there.
 
 `intake` is the only verb for taken-in models: `art.ps1 build` and `art.ps1 validate` work from `build_art.MODELS`
@@ -154,6 +155,8 @@ Every refusal starts with the model's name. Nothing is written for a refused mod
 | verb only: `source ... is not under the media library` | The incoming file is outside `Q:\PFS-Media`. | Move it to the intake folder above. |
 | verb only: `NAME is already a scripted model's name` | See the file name row above. | Rename the spec. |
 | verb only: `the spec has no 'folder'` / `'made_with'` | Records missing. | Fill them in. |
+| verb only: `crew has no 'soft'` / `crew 'hue_deg' is 'x', not a number` | The `crew` section is incomplete. | Give all five numbers ("Crew colours"). |
+| verb only: `<name>_crew_N.jpg moved the pupil texel ...` (or `white`) | A crew texture repainted a texel the eyes are painted from. | Narrow the crew spec (usually `min_value`). |
 | verb only: `no specs (<name>.json) in DIR` / `-Only asked for 'X', but DIR has no X.json; have: ...` | Nothing to take in, or a misspelt name. | Check the folder and the names. |
 
 ## Cutting a character into parts
@@ -244,6 +247,43 @@ Each starts with the model's name. Nothing is written for a refused model.
 | `<name>: ArmL: cap_rings 0 must be a whole number, 1 or more` | `cap_rings` is not a whole number of at least 1. | Give 1 (a fan) or more. |
 | `<name>: library_id 'X' must be shipfaced followed by ...` | `library_id` has capitals, underscores or no `shipfaced.` start. | e.g. `shipfaced.creature.nibbler`. |
 | `<name>: the spec has no 'parts'`, `parts has no 'requires'`, `cut 'X' has no 'joint'`, `eyes has no 'radius'`, `the spec makes X more than once`, `marker X: 'Y' is not a part` | The spec is incomplete. | Fill it in. |
+
+### Crew colours
+
+A painted character arrives with its crew colour baked into its one image (the sailor's head, mitts and jersey
+stripes are red). The game has eight crew colours (`crew_0` to `crew_7` in `sf_kit/palette.py`, `Sim/Looks.cs`
+colour 0 to 7). A spec with a `crew` section gets eight copies of the image, each with only the crew paint moved to one
+crew colour (`sf_kit/crew_tint.py`):
+
+```json
+"crew": { "hue_deg": 2, "hue_width_deg": 9, "min_saturation": 0.5, "min_value": 0.15, "soft": 0.3 }
+```
+
+| Field | Meaning |
+|---|---|
+| `hue_deg`, `hue_width_deg` | A pixel is crew paint only if its hue (HSV, on the sRGB numbers) is within `hue_width_deg` of `hue_deg`. |
+| `min_saturation`, `soft` | ...and its saturation is at least `min_saturation`. Its weight ramps from 0 at that floor to 1 at `min_saturation + soft`, so an edge pixel that is part paint, part cream is moved part way. |
+| `min_value` | ...and its value (the largest channel) is at least `min_value`. This is what keeps a very dark red (the sailor's pupil texel, RGB about 27, 7, 6) as it is. |
+
+A crew pixel becomes the target colour times (its value / the median value of the crew pixels), clamped, so the
+painted shading stays; its weight blends that with the pixel as it was. Every other pixel is unchanged.
+
+After the GLB (whose bytes do not change), the verb writes `<name>_crew_0.jpg` to `_7.jpg` beside it (the image's size,
+JPEG quality 90) and prints `SF_ART_CREW <name> <n> sha256=<hash>` for each. With `eyes`, it then reads the texel the
+eye whites and the pupils are painted from (`white_at`, `pupil_at`) in each of the eight and refuses the model if either
+moved by more than 2 of 255 in any channel (`<name>: <name>_crew_3.jpg moved the pupil texel at uv (...) from (...) to
+(...)`); otherwise it prints `SF_ART_CREW <name> <n> kept white=(r,g,b) pupil=(r,g,b)`. It also writes two sheets:
+`docs/art/review/<name>_crew.png` (the front view once per texture, in a row) and `<name>_crew_close.png` (head and
+shoulders, then belt and boots, close: the painted image, then crews 1, 2, 6 and 7). `Editor/BuildTools.cs`
+(`ConfigureCrewTextures`) gives every `Resources/Models/*_crew_*.jpg` its import settings on `unity.ps1 setup`.
+
+Tuning, from the sailor (round 1, 2026-11-27): look at the close sheet at full size, not only the row. On the sailor
+the lit red is hue -2 to 10 and saturation 0.85 or more; the belt and boot browns are hue 10 to 22, saturation 0.5 to
+0.72 and dark (value 0.1 to 0.35); the buckle's brass is hue 16 to 28; the dark painted shadow on the red keeps
+saturation 0.85 or more at value 0.15 to 0.4. The brief's starting values (hue 0 +- 18, saturation 0.5 over 0.1) painted
+most of the browns. A saturation floor of 0.72 kept them but left a red line one texel wide at every stripe edge;
+the values above thin that line to a faint one. Lifting `min_value` to shut the browns out and widening the hue
+removes the line, but leaves the shadowed red unpainted. The five numbers cannot do better than this on the sailor.
 
 ### Before cutting: measure
 

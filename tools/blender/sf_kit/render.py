@@ -65,12 +65,16 @@ def _object(name, data):
     return ob
 
 
-def stills(root_ob, out_dir, name, size=384, views=VIEWS):
-    """Renders each view of the model under root_ob. Returns the PNG paths in the order of `views`."""
+def stills(root_ob, out_dir, name, size=384, views=VIEWS, frame=None):
+    """Renders each view of the model under root_ob. Returns the PNG paths in the order of `views`. `frame`, a
+    (centre, radius) pair in world space, frames a close view of part of the model instead of the whole of it."""
     scn = setup(size)
-    lo, hi = validate.bounds(root_ob)
-    centre = (lo + hi) * 0.5
-    radius = max(0.05, (hi - lo).length * 0.5)
+    if frame is None:
+        lo, hi = validate.bounds(root_ob)
+        centre = (lo + hi) * 0.5
+        radius = max(0.05, (hi - lo).length * 0.5)
+    else:
+        centre, radius = Vector(frame[0]), float(frame[1])
 
     cam = _object("Camera", bpy.data.cameras.new(PREFIX + "Camera"))
     cam.data.lens_unit = "FOV"
