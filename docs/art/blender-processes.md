@@ -42,11 +42,11 @@ library requires for AI-generated assets, and until then its sidecar says "revie
 | B8 | Sea-space dressing | clouds; then islands, rocks, buoys, dock and port kit, seagull | Clouds in the slice; rest M2 | Clouds done |
 | B9 | Cosmetics factory | hats, eyepatches, peg legs, hooks, beards, shoulder birds, shop icons | M3 and M5 | Six starter looks only (no hat plus five hats in `tools/blender/assets/hats.py`), awaiting approval. The factory itself is not started |
 | B14 | Tavern set | shell, counter with shelves, lantern, notice board, knife | Tavern stage 1; shell and counter rebuilt in direction B | Built (`tools/blender/assets/tavern.py`), awaiting approval. Shell and counter are textured at 14 x 10 x 3.6 m (Stage A); lantern, board and knife are still palette models. The scripted chest, table and barrel left the build in Stage B (their builders stay in the file, unused) |
-| B15 | Taken-in props | the dressed end: chest, barrels, crate, stools, table, tankards, bottles, rope | Direction B Stage B | Thirteen taken in from Tripo, all at "review"; twelve placed in the bar end (`TavernBuilder.Dressing`), barrel B not placed (mirrored tap). Not registered: waits on Joel's licence facts |
+| B15 | Taken-in props | the dressed end: chest, barrels, crate, stools, table, tankards, bottles, rope | Direction B Stage B | Thirteen taken in from Tripo, all at "review"; twelve placed in the bar end (`TavernBuilder.Dressing`), barrel B not placed (mirrored tap; two barrel A's stand in the corner instead). Not registered: waits on Joel's licence facts |
 | B10 | Threat creatures | shark, kraken tentacle, pirate boat and crew | M3 | Not started |
 | B11 | Loot, cargo, shop goods | prop variants | M2 | Not started |
 | B12 | Marketing renders | Steam capsule and key art from the same models | M4 | Not started |
-| B13 | Registration | sidecars and the media index | Every process | Working: `pwsh tools/art.ps1 register`, then `pfs asset index` |
+| B13 | Registration | sidecars and the media index | Every process | Working: `python tools/blender/register_art.py --repo C:/PFS/projects/shipfaced --media Q:/PFS-Media` from Git Bash, then `pfs asset index`. `pwsh tools/art.ps1 register` fails on this PC (module not found) |
 
 ## What each later process must respect
 
@@ -170,7 +170,10 @@ the `_intake` folder.
   no yaw rescued them. The pictures were what Joel approved, so the sizes changed to match them; after that all three
   went through with no stretch above 1.5 percent. Set a prop's size from its approved picture, not before it.
 - **The stretch and shrink limits in practice.** Of the ten that went through first time, the largest stretch was
-  13.9 percent (bottle C, to put its label in front), just inside the 15 percent rule; the next was barrel A at 11.2 percent, and the rest were within 9 percent.
+  bottle C's, to put its label in front: 12.2 percent by the rule's own measure (|measured - spec| / spec, in
+  `sf_kit/intake.py`), inside the 15 percent rule. (Earlier notes said 13.9 percent: that is spec divided by
+  measured, the factor it was stretched by.) The next was barrel A at 11.2 percent by the rule's measure, and the
+  rest were within 9 percent.
   The 2 percent shrink limit bit once: the rope at 1,500, 2,000 and 2,500 triangles, because the reduction collapsed
   its frayed tip, which sets its bounding box. It went in unreduced at 3,000.
 - **Which budgets held.** Every Tripo model arrived at 2,652 to 2,982 triangles (face limit 3,000). The chest, barrels,
@@ -184,8 +187,8 @@ the `_intake` folder.
   best fit from a sweep in 5-degree steps.
 - **A taken-in model's handle or label sits where the size puts it.** Both tankards are deeper than wide, so their
   handles point front to back in the model; where the handle faces in the room is set by each row's yaw.
-- **Re-intake is byte-identical.** Every intake run of the thirteen gave the same hashes, run after run and from a
-  trial folder to the repo. Shown on this PC with Blender 5.2.0 only.
+- **Re-intake is byte-identical.** Every intake run of the thirteen gave the same hashes run after run. The same
+  hashes from a trial folder and from the repo were shown for the crate only. Shown on this PC with Blender 5.2.0 only.
 
 `register` carries on past a model whose `.glb` or `.blend` is missing (it names the command that makes it: `build`
 or `intake`) and fails at the end. It refuses a model whose library id already has a sidecar in another folder of

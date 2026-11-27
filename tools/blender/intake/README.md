@@ -34,12 +34,12 @@ For a trial, `-Specs <dir> -OutDir <dir>` reads specs from one folder and writes
   bottle B 0.135 x 0.135 x 0.24, rope 0.5 x 0.5 x 0.18 (Blender axes:
   width, depth, height). The model hangs under a code-built body in `game/Assets/Shipfaced/Game/TavernBuilder.cs`
   that keeps the collider (`Body(...)`, e.g. `ChestSize`); that body is in Unity axes (x, **y up**, z), so a spec's
-  `[x, y, z]` is the body's `(x, z, y)`. Spec and body must agree; today's `ChestSize` is still the old
-  0.9 x 0.6 x 0.6 until Task 8 changes it.
+  `[x, y, z]` is the body's `(x, z, y)`. Spec and body must agree; `ChestSize` is 0.9 x 0.7 x 0.65 in Unity
+  axes, which is the chest spec's 0.9 x 0.65 x 0.7.
 - **Its concept picture.** It belongs beside the subject it describes, as the library's `source\README.md` says
   ("`ref/` photo and concept reference beside the subject it belongs to"):
-  `Q:\PFS-Media\source\props\shipfaced_tavern_props\ref\<name>_concept.png` (lowercase, no spaces). The pictures
-  sit in a session scratch folder today; the controller moves them. `made_with.picture` gives that path.
+  `Q:\PFS-Media\source\props\shipfaced_tavern_props\ref\<name>_concept.png` (lowercase, no spaces). Stage B's
+  thirteen pictures are there now (listed on 2026-11-27). `made_with.picture` gives that path.
 - **Its `ABOUT` entry** in `tools/blender/register_art.py`, which registration needs (the incoming `_intake` folder
   itself needs no sidecar: nothing in `_intake` is registered). For example:
   ```python

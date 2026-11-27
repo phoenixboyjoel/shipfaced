@@ -5,8 +5,9 @@ Written by the agents that built the slice on branch `art/direction-b` (2026-11-
 `docs/superpowers/specs/2026-11-26-art-direction-b-design.md`, which you approved ("Approve, plan it"). Stage A is
 the room only: a textured kit in Blender, a 14 x 10 m timbered room and bar, the room in the game, the room at night
 under eight shadow-casting lanterns, and an intake for models made elsewhere. Stage B, which you started after seeing
-Stage A ("Yes, start props"), is the bar end of the room dressed with thirteen props made with Tripo from your
-approved concept pictures. Items 1 to 52 are Stage A's; items 53 onward are Stage B's and the handover's (under
+Stage A ("Yes, start props"), is the bar end of the room dressed with props made with Tripo from your approved
+concept pictures. Thirteen models were made; twelve are placed: the chest on the chest's own body, and eleven kinds
+in 56 dressing rows (14 with colliders, 42 without). Barrel B is not placed. Items 1 to 52 are Stage A's; items 53 onward are Stage B's and the handover's (under
 "Stage B: the props and the dressed end"). The branch is not merged and not pushed.
 
 Wherever the plan was silent, wrong, or could not be followed to the letter, the call was made on the spot. This is the
@@ -14,7 +15,8 @@ list, grouped by subject. Each item says what it costs if wrong and, where it is
 costs come from the agents' ledger and the task reports; where neither gave one, the item says "Cost if wrong: not
 assessed" rather than guess. The design's own calls (its section 8) are not repeated here unless building them
 changed something. Items 45 and 46 were added after the first review, and items 47 to 52 after the final review's fix
-wave; they are numbered last so that references to the other items stay right.
+wave; they are numbered last so that references to the other items stay right. Item 71 was added after the final
+review of Stage B.
 
 **No person has looked at this room in the game, and nobody has played it, empty or dressed.** Every check below is
 an automated run on this PC. The pictures for the whole slice are `docs/art/review/direction-b/slice-door.png`,
@@ -71,8 +73,9 @@ From Stage B:
 - **Barrel B is not in the room** (item 57). Its tap was mirrored onto its back, and the second tap shows from on top
   of the crate. Two barrel A's stand in its place. Making it again needs your say on the spend.
 - **The dressed end is much emptier than concept B.** No candles, rugs, hanging nets or wall dressing exist as
-  models, no candle lights were added (item 60), and the walls are bare. Only the bar half of the room is dressed;
-  the door half is as Stage A left it.
+  models, no candle lights were added (item 60), and the walls are bare. Only the bar half of the room (x below 0)
+  is dressed; the half opposite the bar (+x) is as Stage A left it. The door is in the middle of the +z wall, so it
+  sits between the two halves.
 - **Five placed props are "usable with a note"**: tankard A (its handle points front to back, so yaw sets where it
   faces), stool A (a fused sliver by one leg, a dished seat), bottle B (duller and
   darker than its picture), bottle C (a mirrored label with small fins) and the rope (a blob for a frayed end, turned
@@ -417,7 +420,7 @@ barrel B and the rope):
 | tankard B | 0.165 x 0.2 x 0.16 | 784 (800) | good as is (handle front to back, as tankard A) |
 | bottle A | 0.09 x 0.09 x 0.30 | 784 (800) | good as is |
 | bottle B | 0.135 x 0.135 x 0.24 | 784 (800) | usable with a note: duller and darker than its picture |
-| bottle C | 0.09 x 0.09 x 0.30 | 784 (800) | usable with a note: the diamond label is mirrored on the back and its edges stand out as small fins; the most stretched prop (+13.9 percent wide) |
+| bottle C | 0.09 x 0.09 x 0.30 | 784 (800) | usable with a note: the diamond label is mirrored on the back and its edges stand out as small fins; the most stretched prop (stretched by a factor of 1.139 wide; 12.2 percent off the spec by the intake rule's measure) |
 | rope | 0.5 x 0.5 x 0.18 | 2,982 (3,000) | good as is to the implementer; to the reviewer the frayed end is a blob (usable with a note), so it is turned away in both placements; the coil on the barrel by the chest reads like a basket rim |
 
 Both tankards' handles point front to back in the model, so the yaw each one is placed at sets where its handle faces.
@@ -428,7 +431,10 @@ Thirteen props out: 24,042 triangles, one of each. None was graded "needs a new 
 53. **Three props follow their pictures, not the plan's first sizes.** The intake refused the round table, tankard B
     and bottle B: each was more than 15 percent off the plan's size (table +31 percent wide; tankard B +39 and +26;
     bottle B +86 and +90). The plan's sizes were the controller's numbers; the pictures are what you approved ("they
-    look good ... for now, perfect"). So the sizes changed to the pictures' proportions: table 1.3 x 1.3 x 0.75 m,
+    look good ... for now, perfect"). This set aside one of the design's own calls, its call 4: "A generated prop
+    within 15 percent of its game size is stretched to fit; outside that it is redone." Redoing would have meant new
+    pictures at the plan's sizes and new generations, against pictures you had approved; changing three numbers cost
+    nothing. So the sizes changed to the pictures' proportions: table 1.3 x 1.3 x 0.75 m,
     tankard B 0.165 x 0.2 x 0.16 m, bottle B 0.135 x 0.135 x 0.24 m. All three still fit where they go (the shelves
     are 0.24 m deep with 0.365 m clear). The table reads large to the implementer, beside 0.48 m stools, and normal to
     the reviewer (a 0.48 m seat to a 0.75 m top is a normal ratio). A smaller table means a new generation. Cost if
@@ -458,10 +464,11 @@ Thirteen props out: 24,042 triangles, one of each. None was graded "needs a new 
 
 ### Decisions on the dressed end
 
-59. **The layout.** 54 rows in `TavernBuilder.Dressing`, all in the bar half of the room:
-    - 12 with colliders, which players bump into: three barrels and a crate (two barrels and the crate in the corner
-      past the counter's far end, one barrel by the chest), the round table under the window on that side with four
-      stools round it, and three stools at the counter front.
+59. **The layout.** 56 rows in `TavernBuilder.Dressing`, all in the bar half of the room (54 as first handed over;
+    the final fix wave added two crates, item 71):
+    - 14 with colliders, which players bump into: three barrels and three crates (two barrels and a crate in the
+      corner past the counter's far end, one barrel by the chest, a crate behind each end of the counter), the round
+      table under the window on that side with four stools round it, and three stools at the counter front.
     - 42 without colliders: 30 bottles and tankards on the three shelves, 6 on the counter top, 3 on the table, a
       bottle on the crate, and two ropes (one on the floor in the corner, one on the barrel by the chest).
     - The middle of the room and the chest's corner are left open, so the chest's camera keeps its room. A counter
@@ -508,42 +515,73 @@ Thirteen props out: 24,042 triangles, one of each. None was graded "needs a new 
     door. The old bar picture was not used for the bar end, because it is a different view. "Stage A" is the empty
     room as built at the end of Stage A's final fix wave (a `tavern-room` run on that build, the same room and light
     as the `stage-a-*.png` pictures), taken at full size rather than cropped from those sheets; for the bar end it
-    is Stage A's bar view, the nearest pose. "Now" is a `tavern-room` run with art on the same build, straight after the full run (the full run clears each scenario's
-    pictures when the next one starts). The HUD's network address is covered with a flat patch in every game panel,
+    is Stage A's bar view, the nearest pose. "Now" comes from a `tavern-room` run with art, on the build the final
+    run used. It was run on its own straight after the full run, because the full run clears each scenario's
+    pictures when the next one starts. Since the final fix wave, "now" shows the room with the fix wave's layout
+    (item 71). The HUD's network address is covered with a flat patch in every game panel,
     as in Stage A. Cost if wrong: four pictures recomposed.
 70. **The small clean-up from Task 7's review** (two dead register entries for the old scripted table and barrel, which
     left two entries both named "Round Table"; the spec table now names `made_with.settings`) was its own commit,
     af200ea. Cost if wrong: one small commit.
 
+### The final fix wave: walled-in floor
+
+71. **The dressed room as first handed over had two pits, and a walled-in patch of floor.** They were found by the
+    final review, by arithmetic on the colliders, not by any check. Behind each end of the counter, past the shelf's
+    end, was a 0.9 m wide pocket of floor between the wall and the counter's back. The end barrels closed each one, so
+    a player who stepped off the back of the counter there (from a stool to the counter, then off) dropped into a
+    0.9 x 0.63 m pit. The counter (1.1 m) is above the 0.97 m jump, so the only way out was onto the 0.9 m barrel top.
+    A new key, `noFloorIsWalledIn` in `tavern-room`, looks for this: points 0.1 m apart over the floor; a point is
+    standable when a capsule the player's size, read from its own collider, fits there; every standable point must
+    be reachable from spot 0. On the layout as handed over it failed in both looks and found three regions: the two
+    pits (2 points each, about (-6.55, 0, -2.0) and (-6.55, 0, 2.0)) and one the review had not named, 222 points
+    about (-5.50, 0, 3.79). That third one is the floor between the corner barrels and the round table. The counter
+    stool at z 1.95 stood 0.58 m (corner to corner) from the table's collider, so the only walking way in or out was
+    the 0.63 m gap between the table's north stool and the door wall. (The stools are 0.48 m, so a player could also
+    hop over.) The fix is rows only:
+    - a crate behind each end of the counter, at (-6.55, 0, +-2.0), filling the pocket. The floor left round it is
+      0.15 m wide or less, so nobody can stand there. From its lid (0.6 m) the counter is a 0.5 m hop up and the
+      barrel a 0.3 m hop. The shelf starts 0.9 m up, above the crate. The end barrels did not move.
+    - the round table, its four stools and the three things on it moved 0.4 m toward the room's middle (table at
+      x -3.6, under the window). The gap from the counter stool to the table is now 0.85 m.
+    After the change the key finds every standable point reachable in both looks (10,803 of 10,803).
+    Cost if wrong: two crates and a table 0.4 m further out are a look you may not want; any other layout must keep
+    the key true. The key samples every 0.1 m, so it cannot see a slot narrower than that: the two pits were found
+    only because each had a 3 cm strip a capsule fits on, and the grid's points at z +-2.0 sat exactly on its edge. A pit a little narrower
+    could be missed.
+
 ### The dressed end, in numbers
 
-- **54 rows**, 12 with colliders (3 barrels, 1 crate, 1 table, 7 stools) and 42 without (30 on the shelves, 6 on the
-  counter, 3 on the table, 1 on the crate, 2 ropes). Every taken-in model is used except barrel B; the chest is not a
-  row, it hangs on the chest's own body.
-- **Triangles as placed:** 80,544 drawn under the room in the art look, of them the dressing 62,040 (the log line of
-  `tavern-room` in this task's final run; the same as Task 8's fix round). The style sheet's aim is under 150,000. The
-  count is every mesh under the tavern's root; sailors, the HUD and knives in the board are not in it.
+- **56 rows**, 14 with colliders (3 barrels, 3 crates, 1 table, 7 stools) and 42 without (30 on the shelves, 6 on
+  the counter, 3 on the table, 1 on the crate, 2 ropes). Twelve models are placed: eleven kinds in the rows, and the
+  chest, which is not a row but hangs on the chest's own body. Barrel B is the one taken-in model not used.
+- **Triangles as placed:** 86,040 drawn under the room in the art look, of them the dressing 67,536 (the log line of
+  `tavern-room` in the final fix wave's run). Before that wave's two crates it was 80,544 and 62,040. The style
+  sheet's aim is under 150,000. The count is every mesh under the tavern's root; sailors, the HUD and knives in the
+  board are not in it.
 - **Frame time in the tavern** (`tavernFrameMs`, median of 240 frames from the door, 1600 x 900 windowed, one player,
   this PC only):
 
-| | Before dressing (Task 8, three runs on 3e26483) | After dressing (Task 8, three runs on 794dc4c) | Task 8's fix round, one run (88f8f65) | This task's final run, single readings (af200ea) |
-|---|---|---|---|---|
-| Art look | median 2.61 (2.58, 2.61, 2.85) | median 2.92 (2.92, 2.98, 2.63) | 2.75 | 3.03 in `all`; 2.84 in the picture run |
-| Grey box | median 1.55 (1.80, 1.55, 1.47) | median 1.83 (1.99, 1.77, 1.83) | 1.35 | 1.61 in `all -Greybox` |
+| | Before dressing (Task 8, three runs on 3e26483) | After dressing (Task 8, three runs on 794dc4c) | Task 8's fix round, one run (88f8f65) | Task 9's final run (af200ea), one run each | Final fix wave's run (3035e1d), one run each |
+|---|---|---|---|---|---|
+| Art look | median 2.61 (2.58, 2.61, 2.85) | median 2.92 (2.92, 2.98, 2.63) | 2.75 | 3.03 in `all`; 2.84 in the picture run | 2.35 in `all`; 2.29 in the picture run |
+| Grey box | median 1.55 (1.80, 1.55, 1.47) | median 1.83 (1.99, 1.77, 1.83) | 1.35 | 1.61 in `all -Greybox` | 1.23 in `all -Greybox` |
 
-  The dressing costs about 0.3 ms a frame in both looks by Task 8's medians. The single readings are single runs,
-  not medians, and run-to-run spread on this PC is up to about 0.9 ms. All are far inside the 16.6 ms of 60 frames a
-  second.
-- **Frame time at sea** (`seaFrameMs` in `dinghy-look`, single readings): art 1.20, grey box 0.71 in this
-  task's full runs (Task 8's full runs read 1.76 and 0.69). The tavern is off at sea.
+  By Task 8's retaken medians the dressing costs about 0.3 ms a frame in both looks. Task 8's first after-dressing
+  art set (2.57, 2.57, 3.44) was thrown out for its spread; it showed almost no cost. So the cost is about 0.3 ms or
+  less, and not well measured. Each reading is the median of 240 frames; the columns marked "one run each" are one
+  run, not a median of three runs. Run-to-run spread on this PC is up to about 0.9 ms. All are far inside the
+  16.6 ms of 60 frames a second.
+- **Frame time at sea** (`seaFrameMs` in `dinghy-look`, one run each): art 1.16, grey box 0.94 in the final fix
+  wave's full runs (Task 9's read 1.20 and 0.71; Task 8's 1.76 and 0.69). The tavern is off at sea.
 
 ### Fullness against concept B
 
 Concept B is full of things the slice does not have. No candles, rugs, hanging nets or wall dressing (maps, the
 ship's wheel, flags) exist as models, no candle lights were added (item 60), and the walls are bare plaster. The
 concept also packs props tighter and higher: barrels stacked against the bar, a barrel on the counter's end, crates
-in the foreground. Only the bar half of the room is dressed; the middle and the door half are open floor, as Stage A
-left them. The concept's camera is lower and closer than any of the game's pictures.
+in the foreground. Only the bar half of the room is dressed; the middle and the half opposite the bar (+x) are open
+floor, as Stage A left them. The concept's camera is lower and closer than any of the game's pictures.
 
 ### Registration: the state you inherit
 
@@ -568,13 +606,18 @@ What you must supply to unblock it is under "Things only you can decide or suppl
 
 ### The final run of the slice
 
-All on commit af200ea (the clean-up commit; `setup` then `build` on it, the nine old `.mat` files checked out
-after `setup`, `git status` clean). The commit after it changed documents and pictures only.
+All on commit 3035e1d, the final fix wave's code commit (`build` on it; no `setup`, since no model, shader or
+material changed). The commit after it changed documents and pictures only.
 - EditMode tests: **96 of 96**.
-- `all` with art: **34 of 34**.
-- `all -Greybox`: **34 of 34**.
-- Art selftest **59 of 59**; registration dry run as above.
+- `all` with art: **34 of 34**. `tavernFrameMs` 2.35, `seaFrameMs` 1.16.
+- `tavern-room` with art on its own, for the pictures: passed. `tavernFrameMs` 2.29. Triangles 86,040, of them the
+  dressing 67,536. `noFloorIsWalledIn`: 13,761 floor points tried, 10,803 standable, 10,803 reached from spot 0.
+- `all -Greybox`: **34 of 34**. `tavernFrameMs` 1.23, `seaFrameMs` 0.94.
 - `carry-fling`, which failed once in Stage A, passed in both full runs, so it was not re-run.
+- Not run again in the fix wave: the art selftest and the registration dry run (no art tool or model changed). Their
+  last results are 59 of 59, and the dry run as above.
+
+Earlier: Task 9's final run, on af200ea: tests 96 of 96, `all` 34 of 34 both ways, art selftest 59 of 59.
 
 ## Things only you can decide or supply
 
@@ -622,8 +665,9 @@ after `setup`, `git status` clean). The commit after it changed documents and pi
 - `TODO(joel):` the lantern glass: keep the glowing flat yellow, or remake the lantern so it reads as glass. (Item 4.)
 - `TODO(joel):` the plaster and bar-front colour, from the pictures. (Item 3 and "The colour pass, measured".)
 - `TODO(joel):` yes, no, or what to change, on the slice as a whole: the room and the dressed bar end, from the
-  `slice-*.png` pictures and the build. You said yes to the room in Stage A ("Yes, start props"); the dressed end has
-  not been judged.
+  `slice-*.png` pictures and the build. On the Stage A pictures your words were "Yes, start props". The room's look
+  questions (how dark, how many lanterns cast shadows, the lantern glass, the plaster colour) are still open, and the
+  dressed end has not been judged.
 
 ## What no check covers
 
@@ -639,8 +683,9 @@ entry says what.
   before Forward+ at five points (item 22), and the sea frame time before and after (the frame-time table).
 - **glTFast's own shaders under Forward+.** Nobody read their source: reads under `game/Library` were refused to the
   implementer and to the reviewer. The only evidence is that every lantern measurably lights the floor and the wall.
-- **Gaps in the room from camera spots other than the six the check uses**, and from behind the bar (a player cannot
-  fit there: 0.54 m between counter and shelves).
+- **Gaps in the room from camera spots other than the six the check uses**, and from behind the bar. A player cannot
+  stand between the counter's back and the shelves (0.56 m, less than the player's 0.6 m). Behind each end of the
+  counter, past the shelf's end, there was room to stand until the final fix wave; a crate now fills it (item 71).
 - **A picture of a sailor lit and shadowed by the lanterns.** The five room pictures have no sailor in them.
 - **The host leaving a session from ashore** is checked for the ambient light only, not reflections.
 - **A real Tripo model in the game, seen by a person.** Partly checked: since Stage B, twelve stand in the room and
@@ -655,7 +700,9 @@ entry says what.
 Added in Stage B:
 - **A person walking the dressed room**: snagging on the stools and the table, and whether the gap between the corner
   barrels and the table is comfortable to walk through.
-- **Whether a 0.9 m barrel top can be reached** with the 0.97 m jump, and what a player sees standing on it.
+- **Whether a 0.9 m barrel top can be reached** with the 0.97 m jump from the floor, and what a player sees standing
+  on it. Since the final fix wave nothing depends on it: no floor is walled in, and the crates behind the counter's
+  ends are a 0.3 m hop below the barrels.
 - **Props seen from on top of furniture, in general.** Only barrel B's corner was looked at from above (that is how
   its mirrored tap was found).
 - **More than two players in the bigger room**: every scenario has one or two.
@@ -666,9 +713,9 @@ Added in Stage B:
 - **The weak half of `dressingDrawsItsTexture`**: its pixel half has never been shown catching magenta, reads prop
   middles that may be hidden behind something else, and depends on the bar-end picture's pose. The material half is
   the real guard.
-- **The weak half of `smallPropsRestOnSomething`**: its shelf branch was never broken, and accepts any of the three
-  shelf heights anywhere in the shelf's footprint (the wrong shelf, or inside an upright, would pass); its ray tests
-  only under the middle of a prop's base.
+- **The weak half of `smallPropsRestOnSomething`**: its shelf branch accepts any of the three shelf heights anywhere
+  in the shelf's footprint (the wrong shelf, or inside an upright, would pass); its ray tests only under the middle
+  of a prop's base. The shelf branch was shown failing once, in the final fix wave: a shelf bottle lifted 0.1 m.
 - **A prop hanging over a table's edge** passes, as long as the middle of its base is over the table.
 - **Tankard handles "side-on to the room"** is by yaw arithmetic; in the pictures the handles are too small to judge.
 - **Whether the two barrel A's side by side read as clones** to a person walking past. Judged from one picture.
@@ -706,8 +753,8 @@ The room model:
 The game:
 - `shellShowsNoBackground` puts the sky back outside a try/finally, so a cut-off run would leave it hidden for later
   pictures.
-- The chest camera's sight check sweeps only 0.85 to 1.35 m high and the key casts one ray to the sailor's middle, so
-  a low body could hide the legs unnoticed; the fallback facing ignores sight.
+- The chest camera's fallback facing, used when no facing has a clear sight of the sailor, ignores sight. (Since
+  Stage B the sight check runs from knee to head, 0.2 to 2.0 m, and the key casts three rays: item 62.)
 - Commit `e9c6b34` was never compiled on its own.
 - No key guards the sun blockers' 0.25 m offset; art casters keep shadow casting on with the renderer off.
 - The glass swatch index 15 is copied from the palette (append-only, so it holds); the glass-mesh cache is never
@@ -735,18 +782,39 @@ Stage B (found in review and not fixed):
 - The rope's frayed end became a blob (turned away from view in both placements); stool A's seat planks smoothed into
   a dish.
 - The rope coil on the barrel by the chest reads like a basket rim (cosmetic).
-- `art.ps1 validate` reports ok=19 against 17 scripted entries in the manifest; the difference was not explained.
+- `art.ps1 validate` reports ok=19 against 17 scripted entries in the manifest. Explained in the final fix wave by
+  reading `tools/blender/build_art.py`: it counts the 17 scripted models plus the two variant sheets
+  (`scuttler_variants`, `sailor_variants`), which count as passed when nothing is written. Not a fault.
 - `ChestLidTop = 0.65f` in `TavernScenarios.cs` is a second copy of the chest's height, and its comment still says
   the stand points follow the chest. It should be derived from `ChestCentre`.
 - The magenta half of `dressingDrawsItsTexture` has never been shown catching magenta and reads hidden middles; the
   material half is the real guard. Its dependence on the picture pose is noted where it is called, not at `BarEndAt`.
-- The shelf branch of `smallPropsRestOnSomething` was never broken and accepts any shelf height anywhere in the
-  shelf's footprint; its ray branch tests only under the middle of the base.
+- The shelf branch of `smallPropsRestOnSomething` accepts any shelf height anywhere in the shelf's footprint (a
+  bottle lifted 0.1 m fails it, as the final fix wave showed; one lifted 0.4 m, onto the next board's height, would
+  pass); its ray branch tests only under the middle of the base.
 - The 0.6 m clearances from Stage A's read points are by hand; stools 8 and 9 overlap the table's collider by 0.015 to
   0.02 m at their corners (static bodies, harmless).
 - The lantern panes draw as flat saturated yellow (item 4; a reviewer noticed it again in Stage B).
 - The main body of the Task 8 report still describes barrel B as placed; its fix-round section supersedes it.
 - Three grey-box pictures retaken in Task 8's fix round were not opened by anyone.
+
+Found in the final review of Stage B and not fixed:
+- The round table's box collider overhangs its round top by 0.27 m at each corner (barrels 0.13 m, stools 0.08 m).
+  A player bumps air on the diagonals and can stand on air at the table's corners. It matters more once things are
+  thrown.
+- Gaps in the keys: no key checks a collider row's base height (a floating barrel passes every key); a small prop
+  over a round body's box corner passes while drawn in mid-air; the ways are straight lines; no key keeps a row
+  inside the room; the grey-box branch of `dressingLoadedUnlessGreybox` was never broken.
+- `ShelfX` in `TavernBuilder.cs` retypes two numbers that exist as `ShelfOffWall` and `ShelfD`.
+- `register_art.py --approve` refuses a textured scripted model without licence facts, but would record an approval
+  for a taken-in one. Nothing is filed, so "released" stays out of reach either way.
+- `docs/art/review/tavern_table.png` and `tavern_barrel.png` are sheets for models no longer built.
+- `tavern_barrel_b.glb` is under `Resources/`, so it ships in every player build unused (314 KB as a file; its size
+  once imported was not measured).
+- The gap between the table's north stool and the door wall is about 0.63 m. It looks passable and is at the
+  player's width.
+- The floor rope, the bottle on the crate and the rope on the barrel have no collider, in places a player can stand.
+- `tools/package-playtest.ps1` has no gate against packaging models that are still at "review".
 
 Mistakes in the agents' own reports, not in the game or tools (kept so the record is complete):
 - Task 2's second fix report says turning culling off "added almost nothing", but hidden triangles came back (one

@@ -18,10 +18,12 @@ section 3.
 - The thirteen prop concept pictures for Stage B (twelve as drawn, the chest as option B, "taller trunk").
 
 **Everything else below is an agent's call awaiting his look.** He approved the design that proposed most of them
-("Approve, plan it"), but has not seen them built. That includes the one-line look as worded, the
-budgets, the texture size, the 15 percent stretch rule, the room's 14 x 10 x 3.6 m size, every light number, the
-two toned textures and the bar-front and plaster tints. He has not yet seen the room in the game: the Stage A
-pictures are `docs/art/review/direction-b/stage-a-*.png`, and the calls are listed with their costs in
+("Approve, plan it"). That includes the one-line look as worded, the budgets, the texture size, the 15 percent
+stretch rule, the room's 14 x 10 x 3.6 m size, every light number, the two toned textures and the bar-front and
+plaster tints. He was shown the Stage A pictures (`docs/art/review/direction-b/stage-a-*.png`) and said "Yes, start
+props"; the room's look questions (how dark, how many lanterns cast shadows, the lantern glass, the plaster colour)
+are still open. He has not seen the dressed room: its pictures are `docs/art/review/direction-b/slice-*.png`. He has
+not played either. The calls are listed with their costs in
 `docs/superpowers/plans/2026-11-26-art-direction-b-rulings.md`.
 
 ## The look in one line
@@ -56,15 +58,16 @@ New budgets (agents' calls, design section 3) with what is built. Counts are fro
 | Bar counter and shelves (`tavern_counter`, textured) | 3,000 (prop) | 2,957 (43 to spare) |
 | Prop, scripted or taken in | 3,000 | Stage B's thirteen, taken in from Tripo (below) |
 | Centrepiece | 4,000 | none yet |
-| The tavern as placed | aim under 150,000 | 80,544 drawn under the room in the art look, of them the dressing 62,040 (`tavern-room`'s log line, Task 9's final run). Sailors, the HUD and knives in the board are not counted |
+| The tavern as placed | aim under 150,000 | 86,040 drawn under the room in the art look, of them the dressing 67,536 (`tavern-room`'s log line, the final fix wave's run). Sailors, the HUD and knives in the board are not counted |
 
-Taken-in props as built (Stage B). Each arrived from Tripo at 2,652 to 2,982 triangles (face limit 3,000) and was
-reduced to its budget by the intake. Budgets for the smaller props are agents' calls, lower than the prop ceiling.
+Taken-in props as built (Stage B). Each arrived from Tripo at 2,652 to 2,982 triangles (face limit 3,000). Six
+(the chest, both barrels, the crate, the table and the rope) arrived under their 3,000 budget and were not reduced;
+the intake reduced the stools, tankards and bottles to their budgets. Budgets for the smaller props are agents' calls, lower than the prop ceiling.
 
 | Prop | Budget | Built |
 |---|---|---|
 | chest (0.9 x 0.65 x 0.7 m) | 3,000 | 2,752 |
-| barrel A, barrel B (0.62 x 0.62 x 0.9 m) | 3,000 | 2,918; 2,858 (barrel B not placed) |
+| barrel A, barrel B (0.62 x 0.62 x 0.9 m) | 3,000 | 2,918; 2,858 (barrel B not placed: two barrel A's stand in the corner past the counter's end) |
 | crate (0.6 m) | 3,000 | 2,748 |
 | round table (1.3 x 1.3 x 0.75 m) | 3,000 | 2,924 |
 | rope coil (0.5 x 0.5 x 0.18 m) | 3,000 (lower budgets shrank it past the 2 percent limit) | 2,982 |
@@ -133,7 +136,9 @@ took in thirteen props this way, all at "review" and none registered; what the f
 ## Open choices for Joel
 
 1. **Is this the slice.** Judge `docs/art/review/direction-b/slice-*.png` (before, stage A, now, concept B) and the
-   build. The room was approved to go on to props ("Yes, start props"); the dressed bar end has not been judged.
+   build. On the Stage A pictures Joel said "Yes, start props"; the room's look questions (how dark, how many
+   lanterns cast shadows, the lantern glass, the plaster colour) are still open, and the dressed bar end has not been
+   judged.
 2. **Darker or not, and how many lanterns cast shadows.** See the rulings document.
 3. **Licences**: the Higgsfield terms (they cover the six shared textures) and the Tripo terms. `TODO(joel):`
 4. **Which sailor**, and approval of every model at "review" (unchanged from v0; none of the tavern's new models is

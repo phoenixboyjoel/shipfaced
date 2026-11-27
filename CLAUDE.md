@@ -47,9 +47,10 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   not started. The sailor, hats and tavern models are at "review", not approved.
 - Art direction B, first slice: branch `art/direction-b` (cut from `feature/tavern-lobby`, not merged). Stage A (the room
   only: a textured Blender kit, a 14 x 10 x 3.6 m timbered room and bar, eight shadow-casting lanterns, an intake for models
-  made elsewhere) and Stage B (the bar end dressed with thirteen props taken in from Tripo, all at "review", none registered;
-  barrel B is in the repo but not placed, its tap mirrored) are built and await Joel's verdict on the pictures in
-  `docs/art/review/direction-b/slice-*.png` (Stage A's alone: `stage-a-*.png`). Design: `docs/superpowers/specs/2026-11-26-art-direction-b-design.md`.
+  made elsewhere) and Stage B (thirteen props taken in from Tripo, all at "review", none registered; twelve placed in the
+  bar end, the chest on its own body and eleven kinds in 56 dressing rows; barrel B is in the repo but not placed, its tap
+  mirrored, and two barrel A's stand in the corner) are built and await Joel's verdict on the pictures in
+  `docs/art/review/direction-b/slice-*.png`. Stage A's own pictures are `stage-a-*.png`. Design: `docs/superpowers/specs/2026-11-26-art-direction-b-design.md`.
   Decisions for Joel, frame times and what no check covers: `docs/superpowers/plans/2026-11-26-art-direction-b-rulings.md`.
   The renderer is URP Forward+ with lantern shadows on.
 - Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all [-Greybox]`. Every automated
