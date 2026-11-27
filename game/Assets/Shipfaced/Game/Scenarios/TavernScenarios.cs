@@ -28,7 +28,8 @@ namespace Shipfaced.Game
     // grey box. Each of the eight spots has room for a standing player (no collider but the floor in a 0.3 by 1.7 m capsule).
     // With art the shell keeps its own materials and draws its painted floor (two floor points read under one fixed light
     // differ); with -greybox nothing under the room wears a material other than the grey-box ones. Pictures tavern-back
-    // (toward the door), tavern-door, tavern-bar, tavern-board, tavern-chest. Then the looks chest (LooksChestChecks; picture
+    // (toward the door), tavern-door, tavern-bar, tavern-board, tavern-chest. Then the looks chest (LooksChestChecks, with the
+    // chest camera's sight of the sailor; picture
     // chest-open), ending with the board's go while it is open. Leaving the session puts everything back, this PC's saved
     // look included.
     //
@@ -578,6 +579,24 @@ namespace Shipfaced.Game
             return false;
         }
 
+        // With the chest open: the line from the camera's actual position to the point it orbits (the sailor's middle) hits
+        // no collider but the player's own, and the camera itself is not inside one.
+        bool CameraSeesSailor(string where)
+        {
+            var rig = player.Rig;
+            if (!rig.OrbitTarget.HasValue) return false;
+            Vector3 cam = rig.transform.position, target = rig.OrbitTarget.Value;
+            bool clear = true;
+            foreach (var hit in Physics.RaycastAll(cam, target - cam, Vector3.Distance(cam, target), ~0, QueryTriggerInteraction.Ignore))
+                if (!IsPlayer(hit.collider)) { clear = false; Debug.Log("tavern-room: chest camera " + where + ", sight line hits " + hit.collider.name); }
+            foreach (var c in Physics.OverlapSphere(cam, 0.05f, ~0, QueryTriggerInteraction.Ignore))
+                if (!IsPlayer(c)) { clear = false; Debug.Log("tavern-room: chest camera " + where + " stands inside " + c.name); }
+            Debug.Log("tavern-room: chest camera " + where + " at " + cam.ToString("F2") + ", sees the sailor " + clear);
+            return clear;
+        }
+
+        bool IsPlayer(Collider c) => c.transform == player.transform || c.transform.IsChildOf(player.transform);
+
         static void RestoreSavedLook(int colour, int hat)
         {
             GameSettings.LookColour = colour;
@@ -623,6 +642,7 @@ namespace Shipfaced.Game
             Debug.Log("tavern-room: chest open, camera " + camDist.ToString("F2", CultureInfo.InvariantCulture) + " m from the player, "
                 + camAngle.ToString("F1", CultureInfo.InvariantCulture) + " degrees off its forward, inside " + camInside);
             t.Report("cameraInFrontOfMe", chest.Open && camDist >= 1f && camDist <= 2.6f && camInside && camAngle <= 30f);
+            bool seesSailor = chest.Open && CameraSeesSailor("at the chest");
 
             // Pushing forward while it is open walks nowhere.
             Vector3 before = player.transform.position;
@@ -674,6 +694,7 @@ namespace Shipfaced.Game
                     + " m from the lid), opened " + sideOpened + ", camera " + toSailor.magnitude.ToString("F2", CultureInfo.InvariantCulture)
                     + " m from the sailor, inside " + inRoom);
                 roomy &= sideOpened && toSailor.magnitude >= LooksChest.PullBackM - 0.01f && inRoom;
+                seesSailor &= sideOpened && CameraSeesSailor("beside it " + i);
                 if (i == 0)
                 {
                     yield return new WaitForSeconds(0.3f);
@@ -683,6 +704,7 @@ namespace Shipfaced.Game
                 yield return null;
             }
             t.Report("chestCameraHasRoomFromTheSide", roomy);
+            t.Report("chestCameraSeesTheSailor", seesSailor);
 
             // The settings panel opened over the chest shuts the chest (no picker live under the settings).
             player.TeleportToDeck(AtChest);

@@ -11,7 +11,7 @@ namespace Shipfaced.Game
     //           (RunFlow.Departing, so it is shut before the fade's black), the settings panel (RunFlow.SettingsOpen) or
     //           Tavern.GoToSea close it.
     //   open    the player turns to face away from the chest, or as near that as leaves the camera its full PullBackM inside
-    //           the room (FacingWithRoom), and is frozen (PlayerController.Frozen: no walking, looking or jumping, scripted or
+    //           the room with nothing solid between it and the sailor (FacingWithRoom), and is frozen (PlayerController.Frozen: no walking, looking or jumping, scripted or
     //           not); a person playing gets the cursor free; the local sailor is shown (Sailors.ShowLocal) and the camera
     //           stands PullBackM in front of the player looking back at them (CameraRig.OrbitTarget, OrbitHeightM above the
     //           feet). 2.5 m frames the whole sailor (1.7 m, hat to about 2 m) at the narrowest field of view the settings
@@ -28,6 +28,7 @@ namespace Shipfaced.Game
     {
         public const float ReachM = 2.2f, PullBackM = 2.5f;
         const float OrbitHeightM = 1.1f;    // the point the camera looks at: the sailor's middle, so its feet and hat are in frame
+        const float SightRadiusM = 0.25f;   // SightClear: how much clear space the line from the sailor to the camera needs
         const float ConfirmSeconds = 2f;
         const int FacingStepDeg = 10;
 
@@ -152,8 +153,8 @@ namespace Shipfaced.Game
         static Vector3 OrbitPoint(PlayerController p) => p.transform.position + Vector3.up * OrbitHeightM;
 
         // The facing nearest to straight away from the chest (tried FacingStepDeg at a time, either way, round to facing the
-        // chest) that leaves the camera its full PullBackM inside the room; failing that (outside the room) the one with the
-        // most room. From anywhere inside the room the full distance exists: the far corner is at least half the shrunk
+        // chest) that leaves the camera its full PullBackM inside the room with nothing solid between it and the sailor
+        // (SightClear); failing that (outside the room) the one with the most room. From anywhere inside the room the full distance exists: the far corner is at least half the shrunk
         // room's diagonal (about 8.3 m) away, and a 10 degree step gives up at most 1.5% of a ray's length.
         static float FacingWithRoom(PlayerController p)
         {
@@ -167,11 +168,26 @@ namespace Shipfaced.Game
                 {
                     if (k == 0 && side < 0) continue;
                     float yaw = start + side * k * FacingStepDeg;
-                    float room = CameraRig.RoomAhead(eye, Quaternion.Euler(0f, yaw, 0f) * Vector3.forward);
-                    if (room >= PullBackM) return yaw;
+                    Vector3 dir = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+                    float room = CameraRig.RoomAhead(eye, dir);
+                    if (room >= PullBackM && SightClear(p, eye, dir)) return yaw;
                     if (room > bestRoom) { bestRoom = room; best = yaw; }
                 }
             return best;
+        }
+
+        // Nothing solid between the orbit point and where the camera would stand: a sphere of SightRadiusM swept from the
+        // orbit point along dir for PullBackM hits no collider but the player's own and a floor (triggers ignored). A counter
+        // or post beside the player would otherwise stand in front of the camera and hide the sailor.
+        static bool SightClear(PlayerController p, Vector3 from, Vector3 dir)
+        {
+            foreach (var hit in Physics.SphereCastAll(from, SightRadiusM, dir, PullBackM, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider.transform == p.transform || hit.collider.transform.IsChildOf(p.transform)) continue;
+                if (hit.distance > 0f && hit.normal.y > 0.9f) continue;   // a floor, met from above
+                return false;
+            }
+            return true;
         }
 
         void Update()
