@@ -188,6 +188,48 @@
     ],
     "blender": "5.2.0 LTS fbe6228777e7"
   },
+  "sailor_b": {
+    "library_id": "shipfaced.character.sailor.b",
+    "folder": "characters/shipfaced_sailor",
+    "blend": "shipfaced_sailor_b.blend",
+    "tris": 6482,
+    "verts": 3261,
+    "bounds_m": [
+      0.9454,
+      1.7,
+      0.8806
+    ],
+    "parts": [
+      "ArmL",
+      "ArmR",
+      "Body",
+      "EyeL",
+      "EyeR",
+      "FootL",
+      "FootR",
+      "ForearmL",
+      "ForearmR",
+      "HandR",
+      "HatSocket",
+      "ProbeCrew",
+      "ProbeKept",
+      "PupilL",
+      "PupilR"
+    ],
+    "blender": "5.2.0 LTS fbe6228777e7",
+    "origin": "external",
+    "source": "Q:/PFS-Media/source/_intake/shipfaced_characters/sailor.glb",
+    "made_with": {
+      "service": "tripo",
+      "account": "owner's paid Tripo account",
+      "model": "hd v3.1-20260211",
+      "job": "01a21c45-4d0f-7510-9d25-505e32ca1c9e",
+      "picture": "Q:/PFS-Media/source/characters/shipfaced_sailor/ref/sailor_b_tpose_concept.png",
+      "prompt": "",
+      "date": "2026-11-27",
+      "settings": "tripo_multiview_to_model; family hd, model_version v3.1-20260211, texture on, texture_quality standard, pbr off, face_limit 10000; front and back pictures, back Q:/PFS-Media/source/characters/shipfaced_sailor/ref/sailor_b_tpose_back_concept.png (generation-log.json); arrived as one closed piece of 9,894 triangles with one 2048x2048 JPEG base-colour image"
+    }
+  },
   "scuttler": {
     "library_id": "shipfaced.creature.scuttler",
     "folder": "creatures/shipfaced_scuttler",

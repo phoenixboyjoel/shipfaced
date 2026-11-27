@@ -1,0 +1,349 @@
+{
+  "source": "Q:/PFS-Media/source/_intake/shipfaced_characters/sailor.glb",
+  "library_id": "shipfaced.character.sailor.b",
+  "size": [
+    1.703,
+    0.857,
+    1.7
+  ],
+  "front_yaw_deg": -90,
+  "centre": "base",
+  "budget": 7000,
+  "folder": "characters/shipfaced_sailor",
+  "made_with": {
+    "service": "tripo",
+    "account": "owner's paid Tripo account",
+    "model": "hd v3.1-20260211",
+    "job": "01a21c45-4d0f-7510-9d25-505e32ca1c9e",
+    "picture": "Q:/PFS-Media/source/characters/shipfaced_sailor/ref/sailor_b_tpose_concept.png",
+    "prompt": "",
+    "date": "2026-11-27",
+    "settings": "tripo_multiview_to_model; family hd, model_version v3.1-20260211, texture on, texture_quality standard, pbr off, face_limit 10000; front and back pictures, back Q:/PFS-Media/source/characters/shipfaced_sailor/ref/sailor_b_tpose_back_concept.png (generation-log.json); arrived as one closed piece of 9,894 triangles with one 2048x2048 JPEG base-colour image"
+  },
+  "parts": {
+    "requires": [
+      "Body",
+      "HatSocket",
+      "ArmL",
+      "ArmR",
+      "ForearmL",
+      "ForearmR",
+      "HandR",
+      "FootL",
+      "FootR",
+      "EyeL",
+      "EyeR",
+      "PupilL",
+      "PupilR"
+    ],
+    "body_budget": 5100,
+    "size": [
+      0.95,
+      0.89,
+      1.7
+    ],
+    "origin": [
+      0,
+      0,
+      0.85
+    ],
+    "centre_slack": 0.06,
+    "cuts": [
+      {
+        "name": "ArmL",
+        "from": "Body",
+        "plane": {
+          "at": [
+            -0.32,
+            0,
+            0
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ]
+        },
+        "within": {
+          "min": [
+            -1.0,
+            -0.25,
+            0.715
+          ],
+          "max": [
+            -0.12,
+            0.35,
+            0.97
+          ]
+        },
+        "joint": [
+          -0.24,
+          0.04,
+          0.835
+        ],
+        "rest": {
+          "dir": [
+            -0.27,
+            0,
+            -0.96
+          ]
+        },
+        "swing_deg": [
+          50,
+          0,
+          0
+        ],
+        "cap_bulge": 0.6
+      },
+      {
+        "name": "ArmR",
+        "from": "Body",
+        "plane": {
+          "at": [
+            0.32,
+            0,
+            0
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ]
+        },
+        "within": {
+          "min": [
+            0.12,
+            -0.25,
+            0.715
+          ],
+          "max": [
+            1.0,
+            0.35,
+            0.97
+          ]
+        },
+        "joint": [
+          0.24,
+          0.04,
+          0.835
+        ],
+        "rest": {
+          "dir": [
+            0.27,
+            0,
+            -0.96
+          ]
+        },
+        "swing_deg": [
+          -80,
+          0,
+          0
+        ],
+        "cap_bulge": 0.6
+      },
+      {
+        "name": "ForearmL",
+        "from": "ArmL",
+        "plane": {
+          "at": [
+            -0.48,
+            0,
+            0
+          ],
+          "normal": [
+            -1,
+            0,
+            0
+          ]
+        },
+        "within": {
+          "min": [
+            -1.0,
+            -0.25,
+            0.7
+          ],
+          "max": [
+            -0.3,
+            0.35,
+            0.97
+          ]
+        },
+        "joint": [
+          -0.48,
+          0.04,
+          0.835
+        ],
+        "swing_deg": [
+          25,
+          0,
+          0
+        ]
+      },
+      {
+        "name": "ForearmR",
+        "from": "ArmR",
+        "plane": {
+          "at": [
+            0.48,
+            0,
+            0
+          ],
+          "normal": [
+            1,
+            0,
+            0
+          ]
+        },
+        "within": {
+          "min": [
+            0.3,
+            -0.25,
+            0.7
+          ],
+          "max": [
+            1.0,
+            0.35,
+            0.97
+          ]
+        },
+        "joint": [
+          0.48,
+          0.04,
+          0.835
+        ]
+      },
+      {
+        "name": "FootL",
+        "from": "Body",
+        "plane": {
+          "at": [
+            0,
+            0,
+            0.235
+          ],
+          "normal": [
+            0,
+            0,
+            -1
+          ]
+        },
+        "within": {
+          "min": [
+            -0.5,
+            -0.45,
+            -0.01
+          ],
+          "max": [
+            -0.02,
+            0.45,
+            0.3
+          ]
+        },
+        "joint": [
+          -0.2,
+          0.04,
+          0.235
+        ],
+        "swing_deg": [
+          22,
+          0,
+          0
+        ]
+      },
+      {
+        "name": "FootR",
+        "from": "Body",
+        "plane": {
+          "at": [
+            0,
+            0,
+            0.235
+          ],
+          "normal": [
+            0,
+            0,
+            -1
+          ]
+        },
+        "within": {
+          "min": [
+            0.02,
+            -0.45,
+            -0.01
+          ],
+          "max": [
+            0.5,
+            0.45,
+            0.3
+          ]
+        },
+        "joint": [
+          0.2,
+          0.04,
+          0.235
+        ],
+        "swing_deg": [
+          -22,
+          0,
+          0
+        ]
+      }
+    ],
+    "eyes": {
+      "radius": 0.156,
+      "L": [
+        -0.112,
+        -0.285,
+        1.35
+      ],
+      "R": [
+        0.112,
+        -0.285,
+        1.35
+      ],
+      "white_at": [
+        -0.16,
+        -0.393,
+        1.43
+      ],
+      "pupil_at": [
+        -0.227,
+        -0.071,
+        0.153
+      ]
+    },
+    "hat_room": {
+      "radius": 0.2375,
+      "height": 0.275
+    },
+    "markers": [
+      {
+        "name": "HandR",
+        "parent": "ForearmR",
+        "at": [
+          0.775,
+          0.04,
+          0.83
+        ]
+      },
+      {
+        "name": "ProbeCrew",
+        "parent": "Body",
+        "at": [
+          0.0,
+          -0.217,
+          1.6
+        ]
+      },
+      {
+        "name": "ProbeKept",
+        "parent": "Body",
+        "at": [
+          -0.16,
+          -0.295,
+          0.535
+        ]
+      }
+    ]
+  }
+}
