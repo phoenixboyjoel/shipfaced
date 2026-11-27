@@ -101,8 +101,45 @@ namespace Shipfaced.Game
             }
             t.Report("oceanClippedInsideHull", clipped);
 
+            // Frame time at sea, standing on the dinghy looking over the bow at the open sea (both looks), measured as the
+            // tavern's is (TavernScenarios.MedianFrameMs).
+            GameSettings.HorizonLock01 = 1f;
+            View(Dinghy.Spawn, 0f, 18f);
+            float seaMs = float.NaN;
+            yield return MedianFrameMs(ms => seaMs = ms);
+            t.Report("seaFrameMs", seaMs, 0f, FrameMsFloor);
+
             yield return Flooded50(t, sim);
             yield return Awash(t, sim);
+        }
+
+        // seaFrameMs: the median of FrameSamples frame times (after FrameSettle frames), with vertical sync off and no frame
+        // cap for the sample, both restored after. The design's floor is 60 frames a second.
+        const int FrameSamples = 240, FrameSettle = 30;
+        const float FrameMsFloor = 16.6f;
+
+        static IEnumerator MedianFrameMs(Action<float> done)
+        {
+            yield return new WaitForSeconds(0.3f);
+            int vsync = QualitySettings.vSyncCount, target = Application.targetFrameRate;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            for (int i = 0; i < FrameSettle; i++) yield return null;
+            var ms = new float[FrameSamples];
+            for (int i = 0; i < FrameSamples; i++)
+            {
+                yield return null;
+                ms[i] = Time.unscaledDeltaTime * 1000f;
+            }
+            QualitySettings.vSyncCount = vsync;
+            Application.targetFrameRate = target;
+            Array.Sort(ms);
+            float median = ms[FrameSamples / 2];
+            Debug.Log("dinghy-look: sea frame ms over " + FrameSamples + " frames on the dinghy: median " + median.ToString("F2", CultureInfo.InvariantCulture)
+                + ", fastest " + ms[0].ToString("F2", CultureInfo.InvariantCulture) + ", 90th " + ms[FrameSamples * 9 / 10].ToString("F2", CultureInfo.InvariantCulture)
+                + ", slowest " + ms[FrameSamples - 1].ToString("F2", CultureInfo.InvariantCulture) + ", " + Screen.width + " x " + Screen.height
+                + ", vsync was " + vsync + ", greybox " + ArtLibrary.Greybox);
+            done(median);
         }
 
         IEnumerator Flooded50(AutoTest t, SimSync sim)
