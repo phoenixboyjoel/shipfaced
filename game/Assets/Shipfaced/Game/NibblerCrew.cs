@@ -6,25 +6,25 @@ using UnityEngine;
 
 namespace Shipfaced.Game
 {
-    // Every window's Scuttlers, beside the dinghy. The host spawns them (HostSpawn) as soon as it is hosting and again after
-    // every SimSync.HostReset, and tells every window which exist (ScuttlerRosterMsg) and what each is doing
-    // (ScuttlerStateMsg); a joiner hears both on join. A window leaving a session removes its Scuttlers.
+    // Every window's Nibblers, beside the dinghy. The host spawns them (HostSpawn) as soon as it is hosting and again after
+    // every SimSync.HostReset, and tells every window which exist (NibblerRosterMsg) and what each is doing
+    // (NibblerStateMsg); a joiner hears both on join. A window leaving a session removes its Nibblers.
     // Reproducible when pinned: each spawn uses the pinned seed (-seed n, or Seed set by a scenario), else draws a fresh one,
-    // so voyages in one session do not replay each other; either way it is logged once per spawn as "Scuttler seed n".
-    // Scuttler i of a spawn owns new System.Random(seed + i); the crew steps the brains in spawn order every physics step.
-    public sealed class ScuttlerCrew : MonoBehaviour
+    // so voyages in one session do not replay each other; either way it is logged once per spawn as "Nibbler seed n".
+    // Nibbler i of a spawn owns new System.Random(seed + i); the crew steps the brains in spawn order every physics step.
+    public sealed class NibblerCrew : MonoBehaviour
     {
-        // Scuttler prop ids, far above the scene's props; a new id for every spawn. A client ignores ids outside the range.
+        // Nibbler prop ids, far above the scene's props; a new id for every spawn. A client ignores ids outside the range.
         public const int FirstId = 10000, LastId = FirstId + 1000000;
-        public static bool IsScuttlerId(int id) => id >= FirstId && id <= LastId;
+        public static bool IsNibblerId(int id) => id >= FirstId && id <= LastId;
 
-        public static ScuttlerCrew Instance { get; private set; }
+        public static NibblerCrew Instance { get; private set; }
 
         // -fast on the command line, or a scenario: the rest between punches is FastRestSeconds instead of RestMin to RestMax.
         public static bool FastRest;
 
         public int InitialCount = 1;
-        public IReadOnlyList<Scuttler> All => crew;
+        public IReadOnlyList<Nibbler> All => crew;
 
         internal NetSession Session;
         internal PropSync Props;
@@ -37,16 +37,16 @@ namespace Shipfaced.Game
         // The seed the last spawn used (as logged); null before the first spawn.
         public int? SeedInUse { get; private set; }
 
-        readonly List<Scuttler> crew = new List<Scuttler>();
+        readonly List<Nibbler> crew = new List<Nibbler>();
         int count, nextId = FirstId;
         bool hosting;
 
         internal bool Simulating => Session != null && Session.IsHost && Session.InSession;
 
-        // Where a body centre stands above the floor, and how far in from the walls a Scuttler stays.
-        static float StandY => Scuttler.Height * 0.5f + 0.01f;
-        const float InsideX = Dinghy.HalfBeam - Dinghy.WallThickness - Scuttler.Radius - 0.02f;
-        const float InsideZ = Dinghy.HalfLength - Dinghy.WallThickness - Scuttler.Radius - 0.02f;
+        // Where a body centre stands above the floor, and how far in from the walls a Nibbler stays.
+        static float StandY => Nibbler.Height * 0.5f + 0.01f;
+        const float InsideX = Dinghy.HalfBeam - Dinghy.WallThickness - Nibbler.Radius - 0.02f;
+        const float InsideZ = Dinghy.HalfLength - Dinghy.WallThickness - Nibbler.Radius - 0.02f;
 
         internal static Vector3 ClampInside(Vector3 p) =>
             new Vector3(Mathf.Clamp(p.x, -InsideX, InsideX), StandY, Mathf.Clamp(p.z, -InsideZ, InsideZ));
@@ -61,8 +61,8 @@ namespace Shipfaced.Game
 
         void Start()
         {
-            Session.OnClient<ScuttlerRosterMsg>(ClientOnRoster);
-            Session.OnClient<ScuttlerStateMsg>(ClientOnState);
+            Session.OnClient<NibblerRosterMsg>(ClientOnRoster);
+            Session.OnClient<NibblerStateMsg>(ClientOnState);
             Session.PlayerJoined += HostOnJoined;
             Session.SessionEnded += _ => { hosting = false; RemoveAll(); };
             var sim = SimSync.Instance;
@@ -86,15 +86,15 @@ namespace Shipfaced.Game
             if (!hosting && Simulating) { hosting = true; HostSpawn(InitialCount); }
         }
 
-        // Whether a Scuttler is winding up to punch this site (in this window's view).
+        // Whether a Nibbler is winding up to punch this site (in this window's view).
         public static bool Targeting(int site)
         {
             if (Instance == null) return false;
-            foreach (var s in Instance.crew) if (s != null && s.Phase == ScuttlerPhase.WindUp && s.TargetSite == site) return true;
+            foreach (var s in Instance.crew) if (s != null && s.Phase == NibblerPhase.WindUp && s.TargetSite == site) return true;
             return false;
         }
 
-        public Scuttler ById(int propId)
+        public Nibbler ById(int propId)
         {
             foreach (var s in crew) if (s != null && s.Prop != null && s.Prop.Id == propId) return s;
             return null;
@@ -102,23 +102,23 @@ namespace Shipfaced.Game
 
         // ---- host --------------------------------------------------------------------------------
 
-        // Host: replaces the crew with n fresh Scuttlers at hiding spots beside the crates (the crew is respawned at this
-        // size after every hull reset). A later task calls it with ScuttlerBrain.CountFor(players) at cast-off.
+        // Host: replaces the crew with n fresh Nibblers at hiding spots beside the crates (the crew is respawned at this
+        // size after every hull reset). A later task calls it with NibblerBrain.CountFor(players) at cast-off.
         public void HostSpawn(int n)
         {
             if (!Simulating) return;
-            count = Mathf.Clamp(n, 0, ScuttlerBrain.MaxCount);
+            count = Mathf.Clamp(n, 0, NibblerBrain.MaxCount);
             RemoveAll();
             int seed = Seed ?? (Guid.NewGuid().GetHashCode() & int.MaxValue);   // unpinned: a fresh one every spawn
             SeedInUse = seed;
-            Debug.Log("Scuttler seed " + seed + " (" + count + " spawned)");
+            Debug.Log("Nibbler seed " + seed + " (" + count + " spawned)");
             var crates = CratesOnDeck();
             for (int i = 0; i < count; i++)
             {
                 Vector3 near = crates.Count > 0 ? crates[i % crates.Count].Body.position : Dinghy.Spawn;
                 Physics.SyncTransforms();
                 Vector3 at = HidingSpotNear(near, null);
-                var s = Scuttler.Create(this, Props, Material, nextId++, at, true);
+                var s = Nibbler.Create(this, Props, Material, nextId++, at, true);
                 if (s == null) continue;
                 s.HostInit(new System.Random(seed + i));
                 crew.Add(s);
@@ -128,7 +128,7 @@ namespace Shipfaced.Game
             foreach (var s in crew) Session.ToAll(StateOf(s), true);
         }
 
-        internal void HostSendState(Scuttler s)
+        internal void HostSendState(Nibbler s)
         {
             if (Simulating) Session.ToAll(StateOf(s), true);
         }
@@ -140,14 +140,14 @@ namespace Shipfaced.Game
             foreach (var s in crew) Session.To(id, StateOf(s), true);
         }
 
-        ScuttlerRosterMsg Roster()
+        NibblerRosterMsg Roster()
         {
-            var m = new ScuttlerRosterMsg { Props = new int[crew.Count], At = new Vector3[crew.Count] };
+            var m = new NibblerRosterMsg { Props = new int[crew.Count], At = new Vector3[crew.Count] };
             for (int i = 0; i < crew.Count; i++) { m.Props[i] = crew[i].Prop.Id; m.At[i] = crew[i].Prop.Body.position; }
             return m;
         }
 
-        static ScuttlerStateMsg StateOf(Scuttler s) => new ScuttlerStateMsg { Prop = s.Prop.Id, Phase = (byte)s.Phase, Site = s.TargetSite };
+        static NibblerStateMsg StateOf(Nibbler s) => new NibblerStateMsg { Prop = s.Prop.Id, Phase = (byte)s.Phase, Site = s.TargetSite };
 
         List<NetProp> CratesOnDeck()
         {
@@ -160,14 +160,14 @@ namespace Shipfaced.Game
         }
 
         // A free spot on the floor beside the crate nearest `from`, preferring the side away from the middle of the boat (behind
-        // it, from where the players stand), and not one another Scuttler has claimed. Falls back to the next crate, then to
+        // it, from where the players stand), and not one another Nibbler has claimed. Falls back to the next crate, then to
         // where it is.
-        internal Vector3 HidingSpotNear(Vector3 from, Scuttler self)
+        internal Vector3 HidingSpotNear(Vector3 from, Nibbler self)
         {
             var crates = CratesOnDeck();
             crates.Sort((a, b) => Flat(a.Body.position - from).CompareTo(Flat(b.Body.position - from)));
             Collider own = self != null ? self.Prop.Collider : null;
-            const float side = 0.3f + Scuttler.Radius + 0.07f;
+            const float side = 0.3f + Nibbler.Radius + 0.07f;
             var offsets = new List<Vector3> { Vector3.forward, Vector3.back, Vector3.left, Vector3.right };
             foreach (var c in crates)
             {
@@ -187,21 +187,21 @@ namespace Shipfaced.Game
 
         readonly HashSet<int> claimedSites = new HashSet<int>();
 
-        // Host: the sites the other Scuttlers have claimed (reused set; read it before the next call).
-        internal HashSet<int> SitesClaimedByOthers(Scuttler self)
+        // Host: the sites the other Nibblers have claimed (reused set; read it before the next call).
+        internal HashSet<int> SitesClaimedByOthers(Nibbler self)
         {
             claimedSites.Clear();
             foreach (var s in crew) if (s != null && s != self && s.ClaimedSite >= 0) claimedSites.Add(s.ClaimedSite);
             return claimedSites;
         }
 
-        // Whether another Scuttler has claimed a hiding spot that overlaps this one.
-        bool HideSpotClaimed(Vector3 spot, Scuttler self)
+        // Whether another Nibbler has claimed a hiding spot that overlaps this one.
+        bool HideSpotClaimed(Vector3 spot, Nibbler self)
         {
             foreach (var s in crew)
             {
                 if (s == null || s == self || s.HideClaim == null) continue;
-                if (Flat(s.HideClaim.Value - spot) < Scuttler.Radius * 2f + 0.1f) return true;
+                if (Flat(s.HideClaim.Value - spot) < Nibbler.Radius * 2f + 0.1f) return true;
             }
             return false;
         }
@@ -210,9 +210,9 @@ namespace Shipfaced.Game
 
         static bool Free(Vector3 centre, Collider own)
         {
-            float half = Scuttler.Height * 0.5f - Scuttler.Radius;
+            float half = Nibbler.Height * 0.5f - Nibbler.Radius;
             Vector3 a = centre + Vector3.down * (half - 0.02f), b = centre + Vector3.up * half;
-            int n = Physics.OverlapCapsuleNonAlloc(a, b, Scuttler.Radius, overlap, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            int n = Physics.OverlapCapsuleNonAlloc(a, b, Nibbler.Radius, overlap, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++) if (overlap[i] != own) return false;
             return true;
         }
@@ -221,34 +221,34 @@ namespace Shipfaced.Game
 
         // ---- client --------------------------------------------------------------------------------
 
-        void ClientOnRoster(ScuttlerRosterMsg m)
+        void ClientOnRoster(NibblerRosterMsg m)
         {
             // The host is trusted, but a corrupt or mismatched message must not allocate without bound: a roster longer than
-            // MaxCount is ignored, so are ids outside the Scuttler range, and this window never holds more than MaxCount.
-            if (Session.IsHost || m.Props == null || m.At == null || m.Props.Length != m.At.Length || m.Props.Length > ScuttlerBrain.MaxCount) return;
+            // MaxCount is ignored, so are ids outside the Nibbler range, and this window never holds more than MaxCount.
+            if (Session.IsHost || m.Props == null || m.At == null || m.Props.Length != m.At.Length || m.Props.Length > NibblerBrain.MaxCount) return;
             var keep = new HashSet<int>();
-            foreach (int id in m.Props) if (IsScuttlerId(id)) keep.Add(id);
+            foreach (int id in m.Props) if (IsNibblerId(id)) keep.Add(id);
             for (int i = crew.Count - 1; i >= 0; i--)
             {
                 if (crew[i] != null && keep.Contains(crew[i].Prop.Id)) continue;
                 Remove(crew[i]);
                 crew.RemoveAt(i);
             }
-            for (int i = 0; i < m.Props.Length && crew.Count < ScuttlerBrain.MaxCount; i++)
+            for (int i = 0; i < m.Props.Length && crew.Count < NibblerBrain.MaxCount; i++)
             {
-                if (!IsScuttlerId(m.Props[i]) || ById(m.Props[i]) != null) continue;
+                if (!IsNibblerId(m.Props[i]) || ById(m.Props[i]) != null) continue;
                 Vector3 at = PeerFinite(m.At[i]) ? m.At[i] : Dinghy.Spawn;
-                var s = Scuttler.Create(this, Props, Material, m.Props[i], at, false);
+                var s = Nibbler.Create(this, Props, Material, m.Props[i], at, false);
                 if (s != null) crew.Add(s);
             }
         }
 
-        void ClientOnState(ScuttlerStateMsg m)
+        void ClientOnState(NibblerStateMsg m)
         {
             if (Session.IsHost) return;
             var s = ById(m.Prop);
             if (s == null) return;
-            var phase = (ScuttlerPhase)Math.Min(m.Phase, (byte)ScuttlerPhase.Jammed);
+            var phase = (NibblerPhase)Math.Min(m.Phase, (byte)NibblerPhase.Jammed);
             int site = m.Site >= 0 && m.Site < Dinghy.HoleSites.Length ? m.Site : -1;
             s.SetPhase(phase, site);
         }
@@ -264,7 +264,7 @@ namespace Shipfaced.Game
             crew.Clear();
         }
 
-        void Remove(Scuttler s)
+        void Remove(Nibbler s)
         {
             if (s == null) return;
             if (s.Prop != null) Props.Unregister(s.Prop);

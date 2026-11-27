@@ -80,10 +80,10 @@ namespace Shipfaced.Game
         readonly FixScenarios fix;
         readonly MenuScreen menu;
         readonly RunFlow run;
-        readonly ScuttlerCrew crew;
+        readonly NibblerCrew crew;
 
         public TavernScenarios(NetSession session, PlayerController player, PlayerSync players, Carry carry, FixScenarios fix, MenuScreen menu,
-            RunFlow run, ScuttlerCrew crew)
+            RunFlow run, NibblerCrew crew)
         {
             this.session = session;
             this.player = player;
@@ -1355,7 +1355,7 @@ namespace Shipfaced.Game
         const float CrewNearSwatch = 0.2f, CrewFarFromMagenta = 0.3f, SmallestCrewGap = 0.08f, KeptMoves = 0.03f;
         const float ChestFov = 50f, FrameEdge = 0.02f;
         // The creature stood in the room for its pictures: the deck creature's model, in its own paint.
-        const string DisplayCreatureModel = Scuttler.Model;
+        const string DisplayCreatureModel = Nibbler.Model;
         const float DisplayCreatureIntoRoomM = 1.5f, DisplayCreatureShotM = 1.2f;
 
         // With the chest open, this window's own sailor: modelled unless grey box; the eight colours read at ProbeCrew under a
@@ -1604,7 +1604,7 @@ namespace Shipfaced.Game
             var holder = new GameObject("DisplayCreature").transform;
             Vector3 floor = TavernBuilder.Spot(0) + Vector3.back * DisplayCreatureIntoRoomM;
             floor.y = TavernBuilder.Origin.y;
-            holder.SetPositionAndRotation(floor + Vector3.up * (Scuttler.Height * 0.5f), Quaternion.identity);
+            holder.SetPositionAndRotation(floor + Vector3.up * (Nibbler.Height * 0.5f), Quaternion.identity);
             ArtLibrary.Attach(DisplayCreatureModel, holder, ownMaterials: true);
             bool was = rig.enabled;
             rig.enabled = false;
@@ -1775,7 +1775,7 @@ namespace Shipfaced.Game
             w.Done = true;
         }
 
-        // Host: a fast voyage arrives rather than sinks, whatever the Scuttler opens.
+        // Host: a fast voyage arrives rather than sinks, whatever the Nibbler opens.
         static IEnumerator KeepAfloat(Func<bool> keepGoing)
         {
             var sim = SimSync.Instance;
@@ -1999,8 +1999,8 @@ namespace Shipfaced.Game
             t.Report("voyageUnderWay", sailing && sim.Clock.Phase == VoyagePhase.Sailing);
             if (host)
             {
-                int want = ScuttlerBrain.CountFor(2);
-                t.Report("scuttlersAboard", crew.All.Count, want, want);
+                int want = NibblerBrain.CountFor(2);
+                t.Report("nibblersAboard", crew.All.Count, want, want);
                 // Read once the fade back in has begun (up to 3 s after sailing), so a cast-off at the wrong time reads as
                 // a number. The right build casts off at the end of the black and fades in that frame: a frame or two.
                 yield return AutoTest.Until(() => d1.FadingIn, Mathf.Max(0f, sailedAt + 3f - Time.realtimeSinceStartup));

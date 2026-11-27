@@ -16,7 +16,7 @@ namespace Shipfaced.Game
     //   hat     HatModels[hat] under HatSocket at HatScale; none for 0. Rebuilt whenever LookSync changes.
     //   motion  per window and cosmetic, nothing sent: a walk bob (up to 3 cm, at a rate set by ground speed), the feet
     //           alternating, both arms hanging as damped pendulums pushed by the body's acceleration, the pupils lagging as
-    //           the Scuttler's do. While a player holds something ArmR and ForearmR turn so HandR points at the hand target.
+    //           the Nibbler's do. While a player holds something ArmR and ForearmR turn so HandR points at the hand target.
     // This window's own sailor is built the same way under the local body and stays hidden until ShowLocal(true).
     public sealed class Sailors : MonoBehaviour
     {
@@ -303,7 +303,7 @@ namespace Shipfaced.Game
             s.Side[0] = s.Root.InverseTransformPoint(s.ArmL.position).x >= 0f ? 1f : -1f;
             s.Side[1] = s.Root.InverseTransformPoint(s.ArmR.position).x >= 0f ? 1f : -1f;
             for (int i = 0; i < 2; i++) s.PupilRest[i] = s.Pupils[i].localPosition;
-            // The pupil rests 0.72 of the eye's radius out, as the Scuttler's does at 0.36 of its unit (the eye's diameter).
+            // The pupil rests 0.72 of the eye's radius out, as the Nibbler's does at 0.36 of its unit (the eye's diameter).
             s.PupilUnit = s.PupilRest[0].magnitude / 0.36f;
             s.BodyRenderer = s.Body.GetComponent<Renderer>();
             foreach (var r in m.GetComponentsInChildren<Renderer>(true))
@@ -475,7 +475,7 @@ namespace Shipfaced.Game
                 s.ForearmR.localRotation = Quaternion.Slerp(foreSwing, s.ForearmR.localRotation, s.Point);
             }
 
-            // Pupils: they swing against the way it moves, as the Scuttler's; standing still they drift and dart about.
+            // Pupils: they swing against the way it moves, as the Nibbler's; standing still they drift and dart about.
             Vector3 lag = -velLocal * 0.06f;
             if (lag.sqrMagnitude < 1e-6f)
             {

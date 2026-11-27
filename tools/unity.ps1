@@ -73,13 +73,13 @@ $AllScenarios = @(
     @{ N = 'bail'; M = 'pair'; A = @{ LagMs = 100 } }
     @{ N = 'bail-bad-input'; M = 'pair' }
     @{ N = 'bail-reset'; M = 'pair'; A = @{ LagMs = 100 } }
-    @{ N = 'scuttler'; M = 'pair'; A = @{ TimeoutSec = 150 } }
-    @{ N = 'scuttler-loop'; M = 'pair'; A = @{ LagMs = 100 } }
-    @{ N = 'scuttler-two'; M = 'pair' }
+    @{ N = 'nibbler'; M = 'pair'; A = @{ TimeoutSec = 150 } }
+    @{ N = 'nibbler-loop'; M = 'pair'; A = @{ LagMs = 100 } }
+    @{ N = 'nibbler-two'; M = 'pair' }
     @{ N = 'full-run'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 240 } }
     @{ N = 'session-end-clean'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 130 } }
     @{ N = 'steam-untouched'; M = 'pair' }
-    @{ N = 'scuttler-loop'; M = 'pair'; A = @{ LagMs = 100; HostArgs = '-greybox' }; L = 'scuttler-loop host -greybox' }
+    @{ N = 'nibbler-loop'; M = 'pair'; A = @{ LagMs = 100; HostArgs = '-greybox' }; L = 'nibbler-loop host -greybox' }
     @{ N = 'art-slice'; M = 'selftest' }
     @{ N = 'art-slice'; M = 'selftest'; A = @{ ExtraArgs = '-greybox' }; L = 'art-slice -greybox' }
     @{ N = 'looks'; M = 'pair' }

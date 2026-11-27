@@ -51,7 +51,7 @@ namespace Shipfaced.Game
         // scene names the scene the scenario runs in; Boot builds it when the scenario is launched (see SceneToBuild).
         // runFlow: the scenario plays through the game's own flow (menu, dock, voyage, payout; RunFlow) and starts at the
         // menu. Without it the window skips straight into a session at the dock (-host / -join) and the flow stays passive,
-        // so the scenario drives the hull, the sea and the Scuttlers itself.
+        // so the scenario drives the hull, the sea and the Nibblers itself.
         public static void Register(string scenario, string scene, Func<AutoTest, IEnumerator> body, bool runFlow = false)
         {
             scenarios[scenario] = body;

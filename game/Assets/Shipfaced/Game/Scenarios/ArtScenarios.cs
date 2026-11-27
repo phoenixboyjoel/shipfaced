@@ -9,7 +9,7 @@ namespace Shipfaced.Game
 {
     // art-slice (single window, dinghy scene): the Blender models are drawn, and drawing them changed nothing a rule or
     // the network depends on. Run normally it requires every model of the slice to be loaded; run with -greybox it
-    // requires none to be, and the same body checks to hold. Screenshots: art-wide, art-props, art-bucket, art-scuttler,
+    // requires none to be, and the same body checks to hold. Screenshots: art-wide, art-props, art-bucket, art-nibbler,
     // art-creature-far (the creature on open deck from a standing player 3 m away), art-creature-scale (the creature beside
     // this window's own sailor).
     sealed class ArtScenarios
@@ -40,14 +40,14 @@ namespace Shipfaced.Game
 
         IEnumerator ArtSlice(AutoTest t)
         {
-            // Props and the Scuttler are host-simulated, so this window hosts a session of one.
+            // Props and the Nibbler are host-simulated, so this window hosts a session of one.
             bool hosted = session.HostLan();
             yield return AutoTest.Until(() => session.InSession, 5f);
             t.Report("hosting", hosted && session.InSession && session.IsHost);
             if (!session.InSession) yield break;
             var sim = SimSync.Instance;
             sim.HostSetSeaIntensity(0f);
-            var crew = ScuttlerCrew.Instance;
+            var crew = NibblerCrew.Instance;
             yield return AutoTest.Until(() => crew.All.Count >= 1, 5f);
             yield return new WaitForSeconds(1f);   // props settle
 
@@ -107,20 +107,20 @@ namespace Shipfaced.Game
             }
             t.Report("propModelPartsUnturned", unturned);
 
-            // ---- the Scuttler: same root and capsule; the model faces the way the looks face ----
-            Scuttler s = crew.All.Count > 0 ? crew.All[0] : null;
-            t.Report("scuttlerSpawned", s != null);
+            // ---- the Nibbler: same root and capsule; the model faces the way the looks face ----
+            Nibbler s = crew.All.Count > 0 ? crew.All[0] : null;
+            t.Report("nibblerSpawned", s != null);
             if (s != null)
             {
                 var capsule = s.GetComponent<CapsuleCollider>();
-                t.Report("scuttlerBodyUnchanged", s.name == "Scuttler" + ScuttlerCrew.FirstId && capsule != null
-                    && Mathf.Approximately(capsule.radius, Scuttler.Radius) && Mathf.Approximately(capsule.height, Scuttler.Height)
+                t.Report("nibblerBodyUnchanged", s.name == "Nibbler" + NibblerCrew.FirstId && capsule != null
+                    && Mathf.Approximately(capsule.radius, Nibbler.Radius) && Mathf.Approximately(capsule.height, Nibbler.Height)
                     && s.Prop != null && s.Prop.Collider == capsule && s.GetComponentsInChildren<Collider>().Length == 1);
-                t.Report("scuttlerModelledUnlessGreybox", s.Modelled == art);
+                t.Report("nibblerModelledUnlessGreybox", s.Modelled == art);
                 Transform looks = s.transform.Find("Looks");
                 Transform pupil = ArtLibrary.Part(looks, art ? "PupilL" : "Pupil");
                 // The eyes are on the front: ahead of the body's middle along the looks' forward.
-                t.Report("scuttlerEyesForwardM", pupil != null ? looks.InverseTransformPoint(pupil.position).z : float.NaN, 0.05f, 0.25f);
+                t.Report("nibblerEyesForwardM", pupil != null ? looks.InverseTransformPoint(pupil.position).z : float.NaN, 0.05f, 0.25f);
                 float top = float.NegativeInfinity, bottom = float.PositiveInfinity;
                 foreach (var r in looks.GetComponentsInChildren<Renderer>())
                 {
@@ -129,8 +129,8 @@ namespace Shipfaced.Game
                     bottom = Mathf.Min(bottom, r.bounds.min.y);
                 }
                 // It stands in its capsule: feet near the bottom of it, head near the top.
-                t.Report("scuttlerFeetBelowCentreM", s.transform.position.y - bottom, Scuttler.Height * 0.5f - 0.04f, Scuttler.Height * 0.5f + 0.02f);
-                t.Report("scuttlerHeadAboveCentreM", top - s.transform.position.y, Scuttler.Height * 0.5f - 0.08f, Scuttler.Height * 0.5f + 0.04f);
+                t.Report("nibblerFeetBelowCentreM", s.transform.position.y - bottom, Nibbler.Height * 0.5f - 0.04f, Nibbler.Height * 0.5f + 0.02f);
+                t.Report("nibblerHeadAboveCentreM", top - s.transform.position.y, Nibbler.Height * 0.5f - 0.08f, Nibbler.Height * 0.5f + 0.04f);
                 // Art only (true with -greybox): the model draws its own paint, and the looks hold both arms it flails.
                 t.Report("creatureDrawsItsPaint", !art || DrawsOwnPaint(looks != null ? looks.Find("Model") : null));
                 Transform armL = s.Arm(0), armR = s.Arm(1);
@@ -186,7 +186,7 @@ namespace Shipfaced.Game
             if (s != null)
             {
                 // Out on open floor, facing the camera.
-                var spot = new Vector3(0f, Scuttler.Height * 0.5f + 0.02f, -0.6f);
+                var spot = new Vector3(0f, Nibbler.Height * 0.5f + 0.02f, -0.6f);
                 s.Prop.Body.position = spot;
                 s.Prop.Body.linearVelocity = Vector3.zero;
                 s.FaceForTheCamera(180f);
@@ -194,7 +194,7 @@ namespace Shipfaced.Game
                 yield return new WaitForSeconds(0.4f);
                 player.LookAt(s.transform.position + Vector3.up * 0.05f);
                 yield return new WaitForSeconds(0.2f);
-                yield return t.Shot("art-scuttler");
+                yield return t.Shot("art-nibbler");
                 // From the same pose, the rendered pixel at the creature's middle is purple (both looks): red and blue each
                 // clear of green, and well away from pure magenta (the colour of a missing texture or shader).
                 var middle = new PixelProbe(Camera.main, s.transform.position);
@@ -207,7 +207,7 @@ namespace Shipfaced.Game
                 t.Report("creatureReadsPurple", middle.AllOnScreen && c.r - c.g > PurpleOverGreen && c.b - c.g > PurpleOverGreen && magenta > PurpleFromMagenta);
 
                 // The same creature on open deck as a standing player sees it from 3 m.
-                s.Prop.Body.position = new Vector3(0f, Scuttler.Height * 0.5f + 0.02f, 1.2f);
+                s.Prop.Body.position = new Vector3(0f, Nibbler.Height * 0.5f + 0.02f, 1.2f);
                 s.Prop.Body.linearVelocity = Vector3.zero;
                 s.FaceForTheCamera(180f);
                 player.TeleportToDeck(new Vector3(0f, 0f, -1.8f));
@@ -221,7 +221,7 @@ namespace Shipfaced.Game
                 var rig = player.Rig;
                 if (sailors != null && rig != null)
                 {
-                    s.Prop.Body.position = new Vector3(-0.25f, Scuttler.Height * 0.5f + 0.02f, -0.4f);
+                    s.Prop.Body.position = new Vector3(-0.25f, Nibbler.Height * 0.5f + 0.02f, -0.4f);
                     s.Prop.Body.linearVelocity = Vector3.zero;
                     s.FaceForTheCamera(180f);
                     player.TeleportToDeck(new Vector3(0.3f, 0f, -0.4f));

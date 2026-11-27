@@ -179,7 +179,7 @@ namespace Shipfaced.Net
             Jam(s, held);
         }
 
-        // Host: the jam in site s ends (a Scuttler pops itself out): the fix is removed through SimSync and the parked prop
+        // Host: the jam in site s ends (a Nibbler pops itself out): the fix is removed through SimSync and the parked prop
         // comes back above the site at once, as when a player pulls it out. False when the site holds no jam.
         public bool HostPopJam(int s)
         {

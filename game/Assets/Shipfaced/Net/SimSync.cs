@@ -45,7 +45,7 @@ namespace Shipfaced.Net
 
         public event Action<int> SiteChanged;
         public event Action<VoyagePhase> PhaseChanged;
-        // Host: raised at the end of HostReset (Scuttlers are removed and spawned afresh).
+        // Host: raised at the end of HostReset (Nibblers are removed and spawned afresh).
         public event Action HostWasReset;
 
         public SeaInputs Inputs => new SeaInputs

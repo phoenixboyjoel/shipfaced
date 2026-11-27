@@ -45,7 +45,7 @@ namespace Shipfaced.Sim
 
     public sealed class HullModel
     {
-        public const float CapacityLitres = 400f, LineAt = 0.70f, SinkSeconds = 25f, TapeLifeSeconds = 90f, JamScuttlerSeconds = 20f;
+        public const float CapacityLitres = 400f, LineAt = 0.70f, SinkSeconds = 25f, TapeLifeSeconds = 90f, JamNibblerSeconds = 20f;
         const double Eps = 1e-9;
 
         readonly HoleSite[] _sites;

@@ -116,7 +116,7 @@ namespace Shipfaced.Net
         }
 
         // Registers with an id the caller chose, the same in every window (props the host spawns at run time, such as
-        // Scuttlers, take ids from their own range well above the scene's props). Null if the id is taken.
+        // Nibblers, take ids from their own range well above the scene's props). Null if the id is taken.
         public NetProp Register(Rigidbody rb, int id)
         {
             if (byId.ContainsKey(id)) return null;

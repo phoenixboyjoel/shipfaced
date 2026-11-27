@@ -10,7 +10,7 @@ namespace Shipfaced.Game
     // Everything is host-authoritative; the phase itself is the voyage clock's (SimSync), so every window shows the same.
     //   menu      not in a session (MenuScreen). There is no offline mode: Host starts a LAN session, also to play alone.
     //   dock      in a session, the clock at Dock. The boat is moored (no drift, which follows the clock), the sea at
-    //             DockIntensity, no Scuttlers, joins open. The crew is ashore in the tavern (Tavern): a window that finds
+    //             DockIntensity, no Nibblers, joins open. The crew is ashore in the tavern (Tavern): a window that finds
     //             itself in a session at the dock goes ashore by itself. Each player signs on at the notice board or takes it
     //             back (RequestSign); the host takes a sign only from a player it has within BoardReachM + HostBoardSlackM
     //             of the board, and ticks a SignOn with the signed count and the crew (10 times as fast with FastSignOn).
@@ -19,7 +19,7 @@ namespace Shipfaced.Game
     //             in the message), and fades back in (FadeInSeconds) once BlackSeconds have passed and the clock has left
     //             the dock. The host casts off FadeOutSeconds + BlackSeconds after sending; HostCastOff does nothing else.
     //   sailing   SimSync.HostCastOff; joins closed; the sea ramps linearly from CastOffIntensity at cast-off to
-    //             ArrivalIntensity at arrival; ScuttlerBrain.CountFor(players at cast-off) Scuttlers aboard. The host's clock
+    //             ArrivalIntensity at arrival; NibblerBrain.CountFor(players at cast-off) Nibblers aboard. The host's clock
     //             runs at VoyageClock.Seconds / FastVoyageSeconds with FastVoyage (-fast), else at real time.
     //   end       the clock reaches Arrived, or the hull sinks and the clock goes to Sunk (the boat goes under as SinkExtra
     //             rises and the crew ends up swimming; the payout appears SunkPayoutDelaySeconds later). At that moment the
@@ -28,14 +28,14 @@ namespace Shipfaced.Game
     //   again     the host presses Sail Again, or ReturnAfterPayoutSeconds pass after the host's view first reads Payout
     //             (10 times as fast with FastSignOn) (HostSailAgain): a fresh hull and clock, every prop back at its spawn
     //             with its uses, every player ashore at their spot, nobody signed, the sea back at DockIntensity, no
-    //             Scuttlers, joins open.
+    //             Nibblers, joins open.
     // Purse and VoyagesDone are host state (clients show the synced values) and go back to zero when the session ends; so
     // does everything else (the Net components clean the hull and props; this puts the player back and words the reason).
     // Steam (SteamLobby): Host on Steam also makes a friends-only lobby for invites, but only for a person playing (this sets
     // SteamLobby.AllowLobbies without -autotest; automation never does). Accepting an invite at the menu joins the host it
     // names; in a session the invite is ignored with a notice (NoticeText), and a failed invite leaves a reason line.
     // Inactive (Active false) under a scenario registered without runFlow: those start straight in a session and drive
-    // the hull, the sea and the Scuttlers themselves, so this does nothing at all.
+    // the hull, the sea and the Nibblers themselves, so this does nothing at all.
     [DefaultExecutionOrder(-50)]
     public sealed class RunFlow : MonoBehaviour
     {
@@ -86,7 +86,7 @@ namespace Shipfaced.Game
 
         internal NetSession Session;
         internal PropSync Props;
-        internal ScuttlerCrew Crew;
+        internal NibblerCrew Crew;
         internal PlayerController Player;
         internal Carry Carry;
         internal SteamLobby Lobby;
@@ -238,7 +238,7 @@ namespace Shipfaced.Game
             sim.ClockScale = ClockScale;
             sim.HostSetSeaIntensity(CastOffIntensity);
             sim.HostCastOff();
-            Crew.HostSpawn(ScuttlerBrain.CountFor(crew));
+            Crew.HostSpawn(NibblerBrain.CountFor(crew));
             signed.Clear();
             signOn.Reset();
             Departing = false;
@@ -252,7 +252,7 @@ namespace Shipfaced.Game
             if (!Active || !Session.IsHost || !Session.InSession) return;
             if (sim.Clock.Phase != VoyagePhase.Arrived && sim.Clock.Phase != VoyagePhase.Sunk) return;
             // The crew goes ashore first, so the reset (which respawns the crew at its current size) spawns nobody: no
-            // Scuttler is created and removed again on any window.
+            // Nibbler is created and removed again on any window.
             Crew.HostSpawn(0);
             sim.HostReset();          // a fresh hull and clock; buckets emptied
             Props.HostResetScene();

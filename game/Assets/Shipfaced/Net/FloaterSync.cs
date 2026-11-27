@@ -160,7 +160,7 @@ namespace Shipfaced.Net
             SetMode(p, PropMode.Hooking);
         }
 
-        // Host: flies a floater back aboard along the hook arc to `to` (a Scuttler swimming back up the ladder). It flies from
+        // Host: flies a floater back aboard along the hook arc to `to` (a Nibbler swimming back up the ladder). It flies from
         // where it floats when that is within HookMaxRangeM of `to`, else from the sea at the ladder foot (it swam back).
         public void HostReturnAboard(NetProp p, Vector3 to)
         {

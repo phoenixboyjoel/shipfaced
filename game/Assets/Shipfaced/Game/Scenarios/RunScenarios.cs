@@ -58,10 +58,10 @@ namespace Shipfaced.Game
         readonly MenuScreen menu;
         readonly VoyageHud hud;
         readonly PayoutScreen payout;
-        readonly ScuttlerCrew crew;
+        readonly NibblerCrew crew;
 
         public RunScenarios(FixScenarios fix, PlayerController player, Carry carry, NetSession session, PlayerSync players, PropSync props,
-            List<NetProp> loose, List<Vector3> spawns, RunFlow run, MenuScreen menu, VoyageHud hud, PayoutScreen payout, ScuttlerCrew crew)
+            List<NetProp> loose, List<Vector3> spawns, RunFlow run, MenuScreen menu, VoyageHud hud, PayoutScreen payout, NibblerCrew crew)
         {
             this.fix = fix;
             this.player = player;
@@ -256,15 +256,15 @@ namespace Shipfaced.Game
             if (joiner <= 0) yield break;
 
             // Dock: moored, calm, nobody aboard but the crew.
-            bool moored = true, noScuttlers = true;
+            bool moored = true, noNibblers = true;
             for (float end = Time.realtimeSinceStartup + 1.5f; Time.realtimeSinceStartup < end;)
             {
                 moored &= Phase == VoyagePhase.Dock && !sim.Sailing && Mathf.Abs(sim.SeaIntensity - RunFlow.DockIntensity) < 1e-4f && session.AcceptingJoins;
-                noScuttlers &= crew.All.Count == 0;
+                noNibblers &= crew.All.Count == 0;
                 yield return null;
             }
             t.Report("mooredAtDock", moored);
-            t.Report("noScuttlersAtDock", noScuttlers);
+            t.Report("noNibblersAtDock", noNibblers);
             run.HostCastOff();                  // nobody signed at the board: refused
             yield return new WaitForSeconds(0.3f);
             t.Report("castOffRefusedWithoutTheBoard", Phase == VoyagePhase.Dock && !run.Departing);
@@ -282,7 +282,7 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 5f);
             RunFlow.FastSignOn = false;   // the payout must stay up for the checks below
             t.Report("sailing", Phase == VoyagePhase.Sailing);
-            t.Report("scuttlersSpawnedForCrew", crew.All.Count, 1f, 1f);
+            t.Report("nibblersSpawnedForCrew", crew.All.Count, 1f, 1f);
             t.Report("joinsClosedWhileSailing", !session.AcceptingJoins);
             // Come to at sea (Tavern.GoToSea once the departure's fade is black): the tavern's light is gone.
             yield return AutoTest.Until(() => Tavern.Instance != null && !Tavern.Instance.Ashore, 5f);
@@ -506,9 +506,9 @@ namespace Shipfaced.Game
             yield return JoinUntilIn(30f, 3f);
             t.Report("connected", session.InSession);
             if (!session.InSession) yield break;
-            bool noScuttlers = true;
-            for (float end = Time.realtimeSinceStartup + 1f; Time.realtimeSinceStartup < end;) { noScuttlers &= crew.All.Count == 0; yield return null; }
-            t.Report("noScuttlersAtDock", noScuttlers);
+            bool noNibblers = true;
+            for (float end = Time.realtimeSinceStartup + 1f; Time.realtimeSinceStartup < end;) { noNibblers &= crew.All.Count == 0; yield return null; }
+            t.Report("noNibblersAtDock", noNibblers);
 
             yield return FixScenarios.WaitSignal(t, "host-checked-dock", 20f);
             yield return SignAtBoard();
@@ -520,7 +520,7 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 30f);
             float sailedAt = Time.realtimeSinceStartup;
             yield return AutoTest.Until(() => crew.All.Count == 1, 3f);
-            t.Report("scuttlersOnJoiner", crew.All.Count, 1f, 1f);
+            t.Report("nibblersOnJoiner", crew.All.Count, 1f, 1f);
 
             // The HUD progress at a known wall-clock moment, 4 s into the voyage.
             yield return new WaitForSeconds(4f);
@@ -577,11 +577,11 @@ namespace Shipfaced.Game
             t.Report("usedUpToolDestroyedDuringVoyage", sawGone1 && bunged);
             if (bunged) FixScenarios.Signal(t, "joiner-bunged");
 
-            // Any Scuttler roster naming a Scuttler from the payout on (the crew still floats there) to the end: Sail Again
+            // Any Nibbler roster naming a Nibbler from the payout on (the crew still floats there) to the end: Sail Again
             // must not create one, even for a moment.
-            int rostersWithScuttlers = 0;
+            int rostersWithNibblers = 0;
             bool watchRosters = false;
-            session.OnClient<ScuttlerRosterMsg>(m => { if (watchRosters && m.Props != null && m.Props.Length > 0) rostersWithScuttlers++; });
+            session.OnClient<NibblerRosterMsg>(m => { if (watchRosters && m.Props != null && m.Props.Length > 0) rostersWithNibblers++; });
             // When the last Sail Again's reset message arrives (after RunFlow's own handler has run).
             float resetAt = -1f;
             session.OnClient<DockResetMsg>(_ => { if (watchRosters && resetAt < 0f) resetAt = Time.realtimeSinceStartup; });
@@ -636,7 +636,7 @@ namespace Shipfaced.Game
             t.Report("usedUpToolRebuiltOnJoiner", rebuilt && grabbedRebuilt);
             if (grabbedRebuilt) carry.Drop();
             noneAtDock &= crew.All.Count == 0;
-            t.Report("noScuttlerSpawnBurstOnSailAgain", noneAtDock && rostersWithScuttlers == 0);
+            t.Report("noNibblerSpawnBurstOnSailAgain", noneAtDock && rostersWithNibblers == 0);
             FixScenarios.Signal(t, "joiner-done");
         }
 
@@ -854,7 +854,7 @@ namespace Shipfaced.Game
             if (!atSpawn) Debug.Log("session-end-clean: props not at spawn: " + why);
             t.Report("propsBackAtSpawn", atSpawn && ToolsFull());
             t.Report("bucketsEmpty", BucketsEmpty());
-            t.Report("noScuttlers", crew.All.Count == 0 && GameObject.Find("Scuttler" + ScuttlerCrew.FirstId) == null);
+            t.Report("noNibblers", crew.All.Count == 0 && GameObject.Find("Nibbler" + NibblerCrew.FirstId) == null);
             t.Report("purseZero", run.Purse == 0 && run.VoyagesDone == 0 && !run.Payout.HasValue);
             t.Report("sawMidVoyageStateBeforeQuit", sawDirty);
             bool bungBack = RebuiltAtSpawn(bungId, out string whyNot);

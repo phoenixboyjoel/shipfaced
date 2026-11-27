@@ -17,7 +17,7 @@ namespace Shipfaced.Game
     //            Hosting on Steam adds: Invite Friends (the Steam invite overlay for the lobby) and the lobby member count
     //            when there is a lobby, else "invites unavailable"; and always the host's Steam ID with a Copy button.
     //   voyage   a corner panel: a voyage progress bar from Clock.Progress01, the flood percent (a large red warning once
-    //            past the line, and when the boat has gone under), the purse, the crew and the Scuttlers aboard.
+    //            past the line, and when the boat has gone under), the purse, the crew and the Nibblers aboard.
     // In any view in a session, RunFlow.NoticeText (an invite answered while already in a session) shows under the panel.
     // DisplayedProgress, ProgressShown, DockLine, HintShown, ClockLineShown, AddressShown and the Steam fields are what this
     // window shows, for scenarios.
@@ -25,7 +25,7 @@ namespace Shipfaced.Game
     {
         internal NetSession Session;
         internal RunFlow Run;
-        internal ScuttlerCrew Crew;
+        internal NibblerCrew Crew;
 
         public float DisplayedProgress { get; private set; } = -1f;
         public long LastDrawnAt { get; private set; }      // DateTime.UtcNow.Ticks when DisplayedProgress was taken

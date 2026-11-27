@@ -11,7 +11,7 @@ namespace Shipfaced.Game
     // The scene is the one the -autotest scenario declares, else -scene <name>, else dinghy:
     //   dinghy: the static greybox dinghy at the origin, the moving sea and sky, the player, and the loose props on the floor
     //           (3 crates, the repair tools and 2 buckets, DinghyBuilder.SpawnLoose; scenarios in DinghyScenarios, PlayerScenarios
-    //           and FixScenarios), and the Scuttler crew (DinghyBuilder.AddScuttlers; scenarios in ScuttlerScenarios); with the
+    //           and FixScenarios), and the Nibbler crew (DinghyBuilder.AddNibblers; scenarios in NibblerScenarios); with the
     //           run flow active also the tavern, switched off until a player goes ashore (Tavern, TavernBuilder)
     //   netlab: a flat walled deck with 8 crates and the player (scenarios in NetScenarios)
     //   boot:   the Task 1 cube (scenario "boot")
@@ -232,7 +232,7 @@ namespace Shipfaced.Game
             // the loose list keeps pointing at the live prop. Loose prop i has prop id i (registered first, in order).
             props.Rebuild = id => id >= 0 && id < DinghyBuilder.LooseCount ? DinghyBuilder.MakeLoose(id, slippery) : null;
             props.Rebuilt += p => { if (p.Id >= 0 && p.Id < crates.Count) crates[p.Id] = p; };
-            var crew = DinghyBuilder.AddScuttlers(session.gameObject, props, floaters, fixes, slippery, crates);
+            var crew = DinghyBuilder.AddNibblers(session.gameObject, props, floaters, fixes, slippery, crates);
 
             // The run flow and its screens. Under a scenario that skips straight into a session it stays passive, and the
             // crew is spawned when hosting starts, as before; with the flow, nobody is aboard until cast-off.

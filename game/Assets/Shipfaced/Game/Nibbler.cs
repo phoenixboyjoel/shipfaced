@@ -6,13 +6,13 @@ using UnityEngine;
 
 namespace Shipfaced.Game
 {
-    // The Scuttler: a small purple stowaway with big eyes. Each one is a host-simulated NetProp (a capsule with a dynamic
+    // The Nibbler: a small purple stowaway with big eyes. Each one is a host-simulated NetProp (a capsule with a dynamic
     // rigidbody, rotation frozen so it stays upright), so it is grabbed, thrown, sloshed, floated, hooked and jammed by the
     // ordinary prop paths, and clients see it through the ordinary prop sync. Its brain runs on the host only and moves it
     // by steering its velocity, never by moving its transform. Nothing a client sends reaches the brain.
     // The brain acts only while the voyage is Sailing (at the dock it stays hidden and still):
     //   Hiding     rests RestMin to RestMax s (3 s with -fast) beside the nearest crate, walking there if it is elsewhere;
-    //              then picks a site (ScuttlerBrain.PickSite)
+    //              then picks a site (NibblerBrain.PickSite)
     //   Walking    heads at WalkSpeed for a standing point on the floor within ReachM of the site; no progress for
     //              BlockedSeconds and it picks again
     //   WindUp     stops, giggles and shakes for WindUpSeconds (the tell), then SimSync.HostHit(site) and back to Hiding
@@ -22,13 +22,13 @@ namespace Shipfaced.Game
     //              the hook arc. Hooked back sooner by a player, that works too
     //   Jammed     while it is the prop parked in a hole; after JamSeconds the host pulls the jam (FixSync.HostPopJam), and
     //              it hops out, annoyed. Pulled or knocked out sooner, the same
-    // Every window shows the tell from the synced phase (ScuttlerStateMsg): the body shakes, a red "!" stands over it, a red
-    // and white bullseye marks the target site (HoleView), and it giggles (a procedural clip, 3D sound from the Scuttler).
-    // The crew (spawning, roster and state messages) is ScuttlerCrew, in ScuttlerCrew.cs.
-    public sealed class Scuttler : MonoBehaviour
+    // Every window shows the tell from the synced phase (NibblerStateMsg): the body shakes, a red "!" stands over it, a red
+    // and white bullseye marks the target site (HoleView), and it giggles (a procedural clip, 3D sound from the Nibbler).
+    // The crew (spawning, roster and state messages) is NibblerCrew, in NibblerCrew.cs.
+    public sealed class Nibbler : MonoBehaviour
     {
         public const float Radius = 0.13f, Height = 0.5f, Mass = 3f;
-        public const float WalkSpeed = 1.6f, ReachM = 0.6f, BlockedSeconds = 3f, StunSeconds = 1f, FastRestSeconds = ScuttlerBrain.FastRestSeconds;
+        public const float WalkSpeed = 1.6f, ReachM = 0.6f, BlockedSeconds = 3f, StunSeconds = 1f, FastRestSeconds = NibblerBrain.FastRestSeconds;
         const float SteerGain = 10f;            // 1/s, toward the wanted horizontal velocity
         const float ProgressM = 0.1f;           // closer to the standing point by this much counts as progress
         const float HopSpeed = 3.2f;
@@ -36,20 +36,20 @@ namespace Shipfaced.Game
         const float GiggleVolume = 0.35f;
 
         public NetProp Prop { get; private set; }
-        public ScuttlerPhase Phase { get; private set; }
+        public NibblerPhase Phase { get; private set; }
         public int TargetSite { get; private set; } = -1;
         public float PhaseSince { get; private set; }         // Time.time this window entered Phase
         public int GiggleStarts { get; private set; }         // giggles this window has started
         public bool Giggling => voice != null && voice.isPlaying && voice.clip == GiggleClip;
-        public event Action<Scuttler> PhaseChanged;           // every window, after Phase and TargetSite change
+        public event Action<Nibbler> PhaseChanged;           // every window, after Phase and TargetSite change
         public int Punches { get; private set; }              // host: punches landed
-        // Host: the spot it is hiding at or heading for while Hiding (claimed: no other Scuttler picks it), else null.
-        public Vector3? HideClaim => rng != null && Phase == ScuttlerPhase.Hiding ? hideAt : (Vector3?)null;
+        // Host: the spot it is hiding at or heading for while Hiding (claimed: no other Nibbler picks it), else null.
+        public Vector3? HideClaim => rng != null && Phase == NibblerPhase.Hiding ? hideAt : (Vector3?)null;
         // Host: the site it has claimed (walking to it or winding up on it), else -1. Claims end with the punch, an
         // interruption, or a new pick.
-        public int ClaimedSite => Phase == ScuttlerPhase.Walking || Phase == ScuttlerPhase.WindUp ? TargetSite : -1;
+        public int ClaimedSite => Phase == NibblerPhase.Walking || Phase == NibblerPhase.WindUp ? TargetSite : -1;
 
-        ScuttlerCrew crew;
+        NibblerCrew crew;
         Rigidbody body;
         Transform visual, alarm;
         AudioSource voice;
@@ -70,7 +70,7 @@ namespace Shipfaced.Game
         internal Transform Arm(int i) => arms[i];
         internal Transform Jaw => jaw;
 
-        // Host brain, with its own generator (ScuttlerCrew seeds it), stepped by the crew in a fixed order.
+        // Host brain, with its own generator (NibblerCrew seeds it), stepped by the crew in a fixed order.
         System.Random rng;
         float rest, timer, stun, sinceProgress, bestDist;
         bool returning;
@@ -78,9 +78,9 @@ namespace Shipfaced.Game
 
         // ---- build (every window) ------------------------------------------------------------
 
-        internal static Scuttler Create(ScuttlerCrew crew, PropSync props, PhysicsMaterial material, int id, Vector3 at, bool simulated)
+        internal static Nibbler Create(NibblerCrew crew, PropSync props, PhysicsMaterial material, int id, Vector3 at, bool simulated)
         {
-            var g = new GameObject("Scuttler" + id);
+            var g = new GameObject("Nibbler" + id);
             g.transform.position = at;
             var col = g.AddComponent<CapsuleCollider>();
             col.radius = Radius;
@@ -94,7 +94,7 @@ namespace Shipfaced.Game
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             rb.isKinematic = !simulated;
-            var s = g.AddComponent<Scuttler>();
+            var s = g.AddComponent<Nibbler>();
             s.crew = crew;
             s.body = rb;
             s.BuildLooks();
@@ -105,11 +105,11 @@ namespace Shipfaced.Game
             return s;
         }
 
-        // Host: a fresh Scuttler starts hiding where it spawned, with a rest drawn from its own generator.
+        // Host: a fresh Nibbler starts hiding where it spawned, with a rest drawn from its own generator.
         internal void HostInit(System.Random generator)
         {
             rng = generator;
-            rest = ScuttlerBrain.NextRest(rng, ScuttlerCrew.FastRest);
+            rest = NibblerBrain.NextRest(rng, NibblerCrew.FastRest);
             hideAt = body.position;
             bestDist = 0f;
             sinceProgress = 0f;
@@ -124,7 +124,7 @@ namespace Shipfaced.Game
             visual.SetParent(transform, false);
             if (!BuildModel())
             {
-                Material purple = Load("Scuttler"), white = Load("Cloud"), black = Load("Hole");
+                Material purple = Load("Nibbler"), white = Load("Cloud"), black = Load("Hole");
                 Part(PrimitiveType.Capsule, "Body", purple, visual, Vector3.zero, new Vector3(Radius * 2f, Height * 0.5f, Radius * 2f));
                 // Googly eyes on the front upper half, standing proud of the body so they show from the side too.
                 for (int side = -1; side <= 1; side += 2)
@@ -165,7 +165,7 @@ namespace Shipfaced.Game
             Transform left = ArtLibrary.Part(model, "PupilL"), right = ArtLibrary.Part(model, "PupilR");
             if (left == null || right == null)
             {
-                Debug.LogWarning("Scuttler: the model has no PupilL or PupilR; using the grey box");
+                Debug.LogWarning("Nibbler: the model has no PupilL or PupilR; using the grey box");
                 Destroy(model.gameObject);
                 return false;
             }
@@ -189,7 +189,7 @@ namespace Shipfaced.Game
         {
             get
             {
-                if (alarmMaterial == null) alarmMaterial = new Material(Load("Progress")) { name = "ScuttlerAlarm", color = new Color(1f, 0.1f, 0.08f) };
+                if (alarmMaterial == null) alarmMaterial = new Material(Load("Progress")) { name = "NibblerAlarm", color = new Color(1f, 0.1f, 0.08f) };
                 return alarmMaterial;
             }
         }
@@ -235,7 +235,7 @@ namespace Shipfaced.Game
                         data[start + i] += 0.45f * env * (0.8f * (float)Math.Sin(phase) + 0.2f * (float)Math.Sin(2.0 * phase));
                     }
                 }
-                giggleClip = AudioClip.Create("ScuttlerGiggle", data.Length, 1, rate, false);
+                giggleClip = AudioClip.Create("NibblerGiggle", data.Length, 1, rate, false);
                 giggleClip.SetData(data, 0);
                 return giggleClip;
             }
@@ -243,16 +243,16 @@ namespace Shipfaced.Game
 
         // ---- phase (every window) -------------------------------------------------------------
 
-        // Host: from the brain. Client: from ScuttlerStateMsg.
-        internal void SetPhase(ScuttlerPhase phase, int site)
+        // Host: from the brain. Client: from NibblerStateMsg.
+        internal void SetPhase(NibblerPhase phase, int site)
         {
             if (phase == Phase && site == TargetSite) return;
-            bool windUp = phase == ScuttlerPhase.WindUp && Phase != ScuttlerPhase.WindUp;
+            bool windUp = phase == NibblerPhase.WindUp && Phase != NibblerPhase.WindUp;
             Phase = phase;
             TargetSite = site;
             PhaseSince = Time.time;
             if (windUp && voice != null) { voice.Play(); GiggleStarts++; }
-            else if (phase != ScuttlerPhase.WindUp && voice != null && voice.isPlaying) voice.Stop();
+            else if (phase != NibblerPhase.WindUp && voice != null && voice.isPlaying) voice.Stop();
             PhaseChanged?.Invoke(this);
         }
 
@@ -264,7 +264,7 @@ namespace Shipfaced.Game
             Vector3 moved = pos - lastPos;
             lastPos = pos;
             moved.y = 0f;
-            bool windUp = Phase == ScuttlerPhase.WindUp;
+            bool windUp = Phase == NibblerPhase.WindUp;
             // Faces where it is going; during the wind-up it faces the site it is about to punch.
             if (windUp && TargetSite >= 0 && TargetSite < Dinghy.HoleSites.Length)
             {
@@ -334,7 +334,7 @@ namespace Shipfaced.Game
 
         // ---- brain (host only) -------------------------------------------------------------------
 
-        // One physics step of the brain. The crew calls it for each Scuttler in spawn order, so with a seed a run repeats.
+        // One physics step of the brain. The crew calls it for each Nibbler in spawn order, so with a seed a run repeats.
         internal void HostStep(float dt)
         {
             if (rng == null || Prop == null) return;
@@ -345,9 +345,9 @@ namespace Shipfaced.Game
             // What the players and the sea have done to it comes first.
             if (Prop.Mode == PropMode.Jammed)
             {
-                if (Phase != ScuttlerPhase.Jammed) { Enter(ScuttlerPhase.Jammed, -1); timer = 0f; }
+                if (Phase != NibblerPhase.Jammed) { Enter(NibblerPhase.Jammed, -1); timer = 0f; }
                 if (sailing) timer += dt;
-                if (timer >= ScuttlerBrain.JamSeconds)
+                if (timer >= NibblerBrain.JamSeconds)
                 {
                     int site = JammedSite();
                     if (site < 0 || !crew.Fixes.HostPopJam(site)) timer = 0f; // nothing to pop: try again later
@@ -356,10 +356,10 @@ namespace Shipfaced.Game
             }
             if (Prop.Mode == PropMode.Floating || Prop.Mode == PropMode.Hooking)
             {
-                if (Phase != ScuttlerPhase.Overboard) { Enter(ScuttlerPhase.Overboard, -1); timer = 0f; returning = false; }
+                if (Phase != NibblerPhase.Overboard) { Enter(NibblerPhase.Overboard, -1); timer = 0f; returning = false; }
                 if (Prop.Mode != PropMode.Floating) return; // on its way back aboard
                 if (sailing) timer += dt;
-                if (timer >= ScuttlerBrain.SwimBackSeconds && !returning)
+                if (timer >= NibblerBrain.SwimBackSeconds && !returning)
                 {
                     returning = true;
                     crew.Floaters.HostReturnAboard(Prop, Dinghy.LadderTop + Vector3.up * (Height * 0.5f));
@@ -368,7 +368,7 @@ namespace Shipfaced.Game
             }
             if (Prop.Holder != -1)
             {
-                if (Phase != ScuttlerPhase.Held) Enter(ScuttlerPhase.Held, -1); // a wind-up in progress ends here, unpunched
+                if (Phase != NibblerPhase.Held) Enter(NibblerPhase.Held, -1); // a wind-up in progress ends here, unpunched
                 stun = StunSeconds;
                 return;
             }
@@ -377,36 +377,36 @@ namespace Shipfaced.Game
             if (!body.isKinematic && body.rotation != Quaternion.identity) body.rotation = Quaternion.identity;
             switch (Phase)
             {
-                case ScuttlerPhase.Held:
+                case NibblerPhase.Held:
                     stun -= dt;   // let go: dazed for a moment
                     if (stun <= 0f) EnterHiding();
                     return;
-                case ScuttlerPhase.Jammed:
+                case NibblerPhase.Jammed:
                     EnterHiding();
                     if (sailing) Hop();   // no action at the dock
                     return;
-                case ScuttlerPhase.Overboard:
+                case NibblerPhase.Overboard:
                     EnterHiding();
                     return;
             }
             if (!sailing)
             {
-                if (Phase != ScuttlerPhase.Hiding) EnterHiding();
+                if (Phase != NibblerPhase.Hiding) EnterHiding();
                 return; // at the dock it stays hidden and still
             }
 
             switch (Phase)
             {
-                case ScuttlerPhase.Hiding:
+                case NibblerPhase.Hiding:
                     if (Flat(hideAt - body.position) > 0.15f && sinceProgress < BlockedSeconds) TrackProgress(hideAt, dt);
                     else Steer(body.position, 0f);
                     rest -= dt;
                     if (rest <= 0f) StartWalking();
                     break;
-                case ScuttlerPhase.Walking:
+                case NibblerPhase.Walking:
                     if (Flat(Dinghy.HoleSites[TargetSite] - body.position) <= ReachM)
                     {
-                        Enter(ScuttlerPhase.WindUp, TargetSite);
+                        Enter(NibblerPhase.WindUp, TargetSite);
                         timer = 0f;
                         Steer(body.position, 0f);
                         break;
@@ -414,7 +414,7 @@ namespace Shipfaced.Game
                     TrackProgress(standAt, dt);
                     if (sinceProgress >= BlockedSeconds) StartWalking(); // blocked: pick again
                     break;
-                case ScuttlerPhase.WindUp:
+                case NibblerPhase.WindUp:
                     if (Flat(Dinghy.HoleSites[TargetSite] - body.position) > ReachM + ShovedAwayM)
                     {
                         EnterHiding();   // pushed away from its site: the wind-up is lost, no punch
@@ -422,7 +422,7 @@ namespace Shipfaced.Game
                     }
                     Steer(body.position, 0f);
                     timer += dt;
-                    if (timer >= ScuttlerBrain.WindUpSeconds)
+                    if (timer >= NibblerBrain.WindUpSeconds)
                     {
                         sim.HostHit(TargetSite);
                         Punches++;
@@ -432,7 +432,7 @@ namespace Shipfaced.Game
             }
         }
 
-        void Enter(ScuttlerPhase phase, int site)
+        void Enter(NibblerPhase phase, int site)
         {
             SetPhase(phase, site);
             crew.HostSendState(this);
@@ -440,8 +440,8 @@ namespace Shipfaced.Game
 
         void EnterHiding()
         {
-            Enter(ScuttlerPhase.Hiding, -1);
-            rest = ScuttlerBrain.NextRest(rng, ScuttlerCrew.FastRest);
+            Enter(NibblerPhase.Hiding, -1);
+            rest = NibblerBrain.NextRest(rng, NibblerCrew.FastRest);
             hideAt = crew.HidingSpotNear(body.position, this);
             bestDist = Flat(hideAt - body.position);
             sinceProgress = 0f;
@@ -450,9 +450,9 @@ namespace Shipfaced.Game
         void StartWalking()
         {
             var sim = SimSync.Instance;
-            int site = ScuttlerBrain.PickSite(sim.Hull.Sites, rng, crew.SitesClaimedByOthers(this));
+            int site = NibblerBrain.PickSite(sim.Hull.Sites, rng, crew.SitesClaimedByOthers(this));
             if (site < 0) { rest = 1f; return; }
-            Enter(ScuttlerPhase.Walking, site);
+            Enter(NibblerPhase.Walking, site);
             standAt = StandPoint(site);
             bestDist = Flat(standAt - body.position);
             sinceProgress = 0f;
@@ -465,7 +465,7 @@ namespace Shipfaced.Game
             Vector3 s = Dinghy.HoleSites[site];
             Vector3 flat = new Vector3(s.x, 0f, s.z);
             if (FixSync.SiteNormal(s) == Vector3.up && flat.sqrMagnitude > 1e-4f) flat -= flat.normalized * 0.3f;
-            return ScuttlerCrew.ClampInside(flat);
+            return NibblerCrew.ClampInside(flat);
         }
 
         void TrackProgress(Vector3 target, float dt)

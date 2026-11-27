@@ -168,7 +168,7 @@ namespace Shipfaced.EditorTools
             Mat("Rail", LitShader, new Color(0.45f, 0.30f, 0.18f));
             Mat("Crate", LitShader, new Color(0.85f, 0.70f, 0.40f));
             Mat("Tool", LitShader, new Color(0.55f, 0.57f, 0.60f));
-            Mat("Scuttler", LitShader, new Color(0.60f, 0.25f, 0.70f));
+            Mat("Nibbler", LitShader, new Color(0.60f, 0.25f, 0.70f));
             Mat("Marker", LitShader, new Color(0.95f, 0.85f, 0.10f));
             Mat("Stripe", LitShader, new Color(0.85f, 0.10f, 0.10f));
             Mat("Held", LitShader, new Color(0.95f, 0.55f, 0.15f));
