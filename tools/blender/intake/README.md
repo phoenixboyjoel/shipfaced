@@ -108,6 +108,7 @@ The verb refuses a `source` that is not under `Q:\PFS-Media` (the `-Media` root)
 | `made_with.picture` | The concept picture it was made from: its path under `Q:/PFS-Media`. |
 | `made_with.prompt` | The text prompt that made the concept picture (Tripo's image-to-3D takes no prompt of its own). The concept pictures are made with Higgsfield's image model `gpt_image_2_6`. |
 | `made_with.date` | The day the model was made, `YYYY-MM-DD`. It becomes the licence block's `acquired`. |
+| `made_with.settings` | Optional. One line of the generation settings as they were sent to the service (for Tripo: the tool, family, model version, texture, texture quality, PBR, face limit, quad), and what arrived (the image's size and kind). A record only: registration does not read it. |
 
 `made_with` is copied into the manifest as it is and becomes the sidecar's origin and AI detail; empty fields do not
 stop the intake but do stop registration. Write only what is known. Never fill one in from memory or by guessing.
