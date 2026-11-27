@@ -1639,6 +1639,24 @@ def parts_selftest():
         bad["parts"]["cuts"][0]["cap_rings"] = 0
         return problems + refused(bad, "cap_rings 0 must be a whole number, 1 or more")
 
+    def eye_ball():
+        # eyes.ball sets the eye whites' resolution; the pupils keep parts.BALL_SEGMENTS.
+        def tris(spec):
+            root = made(spec)
+            return len(_named(root, "EyeL").data.polygons), len(_named(root, "PupilL").data.polygons)
+        eye0, pupil0 = tris(_fx_tee_spec(source))
+        fine = _fx_tee_spec(source)
+        fine["parts"]["eyes"]["ball"] = [24, 12]
+        eye1, pupil1 = tris(fine)
+        problems = []
+        if eye1 < 3 * eye0:
+            problems.append("EyeL has %d triangles with ball [24, 12], %d with the default; want about 4 times" % (eye1, eye0))
+        if pupil1 != pupil0:
+            problems.append("PupilL changed with eyes.ball (%d, was %d)" % (pupil1, pupil0))
+        bad = _fx_tee_spec(source)
+        bad["parts"]["eyes"]["ball"] = [2, 12]
+        return problems + refused(bad, "eyes.ball [2, 12] must be [segments, rings]")
+
     def rest_straight():
         spec = _fx_tee_spec(source)
         straight = _fx_tee_spec(source)
@@ -1717,7 +1735,8 @@ def parts_selftest():
 
     cases = [("parts_clean", clean), ("parts_missing", missing), ("parts_no_faces", no_faces),
              ("parts_unknown_from", unknown_from), ("parts_origin_off", origin_off), ("parts_uncapped", uncapped),
-             ("parts_cap_colour", cap_colour), ("parts_cap_rings", cap_rings), ("parts_rest_straight", rest_straight), ("parts_pupil_rest", pupil_rest),
+             ("parts_cap_colour", cap_colour), ("parts_cap_rings", cap_rings), ("parts_eye_ball", eye_ball),
+             ("parts_rest_straight", rest_straight), ("parts_pupil_rest", pupil_rest),
              ("parts_hat_room", hat_room), ("parts_widen", widen), ("parts_library_id", library_id),
              ("parts_repeatable", repeatable), ("measure_reports", measure_reports)]
     results = []

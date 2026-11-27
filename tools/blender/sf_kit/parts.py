@@ -31,7 +31,7 @@ PUPIL_REST = 0.72               # a pupil's centre sits this fraction of its eye
 # at 0.3 deep it stood only 0.02 proud and the facets notched its edge. Narrow enough in x and z that the disc seen
 # where it leaves the eye is about 0.33 of the radius across, as before.
 PUPIL_RADII = (0.26, 0.36, 0.26)
-BALL_SEGMENTS = (12, 7)         # an eye or pupil ball: around, and top to bottom
+BALL_SEGMENTS = (12, 7)         # a pupil ball, and an eye ball unless eyes.ball says: around, and top to bottom
 CAP_BULGE = 0.5                 # a cap's middle stands out from its cut by this times the rim's mean radius
 CAP_RINGS = 3                   # bands of a cap's dome from rim to apex; 1 is a fan of triangles about the apex
 CAP_LAYER = "sf_cap"            # the face attribute marking cap faces (check_parts reads it)
@@ -75,6 +75,10 @@ def _parts(spec):
         for key in ("radius", "L", "R", "white_at", "pupil_at"):
             if key not in eyes:
                 raise PartsError("%s: eyes has no %r" % (name, key))
+        ball = eyes.get("ball", list(BALL_SEGMENTS))
+        if (not isinstance(ball, (list, tuple)) or len(ball) != 2
+                or any(not isinstance(k, int) or isinstance(k, bool) for k in ball) or ball[0] < 3 or ball[1] < 2):
+            raise PartsError("%s: eyes.ball %r must be [segments, rings], whole numbers, at least [3, 2]" % (name, ball))
     made = names(spec)
     twice = sorted({n for n in made if made.count(n) > 1})
     if twice:
@@ -187,7 +191,8 @@ def cut(root, spec):
                 if mirror < 0:          # the lid is given for EyeL; EyeR's is its mirror across x = 0
                     at, no = Vector((-at.x, at.y, at.z)), Vector((-no.x, no.y, no.z))
                 plane = (at - centre, no.normalized())
-            objs["Eye" + side] = _ball(name, "Eye" + side, (r, r, r), white, mat, plane)
+            objs["Eye" + side] = _ball(name, "Eye" + side, (r, r, r), white, mat, plane,
+                                       tuple(eyes.get("ball", BALL_SEGMENTS)))
             objs["Pupil" + side] = _ball(name, "Pupil" + side, tuple(k * r for k in PUPIL_RADII), pupil, mat, None)
             world["Eye" + side] = centre - origin
             world["Pupil" + side] = world["Eye" + side] + Vector((0.0, -PUPIL_REST * r, 0.0))
@@ -468,10 +473,11 @@ def _rest_turn(name, c, me, at):
     return Matrix.Translation(at) @ q.to_matrix().to_4x4() @ Matrix.Translation(-at)
 
 
-def _ball(name, ob_name, radii, paint, mat, lid):
-    """An eye or pupil: a ball of `radii` (BALL_SEGMENTS) about its own origin, every corner painted with `paint`.
-    With lid (a point and normal in the ball's frame), the ball is cut away on the normal's side and capped flat."""
-    bm = _sphere(radii)
+def _ball(name, ob_name, radii, paint, mat, lid, segments=BALL_SEGMENTS):
+    """An eye or pupil: a ball of `radii` (`segments`: around, and top to bottom) about its own origin, every corner
+    painted with `paint`. With lid (a point and normal in the ball's frame), the ball is cut away on the normal's side
+    and capped flat."""
+    bm = _sphere(radii, segments)
     layer = bm.loops.layers.uv.new("UVMap")
     for f in bm.faces:
         for corner in f.loops:
@@ -492,11 +498,11 @@ def _ball(name, ob_name, radii, paint, mat, lid):
     return ob
 
 
-def _sphere(radii):
-    """A UV ball of `radii`, BALL_SEGMENTS around and top to bottom, in triangles, built vertex by vertex. Not
+def _sphere(radii, segments=BALL_SEGMENTS):
+    """A UV ball of `radii`, `segments` around and top to bottom, in triangles, built vertex by vertex. Not
     bmesh.ops.create_uvsphere: on Blender 5.2 that gave its vertices in a different order on every call (measured:
     three calls in one process, three different meshes), which would change the GLB's bytes."""
-    around, down = BALL_SEGMENTS
+    around, down = segments
     bm = bmesh.new()
     top = bm.verts.new((0.0, 0.0, radii[2]))
     rings = []
