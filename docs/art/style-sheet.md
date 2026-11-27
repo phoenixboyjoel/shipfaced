@@ -1,6 +1,7 @@
 # Shipfaced style sheet (v1, art direction B)
 
-Status: v1, written 2026-11-26 at the end of Stage A of the art direction B slice (branch `art/direction-b`). It
+Status: v1, written 2026-11-26 at the end of Stage A of the art direction B slice (branch `art/direction-b`), budgets
+brought up to date at the end of Stage B. It
 replaces v0 ("bright daylight, chunky low-poly, flat colours"), which Joel rejected after seeing the style slice and
 tavern stage 1. The design it comes from is `docs/superpowers/specs/2026-11-26-art-direction-b-design.md`,
 section 3.
@@ -53,9 +54,24 @@ New budgets (agents' calls, design section 3) with what is built. Counts are fro
 |---|---|---|
 | Room shell (`tavern_shell`, textured) | 12,000 | 11,207 |
 | Bar counter and shelves (`tavern_counter`, textured) | 3,000 (prop) | 2,957 (43 to spare) |
-| Prop, scripted or taken in | 3,000 | none yet (Stage B) |
+| Prop, scripted or taken in | 3,000 | Stage B's thirteen, taken in from Tripo (below) |
 | Centrepiece | 4,000 | none yet |
-| The tavern as placed | aim under 150,000 | not counted for the new room |
+| The tavern as placed | aim under 150,000 | 80,544 drawn under the room in the art look, of them the dressing 62,040 (`tavern-room`'s log line, Task 9's final run). Sailors, the HUD and knives in the board are not counted |
+
+Taken-in props as built (Stage B). Each arrived from Tripo at 2,652 to 2,982 triangles (face limit 3,000) and was
+reduced to its budget by the intake. Budgets for the smaller props are agents' calls, lower than the prop ceiling.
+
+| Prop | Budget | Built |
+|---|---|---|
+| chest (0.9 x 0.65 x 0.7 m) | 3,000 | 2,752 |
+| barrel A, barrel B (0.62 x 0.62 x 0.9 m) | 3,000 | 2,918; 2,858 (barrel B not placed) |
+| crate (0.6 m) | 3,000 | 2,748 |
+| round table (1.3 x 1.3 x 0.75 m) | 3,000 | 2,924 |
+| rope coil (0.5 x 0.5 x 0.18 m) | 3,000 (lower budgets shrank it past the 2 percent limit) | 2,982 |
+| stool A, stool B (0.38 x 0.38 x 0.48 m) | 1,500 | 1,470 each |
+| tankard A (0.12 x 0.16 x 0.16 m), tankard B (0.165 x 0.2 x 0.16 m) | 800 | 784 each |
+| bottle A, bottle C (0.09 x 0.09 x 0.30 m), bottle B (0.135 x 0.135 x 0.24 m) | 800 | 784 each |
+| All thirteen, one of each | | 24,042 |
 
 Models from before direction B, still on the palette and their old budgets until they are redone:
 
@@ -70,8 +86,7 @@ Models from before direction B, still on the palette and their old budgets until
 | Lantern | 250 | 140 |
 | Notice board | 400 | 372 |
 | Knife | 120 | 56 |
-| Chest (old, palette) | 700 | 216; replaced in Stage B |
-| Table, barrel (old, palette) | 300 each | 140, 180; built but no longer placed in the room |
+| Chest, table, barrel (old, palette) | 700; 300 each | 216, 140, 180; left the build in Stage B (the chest was replaced by the taken-in one) |
 
 ## The two ways of making a model
 
@@ -89,8 +104,9 @@ image-to-3D (at most 3,000 faces, texture on, PBR off), then `pwsh tools/art.ps1
 game's front, puts the base centre at the origin, scales it to the game height, stretches width and depth if each is
 within 15 percent (refuses otherwise), reduces it to its budget, shrinks its image to 1024 px and writes a sheet with
 front, side, back and three-quarter views. The spec format and every refusal are in `tools/blender/intake/README.md`.
-Registration refuses a taken-in model until Joel's licence facts are in `tools/blender/intake_licences.json`. No
-model has been taken in for the game yet.
+Registration refuses a taken-in model until Joel's licence facts are in `tools/blender/intake_licences.json`. Stage B
+took in thirteen props this way, all at "review" and none registered; what the first real intake taught is in
+`docs/art/blender-processes.md`.
 
 ## Contracts with the game
 
@@ -116,8 +132,8 @@ model has been taken in for the game yet.
 
 ## Open choices for Joel
 
-1. **Is this the room.** Judge `docs/art/review/direction-b/stage-a-*.png` (each: the old room, the new room,
-   concept B) and the build. Stage B (the dressed end with the props) does not start on a no.
+1. **Is this the slice.** Judge `docs/art/review/direction-b/slice-*.png` (before, stage A, now, concept B) and the
+   build. The room was approved to go on to props ("Yes, start props"); the dressed bar end has not been judged.
 2. **Darker or not, and how many lanterns cast shadows.** See the rulings document.
 3. **Licences**: the Higgsfield terms (they cover the six shared textures) and the Tripo terms. `TODO(joel):`
 4. **Which sailor**, and approval of every model at "review" (unchanged from v0; none of the tavern's new models is

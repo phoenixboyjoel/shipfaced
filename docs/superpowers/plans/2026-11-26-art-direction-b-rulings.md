@@ -1,11 +1,13 @@
-# Art direction B, Stage A: decisions made on Joel's behalf
+# Art direction B, first slice (Stage A and Stage B): decisions made on Joel's behalf
 
-Written by the agents that built Stage A on branch `art/direction-b` (2026-11-26). The plan they worked from is
+Written by the agents that built the slice on branch `art/direction-b` (2026-11-26). The plan they worked from is
 `2026-11-26-art-direction-b-slice.md` in this folder; the design is
 `docs/superpowers/specs/2026-11-26-art-direction-b-design.md`, which you approved ("Approve, plan it"). Stage A is
 the room only: a textured kit in Blender, a 14 x 10 m timbered room and bar, the room in the game, the room at night
-under eight shadow-casting lanterns, and an intake for models made elsewhere. No props yet. Stage B (one dressed end
-with the props) waits on your verdict and on the things listed under "Things only you can decide or supply".
+under eight shadow-casting lanterns, and an intake for models made elsewhere. Stage B, which you started after seeing
+Stage A ("Yes, start props"), is the bar end of the room dressed with thirteen props made with Tripo from your
+approved concept pictures. Items 1 to 52 are Stage A's; items 53 onward are Stage B's and the handover's (under
+"Stage B: the props and the dressed end"). The branch is not merged and not pushed.
 
 Wherever the plan was silent, wrong, or could not be followed to the letter, the call was made on the spot. This is the
 list, grouped by subject. Each item says what it costs if wrong and, where it is not obvious, how to reverse it. The
@@ -14,8 +16,14 @@ assessed" rather than guess. The design's own calls (its section 8) are not repe
 changed something. Items 45 and 46 were added after the first review, and items 47 to 52 after the final review's fix
 wave; they are numbered last so that references to the other items stay right.
 
-**No person has looked at this room in the game, and nobody has played it.** Every check below is an automated run on
-this PC. The pictures to judge it by are `docs/art/review/direction-b/stage-a-*.png`: each shows the old room, the
+**No person has looked at this room in the game, and nobody has played it, empty or dressed.** Every check below is
+an automated run on this PC. The pictures for the whole slice are `docs/art/review/direction-b/slice-door.png`,
+`slice-bar-end.png`, `slice-board.png` and `slice-back.png`: each is "before" (the old 9 x 7 m room, where a picture
+from that view exists), "stage A" (the empty room), "now" (the dressed room, from the final run) and "concept B".
+`slice-bar-end` and `slice-back` have no "before" panel, because no picture of the old room was ever taken from
+there; `slice-bar-end`'s "stage A" panel is the nearest Stage A view, the bar, since Stage A had no bar-end view. The
+HUD in the game panels shows this PC's local network address; it is covered with a flat patch, as in Stage A's
+pictures. Stage A's own pictures are `docs/art/review/direction-b/stage-a-*.png`: each shows the old room, the
 new room and concept B side by side. Three of the five "before" panels show the same view as "now" (from the door,
 the bar, the board wall). Two do not, because no picture of the old room was ever taken from there: for the chest
 corner the "before" panel is the old chest corner with the chest open (the camera faces the sailor, not the corner);
@@ -57,6 +65,19 @@ These are the ones you are most likely to want changed.
    - Cost if wrong: a later shiny prop (tin tankards, glass bottles) shows no reflections ashore; it would need a
      reflection probe in the room.
 
+From Stage B:
+- **The round table is 1.3 m across**, because its picture is wide and low (item 53). It reads large beside the
+  stools to one agent and normal to another. A smaller table means a new generation.
+- **Barrel B is not in the room** (item 57). Its tap was mirrored onto its back, and the second tap shows from on top
+  of the crate. Two barrel A's stand in its place. Making it again needs your say on the spend.
+- **The dressed end is much emptier than concept B.** No candles, rugs, hanging nets or wall dressing exist as
+  models, no candle lights were added (item 60), and the walls are bare. Only the bar half of the room is dressed;
+  the door half is as Stage A left it.
+- **Five placed props are "usable with a note"**: tankard A (its handle points front to back, so yaw sets where it
+  faces), stool A (a fused sliver by one leg, a dished seat), bottle B (duller and
+  darker than its picture), bottle C (a mirrored label with small fins) and the rope (a blob for a frayed end, turned
+  away). The grades are in the Stage B part.
+
 ## The look
 
 6. **No colour grade on the six textures** (the test's grades were tuned to its old textures). Cost if wrong: one dict
@@ -95,13 +116,14 @@ These are the ones you are most likely to want changed.
     body in the game covers the shelves only, not the uprights back to the wall. Cost: a thrown prop could pass
     through the 0.1 m behind it. Nothing is thrown ashore yet.
 17. **The old flat-colour tables and barrels are out of the room** (as the design said). Their models still exist.
-    The old chest, lantern, board and knife stay. The far end is nearly empty until Stage B. Cost if wrong: not
+    The old chest, lantern, board and knife stay. The far end is nearly empty until Stage B. (Stage B: the scripted
+    table, barrel and chest left the build; the bar end is dressed with taken-in props, item 59.) Cost if wrong: not
     assessed. To reverse, the table and barrel bodies go back into `TavernBuilder.cs` (Task 3's report: "`TableAt`,
     `BarrelAt` and their bodies removed"); how long that takes was not assessed.
 18. **The chest keeps its old size (0.9 x 0.6 x 0.6 m) for now.** You picked option B, "taller trunk", for the new
     chest; the controller read that picture as 0.9 wide, 0.65 deep and 0.7 tall. You chose a shape, not numbers, so
     the 0.65 depth is the controller's reading. The new size goes in with the new chest in Stage B. Cost if wrong: one
-    spec line and one constant.
+    spec line and one constant. (Stage B: done; the new chest and its body are 0.9 x 0.65 x 0.7 m, item 61.)
 19. **The chest camera refuses a spot where something hides your sailor.** The plan's stand point beside the chest
     put the camera behind the bar's end, with the sailor hidden. It now also checks its line of sight and turns
     further if needed. Cost: where room is tight, opening the chest may turn you further than before.
@@ -161,6 +183,7 @@ intensity 7.5, range 8 m (starting values 1, 0.66, 0.36 / 2.6 / 6). No candles w
     lights without shadows", tuned against concept B. Stage A has only the eight lanterns. Concept B's candles,
     sconces and table clutter add many small warm points of light; Stage A has none of them. Stage B's plan allows a few candle lights without shadows on
     the tables if the dressed end reads dark. Cost if wrong: a look; candles are lights added in `TavernBuilder.cs`.
+    (Stage B added none, item 60.)
 
 ### Frame times, before and after
 
@@ -190,6 +213,9 @@ by more than 0.5 ms was taken again. The sea, before and after Forward+, measure
 
 On this PC Forward+ costs the sea about 0.2 ms a frame in both looks, against a 16.6 ms floor; the run-to-run spread
 is nearly as large as the difference.
+
+These are Stage A's readings, the empty room. The dressed room's are under "The dressed end, in numbers" in the
+Stage B part.
 
 ## The colour pass, measured
 
@@ -282,7 +308,9 @@ says so. The pictures are otherwise as the game drew them.
     wrong: none.
 39. **The design's plan for textures (Higgsfield) and generated props (Tripo) is unchanged.** Higgsfield spend for the
     slice so far, as the controller's ledger records it: 18 credits (3 textures, 15 concept pictures) against the
-    design's cap of 60. No Tripo model has been made for the game. This is a record, not a decision.
+    design's cap of 60. No Tripo model has been made for the game. This is a record, not a decision. (Stage B: thirteen
+    Tripo models were made, 325 credits by the reference rule against your cap of 500; see the Stage B part. No
+    further Higgsfield spend is recorded in the ledger for Stage B.)
 46. **Task 5 was allowed to change the review-sheet code (`sf_kit/render.py`) to add a back view,** though its file
     list left that file out: its own step required a back view. The sheet for a taken-in model now has front, side,
     back and three-quarter views; scripted models' sheets are unchanged. Cost if wrong: none (the ledger's own words).
@@ -361,10 +389,212 @@ new or changed key was shown failing under a deliberate break, except where the 
     grey box is unchanged. `spotsAreClearOfBodies` still passes. No key reads the door's position. Cost if wrong:
     none seen.
 
+## Stage B: the props and the dressed end
+
+You said "Yes, start props" on 2026-11-26 after seeing the Stage A room, and set the Tripo cap for this stage at
+500 credits ("Up to 500 (Recommended)").
+
+**What was made.** Thirteen props, each from one of your approved concept pictures, by Tripo: HD v3.1, single image,
+2K texture, PBR off, face limit 3,000, one try each, no redos. Spend: 325 credits counted by the reference rule (15
+for the model plus 10 for the 2K texture, a prop), against your cap of 500. What Tripo actually charged is not known:
+no response showed a price, and the connection cannot read the balance. `TODO(joel):` the real charge, if you want it
+recorded. All thirteen were taken in by the intake, each twice with identical bytes. Twelve stand in the room; barrel B
+does not (item 57).
+
+**Grades** (the Task 7 implementer's, from the review sheets beside each picture; the reviewer agreed except for
+barrel B and the rope):
+
+| Prop | Size as built, w x d x h (m) | Triangles (budget) | Grade, and the note |
+|---|---|---|---|
+| chest | 0.9 x 0.65 x 0.7 | 2,752 (3,000) | good as is |
+| barrel A | 0.62 x 0.62 x 0.9 | 2,918 (3,000) | good as is |
+| barrel B | 0.62 x 0.62 x 0.9 | 2,858 (3,000) | usable with a note: Tripo mirrored its tap onto the back. Not placed (item 57) |
+| crate | 0.6 x 0.6 x 0.6 | 2,748 (3,000) | good as is |
+| stool A | 0.38 x 0.38 x 0.48 | 1,470 (1,500) | usable with a note: a thin fused sliver by one leg; its seat planks smoothed into a dish |
+| stool B | 0.38 x 0.38 x 0.48 | 1,470 (1,500) | good as is |
+| round table | 1.3 x 1.3 x 0.75 | 2,924 (3,000) | good as is |
+| tankard A | 0.12 x 0.16 x 0.16 | 784 (800) | usable with a note: the handle points front to back in the model, so the front view is a plain stave body |
+| tankard B | 0.165 x 0.2 x 0.16 | 784 (800) | good as is (handle front to back, as tankard A) |
+| bottle A | 0.09 x 0.09 x 0.30 | 784 (800) | good as is |
+| bottle B | 0.135 x 0.135 x 0.24 | 784 (800) | usable with a note: duller and darker than its picture |
+| bottle C | 0.09 x 0.09 x 0.30 | 784 (800) | usable with a note: the diamond label is mirrored on the back and its edges stand out as small fins; the most stretched prop (+13.9 percent wide) |
+| rope | 0.5 x 0.5 x 0.18 | 2,982 (3,000) | good as is to the implementer; to the reviewer the frayed end is a blob (usable with a note), so it is turned away in both placements; the coil on the barrel by the chest reads like a basket rim |
+
+Both tankards' handles point front to back in the model, so the yaw each one is placed at sets where its handle faces.
+Thirteen props out: 24,042 triangles, one of each. None was graded "needs a new generation".
+
+### Decisions on the props
+
+53. **Three props follow their pictures, not the plan's first sizes.** The intake refused the round table, tankard B
+    and bottle B: each was more than 15 percent off the plan's size (table +31 percent wide; tankard B +39 and +26;
+    bottle B +86 and +90). The plan's sizes were the controller's numbers; the pictures are what you approved ("they
+    look good ... for now, perfect"). So the sizes changed to the pictures' proportions: table 1.3 x 1.3 x 0.75 m,
+    tankard B 0.165 x 0.2 x 0.16 m, bottle B 0.135 x 0.135 x 0.24 m. All three still fit where they go (the shelves
+    are 0.24 m deep with 0.365 m clear). The table reads large to the implementer, beside 0.48 m stools, and normal to
+    the reviewer (a 0.48 m seat to a 0.75 m top is a normal ratio). A smaller table means a new generation. Cost if
+    wrong: three spec lines and the table's body; no credits were spent.
+54. **Budgets as built:** chest, barrels, crate and table 3,000 (none needed reducing); stools 1,500; tankards and
+    bottles 800; the rope 3,000, because at 1,500, 2,000 and 2,500 the reduction collapsed its frayed tip and the
+    intake refused it for shrinking. Lower budgets for the chest, barrels and crate were not tried. Cost if wrong:
+    about 1,400 more triangles per barrel or crate than needed.
+55. **Which way each prop faces** came from a sweep in 5-degree steps for the best fit: barrel A -95, stool A -95,
+    stool B 0; the rope -90 and barrel B -135 for the picture's view among equal fits; tankard A 0 (handle back)
+    rather than 180. Cost if wrong: a new GLB with a new hash; nothing is approved yet.
+56. **A spec now records the generation settings** (`made_with.settings`), which the spec format did not have. It
+    holds the settings sent to Tripo and what arrived; registration does not read it. The spec table in
+    `tools/blender/intake/README.md` now names it. Cost if wrong: an unused field; deleting it changes no GLB.
+57. **Barrel B is not in the room.** Tripo mirrored its tap: the model has a second tap directly behind the first.
+    The first placement hid it between the wall and the crate. The reviewer asked whether it shows from on top of the
+    crate or a barrel (a player jumps 0.97 m; the crate top is 0.6 m, a barrel top 0.9 m). The rule, set before
+    looking: pictures from eye height on the crate, on barrel B and on barrel A; if the tap shows in any, barrel B
+    goes. It showed from on top of the crate and from on top of barrel B itself. Two barrel A's now stand in the
+    corner, the second turned 90 degrees so it shows a different face. `tavern_barrel_b.glb` stays in the repo,
+    unplaced. Making it again is your decision: the sound way is a back-view picture and a two-view generation, about
+    25 Tripo credits by the reference rule plus one or two Higgsfield credits; a second try from the same single
+    picture may mirror the tap again. Cost if wrong: the bar end has one barrel shape instead of two.
+58. **Between the Task 7 and Task 8 commits the game drew the new chest wrongly** (palette colours, sunk into the
+    floor). Task 8 fixed it straight after. Cost if wrong: one broken-looking chest in any picture taken on 4b46d95 or
+    3e26483.
+
+### Decisions on the dressed end
+
+59. **The layout.** 54 rows in `TavernBuilder.Dressing`, all in the bar half of the room:
+    - 12 with colliders, which players bump into: three barrels and a crate (two barrels and the crate in the corner
+      past the counter's far end, one barrel by the chest), the round table under the window on that side with four
+      stools round it, and three stools at the counter front.
+    - 42 without colliders: 30 bottles and tankards on the three shelves, 6 on the counter top, 3 on the table, a
+      bottle on the crate, and two ropes (one on the floor in the corner, one on the barrel by the chest).
+    - The middle of the room and the chest's corner are left open, so the chest's camera keeps its room. A counter
+      stool that came within 0.3 m of the way from a spot to the chest was left out.
+    Cost if wrong: placement only; rows are data. A collider row moved into a way or onto a spot is caught by a key;
+    the 0.6 m clearances round Stage A's light read points are not.
+60. **No candle lights.** The plan allowed a few, without shadows, if the dressed end read dark. It did not read dark
+    to the implementer, and no candle model exists, so none were added. Cost if wrong: a look; candle lights are a
+    few lines in `TavernBuilder.cs`.
+61. **The chest is 0.9 wide, 0.65 deep and 0.7 m tall now**, and the stand points beside it moved up with its lid
+    (offset 0.65, was 0.55), so a player arrives 0.05 m above the floor as before. Cost if wrong: none seen; left at
+    0.55 the player would drop 0.15 m on arrival.
+62. **The chest's camera now checks its sight from knee to head** (0.2 to 2.0 m above the feet, was 0.85 to 1.35),
+    and its key looks at the sailor's knee, middle and head. This changed `LooksChest.cs`, which the plan's file list
+    left out but its own step required. The fallback facing, used when no facing is clear, still ignores sight. Cost
+    if wrong: where the corner is crowded, opening the chest may turn you further than before.
+63. **Grey box shows the dressing's bodies as plain shapes** (barrels in the hull colour, the crate in crate tan, the
+    table and stools in plank colour) and nothing that has no collider. Cost if wrong: colours only.
+
+### The checks added in Stage B
+
+64. **Four new keys in `tavern-room`:** `dressingLoadedUnlessGreybox` (every row is there, with its model in the art
+    look), `dressingLeavesTheWaysClear` (straight lines from the eight spots to the board and the chest hit nothing),
+    `smallPropsRestOnSomething` (each prop without a collider stands on a body) and `dressingDrawsItsTexture` (every
+    prop wears its own textured material, and from the bar-end picture's pose at least 10 prop middles show and none
+    is magenta). Each was shown failing under a deliberate break. Cost if wrong: their weak halves are under "What no
+    check covers".
+65. **`shellShowsNoBackground` hides the chest and every dressing prop for its read.** It counts green-dominant
+    pixels, and the new chest is green. It is a check on the shell and the bar; it was proved again with one wall part
+    switched off. Cost if wrong: a gap behind a prop would not be seen, which the prop hides from the player anyway.
+66. **`modelsFitTheirBodies` also checks the chest and every dressing body with a collider** (model against body,
+    2 cm, in the body's own frame). Every face measured 0.0000. Cost if wrong: one more loop in a key.
+
+### Decisions made while handing over
+
+67. **Registration was a dry run only.** None of the three things it needs exists yet: your licence facts, the
+    incoming files moved out of `_intake`, the old tavern sidecars retired. Licence facts are yours alone. Cost if
+    wrong: nothing is filed in the media library until you supply them, which is the rule.
+68. **The concept pictures' prompts were not filled into the specs.** Their Higgsfield job ids are listed instead
+    (under "Registration: the state you inherit"). Registration is blocked on you anyway. Cost if wrong: one more step
+    at registration time.
+69. **The four `slice-*.png` pictures** have panels "before", "stage A", "now" and "concept B". "Before" is left out
+    where no picture of the old room from that view exists: there is none for the bar end or for looking back at the
+    door. The old bar picture was not used for the bar end, because it is a different view. "Stage A" is the empty
+    room as built at the end of Stage A's final fix wave (a `tavern-room` run on that build, the same room and light
+    as the `stage-a-*.png` pictures), taken at full size rather than cropped from those sheets; for the bar end it
+    is Stage A's bar view, the nearest pose. "Now" is a `tavern-room` run with art on the same build, straight after the full run (the full run clears each scenario's
+    pictures when the next one starts). The HUD's network address is covered with a flat patch in every game panel,
+    as in Stage A. Cost if wrong: four pictures recomposed.
+70. **The small clean-up from Task 7's review** (two dead register entries for the old scripted table and barrel, which
+    left two entries both named "Round Table"; the spec table now names `made_with.settings`) was its own commit,
+    af200ea. Cost if wrong: one small commit.
+
+### The dressed end, in numbers
+
+- **54 rows**, 12 with colliders (3 barrels, 1 crate, 1 table, 7 stools) and 42 without (30 on the shelves, 6 on the
+  counter, 3 on the table, 1 on the crate, 2 ropes). Every taken-in model is used except barrel B; the chest is not a
+  row, it hangs on the chest's own body.
+- **Triangles as placed:** 80,544 drawn under the room in the art look, of them the dressing 62,040 (the log line of
+  `tavern-room` in this task's final run; the same as Task 8's fix round). The style sheet's aim is under 150,000. The
+  count is every mesh under the tavern's root; sailors, the HUD and knives in the board are not in it.
+- **Frame time in the tavern** (`tavernFrameMs`, median of 240 frames from the door, 1600 x 900 windowed, one player,
+  this PC only):
+
+| | Before dressing (Task 8, three runs on 3e26483) | After dressing (Task 8, three runs on 794dc4c) | Task 8's fix round, one run (88f8f65) | This task's final run, single readings (af200ea) |
+|---|---|---|---|---|
+| Art look | median 2.61 (2.58, 2.61, 2.85) | median 2.92 (2.92, 2.98, 2.63) | 2.75 | 3.03 in `all`; 2.84 in the picture run |
+| Grey box | median 1.55 (1.80, 1.55, 1.47) | median 1.83 (1.99, 1.77, 1.83) | 1.35 | 1.61 in `all -Greybox` |
+
+  The dressing costs about 0.3 ms a frame in both looks by Task 8's medians. The single readings are single runs,
+  not medians, and run-to-run spread on this PC is up to about 0.9 ms. All are far inside the 16.6 ms of 60 frames a
+  second.
+- **Frame time at sea** (`seaFrameMs` in `dinghy-look`, single readings): art 1.20, grey box 0.71 in this
+  task's full runs (Task 8's full runs read 1.76 and 0.69). The tavern is off at sea.
+
+### Fullness against concept B
+
+Concept B is full of things the slice does not have. No candles, rugs, hanging nets or wall dressing (maps, the
+ship's wheel, flags) exist as models, no candle lights were added (item 60), and the walls are bare plaster. The
+concept also packs props tighter and higher: barrels stacked against the bar, a barrel on the counter's end, crates
+in the foreground. Only the bar half of the room is dressed; the middle and the door half are open floor, as Stage A
+left them. The concept's camera is lower and closer than any of the game's pictures.
+
+### Registration: the state you inherit
+
+The registration dry run on this task's code (`register_art.py --dry-run`, nothing written): **15 filed, 15
+failed.**
+- The 15 palette models would be filed as before (bucket, three clouds, crate, five hats, sailor, Scuttler, board,
+  knife, lantern), each keeping its status.
+- `tavern_shell` and `tavern_counter` are held at review with no sidecar: no `higgsfield` licence facts (item 47).
+- Twelve taken-in props are refused, each for three reasons: `made_with.prompt` is empty; there are no licence facts
+  for `tripo` in `tools/blender/intake_licences.json` (the file does not exist); the incoming file is still under
+  `Q:\PFS-Media\source\_intake\shipfaced_tavern_props\`.
+- The chest is refused first for another reason: its library id `shipfaced.tavern.chest` is already filed by the old
+  scripted chest's sidecar under `Q:\PFS-Media\source\environments\tavern\shipfaced_tavern\`. The dry run stops at that
+  reason for the chest; by Task 7's reading of the script, the three reasons above would refuse it next.
+
+`made_with.prompt` is empty in every spec because picture-to-3D has no text prompt. Registration wants the prompt
+of the concept picture instead. Those prompts can be read back from Higgsfield by job id; they have not been filled
+in. Sheet order 1 to 13: 7b41aaf7, 958cf452, b8763a7c, b9d87240, 69461708, 5f6d2a01, 3023e365, 700a1a26, 27fad02b,
+9cb35bdf, aa38b61b, 71f08dfb, 263fb890. The chest as built is option B, job c6010b0e.
+
+What you must supply to unblock it is under "Things only you can decide or supply".
+
+### The final run of the slice
+
+All on commit af200ea (the clean-up commit; `setup` then `build` on it, the nine old `.mat` files checked out
+after `setup`, `git status` clean). The commit after it changed documents and pictures only.
+- EditMode tests: **96 of 96**.
+- `all` with art: **34 of 34**.
+- `all -Greybox`: **34 of 34**.
+- Art selftest **59 of 59**; registration dry run as above.
+- `carry-fling`, which failed once in Stage A, passed in both full runs, so it was not re-run.
+
 ## Things only you can decide or supply
 
-- `TODO(joel):` what the slice may spend on Tripo. Stage B's thirteen props are made on your paid Tripo account; what a
-  model costs there is not known to the agents.
+- `TODO(joel):` what Tripo actually charged for the thirteen props. You set the cap at 500 credits; 325 were counted by
+  the reference rule. No response showed a price and the connection cannot read the balance, so the real charge is
+  not known to the agents.
+- `TODO(joel):` is the 1.3 m round table right, or should it be smaller (a new generation)? (Item 53.)
+- `TODO(joel):` make barrel B again or not (about 25 Tripo credits by the reference rule plus one or two Higgsfield
+  credits, from a back-view picture and a two-view generation). (Item 57.)
+- `TODO(joel):` the five "usable with a note" props (tankard A, stool A, bottles B and C, the rope): keep, or redo.
+- `TODO(joel):` should the room be fuller, like concept B? Candles, rugs, nets and wall dressing would be new models
+  and new spend; candle lights are code. (Item 60.)
+- `TODO(joel):` to let registration file the thirteen props, all of these (none can be done by an agent):
+  1. licence facts for `tripo` (and `higgsfield`, below) in `tools/blender/intake_licences.json`, with an evidence
+     file under `Q:\PFS-Media\source\_library\provenance\`;
+  2. the thirteen incoming files moved from `Q:\PFS-Media\source\_intake\shipfaced_tavern_props\` to
+     `source\_thirdparty\tripo\shipfaced\` (then the specs are pointed there and the intake run again);
+  3. the old tavern sidecars retired (below), which frees the chest's library id;
+  4. the concept pictures' prompts in each spec's `made_with.prompt`; an agent can read them back from Higgsfield by
+     job id once you say so (listed under "Registration: the state you inherit").
 - `TODO(joel):` read the Higgsfield terms. They cover the six shared textures, which ship on every textured model
   (the room shell and the counter today). No textured model should be approved to ship until then.
 - `TODO(joel):` a `higgsfield` entry in `tools/blender/intake_licences.json` is now what lets any textured model be
@@ -373,6 +603,7 @@ new or changed key was shown failing under a deliberate break, except where the 
   2026-11-25 for the old room) before Stage B's new chest can be filed under the same library id (item 48). No agent
   touches them.
 - `TODO(joel):` read the Tripo terms for your plan. The agents read only Tripo's help pages, not its binding terms.
+  Thirteen Tripo models are now in the repo and twelve stand in the room; none should be approved to ship until then.
 - `TODO(joel):` fill `tools/blender/intake_licences.json` with the licence facts per service (the template is in
   `tools/blender/intake/README.md`). No agent may invent one. The check stops blanks and placeholders; whether the
   facts are true is yours to know.
@@ -390,7 +621,9 @@ new or changed key was shown failing under a deliberate break, except where the 
   crisper. (Item 2.)
 - `TODO(joel):` the lantern glass: keep the glowing flat yellow, or remake the lantern so it reads as glass. (Item 4.)
 - `TODO(joel):` the plaster and bar-front colour, from the pictures. (Item 3 and "The colour pass, measured".)
-- `TODO(joel):` yes, no, or what to change, on the room as a whole. Stage B does not start on a no.
+- `TODO(joel):` yes, no, or what to change, on the slice as a whole: the room and the dressed bar end, from the
+  `slice-*.png` pictures and the build. You said yes to the room in Stage A ("Yes, start props"); the dressed end has
+  not been judged.
 
 ## What no check covers
 
@@ -410,13 +643,36 @@ entry says what.
   fit there: 0.54 m between counter and shelves).
 - **A picture of a sailor lit and shadowed by the lanterns.** The five room pictures have no sailor in them.
 - **The host leaving a session from ashore** is checked for the ambient light only, not reflections.
-- **A real Tripo model in the game.** Partly checked: two throwaway Tripo models went through the intake in a scratch
-  area (a chest, refused until its yaw was set, then taken in; a barrel, taken in). Neither was imported into Unity.
+- **A real Tripo model in the game, seen by a person.** Partly checked: since Stage B, twelve stand in the room and
+  pass every key; they have been seen only in automated pictures, by agents.
 - **Registration of a taken-in model into the real media library.** Partly checked: dry runs only, the passing one in
-  a scratch library with test values.
+  a scratch library with test values. The real dry run refuses all thirteen props today (see "Registration: the
+  state you inherit").
 - **Whether the same bytes hold on another machine or another Blender version.**
 - **Whether every way a session ends raises the event that restores the sea's light.** Partly checked: the paths were
   traced by reading the code; the two paths the scenarios pass through are checked by `seaLookRestored`.
+
+Added in Stage B:
+- **A person walking the dressed room**: snagging on the stools and the table, and whether the gap between the corner
+  barrels and the table is comfortable to walk through.
+- **Whether a 0.9 m barrel top can be reached** with the 0.97 m jump, and what a player sees standing on it.
+- **Props seen from on top of furniture, in general.** Only barrel B's corner was looked at from above (that is how
+  its mirrored tap was found).
+- **More than two players in the bigger room**: every scenario has one or two.
+- **The look on another PC.**
+- **The 0.6 m clearances between the props and Stage A's light read points** were set and checked by hand (a reviewer
+  recomputed 0.667, 0.667 and 0.68 m); no key holds them. Stools 8 and 9 overlap the table's collider by 0.015 to
+  0.02 m at their corners (static bodies, harmless).
+- **The weak half of `dressingDrawsItsTexture`**: its pixel half has never been shown catching magenta, reads prop
+  middles that may be hidden behind something else, and depends on the bar-end picture's pose. The material half is
+  the real guard.
+- **The weak half of `smallPropsRestOnSomething`**: its shelf branch was never broken, and accepts any of the three
+  shelf heights anywhere in the shelf's footprint (the wrong shelf, or inside an upright, would pass); its ray tests
+  only under the middle of a prop's base.
+- **A prop hanging over a table's edge** passes, as long as the middle of its base is over the table.
+- **Tankard handles "side-on to the room"** is by yaw arithmetic; in the pictures the handles are too small to judge.
+- **Whether the two barrel A's side by side read as clones** to a person walking past. Judged from one picture.
+- **The grey-box pictures of the dressed room** were not all opened by anyone.
 
 ## Known small issues
 
@@ -475,6 +731,23 @@ The intake:
 - Welding vertices after the join dropped 6 triangles from one trial barrel (harmless; counts are not kept exactly).
 - An awkward `kw is None` sentinel in the repeatability test's fixtures.
 
+Stage B (found in review and not fixed):
+- The rope's frayed end became a blob (turned away from view in both placements); stool A's seat planks smoothed into
+  a dish.
+- The rope coil on the barrel by the chest reads like a basket rim (cosmetic).
+- `art.ps1 validate` reports ok=19 against 17 scripted entries in the manifest; the difference was not explained.
+- `ChestLidTop = 0.65f` in `TavernScenarios.cs` is a second copy of the chest's height, and its comment still says
+  the stand points follow the chest. It should be derived from `ChestCentre`.
+- The magenta half of `dressingDrawsItsTexture` has never been shown catching magenta and reads hidden middles; the
+  material half is the real guard. Its dependence on the picture pose is noted where it is called, not at `BarEndAt`.
+- The shelf branch of `smallPropsRestOnSomething` was never broken and accepts any shelf height anywhere in the
+  shelf's footprint; its ray branch tests only under the middle of the base.
+- The 0.6 m clearances from Stage A's read points are by hand; stools 8 and 9 overlap the table's collider by 0.015 to
+  0.02 m at their corners (static bodies, harmless).
+- The lantern panes draw as flat saturated yellow (item 4; a reviewer noticed it again in Stage B).
+- The main body of the Task 8 report still describes barrel B as placed; its fix-round section supersedes it.
+- Three grey-box pictures retaken in Task 8's fix round were not opened by anyone.
+
 Mistakes in the agents' own reports, not in the game or tools (kept so the record is complete):
 - Task 2's second fix report says turning culling off "added almost nothing", but hidden triangles came back (one
   wall +150, the counter +129); its first fix report has one confusing sentence, and `models.json` was not in that
@@ -482,7 +755,10 @@ Mistakes in the agents' own reports, not in the game or tools (kept so the recor
 - Task 4's report said a comment fix was lost (it was committed) and called the render-settings rewrite one line (it
   is four).
 
-## The final run, and the one row that failed
+## Stage A's final run, and the one row that failed
+
+The final run of the whole slice is under "The final run of the slice" in the Stage B part. This section is
+Stage A's record.
 
 On 38bd042 (the player built from it in this task; only these documents changed afterwards):
 - EditMode tests: **96 of 96**.
@@ -551,9 +827,14 @@ equal those of 05f27f2 exactly: the eight floor pairs as in Task 4, and the +x w
 tavern model, the sailor and the hats are at "review". The media library's sidecars for the shell and counter were
 not updated in this stage: they are dated 2026-11-25 and still describe the old 9 x 7 m room. Registration now holds
 both until the Higgsfield licence facts exist, and `approve` refuses them until then (item 47).
+
+Stage B: the thirteen taken-in props (chest, barrels A and B, crate, stools A and B, round table, tankards A and B,
+bottles A, B and C, rope) are at "review". None is approved and none is registered: registration refuses all
+thirteen until the things under "Registration: the state you inherit" exist. Their review sheets are
+`docs/art/review/tavern_<name>.png`. No agent ran `approve`.
 To approve: `pwsh tools/art.ps1 approve -Only <models> -Note 'what you thought'`, or tell an agent which ones in your
 own words.
 
 ## Words on screen
 
-None were added or changed in Stage A (`Game/Copy.cs` is untouched on this branch since the plan).
+None were added or changed in Stage A or Stage B (`Game/Copy.cs` is untouched on this branch since the plan).

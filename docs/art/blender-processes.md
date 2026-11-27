@@ -41,8 +41,8 @@ library requires for AI-generated assets, and until then its sidecar says "revie
 | B7 | Boat authoring kit | each boat from one spec file shared with Unity | M2 | Not started |
 | B8 | Sea-space dressing | clouds; then islands, rocks, buoys, dock and port kit, seagull | Clouds in the slice; rest M2 | Clouds done |
 | B9 | Cosmetics factory | hats, eyepatches, peg legs, hooks, beards, shoulder birds, shop icons | M3 and M5 | Six starter looks only (no hat plus five hats in `tools/blender/assets/hats.py`), awaiting approval. The factory itself is not started |
-| B14 | Tavern set | shell, counter with shelves, table, barrel, lantern, notice board, knife, chest | Tavern stage 1; shell and counter rebuilt in direction B | Built (`tools/blender/assets/tavern.py`), awaiting approval. Shell and counter are textured at 14 x 10 x 3.6 m (Stage A); table and barrel are built but no longer placed; lantern, board, knife and chest are still palette models |
-| B15 | Taken-in props | the dressed end: chest, barrels, crate, stools, table, tankards, bottles, rope | Direction B Stage B | Intake built (`tools/blender/sf_kit/intake.py`); no prop taken in yet; waits on Joel's verdict on Stage A, the Tripo spend and the licence facts |
+| B14 | Tavern set | shell, counter with shelves, lantern, notice board, knife | Tavern stage 1; shell and counter rebuilt in direction B | Built (`tools/blender/assets/tavern.py`), awaiting approval. Shell and counter are textured at 14 x 10 x 3.6 m (Stage A); lantern, board and knife are still palette models. The scripted chest, table and barrel left the build in Stage B (their builders stay in the file, unused) |
+| B15 | Taken-in props | the dressed end: chest, barrels, crate, stools, table, tankards, bottles, rope | Direction B Stage B | Thirteen taken in from Tripo, all at "review"; twelve placed in the bar end (`TavernBuilder.Dressing`), barrel B not placed (mirrored tap). Not registered: waits on Joel's licence facts |
 | B10 | Threat creatures | shark, kraken tentacle, pirate boat and crew | M3 | Not started |
 | B11 | Loot, cargo, shop goods | prop variants | M2 | Not started |
 | B12 | Marketing renders | Steam capsule and key art from the same models | M4 | Not started |
@@ -69,9 +69,10 @@ library requires for AI-generated assets, and until then its sidecar says "revie
   handle is `crew_0`. The shell's sheet shows only the outside of a closed box, so judge the interior from the
   in-game pictures (`docs/art/review/direction-b/stage-a-*.png`). Posts stand up to 0.08 m into the room, corner posts
   about 0.2 m; the wall colliders stay on the wall plane. The counter has 43 triangles left in its budget.
-- **B15 taken-in props.** The game size of each Stage B prop is in `tools/blender/intake/README.md` (copied from the
-  plan's Task 7 table). The chest becomes 0.9 x 0.65 x 0.7 m (Blender) when it is replaced, and its body in
-  `TavernBuilder` changes with it.
+- **B15 taken-in props.** The game size of each prop is in its spec, `tools/blender/intake/<name>.json`. The chest is
+  0.9 x 0.65 x 0.7 m (Blender) and its body in `TavernBuilder` matches. Every dressing body with a collider is built
+  at its spec's size (`TavernBuilder.BodySize`), and `modelsFitTheirBodies` checks model against body within 2 cm.
+  Change a size in the spec and in `BodySize` together.
 - **B5 holes and fixes.** `Game/HoleView.cs` places every marker from `Sim/Dinghy.cs`. Models go in at the
   marker sizes used today.
 - **B6 hull.** The sea and bilge shaders hide water inside an axis-aligned box, and physics, hole placement and
@@ -161,6 +162,30 @@ tile of every sheet, because Tripo's front is not always +Z. Full details: `tool
 Registration of a taken-in model refuses until Joel's licence facts are in `tools/blender/intake_licences.json`
 (the file does not exist yet), the `made_with` fields are filled, an evidence file exists and the source GLB has left
 the `_intake` folder.
+
+### What the first real intake taught (Stage B, thirteen Tripo props)
+
+- **Sizes follow the pictures.** Tripo keeps the proportions of the picture it is given. Three of thirteen were
+  refused against the plan's sizes (a table 31 percent too wide, a tankard 39 percent, a bottle 86 to 90 percent), and
+  no yaw rescued them. The pictures were what Joel approved, so the sizes changed to match them; after that all three
+  went through with no stretch above 1.5 percent. Set a prop's size from its approved picture, not before it.
+- **The stretch and shrink limits in practice.** Of the ten that went through first time, the largest stretch was
+  13.9 percent (bottle C, to put its label in front), just inside the 15 percent rule; the next was barrel A at 11.2 percent, and the rest were within 9 percent.
+  The 2 percent shrink limit bit once: the rope at 1,500, 2,000 and 2,500 triangles, because the reduction collapsed
+  its frayed tip, which sets its bounding box. It went in unreduced at 3,000.
+- **Which budgets held.** Every Tripo model arrived at 2,652 to 2,982 triangles (face limit 3,000). The chest, barrels,
+  crate and table went in unreduced at 3,000. Stools came down to 1,470 and tankards and bottles to 784 with no damage
+  that shows on the sheets. 24,042 triangles for the thirteen.
+- **Single-picture generation can mirror a detail onto the back.** Barrel B came with a second tap directly behind
+  the first, and bottle C with its label on both sides. One picture says nothing about the back, so Tripo may copy the
+  front. Look at the back and top tiles of every sheet. Where the back matters, generate from a front and a back
+  picture.
+- **Tripo's front is not always +Z.** The chest's lock came out on +X, so its yaw is -90. A frontless prop's yaw is the
+  best fit from a sweep in 5-degree steps.
+- **A taken-in model's handle or label sits where the size puts it.** Both tankards are deeper than wide, so their
+  handles point front to back in the model; where the handle faces in the room is set by each row's yaw.
+- **Re-intake is byte-identical.** Every intake run of the thirteen gave the same hashes, run after run and from a
+  trial folder to the repo. Shown on this PC with Blender 5.2.0 only.
 
 `register` carries on past a model whose `.glb` or `.blend` is missing (it names the command that makes it: `build`
 or `intake`) and fails at the end. It refuses a model whose library id already has a sidecar in another folder of
