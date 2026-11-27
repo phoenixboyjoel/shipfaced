@@ -44,7 +44,8 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   voyage by stabbing a knife into the poster on the notice board; a fade takes the crew to the dinghy. Design:
   `docs/superpowers/specs/2026-11-24-tavern-lobby-design.md`. Decisions for Joel to confirm or reverse, the placeholder words and
   what no check covers: `docs/superpowers/plans/2026-11-25-tavern-stage-1-rulings.md`. Stage 2 (bottles, whacking, the wobble) is
-  not started. The sailor, hats and tavern models are at "review", not approved.
+  not started. The sailor (there, the old scripted one, since replaced by `sailor_b` in the characters slice), hats and
+  tavern models are at "review", not approved.
 - Art direction B, first slice: branch `art/direction-b` (cut from `feature/tavern-lobby`, not merged). Stage A (the room
   only: a textured Blender kit, a 14 x 10 x 3.6 m timbered room and bar, eight shadow-casting lanterns, an intake for models
   made elsewhere) and Stage B (thirteen props taken in from Tripo, all at "review", none registered; twelve placed in the
@@ -66,7 +67,7 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
 - Decisions agents made during the M1 build, for Joel to confirm or reverse: `docs/superpowers/plans/2026-11-23-m1-rulings.md`.
 - Art: a style slice is on branch `art/style-slice` (not merged, awaiting Joel's verdict; the playtest zip is still the grey
   box). Models are Python scripts run in headless Blender: `pwsh tools/art.ps1 build | validate | selftest` (the art selftest
-  proves each validator and intake rule can fail; 88 cases). A model made elsewhere (Tripo) is brought to game size by
+  proves each validator and intake rule can fail; 89 cases). A model made elsewhere (Tripo) is brought to game size by
   `pwsh tools/art.ps1 intake` (`tools/blender/intake/README.md`). Read
   `docs/art/style-sheet.md` and `docs/art/blender-processes.md` before making or changing a model. `-Greybox` on
   `tools/unity.ps1` runs any scenario with primitives and the M1 sea, sky and light; after changing anything that draws, run

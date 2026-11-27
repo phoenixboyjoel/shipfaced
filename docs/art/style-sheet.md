@@ -84,7 +84,7 @@ and turned limbs into prisms. The rest of each budget is cut caps, eye balls and
 
 | Character | Budget | Built |
 |---|---|---|
-| Sailor (`sailor_b`; 1.7 m, 1.10 m across the mitts as posed) | 14,700 | 14,664 (the body as it arrived, 9,894; caps about 3,200; eyes and pupils) |
+| Sailor (`sailor_b`; 1.7 m, 1.10 m across the mitts as posed) | 14,700 | 14,664: the body as it arrived, 9,894; eye balls and pupils 1,776 (two 24 by 12 balls at 528 and two 20 by 10 at 360, the intake README's counts); the rest, about 3,000, is cut caps and faces split by the cuts (subtraction, not counted) |
 | Nibbler (`nibbler`; 0.5 m) | 7,500 | 7,366 (body 5,768, arms 282 and 360, eyes 358 each, pupils 120 each) |
 
 Eight sailors and four Nibblers in view are about 149,000 triangles (`tavern-room`'s full-crew log line).
@@ -148,11 +148,13 @@ took in thirteen props this way, all at "review" and none registered; what the f
   the capsule's centre.
   - **Sailor** (`sailor_b`), all required, any missing and the game draws the grey-box capsule: `Body`, `HatSocket`,
     `ArmL`, `ArmR`, `ForearmL`, `ForearmR`, `HandR`, `FootL`, `FootR`, `EyeL`, `EyeR`, `PupilL`, `PupilR`. `HatSocket`
-    and `HandR` are empties: `HatSocket` on the crown, 0.771 m above the origin; `HandR` in the right mitt, child of
+    and `HandR` are empties: `HatSocket` on the crown, 0.771 m above the origin (the kit computes it from the head's
+    shape and `hat_room`; the figure is from Task 2's report, and the body has not changed since); `HandR` in the right mitt, child of
     `ForearmR`. Two more empties, `ProbeCrew` (top of the head) and `ProbeKept` (the belly's front), are read by scenarios only.
     Feet on z = -0.85. Cuts: shoulders at x = ±0.32, elbows at ±0.48, ankles 0.235 m above the feet.
   - **Nibbler** (`nibbler`): `Body`, `EyeL`, `EyeR`, `PupilL`, `PupilR`, `ArmL`, `ArmR`. No `Jaw` (tried once,
-    rejected; the game's jaw is optional). Pupils required, arms optional. Feet 0.25 m below the origin. Its painted
+    rejected; the game's jaw is optional). Pupils required. Arms required by the intake (`ArmL` and `ArmR` are in
+    `nibbler.json`'s `requires`), optional in the game (`Nibbler.cs` looks them up and copes without). Feet 0.25 m below the origin. Its painted
     eyes are covered by the kit's `eyes.cover`.
   - `L` parts are on the character's own right (Blender -x, with the front at Blender -y). Each pupil rests 0.72 of its
     eye's radius in front of the eye's centre, as the game's pupil motion expects.

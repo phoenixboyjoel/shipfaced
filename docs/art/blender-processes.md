@@ -212,7 +212,8 @@ before a spec is written. What the two real cuts (the sailor, then the Nibbler, 
   budget the rest for caps and eyes.
 - **Caps cost more than expected.** A dome costs about (2 x rings - 1) triangles per rim edge, on both sides of a cut,
   and a Tripo rim has 50 to 60 edges: thousands of triangles. Use a fan (`cap_rings` 1) where a cap is hidden at rest
-  (the sailor's feet). The sailor's caps are about 3,200 of its 14,664 triangles.
+  (the sailor's feet). The sailor's caps and the faces its cuts split are about 3,000 of its 14,664 triangles (by
+  subtraction; the style sheet's budget table gives the sum).
 - **Hard rim edges.** A smooth dome meeting the wall at under 50 degrees bent the wall's normals and left a shading
   band at every joint; the rim edges are now marked sharp (case `parts_rim_normals`).
 - **The simple cut was the cleanest**: a plane across a clean band of paint, the joint on the limb's axis at the cut,
