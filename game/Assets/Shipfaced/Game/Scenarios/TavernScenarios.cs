@@ -35,7 +35,8 @@ namespace Shipfaced.Game
     // walled off from spot 0 (noFloorIsWalledIn; the controller still the one its gaps were measured with:
     // controllerRadiusM, controllerSkinM), every prop without a collider
     // resting on a body or a shelf top, and (art) every prop drawing its own texture. Pictures tavern-back (toward the door),
-    // tavern-door, tavern-bar, tavern-board, tavern-chest, tavern-bar-end. The median frame time from the door with every lantern lit holds 60 frames a second (both looks); with
+    // tavern-door, tavern-bar, tavern-board, tavern-chest, tavern-bar-end. The median frame time from the door with every lantern lit holds 60 frames a second (both looks), and
+    // again with eight display sailors and four display creatures in view (art only: FullCrewFrame; picture tavern-full-crew); with
     // art each lantern lights the floor under it, the lanterns light the walls, and a box casts a lantern shadow. With art,
     // nothing but the room is drawn for a moment and six camera poses inside it see no backdrop through any gap
     // (shellShowsNoBackground). A display creature stands in the room for pictures (DisplayCreature). Then the looks chest
@@ -1118,6 +1119,7 @@ namespace Shipfaced.Game
             float frameMs = float.NaN;
             yield return MedianFrameMs(o + new Vector3(0f, 0.05f, 4.0f), o + new Vector3(0f, 1.1f, -TavernBuilder.HalfDepth), ms => frameMs = ms);
             t.Report("tavernFrameMs", frameMs, 0f, FrameMsFloor);
+            yield return FullCrewFrame(t, frameMs);
 
             // Grey box keeps its old lantern light, so the room reads (true with art, which has its own light keys).
             bool readable = true;
@@ -1618,6 +1620,116 @@ namespace Shipfaced.Game
             rig.enabled = was;
             UnityEngine.Object.Destroy(holder.gameObject);
             yield return null;
+        }
+
+        // A full crew in view (art only): FullCrewSailors display sailors (the model with its own materials, one per crew
+        // colour, each in a hat) in a row FullCrewSailorZ into the room and FullCrewCreatures display Nibblers in front of
+        // them, all facing the door, then tavernFrameMs's camera, lights and method again: tavernFrameMsFullCrew. Without
+        // the figures that reading equals tavernFrameMs within noise, so fullCrewFiguresInView counts the figures actually
+        // standing there: a sailor counts if its model and hat are built and draw its crew's texture, a creature if its model
+        // is built, and either only if every corner of its renderers' bounds is inside the camera's view (the frustum; whether
+        // furniture hides part of one is not checked). Picture tavern-full-crew. Every figure is destroyed afterwards. With
+        // -greybox nothing is built and both keys report true, as the other art-only numbers do.
+        const int FullCrewSailors = 8, FullCrewCreatures = 4;
+        const float FullCrewSailorZ = 0.4f, FullCrewSailorStep = 0.7f, FullCrewCreatureZ = 1.3f, FullCrewCreatureStep = 1.1f;
+
+        IEnumerator FullCrewFrame(AutoTest t, float emptyMs)
+        {
+            if (ArtLibrary.Greybox)
+            {
+                t.Report("tavernFrameMsFullCrew", true);
+                t.Report("fullCrewFiguresInView", true);
+                yield break;
+            }
+            Vector3 o = TavernBuilder.Origin;
+            var holder = new GameObject("DisplayCrew").transform;
+            var sailors = new System.Collections.Generic.List<(Transform model, Transform hat, Renderer body, int colour)>();
+            var creatures = new System.Collections.Generic.List<Transform>();
+            for (int i = 0; i < FullCrewSailors; i++)
+            {
+                var s = new GameObject("DisplaySailor" + i).transform;
+                s.SetParent(holder, false);
+                s.position = o + new Vector3((i - (FullCrewSailors - 1) * 0.5f) * FullCrewSailorStep, 0.85f, FullCrewSailorZ);
+                s.rotation = Quaternion.identity;   // facing +z, the door
+                Transform m = ArtLibrary.Attach(Sailors.Model, s, ownMaterials: true);
+                if (m == null) continue;
+                int colour = i % Shipfaced.Sim.Looks.Colours;
+                foreach (var r in m.GetComponentsInChildren<Renderer>(true))
+                {
+                    Material[] imported = r.sharedMaterials, mats = new Material[imported.Length];
+                    for (int k = 0; k < imported.Length; k++) mats[k] = Sailors.CrewMaterial(imported[k], colour);
+                    r.sharedMaterials = mats;
+                }
+                Transform socket = ArtLibrary.Part(m, "HatSocket"), body = ArtLibrary.Part(m, "Body");
+                Transform hat = null;
+                if (socket != null)
+                {
+                    int hatIndex = 1 + i % (Sailors.HatModels.Length - 1);
+                    hat = ArtLibrary.Attach(Sailors.HatModels[hatIndex], socket);
+                    if (hat != null)
+                    {
+                        hat.localScale *= Sailors.HatScale;
+                        foreach (var f in hat.GetComponentsInChildren<MeshFilter>(true))
+                            f.sharedMesh = PaletteSwap.Recoloured(f.sharedMesh, PaletteSwap.Crew0, PaletteSwap.Crew0 + colour);
+                    }
+                }
+                sailors.Add((m, hat, body != null ? body.GetComponent<Renderer>() : null, colour));
+            }
+            for (int i = 0; i < FullCrewCreatures; i++)
+            {
+                var c = new GameObject("DisplayNibbler" + i).transform;
+                c.SetParent(holder, false);
+                c.position = o + new Vector3((i - (FullCrewCreatures - 1) * 0.5f) * FullCrewCreatureStep, Nibbler.Height * 0.5f, FullCrewCreatureZ);
+                c.rotation = Quaternion.identity;
+                Transform m = ArtLibrary.Attach(DisplayCreatureModel, c, ownMaterials: true);
+                if (m != null) creatures.Add(m);
+            }
+            long tris = 0;
+            foreach (var f in holder.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var r = f.GetComponent<Renderer>();
+                if (r == null || !r.enabled || f.sharedMesh == null) continue;
+                for (int s = 0; s < f.sharedMesh.subMeshCount; s++) tris += f.sharedMesh.GetIndexCount(s) / 3;
+            }
+
+            float ms = float.NaN;
+            yield return MedianFrameMs(o + new Vector3(0f, 0.05f, 4.0f), o + new Vector3(0f, 1.1f, -TavernBuilder.HalfDepth), v => ms = v);
+            Camera cam = player.Rig.Camera;
+            int inView = 0;
+            foreach (var (model, hat, body, colour) in sailors)
+            {
+                bool drawn = hat != null && body != null && body.sharedMaterial != null
+                    && Array.Exists(body.sharedMaterial.GetTexturePropertyNames(), p => body.sharedMaterial.GetTexture(p) == Sailors.CrewTexture(colour));
+                if (drawn && InView(cam, model)) inView++;
+            }
+            foreach (var m in creatures) if (InView(cam, m)) inView++;
+            Debug.Log("tavern-room: full crew in view: " + sailors.Count + " sailors and " + creatures.Count + " creatures built, " + inView + " of "
+                + (FullCrewSailors + FullCrewCreatures) + " counted in view, their triangles " + tris + "; frame ms " + ms.ToString("F2", CultureInfo.InvariantCulture)
+                + " against " + emptyMs.ToString("F2", CultureInfo.InvariantCulture) + " without them");
+            t.Report("tavernFrameMsFullCrew", ms, 0f, FrameMsFloor);
+            t.Report("fullCrewFiguresInView", inView, FullCrewSailors + FullCrewCreatures, FullCrewSailors + FullCrewCreatures);
+            yield return new WaitForSeconds(0.2f);
+            yield return t.Shot("tavern-full-crew");
+            UnityEngine.Object.Destroy(holder.gameObject);
+            yield return null;
+        }
+
+        // Every corner of the bounds of every renderer under `model` is in front of the camera and inside its view.
+        static bool InView(Camera cam, Transform model)
+        {
+            var rs = model.GetComponentsInChildren<Renderer>(true);
+            if (rs.Length == 0) return false;
+            foreach (var r in rs)
+            {
+                Bounds b = r.bounds;
+                for (int k = 0; k < 8; k++)
+                {
+                    Vector3 corner = b.center + Vector3.Scale(b.extents, new Vector3((k & 1) == 0 ? -1f : 1f, (k & 2) == 0 ? -1f : 1f, (k & 4) == 0 ? -1f : 1f));
+                    Vector3 v = cam.WorldToViewportPoint(corner);
+                    if (v.z <= 0f || v.x < 0f || v.x > 1f || v.y < 0f || v.y > 1f) return false;
+                }
+            }
+            return true;
         }
 
         // ---- tavern-signon ------------------------------------------------------------------------------
