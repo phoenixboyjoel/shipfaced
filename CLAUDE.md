@@ -53,13 +53,20 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   `docs/art/review/direction-b/slice-*.png`. Stage A's own pictures are `stage-a-*.png`. Design: `docs/superpowers/specs/2026-11-26-art-direction-b-design.md`.
   Decisions for Joel, frame times and what no check covers: `docs/superpowers/plans/2026-11-26-art-direction-b-rulings.md`.
   The renderer is URP Forward+ with lantern shadows on.
+- Characters in art direction B: branch `art/characters-b` (cut from `art/direction-b`, not merged). The player is the
+  bobblehead sailor `sailor_b` (eight crew textures) and the deck creature is the Nibbler `nibbler`, both taken in from
+  Tripo and cut by script into rigid parts; the old scripted sailor and Scuttler left the build, and the creature is
+  `Nibbler` in code and on screen. Both models are at "review", none registered, and nobody has played them. Plan:
+  `docs/superpowers/plans/2026-11-27-characters-b.md`. Design: `docs/superpowers/specs/2026-11-27-characters-b-design.md`.
+  Decisions for Joel, the before/after/target table, frame times and what no check covers:
+  `docs/superpowers/plans/2026-11-27-characters-b-rulings.md`.
 - Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all [-Greybox]`. Every automated
   launch goes through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or accept an
   invite. `all` runs the 35 rows of `$AllScenarios` in `tools/unity.ps1` (about 20 minutes); `test` runs 96 EditMode tests.
 - Decisions agents made during the M1 build, for Joel to confirm or reverse: `docs/superpowers/plans/2026-11-23-m1-rulings.md`.
 - Art: a style slice is on branch `art/style-slice` (not merged, awaiting Joel's verdict; the playtest zip is still the grey
   box). Models are Python scripts run in headless Blender: `pwsh tools/art.ps1 build | validate | selftest` (the art selftest
-  proves each validator and intake rule can fail; 59 cases). A model made elsewhere (Tripo) is brought to game size by
+  proves each validator and intake rule can fail; 88 cases). A model made elsewhere (Tripo) is brought to game size by
   `pwsh tools/art.ps1 intake` (`tools/blender/intake/README.md`). Read
   `docs/art/style-sheet.md` and `docs/art/blender-processes.md` before making or changing a model. `-Greybox` on
   `tools/unity.ps1` runs any scenario with primitives and the M1 sea, sky and light; after changing anything that draws, run

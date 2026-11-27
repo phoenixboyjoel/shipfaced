@@ -560,8 +560,9 @@ Thirteen props out: 24,042 triangles, one of each. None was graded "needs a new 
     to 0.9 m alike. Dropped into the open 1.5 m slot 0.62 m wide, it walked out of either end. The skin does not narrow
     what it walks through; the line lies between 0.60 and 0.62 m for both.
     **Measured on the room:** the real player, put at one end of the strip between the round table's north stool and
-    the door wall (feet at z 4.685) and driven along it, walked through to the other end, both ways, without touching
-    either side (its z never changed). It did so on the room as it now stands and on the layout as first handed over.
+    the door wall (feet at z 4.685) and driven along it, walked through to the other end, both ways, without being
+    deflected (its z never changed; with its centre 0.315 m from each side and a 0.08 m skin it likely touched them).
+    It did so on the room as it now stands and on the layout as first handed over.
     **What the key does now:** points every 0.01 m and two capsules of the player's height. Walkable is radius 0.31
     (half the 0.62 m walked), flood-filled from the walkable point nearest spot 0. Might hold a body is 0.3029 (half
     the 0.62 m dropped into, less half the grid's diagonal, so a sample lands wherever the player was measured to fit,
@@ -577,9 +578,11 @@ Thirteen props out: 24,042 triangles, one of each. None was graded "needs a new 
     - The strip is 0.630 m at its narrowest by arithmetic (one rotated box corner of the north stool, at yaw -10,
       against the door wall's plane). That the player walks it is measured (above).
     - So the corner region on the layout as first handed over had a walking way in and out along that strip, and was
-      never walled in (measured). Its failure under the first key (222 points) and under the 0.05 m key (1,072 points)
-      came from the grid: no row of samples fell in the strip's narrow band of walkable centres (0.03 m wide for the
-      first key's 0.30 radius, 0.01 m for the 0.05 m key's 0.31; arithmetic). Moving the table group
+      never walled in (measured). Its failure under the 0.05 m key (1,072 points) came from the grid: no row of samples
+      fell in the strip's narrow band of walkable centres (0.01 m wide for that key's 0.31 radius; arithmetic), and the
+      same layout passes the corner floor under the 0.01 m key (run on `6965675`). That the first key's failure (222
+      points) came from the grid too is inference, not measured: that key sampled every 0.1 m and was never re-run on a
+      finer grid (its band was 0.03 m wide for its 0.30 radius; arithmetic). Moving the table group
       0.4 m was therefore likely not needed; it stays, it does no harm.
     - The two pockets behind the counter's ends were 0.63 m wide by arithmetic from the colliders, wider than the
       0.62 m slot the player was measured to drop into, so a player could have dropped in, and the two crates were

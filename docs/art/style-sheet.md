@@ -1,7 +1,8 @@
 # Shipfaced style sheet (v1, art direction B)
 
 Status: v1, written 2026-11-26 at the end of Stage A of the art direction B slice (branch `art/direction-b`), budgets
-brought up to date at the end of Stage B. It
+brought up to date at the end of Stage B, and the characters' rows and contracts at the end of the characters slice
+(branch `art/characters-b`, 2026-11-27). It
 replaces v0 ("bright daylight, chunky low-poly, flat colours"), which Joel rejected after seeing the style slice and
 tavern stage 1. The design it comes from is `docs/superpowers/specs/2026-11-26-art-direction-b-design.md`,
 section 3.
@@ -37,7 +38,8 @@ Warm, worn and a little dark; a cartoon pirate world. Low-poly, never boxy. Stil
 | Shape | Facets are fine. Every edge is bevelled. Curved things are curved. Wood is separate planks or staves with gaps, each a little different in width, length and tilt. A few modelled chips. Nothing perfectly square. |
 | Surface | Painted base-colour textures are allowed on props and the room. One colour texture per material, drawn rough (roughness 0.9) and non-metallic. No normal maps, no metal or gloss maps. Crevice darkening and per-plank tint live in vertex colours, multiplied with the texture. |
 | Colour | Dark warm timber, stained and scuffed. Colour comes from the things in the room: bottles, cloth, brass, the crew. |
-| Characters, hats, the knife handle | Unchanged in method: they stay on the palette (`tools/blender/sf_kit/palette.py`), so a player's colour is still a UV swap from `crew_0` (palette index 34) to `crew_0 + colour` (`Game/PaletteSwap.cs`). The palette is append-only. Their shapes change in a later piece of work. |
+| Characters | Since the characters slice the sailor (`sailor_b`) and the Nibbler (`nibbler`) are taken in from Tripo with painted textures and cut by script into rigid parts (contracts below). A player's colour is one of eight copies of the sailor's texture, its red paint tinted to the crew colour (`Resources/Models/sailor_b_crew_<0-7>.jpg`). |
+| Hats, the knife handle | Unchanged in method: they stay on the palette (`tools/blender/sf_kit/palette.py`), so a hat's crew colour is still a UV swap from `crew_0` (palette index 34) to `crew_0 + colour` (`Game/PaletteSwap.cs`). The palette is append-only. The hats are drawn 1.25 times their built size on the new head; a hat pass is later. |
 | Learned colours | Unchanged: tape silver, paste cream, bung red, bucket green, Nibbler purple, crate tan. A textured prop keeps its learned colour as its main colour. |
 | Light at sea | Unchanged: warm sun, cool sky, soft shadows, gentle tonemapping. Fill at sea: sky (0.60, 0.72, 0.90), equator (0.52, 0.58, 0.62), ground (0.34, 0.31, 0.28). |
 | Light in the tavern | A tavern at night, lit by its lanterns, with shadows. Fill (`SceneLook.Ambient(true)`, trilight): sky (0.48, 0.33, 0.21), equator (0.39, 0.27, 0.18), ground (0.21, 0.15, 0.105). Eight lanterns (`TavernBuilder`, art look): point lights, colour (1, 0.8, 0.6), intensity 7.5, range 8 m, all eight casting soft shadows (URP fits them at 256 px a cube face, so the shadows are soft and blurry). Environment reflections are off ashore in the art look (`reflectionIntensity` 0, back to 1 at sea). The lantern glass is drawn unlit so it glows. No candles yet. The renderer is URP Forward+, so every lantern lights the room shell. |
@@ -76,15 +78,26 @@ the intake reduced the stools, tankards and bottles to their budgets. Budgets fo
 | bottle A, bottle C (0.09 x 0.09 x 0.30 m), bottle B (0.135 x 0.135 x 0.24 m) | 800 | 784 each |
 | All thirteen, one of each | | 24,042 |
 
+Characters as built (characters slice, taken in from Tripo, textured, cut into rigid parts). The plan's 6,000 and
+3,000 were guesses; the bodies are not reduced, because reducing a Tripo body drew zigzags across the painted stripes
+and turned limbs into prisms. The rest of each budget is cut caps, eye balls and pupils.
+
+| Character | Budget | Built |
+|---|---|---|
+| Sailor (`sailor_b`; 1.7 m, 1.10 m across the mitts as posed) | 14,700 | 14,664 (the body as it arrived, 9,894; caps about 3,200; eyes and pupils) |
+| Nibbler (`nibbler`; 0.5 m) | 7,500 | 7,366 (body 5,768, arms 282 and 360, eyes 358 each, pupils 120 each) |
+
+Eight sailors and four Nibblers in view are about 149,000 triangles (`tavern-room`'s full-crew log line).
+
 Models from before direction B, still on the palette and their old budgets until they are redone:
 
 | Kind | Budget | Built |
 |---|---|---|
 | Small prop | 100 to 600 | bucket 168 |
 | Crate | 900 | 516 |
-| Nibbler | 1,500 | variant a 1,244 |
+| Scuttler (the old scripted bean, `assets/scuttler.py`) | 1,500 | variant a 1,244; left the build in the characters slice, replaced by the taken-in Nibbler (its approval record stays in `reviews.json` as history) |
 | Cloud | 1,200 | 544 to 562 |
-| Sailor | 2,000 | variant a 1,892 |
+| Sailor (the old scripted sailor, `assets/sailor.py`) | 2,000 | variant a 1,892; left the build in the characters slice, replaced by `sailor_b` |
 | Hat | 300 | bandana 264, tricorn 208, cap 296, pot 216, bucket 300 |
 | Lantern | 250 | 140 |
 | Notice board | 400 | 372 |
@@ -126,12 +139,32 @@ took in thirteen props this way, all at "review" and none registered; what the f
   `shellShowsNoBackground` from six camera spots).
 - **Same bytes every build.** Building the same textured model, or taking in the same file, gives the same GLB bytes
   in a fresh Blender (selftest cases `tex_repeatable` and `intake_repeatable`). The media library ties a model's
-  approval to its GLB's hash, so a model whose bytes drift loses Joel's approval. Four older palette models
-  (`scuttler`, `sailor`, `hat_bandana`, `hat_cap`) still drift on every build; that is known and not fixed.
-- **Character parts and sockets are unchanged.** The Nibbler's parts are `Body`, `EyeL`, `EyeR`, `PupilL`, `PupilR`,
-  `Jaw`, `ArmL`, `ArmR`. The sailor adds `ForearmL`, `ForearmR`, `FootL`, `FootR` and two empties, `HatSocket` and
-  `HandR`. `L` parts are on the character's own right. `HatSocket` is where a hat's underside goes, about 0.18 m below
-  the crown; every hat encloses `hats.ROOM` (radius 0.19 m, height 0.22 m).
+  approval to its GLB's hash, so a model whose bytes drift loses Joel's approval. Two older palette models
+  (`hat_bandana`, `hat_cap`) still drift on every build; that is known and not fixed. (`scuttler` and `sailor` drifted
+  too; both left the build in the characters slice.)
+- **Character parts and sockets** (characters slice; read from `tools/blender/intake/sailor_b.json` and
+  `nibbler.json`, `Game/Sailors.cs` and `Game/Nibbler.cs`). Each part is rigid, its origin is its joint (or its
+  centre), and its rest pose is baked into its vertices: the game sets part rotations outright. The model's origin is
+  the capsule's centre.
+  - **Sailor** (`sailor_b`), all required, any missing and the game draws the grey-box capsule: `Body`, `HatSocket`,
+    `ArmL`, `ArmR`, `ForearmL`, `ForearmR`, `HandR`, `FootL`, `FootR`, `EyeL`, `EyeR`, `PupilL`, `PupilR`. `HatSocket`
+    and `HandR` are empties: `HatSocket` on the crown, 0.771 m above the origin; `HandR` in the right mitt, child of
+    `ForearmR`. Two more empties, `ProbeCrew` (top of the head) and `ProbeKept` (the belly's front), are read by scenarios only.
+    Feet on z = -0.85. Cuts: shoulders at x = ±0.32, elbows at ±0.48, ankles 0.235 m above the feet.
+  - **Nibbler** (`nibbler`): `Body`, `EyeL`, `EyeR`, `PupilL`, `PupilR`, `ArmL`, `ArmR`. No `Jaw` (tried once,
+    rejected; the game's jaw is optional). Pupils required, arms optional. Feet 0.25 m below the origin. Its painted
+    eyes are covered by the kit's `eyes.cover`.
+  - `L` parts are on the character's own right (Blender -x, with the front at Blender -y). Each pupil rests 0.72 of its
+    eye's radius in front of the eye's centre, as the game's pupil motion expects.
+  - **Hats.** Every hat encloses `hats.ROOM` (radius 0.19 m, height 0.22 m) at its built size and is drawn at
+    `Sailors.HatScale` 1.25 under `HatSocket`, so it encloses the sailor's `hat_room` (radius 0.2375 m, height
+    0.275 m). Change the scale and `hat_room` together. At 1.25 the hats sit on the crown, not down at the brows as in
+    the target picture.
+  - **Crew textures.** `Resources/Models/sailor_b_crew_<colour>.jpg`, eight 1024 px JPEGs written by the intake's crew
+    step (`sf_kit/crew_tint.py`) from the sailor's own image. Only red paint is tinted; the texels under the eye white
+    and the pupil are checked unchanged in all eight. Each sailor's materials are copies drawing its crew's texture
+    (`Sailors.CrewMaterial`); the hats still take the colour by the palette swap.
+  - Both models are attached with `ownMaterials: true`.
 
 ## Open choices for Joel
 
@@ -141,8 +174,9 @@ took in thirteen props this way, all at "review" and none registered; what the f
    judged.
 2. **Darker or not, and how many lanterns cast shadows.** See the rulings document.
 3. **Licences**: the Higgsfield terms (they cover the six shared textures) and the Tripo terms. `TODO(joel):`
-4. **Which sailor**, and approval of every model at "review" (unchanged from v0; none of the tavern's new models is
-   approved).
+4. **The new characters**, and approval of every model at "review" (none of the tavern's new models, nor `sailor_b`,
+   `nibbler` or the hats, is approved). The old sailor variants are no longer a choice: that model left the build.
 
-The calls made for the style slice, tavern stage 1 and this slice are in `docs/superpowers/plans/`:
-`2026-11-24-art-slice-rulings.md`, `2026-11-25-tavern-stage-1-rulings.md`, `2026-11-26-art-direction-b-rulings.md`.
+The calls made for the style slice, tavern stage 1, this slice and the characters slice are in
+`docs/superpowers/plans/`: `2026-11-24-art-slice-rulings.md`, `2026-11-25-tavern-stage-1-rulings.md`,
+`2026-11-26-art-direction-b-rulings.md`, `2026-11-27-characters-b-rulings.md`.

@@ -5,14 +5,14 @@ Scripted models are Python scripts, run in a fresh background Blender by `tools/
 (Tripo, picture to 3D) is taken in by a script that brings it to game size (`intake`, below). Joel approves the
 render sheets in `docs/art/review/` and the in-game pictures.
 
-There are two looks. **Palette** models (characters, hats, knife, lantern, the older props) paint every face with a
-swatch of the one palette texture. **Textured** models (the tavern shell and counter today; Stage B's props) carry
-painted base-colour textures. The rules for each are in `docs/art/style-sheet.md` (v1).
+There are two looks. **Palette** models (hats, knife, lantern, the older props) paint every face with a
+swatch of the one palette texture. **Textured** models (the tavern shell and counter; Stage B's props; since the
+characters slice the sailor and the Nibbler) carry painted base-colour textures. The rules for each are in `docs/art/style-sheet.md` (v1).
 
 ```
 pwsh tools/art.ps1 build [-Only crate,bucket]   # validate, export .glb, save .blend, render the sheet (scripted models)
 pwsh tools/art.ps1 validate                     # checks only (scripted models)
-pwsh tools/art.ps1 selftest                     # proves each validator and intake rule can fail (59 cases today)
+pwsh tools/art.ps1 selftest                     # proves each validator and intake rule can fail (88 cases today)
 pwsh tools/art.ps1 intake [-Only a,b] [-Specs DIR] [-OutDir DIR]
                                                 # take in GLBs made elsewhere, from tools/blender/intake/<name>.json
 pwsh tools/unity.ps1 setup                      # after a build: imports the models and the palette
@@ -34,8 +34,8 @@ library requires for AI-generated assets, and until then its sidecar says "revie
 | B0 | Rails | `tools/blender/sf_kit`, `tools/art.ps1`, validators, render sheets | Slice | Done; the validator does not check pivots or facing |
 | B1 | Palette, shared textures and style sheet | `sf_palette.png`, `tools/blender/textures/`, `docs/art/style-sheet.md` | Slice; v1 in direction B | Style sheet v1 written 2026-11-26; its calls await Joel |
 | B2 | Hard-surface props | crate, bucket; then plank, tape roll, paste tub, bung | Slice, then after the playtest | Crate and bucket done |
-| B3 | Rigid-part creature | the Nibbler | Slice | Done: Joel picked variant a, the bean |
-| B4 | Rigid-part sailor | bean body, head, eyes, jaw, floppy two-part arms, hands, cosmetic sockets | Tavern stage 1 | Built (`tools/blender/assets/sailor.py`): three variants, a in the game, awaiting Joel's pick and approval; one socket so far (`HatSocket`) plus `HandR` |
+| B3 | Rigid-part creature | the Nibbler | Slice; replaced in the characters slice | The old scripted Scuttler (`assets/scuttler.py`): Joel picked variant a, the bean, and approved it. In the characters slice the Nibbler, taken in from Tripo and cut into seven parts (`intake/nibbler.json`), replaced it; the bean left the build, its approval record kept as history. The Nibbler is at "review", not registered |
+| B4 | Rigid-part sailor | head and body, eyes, two-part arms, mitts, boots, cosmetic sockets | Tavern stage 1; replaced in the characters slice | The old scripted sailor (`assets/sailor.py`, three variants, never approved) left the build. The bobblehead sailor `sailor_b`, taken in from Tripo and cut into thirteen parts (`intake/sailor_b.json`), with eight crew textures, replaced it. At "review", not registered. Sockets: `HatSocket` and `HandR` |
 | B5 | Hole and fix kit | splintered hole, crack, tape cross, paste splat, bung in place, plank patch | After the playtest | Not started |
 | B6 | Dinghy hull | pram-style hull round the existing collision box, painted line, ladder | After the playtest | Not started |
 | B7 | Boat authoring kit | each boat from one spec file shared with Unity | M2 | Not started |
@@ -51,12 +51,13 @@ library requires for AI-generated assets, and until then its sidecar says "revie
 ## What each later process must respect
 
 - **B4 sailor.** The design wants wobble simulated on each player's own machine (spec line 312) and the player's
-  own body visible in first person (spec line 222). Both are code, not Blender. The jaw is its own part so it can
-  flap with voice loudness once voice chat exists. As built: one smooth lathe body painted `crew_0` (the game swaps
-  the colour), size 0.724 x 0.520 x 1.695 m with arms outside the 0.6 m capsule, feet on z = -0.85. `L` parts are on
-  the character's own right. Feet pivot at the hip; `HandR` is the middle of the right mitten. `PICK = "a"` in
-  `sailor.py` chooses the variant the game loads. Any new socket (eyepatch, shoulder bird) is an empty child of `Body`
-  with a name the game looks up.
+  own body visible in first person (spec line 222). Both are code, not Blender. As built (`sailor_b`, characters
+  slice): the Tripo body unreduced, 1.7 m tall, head about 0.80 m wide and 1.10 m across the mitts as posed, so the
+  head overhangs the 0.6 m capsule by about 0.10 m a side and the mitts by about 0.25 m; feet on z = -0.85. It has no
+  jaw part; a voice-driven jaw would need a cut or a scripted jaw. `L` parts are on the character's own right. Feet
+  turn at the boot top; `HandR` is in the right mitt. The colour is one of eight textures, not a swatch swap, so a
+  change to the image means re-running the intake's crew step. Any new socket (eyepatch, shoulder bird) is an empty
+  (a `markers` row in the spec) with a name the game looks up. The parts contract is in the style sheet.
 - **B9 hats.** A hat is one `Body` part, its underside centre at the origin on z = 0, enclosing `hats.ROOM`, painted
   with `crew_0` where it should take the wearer's colour. Hat numbers are `hats.ORDER` (1 bandana, 2 tricorn, 3 cap,
   4 pot, 5 bucket); the game and the network use those numbers, so add new hats at the end. Budget 300; the default
@@ -119,8 +120,10 @@ library requires for AI-generated assets, and until then its sidecar says "revie
   same triangles came out in a different order. `emit` now packs every part's bmesh before triangulating. The
   selftest case `tex_repeatable` builds pieces three times and compares hashes; separate `art.ps1 selftest` runs
   (each a fresh Blender) gave the same hashes. Shown on this PC with Blender 5.2.0 only. The palette models
-  `scuttler`, `sailor`, `hat_bandana` and `hat_cap` still change bytes on every build; restore them with
-  `git checkout` unless you changed them.
+  `hat_bandana` and `hat_cap` still change bytes on every build; restore them with `git checkout` unless you changed
+  them. (`scuttler` and `sailor` did too; both left the build in the characters slice.) A likely cause, not proven:
+  in Blender 5.2 `bmesh.ops.create_uvsphere` and `extrude_face_region` gave different meshes call to call; the parts
+  kit builds its eye balls vertex by vertex for that reason.
 
 ### The shared textures
 
@@ -194,6 +197,42 @@ the `_intake` folder.
 or `intake`) and fails at the end. It refuses a model whose library id already has a sidecar in another folder of
 `Q:\PFS-Media\source`, naming both paths: the owner retires the old sidecar first. A full `build` (no `-Only`) removes
 from `models.json` every scripted model no builder makes any more and prints each one; it never removes a taken-in one.
+
+### Cutting a character into parts
+
+A taken-in character is cut into the rigid parts the game moves by a `parts` section in its intake spec
+(`sf_kit/parts.py`; every field and refusal is in `tools/blender/intake/README.md`). Each cut is a plane, limited to a
+box (`within`), with a joint (the part's origin), a parent and an optional rest direction; the cut holes are capped
+with a dome painted from the texel beside the cut. Eye whites and pupils are scripted balls placed from numbers in the
+spec, painted with single texels of the model's own image; empties (`HatSocket`, `HandR`, probes) are `markers`.
+`pwsh tools/art.ps1 measure -Only <name>` prints a source's size, triangles, open edges, loose pieces and image
+before a spec is written. What the two real cuts (the sailor, then the Nibbler, 2026-11-27) taught:
+- **Do not reduce a Tripo body.** Reducing the sailor drew zigzags across its painted stripes and turned its arms into
+  square prisms; the Nibbler went in unreduced from the start. Set `body_budget` at or above the source's count and
+  budget the rest for caps and eyes.
+- **Caps cost more than expected.** A dome costs about (2 x rings - 1) triangles per rim edge, on both sides of a cut,
+  and a Tripo rim has 50 to 60 edges: thousands of triangles. Use a fan (`cap_rings` 1) where a cap is hidden at rest
+  (the sailor's feet). The sailor's caps are about 3,200 of its 14,664 triangles.
+- **Hard rim edges.** A smooth dome meeting the wall at under 50 degrees bent the wall's normals and left a shading
+  band at every joint; the rim edges are now marked sharp (case `parts_rim_normals`).
+- **The simple cut was the cleanest**: a plane across a clean band of paint, the joint on the limb's axis at the cut,
+  a dome. Burying the joint inside the body hid the cut end but left a cone-shaped knob at the shoulder. A joint off
+  the limb's axis turns the part by the angle to its centroid: keep joints on the axis.
+- **A `within` box needs a wide margin on the body's side.** Long reduced triangles (up to 0.25 m) left outside it
+  stayed as slivers, and the body's cap fanned over them as red "wings".
+- **One slanted plane gave a pink cap**: a cap's texel can land on the wrong paint. Look at every cap close up.
+- **Painted eyes may be bigger than any scripted eye that looks right.** The Nibbler's painted whites wrapped about
+  7 cm round its head; no eye ball could cover them under the rule that the pupil stays under the lid. The kit's
+  `eyes.cover` moves those faces onto one body-coloured texel instead. That rule also makes eyes round with centred
+  pupils; a glare needs a resting offset for the pupil, which the kit does not have.
+- **A jaw is hard to cut.** The Nibbler's one try gave a jagged flap at rest and a torn wedge open; it has no `Jaw`.
+- **Width limits are for the head, not the posed model.** Arms hang outside the head; the sailor is 1.10 m across the
+  mitts with a 0.80 m head.
+- **The pupil's texel must survive the crew tint.** The sailor's darkest usable texel was a very dark red on the boot
+  band, inside the crew hue; the crew step checks the eye-white and pupil texels unchanged in all eight textures.
+- **Rendering close-ups of swung parts in Blender:** set `rotation_mode = "XYZ"` on imported parts first; glTF imports
+  quaternions and a swing set by Euler angles is silently ignored.
+- Both cuts gave the same GLB bytes twice on this PC (Blender 5.2.0); not shown on another machine.
 
 ## Adding a palette model
 
