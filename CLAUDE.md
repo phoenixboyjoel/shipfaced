@@ -54,7 +54,8 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   `docs/art/review/direction-b/slice-*.png`. Stage A's own pictures are `stage-a-*.png`. Design: `docs/superpowers/specs/2026-11-26-art-direction-b-design.md`.
   Decisions for Joel, frame times and what no check covers: `docs/superpowers/plans/2026-11-26-art-direction-b-rulings.md`.
   The renderer is URP Forward+ with lantern shadows on.
-- Characters in art direction B: branch `art/characters-b` (cut from `art/direction-b`, not merged). The player is the
+- Characters in art direction B: built on branch `art/characters-b`, which Joel had merged into `art/direction-b` on
+  2026-11-27 (a fast-forward; the `art/characters-b` name is deleted, its last commit was `6127115`). The player is the
   bobblehead sailor `sailor_b` (eight crew textures) and the deck creature is the Nibbler `nibbler`, both taken in from
   Tripo and cut by script into rigid parts; the old scripted sailor and Scuttler left the build, and the creature is
   `Nibbler` in code and on screen. Both models are at "review", none registered, and nobody has played them. Plan:
