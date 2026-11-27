@@ -120,7 +120,11 @@ namespace Shipfaced.Game
                 Draw(c, !modelled);
             }
             if (modelled) SunBlockers(root, hull);
-            Draw(Box("Door", new Vector3(-DoorW * 0.5f, 0f, d - 0.08f), new Vector3(DoorW * 0.5f, DoorH, d), hull, root), !modelled);
+            // In grey box the door is drawn 0.08 m into the room. With art the drawn door is recessed into the wall (its frame
+            // stands FRAME_IN proud, too narrow to stand on), so the door's collider sits flush with the interior plane, inside
+            // the wall body, and adds no invisible step.
+            float doorFrom = modelled ? d : d - 0.08f;
+            Draw(Box("Door", new Vector3(-DoorW * 0.5f, 0f, doorFrom), new Vector3(DoorW * 0.5f, DoorH, doorFrom + 0.08f), hull, root), !modelled);
             // The window panes are always drawn: in grey box sky-blue just inside the wall; with art the night colour behind
             // the model's glazing bars, in the opening of the wall boards.
             for (int s = -1; s <= 1; s += 2)
