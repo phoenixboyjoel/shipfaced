@@ -26,7 +26,11 @@ from mathutils import Matrix, Quaternion, Vector, geometry
 from . import intake, shapes
 
 PUPIL_REST = 0.72               # a pupil's centre sits this fraction of its eye's radius straight ahead (-y)
-PUPIL_RADII = (0.42, 0.3, 0.42)  # a pupil's radii, as fractions of its eye's radius (x, y, z)
+# A pupil's radii, as fractions of its eye's radius (x, y, z). Deep enough in y that its front stands 0.08 of the
+# radius proud of the eye (0.72 + 0.36), clear of the eye ball's flat facets (they dip to about 0.95 of the radius);
+# at 0.3 deep it stood only 0.02 proud and the facets notched its edge. Narrow enough in x and z that the disc seen
+# where it leaves the eye is about 0.33 of the radius across, as before.
+PUPIL_RADII = (0.26, 0.36, 0.26)
 BALL_SEGMENTS = (12, 7)         # an eye or pupil ball: around, and top to bottom
 CAP_BULGE = 0.5                 # a cap's middle stands out from its cut by this times the rim's mean radius
 CAP_LAYER = "sf_cap"            # the face attribute marking cap faces (check_parts reads it)
