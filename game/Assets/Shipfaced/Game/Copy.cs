@@ -143,7 +143,8 @@ namespace Shipfaced.Game
         public const string PastTheLine = "PAST THE LINE - she's going down!";
         public const string Sinking = "She's gone under. Swim!";
         public static string PurseLine(int purse) => "Purse: " + purse;
-        public static string CrewLine(int players, int scuttlers) => "Crew: " + players + "   Scuttlers aboard: " + scuttlers;
+        // TODO(joel): "Nibbler" is your word; the plural "Nibblers" is the agent's.
+        public static string CrewLine(int players, int nibblers) => "Crew: " + players + "   Nibblers aboard: " + nibblers;
 
         // ---- payout (PayoutScreen) -----------------------------------------------------------------
 
