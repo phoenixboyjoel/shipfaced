@@ -31,7 +31,8 @@ namespace Shipfaced.Net
     // A player who leaves frees what it held, non-kinematic, where it was.
     // A client drives a prop it asked for only once host state grants it (until then it follows host state).
     // Props that are not Free (in the sea, being hooked) are moved by FloaterSync; StatePosition and ClientStateReceived
-    // are its hooks into the state message. Only Free props can be grabbed.
+    // are its hooks into the state message. Only Free props can be grabbed; a hand at the rail takes a floater through
+    // FloaterSync, which turns it Free and grants it with HostGive (ExpectGrant is that grab's local half).
     // Scene reset: every scene prop back at its spawn pose, free, held by nobody, at rest, a tool with its starting uses, and
     // a scene prop that is gone (a used-up tool) built again through Rebuild with its old id. The host does it on
     // HostResetScene (Sail Again) and tells every client to do the same (PropsResetMsg); every window does it when a session
@@ -278,7 +279,7 @@ namespace Shipfaced.Net
         // last known body or hand. The host's own grabs go through the same reach check.
         PlayerSync Players => players != null ? players : players = GetComponent<PlayerSync>();
 
-        bool InReach(int sender, Vector3 at)
+        internal bool HostInReach(int sender, Vector3 at)
         {
             if (Players == null || !Players.TryGetLastPose(sender, out var bodyPos, out var hand)) return false; // position unknown: refuse
             return PeerInput.Within(at, bodyPos, PeerInput.MaxReachM) || PeerInput.Within(at, hand, PeerInput.MaxReachM);
@@ -290,15 +291,40 @@ namespace Shipfaced.Net
         void HostOnGrab(int sender, GrabRequestMsg m)
         {
             if (!byId.TryGetValue(m.Prop, out var p) || p.Holder != -1 || p.Mode != PropMode.Free) return;
-            foreach (var q in props) if (q.Holder == sender) return; // one prop per player
-            if (!InReach(sender, p.Body.position)) return;
+            if (!HostInReach(sender, p.Body.position)) return;
             if (Players.TryGetLastState(sender, out _, out _, out bool swimming) && swimming) return; // swimmers cannot grab
-            var tr = tracks[p];
+            HostGive(p, sender);
+        }
+
+        // Host: the grant half of a grab, after the caller's own checks. False if the prop is held or not Free, or the player
+        // already holds something (one prop per player).
+        internal bool HostGive(NetProp p, int player)
+        {
+            if (!session.IsHost || p == null || p.Holder != -1 || p.Mode != PropMode.Free || !tracks.TryGetValue(p, out var tr)) return false;
+            foreach (var q in props) if (q.Holder == player) return false;
             tr.Grant++;
             tr.Pose = p.Body.position;
             tr.PoseRot = p.Body.rotation;
-            if (sender != session.LocalId) SetKinematic(p, true);
-            SetHolder(p, sender);
+            if (player != session.LocalId) SetKinematic(p, true);
+            SetHolder(p, player);
+            return true;
+        }
+
+        // FloaterSync's hand at the rail asks with its own message; this is the local half RequestGrab does for its own. On
+        // the host (after the answer, which is immediate) the prop is held here if granted; a client counts it held from now
+        // and gives it back unless host state grants it within the grace, exactly as after RequestGrab.
+        internal void ExpectGrant(NetProp p)
+        {
+            if (p == null || HeldByLocal != null || !tracks.TryGetValue(p, out var tr)) return;
+            if (session.IsHost)
+            {
+                if (p.Holder == session.LocalId) HeldByLocal = p;
+                return;
+            }
+            tr.Granted = false;
+            tr.GrantAtRequest = tr.Grant;
+            tr.GrabSentAt = Time.time;
+            HeldByLocal = p;
         }
 
         void HostOnHoldPose(int sender, HoldPoseMsg m)

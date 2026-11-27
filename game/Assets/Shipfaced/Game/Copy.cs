@@ -32,6 +32,8 @@ namespace Shipfaced.Game
         public const string JamIn = "E: jam it in";
         public const string TooBigForBung = "Too big for a bung";
         public const string HookAboard = "E: hook it aboard";
+        // TODO(joel): placeholder
+        public const string TakeFromSea = "Click: take it out of the water";
         public static string FixIt(ToolKind tool) => "Hold E: fix it (" + tool + ")";
 
         // ---- menu (MenuScreen) ---------------------------------------------------------------------

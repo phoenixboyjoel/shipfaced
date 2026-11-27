@@ -234,6 +234,7 @@ namespace Shipfaced.Game
             props.Rebuild = id => id >= 0 && id < DinghyBuilder.LooseCount ? DinghyBuilder.MakeLoose(id, slippery) : null;
             props.Rebuilt += p => { if (p.Id >= 0 && p.Id < crates.Count) crates[p.Id] = p; };
             var crew = DinghyBuilder.AddNibblers(session.gameObject, props, floaters, fixes, slippery, crates);
+            floaters.HandCanTake = p => !NibblerCrew.IsNibblerId(p.Id);   // a hand at the rail never takes a Nibbler
             DinghyBuilder.AddSalvage(session.gameObject, props, floaters, slippery);
 
             // The run flow and its screens. Under a scenario that skips straight into a session it stays passive, and the

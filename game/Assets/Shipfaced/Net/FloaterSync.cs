@@ -10,7 +10,8 @@ namespace Shipfaced.Net
     // below y = -20, becomes a floater: kinematic, no collider, an ocean-space position bobbing on the surface, kept off the
     // hull while it floats, drifting aft at Dinghy.CruiseSpeed while the voyage is under way. A held prop stays its
     // grabber's until released. A hook request (HookRequestMsg) from a player on deck within 20 m flies a floater along an
-    // arc to the floor near that player in 0.9 s, where it is a free prop again.
+    // arc to the floor near that player in 0.9 s, where it is a free prop again. A hand at the rail (FloaterGrabMsg) takes a
+    // floater HandCanTake allows straight into the sender's hands, if the sender is on deck and in PropSync's reach of it.
     // Every machine places floaters from its own sea pose and sea time; a client extrapolates the drift over the time the
     // state took to arrive. Runs before PropSync so conversions and drift are in the same step's state message.
     [DefaultExecutionOrder(-10)]
@@ -23,6 +24,8 @@ namespace Shipfaced.Net
         public const float HookMaxRangeM = 20f;  // host check against the requester's last known position
 
         public event Action<NetProp, bool> FloatingChanged;   // the prop, and whether it is now a floater
+        // Which floaters a hand at the rail may take (Boot sets it: not a Nibbler); null means every floater.
+        public Func<NetProp, bool> HandCanTake;
 
         sealed class Entry
         {
@@ -44,6 +47,7 @@ namespace Shipfaced.Net
             props.ClientStateReceived += ClientOnState;
             props.Unregistered += p => entries.Remove(p);
             session.OnHost<HookRequestMsg>(HostOnHook);
+            session.OnHost<FloaterGrabMsg>(HostOnHandGrab);
             // A scene reset (Sail Again, or the session ending) leaves nothing in the sea or mid-arc.
             props.ScenePropsReset += () => { foreach (var p in props.All) SetMode(p, PropMode.Free); };
         }
@@ -61,6 +65,21 @@ namespace Shipfaced.Net
         {
             if (p == null || !p.Floating || !session.InSession) return;
             session.ToHost(new HookRequestMsg { Prop = p.Id }, true);
+        }
+
+        // A hand at the rail: take this floater into this player's hands. The asking window checks its own reach and aim
+        // (Carry); the host checks again with slack (HostOnHandGrab). Nothing is asked while this window holds something.
+        public void RequestHandGrab(NetProp p)
+        {
+            if (p == null || !p.Floating || !session.InSession || props.HeldByLocal != null) return;
+            if (session.IsHost)
+            {
+                session.ToHost(new FloaterGrabMsg { Prop = p.Id }, true);   // decided right here
+                props.ExpectGrant(p);
+                return;
+            }
+            props.ExpectGrant(p);
+            session.ToHost(new FloaterGrabMsg { Prop = p.Id }, true);
         }
 
         static SeaPose CurrentPose
@@ -158,6 +177,28 @@ namespace Shipfaced.Net
             e.HookT = 0f;
             p.Body.position = from;
             SetMode(p, PropMode.Hooking);
+        }
+
+        // A floater HandCanTake allows, a sender on deck within PropSync's reach of where it floats: out of the sea there,
+        // Free, and into the sender's hands (HostGive, which also refuses a sender who holds something). If HostGive says no
+        // it is back afloat where it was, in the same step.
+        void HostOnHandGrab(int sender, FloaterGrabMsg m)
+        {
+            NetProp p = props.ById(m.Prop);
+            if (p == null || !p.Floating || (HandCanTake != null && !HandCanTake(p)) || Players == null) return;
+            if (Players.TryGetLastState(sender, out _, out _, out bool swimming) && swimming) return;
+            Vector3 at = p.transform.position;
+            if (!props.HostInReach(sender, at)) return;
+            Quaternion rot = p.transform.rotation;
+            SetMode(p, PropMode.Free);
+            PropSync.SetKinematic(p, false);
+            p.Body.position = at;
+            p.Body.rotation = rot;
+            p.Body.linearVelocity = Vector3.zero;
+            p.Body.angularVelocity = Vector3.zero;
+            if (props.HostGive(p, sender)) return;
+            PropSync.SetKinematic(p, true);
+            SetMode(p, PropMode.Floating);   // its ocean-space position (Entry.Local) is untouched
         }
 
         // Host: flies a floater back aboard along the hook arc to `to` (a Nibbler swimming back up the ladder). It flies from

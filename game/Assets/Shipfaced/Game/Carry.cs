@@ -8,7 +8,8 @@ namespace Shipfaced.Game
     // PropSync.RequestGrab and the prop moves only once the host has granted it; drop and throw are release requests
     // carrying a velocity; a hook is FloaterSync.RequestHook, which the host checks and flies. A swimmer cannot grab or
     // hook, and going overboard drops what was held. With input enabled: left mouse grabs or drops, right mouse throws (E, routed
-    // through PlayerController, hooks).
+    // through PlayerController, hooks). Left mouse with empty hands and no prop under the crosshair takes a floater within
+    // hand reach out of the sea (AimedHandFloater, FloaterSync.RequestHandGrab), which the host checks again.
     // Use on a hole site (within FixSync.ClientReachM of the body and FixSync.ClientConeDeg of the view) comes before the hook.
     // Held (UseHeld, E held or scripted) on a leaking site it sends SimSync.RequestFixProgress at 10 Hz: with a tool that
     // fixes, with empty hands it helps. Pressed (PressUse) with a prop that is not a tool it jams the prop in; pressed with
@@ -22,6 +23,7 @@ namespace Shipfaced.Game
     {
         public const float ReachM = 3.2f, HoldDistanceM = 1.9f, ThrowSpeed = 10f;
         public const float HookRangeM = 16f, HookConeDeg = 9f;
+        public const float HandFloaterReachM = ReachM, HandFloaterConeDeg = HookConeDeg;
         const float FixSendInterval = 0.1f;
 
         internal PropSync Props;
@@ -41,6 +43,7 @@ namespace Shipfaced.Game
         PlayerController player;
         CharacterController cc;
         NetProp ignoring;   // the held prop, whose collisions with the player's own capsule are off
+        bool ignoringOn;    // whether its collider was on when that was set
 
         void Awake()
         {
@@ -51,16 +54,26 @@ namespace Shipfaced.Game
 
         // Asks for the prop under the crosshair within reach. True when this machine now counts it as held
         // (a joiner's request is still waiting for the host's answer).
+        // When the ray finds no prop, a floater in hand reach (AimedHandFloater) is asked for instead: true once the request
+        // is sent (the prop comes into the hands when the host grants it).
         public bool TryGrab()
         {
             if (Props == null || player.Swimming || Held != null) return false;
             // The player's own capsule is on the Ignore Raycast layer, which the default mask leaves out.
-            if (!Physics.Raycast(player.Eye, player.LookDirection, out RaycastHit hit, ReachM, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
-            if (hit.rigidbody == null) return false;
-            var p = hit.rigidbody.GetComponent<NetProp>();
-            if (p == null || p.Mode != PropMode.Free) return false;
-            Props.RequestGrab(p);
-            return Props.HeldByLocal == p;
+            if (Physics.Raycast(player.Eye, player.LookDirection, out RaycastHit hit, ReachM, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                && hit.rigidbody != null)
+            {
+                var p = hit.rigidbody.GetComponent<NetProp>();
+                if (p != null && p.Mode == PropMode.Free)
+                {
+                    Props.RequestGrab(p);
+                    return Props.HeldByLocal == p;
+                }
+            }
+            NetProp f = AimedHandFloater();
+            if (f == null || Floaters == null) return false;
+            Floaters.RequestHandGrab(f);
+            return true;
         }
 
         public void Drop()
@@ -216,14 +229,38 @@ namespace Shipfaced.Game
             return best;
         }
 
+        // The floater a hand at the rail would take: within HandFloaterReachM of the eye and HandFloaterConeDeg of the view, one
+        // FloaterSync.HandCanTake allows, the one nearest the crosshair; null for none.
+        public NetProp AimedHandFloater()
+        {
+            if (Props == null || Floaters == null) return null;
+            NetProp best = null;
+            float bestAngle = HandFloaterConeDeg;
+            Vector3 eye = player.Eye, look = player.LookDirection;
+            foreach (var p in Props.All)
+            {
+                if (!p.Floating) continue;
+                Vector3 v = p.transform.position - eye;
+                if (v.sqrMagnitude > HandFloaterReachM * HandFloaterReachM) continue;
+                if (Floaters.HandCanTake != null && !Floaters.HandCanTake(p)) continue;
+                float a = Vector3.Angle(look, v);
+                if (a <= bestAngle) { bestAngle = a; best = p; }
+            }
+            return best;
+        }
+
         // Before the physics step (PropSync drives the held prop in its own FixedUpdate, also before the step).
+        // A floater taken by hand is held before its collider comes back on (when it leaves the sea), so the ignore is set
+        // again when the held prop's collider is switched on.
         void FixedUpdate()
         {
             NetProp h = Held;
-            if (h == ignoring || !cc.enabled) return;
+            bool on = h != null && h.Collider != null && h.Collider.enabled;
+            if ((h == ignoring && on == ignoringOn) || !cc.enabled) return;
             if (ignoring != null && ignoring.Collider != null && ignoring.Collider.enabled) Physics.IgnoreCollision(ignoring.Collider, cc, false);
-            if (h != null && h.Collider != null && h.Collider.enabled) Physics.IgnoreCollision(h.Collider, cc, true);
+            if (on) Physics.IgnoreCollision(h.Collider, cc, true);
             ignoring = h;
+            ignoringOn = on;
         }
 
         void Update()
@@ -231,7 +268,10 @@ namespace Shipfaced.Game
             if (Props == null) return;
             UpdateHold();
             string use = UsePrompt();
-            Prompt = use != "" ? use : !player.Swimming && Held == null && AimedFloater() != null ? Copy.HookAboard : "";
+            bool emptyOnDeck = !player.Swimming && Held == null;
+            Prompt = use != "" ? use
+                : emptyOnDeck && AimedHandFloater() != null ? Copy.TakeFromSea
+                : emptyOnDeck && AimedFloater() != null ? Copy.HookAboard : "";
             if (!player.InputEnabled || Cursor.lockState != CursorLockMode.Locked || player.CursorJustLocked) return;
             if (Input.GetMouseButtonDown(0)) { if (Held != null) Drop(); else TryGrab(); }
             if (Input.GetMouseButtonDown(1)) Throw();

@@ -55,6 +55,9 @@ namespace Shipfaced.Net
     // Client to host: hook this floating prop back aboard, landing near the sender.
     public struct HookRequestMsg : IBroadcast { public int Prop; }
 
+    // Client to host: take this floating prop into my hands (a hand at the rail).
+    public struct FloaterGrabMsg : IBroadcast { public int Prop; }
+
     // Host to all, reliable: every scene prop back at its spawn as it was (Sail Again). Each window resets its own copy.
     public struct PropsResetMsg : IBroadcast { }
 
