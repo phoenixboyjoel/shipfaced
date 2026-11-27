@@ -1,0 +1,22 @@
+{
+  "source": "Q:/PFS-Media/source/_intake/shipfaced_tavern_props/tavern_tankard_b.glb",
+  "size": [
+    0.165,
+    0.2,
+    0.16
+  ],
+  "front_yaw_deg": 0,
+  "centre": "base",
+  "budget": 800,
+  "folder": "props/shipfaced_tavern_props",
+  "made_with": {
+    "service": "tripo",
+    "account": "owner's paid Tripo account",
+    "model": "hd v3.1-20260211",
+    "job": "01a21b8e-1f45-764c-a465-8e221514478a",
+    "picture": "Q:/PFS-Media/source/props/shipfaced_tavern_props/ref/tavern_tankard_b_concept.png",
+    "prompt": "",
+    "date": "2026-11-26",
+    "settings": "tripo_image_to_model; family hd, model_version v3.1-20260211, texture on, texture_quality standard, pbr off, face_limit 3000, quad off (generation-log.json arguments_sent); arrived with one 2048x2048 JPEG base-colour image"
+  }
+}

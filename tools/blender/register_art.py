@@ -151,8 +151,15 @@ ABOUT = {
     "tavern_rope": dict(name="Shipfaced Tavern: Rope Coil", subkind="prop", pivot="base-center", script="intake",
                         summary="Coil of thick twisted rope for Shipfaced's tavern, 0.5 m across and 0.18 m tall, with a frayed loose end; made with Tripo from a concept picture.",
                         tags=["model", "prop", "stylized-hand-painted", "tavern", "rope", "nautical", "shipfaced"]),
-    # Not taken in (refused at intake, Task 7): tavern_table_round, tavern_tankard_b, tavern_bottle_b. Their ABOUT
-    # entries are written when a model of each is taken in.
+    "tavern_table_round": dict(name="Shipfaced Tavern: Round Table", subkind="prop", pivot="base-center", script="intake",
+                               summary="Round plank tavern table for Shipfaced, 1.3 m across and 0.75 m tall: riveted iron rim, banded pedestal on four feet; made with Tripo from a concept picture.",
+                               tags=["model", "prop", "stylized-hand-painted", "tavern", "furniture", "table", "shipfaced"]),
+    "tavern_tankard_b": dict(name="Shipfaced Tavern: Tankard B", subkind="prop", pivot="base-center", script="intake",
+                             summary="Dented grey iron tankard for Shipfaced's tavern, 0.16 m tall, tapered with two riveted bands and a faceted handle; made with Tripo from a concept picture.",
+                             tags=["model", "prop", "stylized-hand-painted", "tavern", "tankard", "drink", "shipfaced"]),
+    "tavern_bottle_b": dict(name="Shipfaced Tavern: Bottle B", subkind="prop", pivot="base-center", script="intake",
+                            summary="Squat faceted brown flask for Shipfaced's tavern, 0.24 m tall, its cork sealed under dripping red wax; made with Tripo from a concept picture.",
+                            tags=["model", "prop", "stylized-hand-painted", "tavern", "bottle", "drink", "shipfaced"]),
 }
 for n in (2, 3):
     ABOUT["cloud_%d" % n] = dict(ABOUT["cloud_1"], name="Shipfaced Cloud %d" % n)

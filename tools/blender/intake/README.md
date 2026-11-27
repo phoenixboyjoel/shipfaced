@@ -30,7 +30,8 @@ For a trial, `-Specs <dir> -OutDir <dir>` reads specs from one folder and writes
 
 - **Its game size.** From the plan's Task 7 table (`docs/superpowers/plans/2026-11-26-art-direction-b-slice.md`):
   chest 0.9 x 0.65 x 0.7, barrels 0.62 x 0.62 x 0.9, crate 0.6 x 0.6 x 0.6, stools 0.38 x 0.38 x 0.48, round table
-  1.0 x 1.0 x 0.75, tankards 0.12 x 0.16 x 0.16, bottles 0.09 x 0.09 x 0.30, rope 0.5 x 0.5 x 0.18 (Blender axes:
+  1.3 x 1.3 x 0.75, tankard A 0.12 x 0.16 x 0.16, tankard B 0.165 x 0.2 x 0.16, bottles A and C 0.09 x 0.09 x 0.30,
+  bottle B 0.135 x 0.135 x 0.24, rope 0.5 x 0.5 x 0.18 (Blender axes:
   width, depth, height). The model hangs under a code-built body in `game/Assets/Shipfaced/Game/TavernBuilder.cs`
   that keeps the collider (`Body(...)`, e.g. `ChestSize`); that body is in Unity axes (x, **y up**, z), so a spec's
   `[x, y, z]` is the body's `(x, z, y)`. Spec and body must agree; today's `ChestSize` is still the old

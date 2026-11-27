@@ -277,10 +277,14 @@ Paths like `Game/X.cs` are under `game/Assets/Shipfaced/`.
   | `tavern_barrel_a`, `tavern_barrel_b` | 0.62, 0.62, 0.9 | yes |
   | `tavern_crate` | 0.6, 0.6, 0.6 | yes |
   | `tavern_stool_a`, `tavern_stool_b` | 0.38, 0.38, 0.48 | yes |
-  | `tavern_table_round` | 1.0, 1.0, 0.75 | yes |
-  | `tavern_tankard_a`, `tavern_tankard_b` | 0.12, 0.16, 0.16 | no |
-  | `tavern_bottle_a`, `_b`, `_c` | 0.09, 0.09, 0.30 | no |
+  | `tavern_table_round` | 1.3, 1.3, 0.75 (ruled 2026-11-26: follows the approved picture) | yes |
+  | `tavern_tankard_a` | 0.12, 0.16, 0.16 | no |
+  | `tavern_tankard_b` | 0.165, 0.2, 0.16 (ruled 2026-11-26: follows the approved picture) | no |
+  | `tavern_bottle_a`, `tavern_bottle_c` | 0.09, 0.09, 0.30 | no |
+  | `tavern_bottle_b` | 0.135, 0.135, 0.24 (ruled 2026-11-26: follows the approved picture) | no |
   | `tavern_rope` | 0.5, 0.5, 0.18 | no |
+
+  Task 8 builds the round table's body at 1.3 m across.
 
   The chest's size is Joel's pick of 2026-11-26 ("B, taller trunk": 0.9 wide, 0.7 tall). The 0.65 depth is the
   controller's reading of that picture, not a number Joel gave. Its concept picture is `01-chest-b.png`.
