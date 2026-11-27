@@ -22,6 +22,8 @@ VIEWS = (("front", 0.0, 12.0), ("side", 90.0, 12.0), ("tq", 35.0, 22.0))
 # A taken-in model's sheet adds its back, which a picture-to-3D service invents (design 5.2): a plain or broken back
 # must be seen by a person. The sun moves round with the back view so the back is lit as the front is.
 INTAKE_VIEWS = (("front", 0.0, 12.0), ("side", 90.0, 12.0), ("back", 180.0, 12.0), ("tq", 35.0, 22.0))
+# The measure verb's sheet: four sides straight on, no pitch, to read a raw model's proportions and pose from.
+SIDES_VIEWS = (("front", 0.0, 0.0), ("side", 90.0, 0.0), ("back", 180.0, 0.0), ("side2", 270.0, 0.0))
 FOV = 30.0
 PREFIX = "SF_RENDER_"
 

@@ -5,7 +5,9 @@
 Verbs: build (validate, export .glb, save .blend into the media library's source tree, render the review sheet, and
 write tools/blender/models.json, the facts tools/blender/register_art.py files each model under), validate (no files written),
 selftest (proves each validator rule catches a model built to break it), intake (takes in each GLB made elsewhere named
-by a spec in tools/blender/intake/, with the same outputs as build; needs --library, the media library root).
+by a spec in tools/blender/intake/, with the same outputs as build; needs --library, the media library root; a spec
+with "parts" is also cut into rigid parts, sf_kit/parts.py), measure (a raw GLB's numbers and a four-sides sheet
+before any spec number is written; needs --specs and --review, writes nothing else).
 Prints one SF_ART line per model and a final SF_ART_RESULT line; exits 1 if anything failed.
 """
 
@@ -27,7 +29,7 @@ import bmesh  # noqa: E402
 import bpy  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
 
-from sf_kit import export, intake, palette, render, shapes, textures, timber, validate  # noqa: E402
+from sf_kit import export, intake, palette, parts, render, shapes, textures, timber, validate  # noqa: E402
 from assets import hats, props, sailor, scuttler, sky, tavern  # noqa: E402
 
 # name -> (builder, spec, exported to the game, folder under Q:\PFS-Media\source that holds its .blend and sidecar)
@@ -160,16 +162,38 @@ def intake_spec_problems(name, spec, library):
     return problems
 
 
+def intake_model(spec):
+    """Takes spec["source"] in and, with a "parts" section, cuts it into its parts: take_in at parts.body_budget, then
+    parts.cut. Without "parts", plain take_in. Returns the root; raises intake.IntakeError (parts.PartsError is one)."""
+    if "parts" not in spec:
+        return intake.take_in(spec)
+    root = intake.take_in(dict(spec, budget=spec["parts"].get("body_budget")))
+    parts.cut(root, spec)
+    return root
+
+
+def intake_problems(root, spec):
+    """What the intake verb checks on a taken-in model: check_textured against the spec; with "parts", against the
+    posed size and the required names instead, then check_parts."""
+    if "parts" not in spec:
+        return validate.check_textured(root, spec, own_texture=True)
+    P = spec["parts"]
+    checks = dict(budget=spec["budget"], size=P["size"], centre="origin",
+                  centre_slack=P.get("centre_slack", validate.CENTRE_SLACK), parts=P["requires"])
+    return validate.check_textured(root, checks, own_texture=True) + validate.check_parts(root, spec)
+
+
 def intake_one(name, path, opts):
-    """Takes in one spec's GLB: take_in, check_textured, then the same outputs as a built model (GLB, .blend, review
-    sheet with the back view, manifest entry marked "origin": "external" with the spec's made_with)."""
+    """Takes in one spec's GLB: intake_model, intake_problems, then the same outputs as a built model (GLB, .blend,
+    review sheet with the back view, manifest entry marked "origin": "external" with the spec's made_with). A model
+    with parts also gets <name>_moved.png: the same views with each part turned by its swing_deg."""
     spec = json.load(open(path, encoding="utf-8"))
     spec["name"] = name
     problems = intake_spec_problems(name, spec, opts["library"])
     if not problems:
         shapes.reset_scene()
         try:
-            root = intake.take_in(spec)
+            root = intake_model(spec)
         except intake.IntakeError as e:
             problems = [str(e)]
     if problems:
@@ -177,7 +201,7 @@ def intake_one(name, path, opts):
         for p in problems:
             print("SF_ART_PROBLEM %s: %s" % (name, p))
         return False
-    problems = validate.check_textured(root, spec, own_texture=True)
+    problems = intake_problems(root, spec)
     lo, hi = validate.bounds(root)
     size = hi - lo
     print("SF_ART %s tris=%d size=%.3fx%.3fx%.3f problems=%d" % (name, validate.triangles(root), size.x, size.y, size.z,
@@ -197,6 +221,10 @@ def intake_one(name, path, opts):
     record(name, built, opts.get("manifest", MANIFEST))
     tiles = render.stills(root, opts["review"], name, views=render.INTAKE_VIEWS)
     render.sheet(tiles, os.path.join(opts["review"], name + ".png"), cols=len(tiles))
+    if "parts" in spec:
+        with parts.swung(root, spec):
+            tiles = render.stills(root, opts["review"], name + "_moved", views=render.INTAKE_VIEWS)
+        render.sheet(tiles, os.path.join(opts["review"], name + "_moved.png"), cols=len(tiles))
     return True
 
 
@@ -336,6 +364,7 @@ def selftest():
     results.append(textured_repeatable())
     results += textured_room_parts()
     results += intake_selftest()
+    results += parts_selftest()
     results.append(prune_selftest())
     print("SF_ART_RESULT blender=%s selftest ok=%d failed=%d"
           % (bpy.app.version_string, results.count(True), results.count(False)))
@@ -892,8 +921,164 @@ def intake_child(opts):
     print("SF_ART_CHILD hash=%d" % hash("shipfaced"))
     for job in json.load(open(opts["jobs"], encoding="utf-8")):
         shapes.reset_scene()
-        export.glb_textured(intake.take_in(job["spec"]), job["out"])
+        export.glb_textured(intake_model(job["spec"]), job["out"])
     return True
+
+
+# ---- measure: a raw model's numbers, before any spec number is written ---------------------------
+
+SLICE_M = 0.05      # one slice line per this much height, and per this much across
+
+
+def _section(edges, axis, value):
+    """The points where the edges (pairs of points) cross the plane `axis` = value; an edge lying in it gives both
+    ends."""
+    pts = []
+    for a, b in edges:
+        da, db = a[axis] - value, b[axis] - value
+        if abs(da) <= 1e-7 and abs(db) <= 1e-7:
+            pts += [a, b]
+        elif (da <= 0.0 <= db) or (db <= 0.0 <= da):
+            t = da / (da - db)
+            pts.append(a + (b - a) * t)
+    return pts
+
+
+def _components(me):
+    """How many separate pieces the mesh's faces make (faces joined through shared vertices)."""
+    up = {}
+
+    def find(i):
+        while up.setdefault(i, i) != i:
+            up[i] = up[up[i]]
+            i = up[i]
+        return i
+
+    for p in me.polygons:
+        vs = list(p.vertices)
+        for v in vs[1:]:
+            a, b = find(vs[0]), find(v)
+            if a != b:
+                up[max(a, b)] = min(a, b)
+    return len({find(p.vertices[0]) for p in me.polygons})
+
+
+def measure_one(name, spec, review):
+    """Imports spec["source"] as take_in would (joined, welded; nothing stretched or reduced), prints its raw numbers,
+    then turned by front_yaw_deg and scaled to size[2] with its base centre at the origin: its size and its outline
+    slice by slice, up and across. Renders <review>/<name>_measure.png (render.SIDES_VIEWS). Reads only source,
+    front_yaw_deg and size[2]. Returns (passed, the lines printed)."""
+    lines = []
+
+    def say(line):
+        print(line)
+        lines.append(line)
+
+    shapes.reset_scene()
+    try:
+        source = spec["source"]
+        if not os.path.isfile(source):
+            raise intake.IntakeError("%s: source %s does not exist" % (name, source))
+        intake._check_extensions(name, source)
+        before = set(bpy.data.objects)
+        result = bpy.ops.import_scene.gltf(filepath=source, import_shading="SMOOTH", merge_vertices=True,
+                                           import_scene_as_collection=False)
+        if "FINISHED" not in result:
+            raise intake.IntakeError("%s: Blender could not import %s (%s)" % (name, source, result))
+        imported = [o for o in bpy.data.objects if o not in before]
+        meshes = sorted((o for o in imported if o.type == "MESH" and len(o.data.polygons)), key=lambda o: o.name)
+        if not meshes:
+            raise intake.IntakeError("%s: the GLB has no mesh" % name)
+        for o in meshes:
+            if not len(o.data.uv_layers):
+                raise intake.IntakeError("%s: mesh %r has no UV map" % (name, o.name))
+        images = []
+        for o in meshes:
+            for mat in o.data.materials:
+                images += [img for img in intake._base_colour_images(mat) if img not in images]
+        bpy.context.view_layer.update()
+        me = intake._joined(name, meshes)
+        for o in imported:
+            bpy.data.objects.remove(o, do_unlink=True)
+    except intake.IntakeError as e:
+        say("SF_ART_PROBLEM %s: %s" % (name, e))
+        return False, lines
+
+    lo, hi = intake._bounds(me)
+    ext = hi - lo
+    tris = sum(len(p.vertices) - 2 for p in me.polygons)
+    use = {}
+    for p in me.polygons:
+        for key in p.edge_keys:
+            use[key] = use.get(key, 0) + 1
+    open_edges = sum(1 for n in use.values() if n == 1)
+    if images:
+        img = images[0]
+        data = bytes(img.packed_file.data[:8]) if img.packed_file else b""
+        kind = "jpeg" if data[:3] == b"\xff\xd8\xff" else "png" if data[:4] == b"\x89PNG" else "other"
+        image = "%dx%d kind=%s" % (img.size[0], img.size[1], kind)
+    else:
+        image = "none kind=none"
+    say("SF_ART_MEASURE %s raw tris=%d verts=%d extent=%.3f,%.3f,%.3f open_edges=%d loose_parts=%d image=%s"
+        % (name, tris, len(me.vertices), ext.x, ext.y, ext.z, open_edges, _components(me), image))
+
+    me.transform(Matrix.Rotation(math.radians(float(spec.get("front_yaw_deg", 0.0))), 4, "Z"))
+    lo, hi = intake._bounds(me)
+    me.transform(Matrix.Scale(float(spec["size"][2]) / (hi - lo).z, 4))
+    intake._to_base(me)
+    lo, hi = intake._bounds(me)
+    size = hi - lo
+    say("SF_ART_MEASURE %s sized width=%.3f depth=%.3f height=%.3f" % (name, size.x, size.y, size.z))
+    edges = [(me.vertices[a].co.copy(), me.vertices[b].co.copy()) for a, b in (e.vertices for e in me.edges)]
+    for k in range(int(math.floor(size.z / SLICE_M + 1e-6)) + 1):
+        z = k * SLICE_M
+        pts = _section(edges, 2, z)
+        if pts:
+            say("SF_ART_SLICE %s z=%.2f x=%.2f..%.2f y=%.2f..%.2f" % (name, z, min(p.x for p in pts),
+                max(p.x for p in pts), min(p.y for p in pts), max(p.y for p in pts)))
+    for k in range(int(math.ceil(lo.x / SLICE_M - 1e-6)), int(math.floor(hi.x / SLICE_M + 1e-6)) + 1):
+        x = k * SLICE_M
+        pts = _section(edges, 0, x)
+        if pts:
+            say("SF_ART_SLICE %s x=%.2f z=%.2f..%.2f y=%.2f..%.2f" % (name, x, min(p.z for p in pts),
+                max(p.z for p in pts), min(p.y for p in pts), max(p.y for p in pts)))
+
+    root = bpy.data.objects.new(name, None)
+    bpy.context.scene.collection.objects.link(root)
+    ob = bpy.data.objects.new(name + "_body", me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.parent = root
+    if images:
+        me.materials.append(intake._material(name, images[0]))
+    tiles = render.stills(root, review, name + "_measure", views=render.SIDES_VIEWS)
+    sheet = render.sheet(tiles, os.path.join(review, name + "_measure.png"), cols=len(tiles))
+    say("SF_ART_MEASURE %s sheet=%s" % (name, sheet))
+    return True, lines
+
+
+def measure_main(opts):
+    """The measure verb: measure_one for each spec in --specs (or those --only names), the sheet into --review. Writes
+    nothing to the repo or the media library."""
+    for key in ("specs", "review"):
+        if key not in opts:
+            raise SystemExit("measure needs --" + key)
+    specs = intake_specs(opts["specs"])
+    asked = [n for n in opts.get("only", "").split(",") if n]
+    passed = failed = 0
+    if not specs and not asked:
+        print("SF_ART_PROBLEM measure: no specs (<name>.json) in %s; have: none" % opts["specs"])
+        failed = 1
+    for name in asked or list(specs):
+        if name not in specs:
+            print("SF_ART_PROBLEM measure: -Only asked for %r, but %s has no %s.json; have: %s"
+                  % (name, opts["specs"], name, ", ".join(specs) or "none"))
+            failed += 1
+            continue
+        good, _ = measure_one(name, json.load(open(specs[name], encoding="utf-8")), opts["review"])
+        passed += good
+        failed += not good
+    print("SF_ART_RESULT blender=%s measure ok=%d failed=%d" % (bpy.app.version_string, passed, failed))
+    return failed == 0
 
 
 def intake_selftest():
@@ -1193,6 +1378,334 @@ def intake_selftest():
     return results
 
 
+# ---- cutting a taken-in model into parts (sf_kit/parts.py) ---------------------------------------
+
+TEE_COLOURS = ((0.80, 0.20, 0.20), (0.90, 0.60, 0.10), (0.90, 0.90, 0.20), (0.30, 0.75, 0.30),
+               (0.20, 0.65, 0.80), (0.20, 0.30, 0.90), (0.60, 0.30, 0.80), (0.90, 0.40, 0.70))
+
+
+def _fx_stripes(name, w=256, h=256):
+    """An image of eight upright stripes of plain colour (one per eighth of u), the rows above v 0.69 (the tee's head)
+    lighter, so a cap's colour can be told against the colour beside its cut."""
+    import numpy as np
+
+    px = np.ones((h, w, 4), dtype=np.float32)
+    for x in range(w):
+        px[:, x, :3] = TEE_COLOURS[x * len(TEE_COLOURS) // w]
+    top = int(h * 0.69)
+    px[top:, :, :3] = px[top:, :, :3] * 0.5 + 0.5
+    img = bpy.data.images.new(name, w, h)
+    img.pixels.foreach_set(px.ravel())
+    img.pack()
+    return img
+
+
+def _fx_tee_glb(case):
+    """The parts fixture: one closed textured mesh, a body box 0.4 x 0.2 x 1.0 m, a head box 0.6 wide on top of it from
+    z 1.0 to 1.4, and two arm boxes 0.3 long and 0.1 thick sticking out sideways at z 0.7 to 0.8. Built as one
+    connected surface: the outer faces of the filled cells of one grid, each quad as two triangles. UVs a planar
+    projection (u across, v up), turned 90 degrees and moved off the origin as the other fixtures are. Written to
+    INTAKE_OUT/<case>.glb; returns the path. Built vertex by vertex: bmesh.ops.extrude_face_region gave a different
+    mesh on alternate calls (measured on Blender 5.2), and the fixture must be the same in every run."""
+    shapes.reset_scene()
+    grid = ((-0.5, -0.3, -0.2, 0.2, 0.3, 0.5), (-0.1, -0.05, 0.05, 0.1), (0.0, 0.7, 0.8, 1.0, 1.4))
+
+    def filled(cell):
+        if any(not 0 <= cell[a] < len(grid[a]) - 1 for a in range(3)):
+            return False
+        x, y, z = ((grid[a][cell[a]] + grid[a][cell[a] + 1]) / 2 for a in range(3))
+        return (abs(x) < 0.2 and z < 1.0) or (abs(y) < 0.05 and 0.7 < z < 0.8) or (abs(x) < 0.3 and z > 1.0)
+
+    bm = bmesh.new()
+    verts = {}
+
+    def vert(i, j, k):
+        if (i, j, k) not in verts:
+            verts[(i, j, k)] = bm.verts.new((grid[0][i], grid[1][j], grid[2][k]))
+        return verts[(i, j, k)]
+
+    for i in range(len(grid[0]) - 1):
+        for j in range(len(grid[1]) - 1):
+            for k in range(len(grid[2]) - 1):
+                if not filled((i, j, k)):
+                    continue
+                for a in range(3):
+                    b, c = (a + 1) % 3, (a + 2) % 3        # b x c = a
+                    for side in (0, 1):
+                        nb = [i, j, k]
+                        nb[a] += 1 if side else -1
+                        if filled(nb):
+                            continue
+                        corners = []
+                        for db, dc in ((0, 0), (1, 0), (1, 1), (0, 1)):
+                            idx = [i, j, k]
+                            idx[a] += side
+                            idx[b] += db
+                            idx[c] += dc
+                            corners.append(vert(*idx))
+                        if not side:
+                            corners.reverse()
+                        bm.faces.new(corners[:3])
+                        bm.faces.new((corners[0], corners[2], corners[3]))
+    uv = bm.loops.layers.uv.new("UVMap")
+    for f in bm.faces:
+        for loop in f.loops:
+            co = loop.vert.co
+            loop[uv].uv = (0.05 + 0.9 * (co.x / 1.0 + 0.5), 0.05 + 0.9 * (co.z / 1.4))
+    me = bpy.data.meshes.new("fx_tee")
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("fx_tee", me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.rotation_euler = (0.0, 0.0, math.radians(90.0))
+    ob.location = (3.0, -2.0, 1.5)
+    me.materials.append(_fx_material("fx_mat", _fx_stripes("fx_stripes")))
+    return _fx_export([ob], os.path.join(INTAKE_OUT, case + ".glb"))
+
+
+def _fx_tee_arm(side):
+    s = -1 if side == "L" else 1
+    return {"name": "Arm" + side, "from": "Body",
+            "plane": {"at": [0.2 * s, 0.0, 0.75], "normal": [s, 0.0, 0.0]},
+            "within": {"min": [-1.0 if s < 0 else 0.1, -1.0, 0.6], "max": [-0.1 if s < 0 else 1.0, 1.0, 0.9]},
+            "joint": [0.2 * s, 0.0, 0.75], "cap_bulge": 0.5,
+            "rest": {"dir": [0.0, 0.0, -1.0], "roll_deg": 0},
+            "swing_deg": [-60.0, 0.0, 0.0] if s < 0 else [45.0, 0.0, 0.0]}
+
+
+def _fx_tee_spec(source):
+    """Spec for the tee: drawn 1.0 wide (arms out), 0.2 deep, 1.4 tall; ArmL and ArmR cut at x -0.2 and 0.2 inside
+    z 0.6 to 0.9 and hung straight down; eyes on the head's front with a slanted lid; a hat room of radius 0.35 and
+    height 0.4; a marker HandR at the right arm's tip."""
+    return dict(name="tee", source=source, size=[1.0, 0.2, 1.4], front_yaw_deg=-90.0, centre="base", budget=1500,
+                folder="creatures/selftest", made_with=dict(service="selftest", account="", job="", picture="", prompt=""),
+                parts={"requires": ["Body", "ArmL", "ArmR", "EyeL", "EyeR", "PupilL", "PupilR", "HatSocket"],
+                       "body_budget": 1000, "size": [0.7, 0.4, 1.5], "origin": [0.0, 0.0, 0.7], "centre_slack": 0.06,
+                       "cuts": [_fx_tee_arm("L"), _fx_tee_arm("R")],
+                       "eyes": {"radius": 0.05, "L": [-0.1, -0.1, 1.25], "R": [0.1, -0.1, 1.25],
+                                "white_at": [0.0, -0.1, 1.32], "pupil_at": [0.0, -0.1, 0.3],
+                                "lid": {"at": [-0.1, -0.1, 1.28], "normal": [0.3, 0.0, 1.0]}},
+                       "hat_room": {"radius": 0.35, "height": 0.4},
+                       "markers": [{"name": "HandR", "parent": "ArmR", "at": [0.5, 0.0, 0.75]}]})
+
+
+def _named(root, name):
+    return next(o for o in shapes.family(root) if o.name == name)
+
+
+def _world_verts(ob):
+    return [ob.matrix_world @ v.co for v in ob.data.vertices]
+
+
+def _width_at(ob, z):
+    """The x extent of a mesh object's cross-section at world height z."""
+    pts = _section([(ob.matrix_world @ ob.data.vertices[a].co, ob.matrix_world @ ob.data.vertices[b].co)
+                    for a, b in (e.vertices for e in ob.data.edges)], 2, z)
+    return (max(p.x for p in pts) - min(p.x for p in pts)) if pts else 0.0
+
+
+def parts_selftest():
+    """One case per thing parts.cut and check_parts must do or refuse (sf_kit/parts.py, the README's "Cutting a
+    character into parts"), on the tee fixture."""
+    source = _fx_tee_glb("tee")
+
+    def made(spec):
+        shapes.reset_scene()
+        bpy.context.view_layer.update()
+        return intake_model(spec)
+
+    def refused(spec, words):
+        try:
+            made(spec)
+        except intake.IntakeError as e:
+            return [] if words in str(e) else ["refused with %r, wanted %r" % (str(e), words)]
+        return ["was cut, wanted a refusal naming %r" % words]
+
+    def wants(problems, words):
+        return [] if any(words in p for p in problems) else ["no problem naming %r in %s" % (words, problems)]
+
+    def spec_with(**over):
+        spec = _fx_tee_spec(source)
+        spec["parts"].update(over)
+        return spec
+
+    def clean():
+        spec = _fx_tee_spec(source)
+        root = made(spec)
+        problems = intake_problems(root, spec)
+        origin_z = spec["parts"]["origin"][2]
+        body = _named(root, "Body")
+        head = [w for w in _world_verts(body) if w.z > 1.0 - origin_z + 1e-4]
+        width = max(w.x for w in head) - min(w.x for w in head) if head else 0.0
+        if abs(width - 0.6) > 0.002:
+            problems.append("Body is %.4f wide above z 1.0, want 0.6 (the head was cut)" % width)
+        arm = _named(root, "ArmL")
+        pts = _world_verts(arm)
+        centroid = sum(pts, Vector()) / len(pts)
+        if centroid.z >= arm.matrix_world.translation.z:
+            problems.append("ArmL's centroid z %.3f is not below its origin z %.3f"
+                            % (centroid.z, arm.matrix_world.translation.z))
+        if validate.triangles(root) > spec["budget"]:
+            problems.append("triangles %d over budget %d" % (validate.triangles(root), spec["budget"]))
+        hand = _named(root, "HandR").matrix_world.translation
+        want = Vector((0.2, 0.0, 0.75 - 0.3 - origin_z))      # the arm's tip, hung straight down from its joint
+        if (hand - want).length > 0.002:
+            problems.append("HandR at %s, want %s (it follows ArmR's rest)" % (tuple(round(c, 3) for c in hand),
+                                                                              tuple(want)))
+        tiles = render.stills(root, INTAKE_OUT, "tee", views=render.INTAKE_VIEWS)
+        render.sheet(tiles, os.path.join(INTAKE_OUT, "tee.png"), cols=len(tiles))
+        with parts.swung(root, spec):
+            tiles = render.stills(root, INTAKE_OUT, "tee_moved", views=render.INTAKE_VIEWS)
+        render.sheet(tiles, os.path.join(INTAKE_OUT, "tee_moved.png"), cols=len(tiles))
+        print("SF_ART_PARTS tee tris=%d sheets=%s,%s" % (validate.triangles(root), os.path.join(INTAKE_OUT, "tee.png"),
+                                                         os.path.join(INTAKE_OUT, "tee_moved.png")))
+        return problems
+
+    def missing():
+        spec = _fx_tee_spec(source)
+        spec["parts"]["requires"] = spec["parts"]["requires"] + ["ForearmL"]
+        return wants(intake_problems(made(spec), spec), "missing part 'ForearmL'")
+
+    def no_faces():
+        spec = _fx_tee_spec(source)
+        root = made(spec)
+        _named(root, "ArmL").data.clear_geometry()
+        problems = wants(validate.check_parts(root, spec), "ArmL has no faces")
+        empty = spec_with()
+        empty["parts"]["cuts"][0]["within"] = {"min": [-1.0, -1.0, -1.0], "max": [-0.9, -0.9, -0.9]}
+        return problems + refused(empty, "tee: ArmL: its region holds no faces")
+
+    def unknown_from():
+        spec = spec_with()
+        spec["parts"]["cuts"][0]["from"] = "Leg"
+        return refused(spec, "tee: ArmL: 'Leg' is not a part to cut from")
+
+    def origin_off():
+        spec = _fx_tee_spec(source)
+        root = made(spec)
+        arm = _named(root, "ArmL")
+        arm.location.x += 0.05
+        arm.data.transform(Matrix.Translation((-0.05, 0.0, 0.0)))
+        return wants(validate.check_parts(root, spec), "ArmL origin is 0.050 m from its joint")
+
+    def uncapped():
+        spec = _fx_tee_spec(source)
+        root = made(spec)
+        me = _named(root, "ArmL").data
+        caps = me.attributes["sf_cap"]
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        layer = bm.faces.layers.int.get("sf_cap")
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[layer]], context="FACES_ONLY")
+        bm.to_mesh(me)
+        bm.free()
+        problems = [] if caps else ["ArmL has no sf_cap faces"]
+        return problems + wants(validate.check_parts(root, spec), "open edges; a cut must be capped")
+
+    def cap_colour():
+        spec = _fx_tee_spec(source)
+        root = made(spec)
+        me = _named(root, "ArmL").data
+        caps = me.attributes["sf_cap"].data
+        uv = me.uv_layers[0].data
+        for poly in me.polygons:
+            if caps[poly.index].value:
+                for li in poly.loop_indices:
+                    uv[li].uv = (0.001, 0.001)
+        return wants(validate.check_parts(root, spec), "ArmL cap is not painted from beside its cut")
+
+    def rest_straight():
+        spec = _fx_tee_spec(source)
+        straight = _fx_tee_spec(source)
+        del straight["parts"]["cuts"][0]["rest"]
+        return wants(validate.check_parts(made(straight), spec), "ArmL points 90 degrees off its rest direction")
+
+    def pupil_rest():
+        spec = _fx_tee_spec(source)
+        root = made(spec)
+        _named(root, "PupilL").location = (0.0, -0.5 * spec["parts"]["eyes"]["radius"], 0.0)
+        return wants(validate.check_parts(root, spec), "PupilL rests 0.50 of its eye's radius out, wants 0.72")
+
+    def hat_room():
+        spec = _fx_tee_spec(source)
+        root = made(spec)
+        _named(root, "HatSocket").location.z -= 0.2
+        return wants(validate.check_parts(root, spec), "out of the hat room above HatSocket")
+
+    def widen():
+        spec = spec_with(widen={"below_z": 1.0, "x": 1.2, "y": 1.0})
+        root = made(spec)
+        body = _named(root, "Body")
+        bpy.context.view_layer.update()
+        oz = spec["parts"]["origin"][2]
+        problems = []
+        for z, want in ((0.5, 0.48), (1.2, 0.6)):
+            got = _width_at(body, z - oz)
+            if abs(got - want) > 0.002:
+                problems.append("Body is %.4f wide at z %.1f, want %.2f" % (got, z, want))
+        return problems
+
+    def library_id():
+        spec = _fx_tee_spec(source)
+        spec["library_id"] = "shipfaced.creature.tee"
+        root = made(spec)
+        problems = [] if root.get("library_id") == "shipfaced.creature.tee" else \
+            ["root carries %r, want 'shipfaced.creature.tee'" % root.get("library_id")]
+        bad = _fx_tee_spec(source)
+        bad["library_id"] = "shipfaced.Bad_Id"
+        return problems + refused(bad, "library_id")
+
+    def repeatable():
+        # The tee as specified (its arm planes run through existing vertices), and the tee cut mid-arm (x -0.32 and
+        # 0.32), where bisect_plane splits faces and makes new vertices: each here and in a fresh Blender.
+        mid = _fx_tee_spec(source)
+        for c in mid["parts"]["cuts"]:
+            s = 1.0 if c["joint"][0] > 0 else -1.0
+            c["plane"]["at"][0] = c["joint"][0] = 0.32 * s
+        jobs, here = [], {}
+        for case, spec in (("tee", _fx_tee_spec(source)), ("tee_mid", mid)):
+            path = export.glb_textured(made(spec), os.path.join(INTAKE_OUT, "%s_here.glb" % case))
+            here[case] = hashlib.sha256(open(path, "rb").read()).hexdigest()
+            jobs.append(dict(spec=spec, out=os.path.join(INTAKE_OUT, "%s_child.glb" % case)))
+        child_hash, problems = intake_in_child(jobs)
+        for (case, mine), job in zip(here.items(), jobs):
+            theirs = hashlib.sha256(open(job["out"], "rb").read()).hexdigest() if os.path.isfile(job["out"]) else None
+            print("SF_ART_PARTS_HASH %s here=%s child=%s (child hash('shipfaced')=%s)" % (case, mine, theirs, child_hash))
+            if mine != theirs:
+                problems.append("%s: this process %s, child %s" % (case, mine[:12], (theirs or "none")[:12]))
+        return problems
+
+    def measure_reports():
+        spec = _fx_tee_spec(source)
+        good, lines = measure_one("tee", spec, os.path.join(INTAKE_OUT, "measure"))
+        problems = [] if good else ["measure failed: %s" % lines]
+        raw = [ln for ln in lines if ln.startswith("SF_ART_MEASURE tee raw ")]
+        sized = [ln for ln in lines if ln.startswith("SF_ART_MEASURE tee sized ")]
+        if not raw or "open_edges=0 loose_parts=1" not in raw[0]:
+            problems.append("raw line %s lacks open_edges=0 loose_parts=1" % raw)
+        if not sized or "height=%.3f" % spec["size"][2] not in sized[0]:
+            problems.append("sized line %s lacks height=%.3f" % (sized, spec["size"][2]))
+        if not any(ln.startswith("SF_ART_SLICE tee z=") for ln in lines) or \
+                not any(ln.startswith("SF_ART_SLICE tee x=") for ln in lines):
+            problems.append("no slices across and up")
+        return problems
+
+    cases = [("parts_clean", clean), ("parts_missing", missing), ("parts_no_faces", no_faces),
+             ("parts_unknown_from", unknown_from), ("parts_origin_off", origin_off), ("parts_uncapped", uncapped),
+             ("parts_cap_colour", cap_colour), ("parts_rest_straight", rest_straight), ("parts_pupil_rest", pupil_rest),
+             ("parts_hat_room", hat_room), ("parts_widen", widen), ("parts_library_id", library_id),
+             ("parts_repeatable", repeatable), ("measure_reports", measure_reports)]
+    results = []
+    for name, case in cases:
+        try:
+            problems = case()
+        except Exception as e:  # noqa: BLE001 - a crash in one case is that case's failure
+            problems = ["crashed: %s: %s" % (type(e).__name__, e)]
+        print("SF_ART_SELFTEST %s %s %s" % (name, "ok" if not problems else "FAIL", problems))
+        results.append(not problems)
+    return results
+
+
 def prune_selftest():
     """prune() on a scratch manifest: a scripted entry no builder makes goes, a taken-in entry with no builder stays,
     an entry a builder makes stays."""
@@ -1219,6 +1732,8 @@ def main():
         return intake_main(opts)
     if verb == "intake_child":
         return intake_child(opts)
+    if verb == "measure":
+        return measure_main(opts)
     names = [n for n in opts.get("only", "").split(",") if n] or list(MODELS) + list(VARIANT_SHEETS)
     write = verb == "build"
     if write:

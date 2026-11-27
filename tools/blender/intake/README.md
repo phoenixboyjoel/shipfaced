@@ -94,7 +94,7 @@ The verb refuses a `source` that is not under `Q:\PFS-Media` (the `-Media` root)
 
 | Field | What it is |
 |---|---|
-| file name | The model's name: lowercase letters, digits and underscores. It names the GLB and the review sheet, and gives the media library id: `tavern_stool` becomes `shipfaced.tavern.stool` (`intake.library_id`). It must not be a scripted model's name (`crate`, `tavern_chest`, ...): the verb refuses, because two sources would fight over one GLB and one manifest entry. To replace a scripted model, take it out of `build_art.MODELS` first. |
+| file name | The model's name: lowercase letters, digits and underscores. It names the GLB and the review sheet, and gives the media library id: `tavern_stool` becomes `shipfaced.tavern.stool` (`intake.library_id`), unless the spec gives its own `library_id` (see "Cutting a character into parts"). It must not be a scripted model's name (`crate`, `tavern_chest`, ...): the verb refuses, because two sources would fight over one GLB and one manifest entry. To replace a scripted model, take it out of `build_art.MODELS` first. |
 | `source` | The incoming GLB, under `Q:/PFS-Media` (above). Forward slashes. |
 | `size` | The game size in metres, Blender axes: `[width (x), depth (y, front to back), height (z)]`. |
 | `front_yaw_deg` | Degrees to turn the model about up (counter-clockwise seen from above) so its front faces the game's front (Blender -Y, glTF +Z). `0` if it already does. |
@@ -155,6 +155,118 @@ Every refusal starts with the model's name. Nothing is written for a refused mod
 | verb only: `NAME is already a scripted model's name` | See the file name row above. | Rename the spec. |
 | verb only: `the spec has no 'folder'` / `'made_with'` | Records missing. | Fill them in. |
 | verb only: `no specs (<name>.json) in DIR` / `-Only asked for 'X', but DIR has no X.json; have: ...` | Nothing to take in, or a misspelt name. | Check the folder and the names. |
+
+## Cutting a character into parts
+
+A character or creature is one mesh when it arrives (Tripo makes it in a T-pose), but the game moves its arms, feet,
+eyes and so on as rigid named parts. A spec with a `parts` section is taken in at `parts.body_budget`, then cut by
+`sf_kit/parts.py` (`parts.cut`, called from `build_art.intake_model`). The verb then checks it with
+`check_textured` (against `parts.size`, `"centre": "origin"`, `parts.centre_slack` and `parts.requires`) and
+`validate.check_parts`, and writes a second sheet, `docs/art/review/<name>_moved.png`: the same four views with each
+part turned by its `swing_deg`. Look at both: the first shows the rest pose, the second whether a moved part leaves a
+gap or a step at its joint.
+
+Every point is in **the sized frame**: what `take_in` leaves (metres; x across, -y the front, z up from the floor;
+the centre of the base at 0, 0, 0; limbs as drawn). `L` is x below 0, `R` is x above 0, as in the scripted models.
+Use `measure` (below) to read these numbers off the raw model before writing any of them.
+
+```json
+{ "library_id": "shipfaced.creature.nibbler",
+  "parts": {
+    "requires": ["Body", "..."],
+    "body_budget": 5400,
+    "size": [0.74, 0.74, 1.70],
+    "origin": [0, 0, 0.85],
+    "centre_slack": 0.06,
+    "widen": { "below_z": 1.0, "x": 1.0, "y": 1.0 },
+    "cuts": [ { "name": "ArmL", "from": "Body",
+                "plane": { "at": [-0.2, 0, 1.0], "normal": [-1, 0, 0] },
+                "within": { "min": [-1, -1, 0.9], "max": [-0.1, 1, 1.1] },
+                "joint": [-0.2, 0, 1.0], "cap_bulge": 0.5,
+                "rest": { "dir": [-0.27, 0, -0.96], "roll_deg": 0 },
+                "swing_deg": [50, 0, 0] } ],
+    "eyes": { "radius": 0.09, "L": [-0.1, -0.3, 1.4], "R": [0.1, -0.3, 1.4],
+              "white_at": [0, 0, 0], "pupil_at": [0, 0, 0], "lid": null },
+    "hat_room": { "radius": 0.2375, "height": 0.275 },
+    "markers": [ { "name": "HandR", "parent": "ForearmR", "at": [0, 0, 0] } ] } }
+```
+
+| Field | Meaning |
+|---|---|
+| `library_id` (optional, top level) | Replaces `intake.library_id(name)`. Must match `^shipfaced(\.[a-z0-9]+)+$`; anything else is refused. Allowed with or without `parts`. |
+| `requires` | The names the game looks up. The validator fails on any that the spec does not make (`missing part 'X'`). |
+| `body_budget` | What `take_in` reduces the whole mesh to before cutting. The spec's own `budget` is checked after eyes and caps are added. |
+| `size`, `centre_slack` | Extents the finished, posed model must fit, and how far its bounds centre may sit from the origin. The spec's top-level `size` stays what `take_in` fits the model to, as drawn. |
+| `origin` | The point that becomes 0, 0, 0 of the finished model. `Body`'s origin is there. |
+| `widen` (optional) | Before cutting, vertices under `below_z` are scaled by `x` and `y` about the vertical line through 0, 0. Arms and anything else under `below_z` move too, so cut planes and joints are where the parts are after widening. |
+| `cuts[]` | In order. The part is the faces of `from` on the normal's side of `plane`. With `within`, only geometry inside that box (faces whose every corner is in it) is cut or taken. `from` is also its parent, and must be `Body` or a part cut earlier. Both holes are capped. `joint` becomes the part's origin. |
+| `cap_bulge` | A cap is a dome: its middle stands out from the cut by this times the rim's mean radius. 0 is flat. Default 0.5. |
+| `rest` (optional) | After all cuts, the part and everything under it turns about `joint` by the shortest turn that brings the line from `joint` to the centroid of the part's own vertices onto `dir`, then `roll_deg` about `dir`. Baked into the vertices: no object carries a rotation. Rests are applied in cut order, so a forearm's rest is measured after its upper arm's has moved it. |
+| `swing_deg` (optional) | Used only for the "moved" sheet: the part is drawn turned by this (Blender XYZ degrees about its origin). Not exported. |
+| `eyes` | `L`, `R`: eye centres. Each eye is a ball of `radius` (12 by 7) named `EyeL`, `EyeR`, child of `Body`, origin at its centre. Each pupil is a ball 0.42, 0.3, 0.42 of the radius, named `PupilL`, `PupilR`, child of its eye, origin and centre 0.72 of the radius straight ahead (-y). `lid` (optional, `{at, normal}`): the eye whites are cut away on the normal's side and capped flat. The plane is given for `EyeL`; `EyeR`'s is its mirror across x = 0, so a slanted lid makes a V (a scowl). |
+| `white_at`, `pupil_at` | Points on the model's surface (as drawn, after `widen`, before any cut). The eye whites and the pupils are painted with the one texel under each (every corner's UV on that texel's centre), so they wear the model's own material. |
+| `hat_room` (optional) | Makes the empty `HatSocket`, child of `Body`, on the vertical line through the highest `Body` vertex (if several are within 1 mm of the highest, the mean of their x, y), at the lowest height where every `Body` vertex above it is inside the half-ellipsoid of this radius and height. |
+| `markers[]` | Empties, child of `parent` (any name the spec makes before it), at `at`. They follow their parent's rest pose. |
+
+The mesh `take_in` returns is renamed `Body`. Cap faces carry the face attribute `sf_cap` (not exported). A cap is a
+fan of triangles about one new vertex, painted with one texel taken from a corner beside its cut: the rim corner of
+the largest face along that rim. Every mesh wears the one material `own_<name>`.
+
+### What check_parts refuses
+
+| Rule | Problem text |
+|---|---|
+| A mesh part has no faces | `ArmL has no faces` |
+| A cut part's origin is over 1 mm from `parts.joint` | `ArmL origin is 0.050 m from its joint` |
+| Any mesh has a boundary edge | `ArmL has 12 open edges; a cut must be capped` |
+| A cap face's corners are not all on one UV that a corner beside the cut also uses | `ArmL cap is not painted from beside its cut` |
+| A part with `rest` points over 20 degrees off `dir` | `ArmL points 90 degrees off its rest direction` |
+| A pupil's origin is not 0.72 (within 0.02) of the eye radius from its eye's origin | `PupilL rests 0.50 of its eye's radius out, wants 0.72` |
+| A `Body` vertex above `HatSocket` is over 1 mm outside `hat_room` | `head pokes 0.031 m out of the hat room above HatSocket` |
+
+Open edges count on every mesh, so a model that arrives with holes fails here even before a cut: check `measure`'s
+`open_edges` first.
+
+### What cut refuses
+
+Each starts with the model's name. Nothing is written for a refused model.
+
+| Message | Means | Do |
+|---|---|---|
+| `<name>: ArmL: its region holds no faces` | Nothing of `from` lies inside `within` on the normal's side of the plane. | Check the plane's normal points towards the part, and the box against `measure`'s slices. |
+| `<name>: ArmL: 'Leg' is not a part to cut from` | `from` is neither `Body` nor a part cut earlier in `cuts`. | Fix the name, or move the cut after the one that makes its parent. |
+| `<name>: no face within 0.02 m of white_at` (or `pupil_at`) | The point is not on the surface. | Take the point from `measure`'s slices. |
+| `<name>: library_id 'X' must be shipfaced followed by ...` | `library_id` has capitals, underscores or no `shipfaced.` start. | e.g. `shipfaced.creature.nibbler`. |
+| `<name>: the spec has no 'parts'`, `parts has no 'requires'`, `cut 'X' has no 'joint'`, `eyes has no 'radius'`, `the spec makes X more than once`, `marker X: 'Y' is not a part` | The spec is incomplete. | Fill it in. |
+
+### Before cutting: measure
+
+`pwsh tools/art.ps1 measure -Only <name> -Specs <dir> -OutDir <dir>` (both folders required; nothing goes to the repo
+or the library). It reads only `source`, `front_yaw_deg` and `size[2]` from `<dir>\<name>.json`, imports the GLB as
+`take_in` does (joined, welded at 0.01 mm) and stretches and reduces nothing. It prints, and writes
+`<OutDir>\review\<name>_measure.png` (front, side, back and the other side, straight on):
+
+```
+SF_ART_MEASURE <name> raw tris=N verts=N extent=X,Y,Z open_edges=N loose_parts=N image=WxH kind=jpeg|png
+SF_ART_MEASURE <name> sized width=W depth=D height=H     (turned by front_yaw_deg, scaled to size[2], nothing stretched or reduced)
+SF_ART_SLICE <name> z=0.85 x=-0.61..0.61 y=-0.12..0.14   (one line per 0.05 m of height)
+SF_ART_SLICE <name> x=-0.50 z=0.95..1.08 y=-0.05..0.06   (one line per 0.05 m across)
+SF_ART_RESULT blender=... measure ok=1 failed=0
+```
+
+`raw extent` is in Blender axes before any turn. The `sized` numbers and the slices are in the sized frame. A slice
+gives the overall range where the surface crosses that height (or that x): two pieces at one height (an arm and the
+body) show as one range from the outer edge of one to the outer edge of the other, so read gaps off the sheet.
+
+### Same bytes
+
+The cut keeps the intake's rule: the same source and spec give the same GLB. The selftest case `parts_repeatable`
+takes the tee in and cuts it here and in a fresh Blender with a different hash seed, once with planes through
+existing vertices and once mid-arm (where `bisect_plane` makes new vertices), and requires the same bytes; two runs of
+the selftest gave the same hashes. Two Blender 5.2 operators were found to give a different mesh from call to call
+and are not used here: `bmesh.ops.create_uvsphere` (the eye balls are built vertex by vertex instead) and
+`bmesh.ops.extrude_face_region` (the tee fixture is built from cells instead). `shapes.Part.ball` still uses
+`create_uvsphere`, which is a likely reason the scripted models that use it change bytes on every build.
 
 ## Tripo settings
 

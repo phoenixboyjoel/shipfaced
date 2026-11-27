@@ -4,10 +4,12 @@ spec keys: budget (max triangles), size (x, y, z extents the model must fit insi
 centre ("origin": bounds centred on the root; "base": sits on z = 0), parts (object names that must exist).
 """
 
+import math
+
 import bpy
 from mathutils import Vector
 
-from . import palette, shapes, textures
+from . import palette, parts, shapes, textures
 
 SIZE_SLACK = 0.002   # metres over the allowed extent before it counts
 CENTRE_SLACK = 0.02  # metres the bounds centre may be off
@@ -141,6 +143,118 @@ def check_textured(root_ob, spec, own_texture=False):
             problems.append("material %r has a normal map" % mat.name)
 
     _extent_and_centre(root_ob, spec, problems)
+    return problems
+
+
+REST_MAX_DEG = 20.0     # a part with a rest may point this far off its rest direction
+JOINT_SLACK = 0.001     # metres a cut part's origin may be from its joint (and a vertex outside the hat room)
+PUPIL_SLACK = 0.02      # fraction of the eye's radius a pupil may sit off PUPIL_REST
+
+
+def _open_edges(mesh):
+    use = {}
+    for poly in mesh.polygons:
+        for key in poly.edge_keys:
+            use[key] = use.get(key, 0) + 1
+    return sum(1 for n in use.values() if n == 1)
+
+
+def _caps_painted(mesh):
+    """True if every cap face (face attribute parts.CAP_LAYER) has all its corners on one UV, and a corner of a
+    non-cap face at a vertex on that cap's rim uses the same UV. Caps are told apart by the vertices they share."""
+    attr = mesh.attributes.get(parts.CAP_LAYER)
+    if attr is None:
+        return True
+    caps = [p for p in mesh.polygons if attr.data[p.index].value]
+    if not caps:
+        return True
+    uv = mesh.uv_layers[0].data
+    beside = {}
+    for p in mesh.polygons:
+        if not attr.data[p.index].value:
+            for li in p.loop_indices:
+                beside.setdefault(mesh.loops[li].vertex_index, []).append(tuple(uv[li].uv))
+    up = {}
+
+    def find(i):
+        while up.setdefault(i, i) != i:
+            up[i] = up[up[i]]
+            i = up[i]
+        return i
+
+    for p in caps:
+        vs = list(p.vertices)
+        for v in vs[1:]:
+            a, b = find(vs[0]), find(v)
+            if a != b:
+                up[max(a, b)] = min(a, b)
+    groups = {}
+    for p in caps:
+        groups.setdefault(find(p.vertices[0]), []).append(p)
+    for faces in groups.values():
+        allowed = [u for p in faces for v in p.vertices for u in beside.get(v, [])]
+        for p in faces:
+            corners = [tuple(uv[li].uv) for li in p.loop_indices]
+            first = corners[0]
+            if any(abs(c[0] - first[0]) > 1e-6 or abs(c[1] - first[1]) > 1e-6 for c in corners):
+                return False
+            if not any(abs(a[0] - first[0]) <= 1e-6 and abs(a[1] - first[1]) <= 1e-6 for a in allowed):
+                return False
+    return True
+
+
+def check_parts(root_ob, spec):
+    """The checks for a model cut into parts (sf_kit/parts.py; spec["parts"]): every mesh has faces and no open edge,
+    every cap is painted from beside its cut, every cut part's origin is on its joint and a part with a rest points
+    along it, each pupil rests PUPIL_REST of its eye's radius out, and nothing of Body pokes out of the hat room above
+    HatSocket. Missing objects are check_textured's to report (spec parts.requires). Same return form as check()."""
+    bpy.context.view_layer.update()
+    P = spec["parts"]
+    obs = {o.name: o for o in shapes.family(root_ob)}
+    problems = []
+    for o in shapes.meshes(root_ob):
+        mesh = o.data
+        if not len(mesh.polygons):
+            problems.append("%s has no faces" % o.name)
+            continue
+        n = _open_edges(mesh)
+        if n:
+            problems.append("%s has %d open edges; a cut must be capped" % (o.name, n))
+        if not _caps_painted(mesh):
+            problems.append("%s cap is not painted from beside its cut" % o.name)
+
+    for c in P.get("cuts", []):
+        o = obs.get(c["name"])
+        if o is None or o.type != "MESH" or not len(o.data.polygons):
+            continue
+        origin = o.matrix_world.translation
+        off = (origin - parts.joint(spec, c["name"])).length
+        if off > JOINT_SLACK:
+            problems.append("%s origin is %.3f m from its joint" % (c["name"], off))
+        if c.get("rest"):
+            pts = [o.matrix_world @ v.co for v in o.data.vertices]
+            line = sum(pts, Vector()) / len(pts) - origin
+            want = Vector(c["rest"]["dir"])
+            angle = math.degrees(line.angle(want)) if line.length > 1e-9 and want.length > 1e-9 else 180.0
+            if angle > REST_MAX_DEG:
+                problems.append("%s points %.0f degrees off its rest direction" % (c["name"], angle))
+
+    eyes = P.get("eyes")
+    if eyes:
+        r = float(eyes["radius"])
+        for side in "LR":
+            eye, pupil = obs.get("Eye" + side), obs.get("Pupil" + side)
+            if eye is None or pupil is None:
+                continue
+            out = (pupil.matrix_world.translation - eye.matrix_world.translation).length / r
+            if abs(out - parts.PUPIL_REST) > PUPIL_SLACK:
+                problems.append("Pupil%s rests %.2f of its eye's radius out, wants %.2f" % (side, out, parts.PUPIL_REST))
+
+    room = P.get("hat_room")
+    if room and "HatSocket" in obs and "Body" in obs:
+        poke = parts.hat_poke(obs["Body"], obs["HatSocket"], room)
+        if poke > JOINT_SLACK:
+            problems.append("head pokes %.3f m out of the hat room above HatSocket" % poke)
     return problems
 
 

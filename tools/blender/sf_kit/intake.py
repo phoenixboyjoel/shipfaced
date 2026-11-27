@@ -10,6 +10,7 @@ everything below is plain arithmetic, Blender's Decimate in collapse mode and it
 import json
 import math
 import os
+import re
 import struct
 import tempfile
 
@@ -36,8 +37,12 @@ class IntakeError(Exception):
     """A model that cannot be taken in, with a plain reason that starts with the model's name."""
 
 
+LIBRARY_ID = re.compile(r"^shipfaced(\.[a-z0-9]+)+$")
+
+
 def library_id(name):
-    """The media library id of a taken-in model, from its spec's file name: tavern_stool -> shipfaced.tavern.stool."""
+    """The media library id of a taken-in model, from its spec's file name: tavern_stool -> shipfaced.tavern.stool.
+    A spec's own "library_id" replaces it (take_in)."""
     return "shipfaced." + ".".join(p for p in name.split("_") if p)
 
 
@@ -91,7 +96,7 @@ def take_in(spec):
 
     root = bpy.data.objects.new(name, None)
     root.empty_display_size = 0.1
-    root["library_id"] = library_id(name)
+    root["library_id"] = spec.get("library_id") or library_id(name)
     bpy.context.scene.collection.objects.link(root)
     ob.parent = root
     bpy.context.view_layer.update()
@@ -115,6 +120,9 @@ def _check_spec(spec):
                           "its base (\"base\")" % (name, spec["centre"]))
     if not isinstance(spec["budget"], int) or spec["budget"] < 12:
         raise IntakeError("%s: budget %r must be a whole number of triangles" % (name, spec["budget"]))
+    if "library_id" in spec and not (isinstance(spec["library_id"], str) and LIBRARY_ID.match(spec["library_id"])):
+        raise IntakeError("%s: library_id %r must be shipfaced followed by dot-separated parts of lowercase letters "
+                          "and digits, like shipfaced.creature.nibbler" % (name, spec["library_id"]))
     return name
 
 
