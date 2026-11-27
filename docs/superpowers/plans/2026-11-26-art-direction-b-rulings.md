@@ -11,8 +11,8 @@ Wherever the plan was silent, wrong, or could not be followed to the letter, the
 list, grouped by subject. Each item says what it costs if wrong and, where it is not obvious, how to reverse it. The
 costs come from the agents' ledger and the task reports; where neither gave one, the item says "Cost if wrong: not
 assessed" rather than guess. The design's own calls (its section 8) are not repeated here unless building them
-changed something. Items 45 and 46 were added after the first review; they are numbered last so that references to
-the other items stay right.
+changed something. Items 45 and 46 were added after the first review, and items 47 to 52 after the final review's fix
+wave; they are numbered last so that references to the other items stay right.
 
 **No person has looked at this room in the game, and nobody has played it.** Every check below is an automated run on
 this PC. The pictures to judge it by are `docs/art/review/direction-b/stage-a-*.png`: each shows the old room, the
@@ -86,15 +86,18 @@ These are the ones you are most likely to want changed.
     chest); one constant.
 14. **The windows keep their glazing bars** (the dispatch said frames only). Cost if wrong: delete five lines in
     `tavern.py` and rebuild.
-15. **Wall colliders stay on the wall plane.** Posts stand 0.08 m into the room, corner posts about 0.2 m, braces only
-    above 2.5 m. A player can sink 8 cm into a post. Spots and stand points were kept clear of posts. Cost if wrong:
-    thin collider boxes on the posts.
+15. **Wall colliders stay on the wall plane.** Posts along the walls stand 0.08 m into the room, so a player can sink
+    8 cm into one. The corner posts are turned 45 degrees with their face 0.28 m from the corner (`tavern.py`
+    `CORNER_IN`): a player's capsule (radius 0.3 m) pushed into a corner overlaps the corner post by roughly 0.16 m.
+    Braces are only above 2.5 m. Spots and stand points were kept clear of posts. Cost if wrong: thin collider boxes on
+    the posts.
 16. **The shelf unit is 3.4 m long** (not the full 4.6 m of the counter), 0.24 m deep, 0.1 m off the wall, and its
     body in the game covers the shelves only, not the uprights back to the wall. Cost: a thrown prop could pass
     through the 0.1 m behind it. Nothing is thrown ashore yet.
 17. **The old flat-colour tables and barrels are out of the room** (as the design said). Their models still exist.
     The old chest, lantern, board and knife stay. The far end is nearly empty until Stage B. Cost if wrong: not
-    assessed. To reverse, the table and barrel bodies Task 3 removed from `TavernBuilder.cs` go back in.
+    assessed. To reverse, the table and barrel bodies go back into `TavernBuilder.cs` (Task 3's report: "`TableAt`,
+    `BarrelAt` and their bodies removed"); how long that takes was not assessed.
 18. **The chest keeps its old size (0.9 x 0.6 x 0.6 m) for now.** You picked option B, "taller trunk", for the new
     chest; the controller read that picture as 0.9 wide, 0.65 deep and 0.7 tall. You chose a shape, not numbers, so
     the 0.65 depth is the controller's reading. The new size goes in with the new chest in Stage B. Cost if wrong: one
@@ -131,24 +134,32 @@ intensity 7.5, range 8 m (starting values 1, 0.66, 0.36 / 2.6 / 6). No candles w
       checked at sea: a frame time, and any other picture.
     - Cost if wrong: if Forward+ draws something wrong on another GPU, or glTFast's shaders misbehave under it, the
       whole game is affected, not just the tavern. Nothing wrong was seen on this PC.
-    - Way back: set the renderer back to Forward in `BuildTools.TunePipeline` and run `setup`. Under Forward the shell
-      would again get light from four lanterns only. The design's other answer was to split the shell into pieces,
-      each lit by its nearest four. Forward with its per-object limit raised (the coordinator suggests 8) was not
-      tried in Stage A: it was not assessed whether eight lights per object would be enough once Stage B adds candle
-      lights, nor what it costs in frame time.
-23. **The lantern numbers are the same in grey box,** and lantern shadows are a project-wide setting. Grey box keeps
-    the M1 flat ambient. So the grey-box tavern is darker and warmer than before. Cost if wrong: a grey-box-only lamp
-    setting would restore it.
+    - Way back: it is not one line. Setting the renderer back to Forward in `BuildTools.TunePipeline` and running
+      `setup` gives the shell light from four lanterns only again, because `TunePipeline` does not set the per-object
+      light limit and the project URP asset says 4 (`m_AdditionalLightsPerObjectLimit: 4` in
+      `Settings/ShipfacedURP.asset`). The plan's fallback was the Forward path with the per-object limit raised to 8
+      (one per lantern), relying on the shell being nine separate pieces so that each piece takes its own nearest
+      lights. It was never tried: neither whether eight lights per object would be enough once Stage B adds candle
+      lights, nor what it costs in frame time, was assessed.
+    - Measured at sea in the final review's fix wave (the frame-time table below): on this PC the sea frame is not
+      slower on Forward+ by anything like 1 ms.
+23. **Grey box keeps its old lantern light.** With `-greybox` the eight lanterns (same count and places) use the
+    numbers the room had before this stage: colour (1, 0.87, 0.68), intensity 1.6, range 7 m, no shadows; the art
+    numbers and shadows apply with the art look only. Grey box keeps the M1 flat ambient. The first Stage A build did
+    not do this: it used the art numbers in both looks, and since grey box has no tonemapping its tavern came out a
+    saturated orange room with a near-clipped floor (`task-4-grey/tavern-back.png` in the working folder). An earlier
+    version of this item called that "darker and warmer"; the final review caught it from that picture and the
+    controller reversed its own pre-flight ruling. A grey-box key now reads the room (`greyboxRoomIsReadable`, item
+    51). Cost if wrong: none for the art look; grey box is back to what it was.
 24. **The roof keeps the sun out with shadow-only boxes 0.25 m outside the room's planes** (art look), separate from
     the colliders, which did not move. A test showed blockers flush with the planes did no visible harm, so this is a
     precaution. No check guards the 0.25 m. Cost if wrong: none found (Task 4).
 25. **Lanterns cast no shadow themselves.** The light sits inside the glass box, so a lantern that cast shadows would
-    black out its own light. Cost if wrong: not assessed (a lantern's own body throws no shadow on the beam or
-    ceiling).
+    black out its own light. Every renderer of a lantern has shadow casting off (`TavernBuilder.cs`, the lantern loop),
+    so its body throws no shadow on the beam or ceiling either. Cost if wrong: not assessed.
 45. **No candles.** The design's section 6 asked for "more lanterns than today's four, and a few candles that are
     lights without shadows", tuned against concept B. Stage A has only the eight lanterns. Concept B's candles,
-    sconces and table clutter add many small warm points of light; without them the walls between the lantern pools
-    are flatter and the room reads barer than the concept. Stage B's plan allows a few candle lights without shadows on
+    sconces and table clutter add many small warm points of light; Stage A has none of them. Stage B's plan allows a few candle lights without shadows on
     the tables if the dressed end reads dark. Cost if wrong: a look; candles are lights added in `TavernBuilder.cs`.
 
 ### Frame times, before and after
@@ -164,6 +175,21 @@ SUPER, Direct3D 12), **windowed at 1600 x 900, with one player.** No other PC, r
 60 frames a second is 16.6 ms, so the room is far inside your floor on this PC. With lantern shadows off, the art
 look read 1.33 and 1.28 ms: the eight shadowed lights cost about 1.2 ms. Single slow frames of 12 to 25 ms happened
 before the change too. Whether other windows covered the game window during the measurement was not controlled.
+
+After the final review's fix wave, grey box went back to its old lantern light (item 23), so its tavern frame time
+was measured again, three runs in a row: 1.48, 1.19, 1.50 ms (median 1.48). Art, the same way: 2.73, 2.85, 3.12 ms
+(median 2.85). Single runs during the wave read grey 1.36, 1.43, 1.34 and art 2.36, 2.77, 3.47, 3.91; two other
+agents were rendering in headless Blender on this PC's GPU during part of the wave, so a set whose readings differed
+by more than 0.5 ms was taken again. The sea, before and after Forward+, measured by the new key `seaFrameMs` in
+`dinghy-look` (standing on the dinghy looking over the bow at the open sea; same method, three runs each):
+
+| Sea, median of 240 (ms) | Forward, additional-light shadows off (a break build) | Forward+, as committed |
+|---|---|---|
+| Art look | 1.31, 1.50, 1.30 (median 1.31) | 1.53, 1.54, 1.11 (median 1.53) |
+| Grey box | 0.83, 1.11, 1.04 (median 1.04; a first set, 1.19, 0.67, 1.25, spread 0.58 and was re-taken) | 1.32, 1.24, 1.18 (median 1.24) |
+
+On this PC Forward+ costs the sea about 0.2 ms a frame in both looks, against a 16.6 ms floor; the run-to-run spread
+is nearly as large as the difference.
 
 ## The colour pass, measured
 
@@ -240,7 +266,8 @@ says so. The pictures are otherwise as the game drew them.
       shrink and never refused. The refusal case depends on how this Blender version reduces the sphere; another
       version could reduce it differently, and the case would then fail and say so.
     - Cost if wrong: a prop that loses more than 2 percent is refused when it could have been scaled back, or a
-      larger growth is hidden by the scaling. The limit is `SHRINK_MAX` in `sf_kit/intake.py`.
+      larger growth is hidden by the scaling (`sf_kit/intake.py` `_refit` refuses only a loss over `SHRINK_MAX` and
+      scales any growth back to the spec's size). The limit is `SHRINK_MAX` in `sf_kit/intake.py`.
 35. **The intake refuses a GLB that needs an extension Blender cannot read.** The plan's reason was wrong: Blender 5.2
     reads Meshopt and Draco, so the refusal applies only to other extensions. A real Tripo file using Meshopt was
     not tried. Cost if wrong: a few lines and one test file.
@@ -274,16 +301,76 @@ says so. The pictures are otherwise as the game drew them.
     `propsCastLanternShadows`, `tavernFrameMs`, and `seaLookRestored` (the sea's light comes back after the tavern, in
     `full-run` and `session-end-clean`). Each was shown failing under a deliberate break, except as listed under known
     small issues. Cost if wrong: for `chestCameraSeesTheSailor`, a little more code in the chest; for the others, not
-    assessed.
-44. **The three lantern keys are measured with art only;** grey box reports them true. Cost if wrong: grey box's
-    lantern light is not checked.
+    assessed. The final review's fix wave added `greyboxRoomIsReadable`, `modelsFitTheirBodies` and `seaFrameMs` and
+    made `shellShowsNoBackground` stricter (items 49 to 51, and the frame-time table).
+44. **The three lantern keys are measured with art only;** grey box reports them true. Since the final review's fix
+    wave, grey box's lantern light is read once by `greyboxRoomIsReadable` (item 51), not lantern by lantern. Cost if
+    wrong: a single grey-box lantern gone dark would not be caught.
+
+## After the final review
+
+The final whole-branch review found no critical issue and five important ones. One fix pass made these changes; each
+new or changed key was shown failing under a deliberate break, except where the item says otherwise.
+
+47. **A textured model stays at review until its textures' licence is given.** The shell and counter wear the shared
+    textures made with Higgsfield, but registration used to file them with the in-house licence block (made by the
+    studio, commercial use yes), which says nothing true about the textures. The library's schema has no honest way to
+    say "not known": origin `unknown` still needs a source address and an evidence file, and a yes/no fact has no third
+    value. So until `tools/blender/intake_licences.json` has a `higgsfield` entry that passes the same check as a
+    taken-in model's service, `register_art.py` writes no sidecar for a textured scripted model and prints what is
+    missing, and `approve` refuses it, recording nothing. Once the entry passes, the sidecar names both licences
+    (`LicenseRef-PFS-Proprietary AND <the Higgsfield id>`), each yes/no fact is the stricter of the two, and the
+    model still needs your approval to be released. Proven in a scratch copy with a made-up entry; never run against
+    the real library. The eighteen palette sidecars come out byte-identical. The shell's and counter's summaries now
+    describe the room as built (14 x 10 x 3.6 m; a 4.6 m counter with three empty shelves). Cost if wrong: the two
+    textured models cannot be filed until you give the Higgsfield facts; their sidecars on Q: today still describe the
+    old 9 x 7 m room.
+48. **Registration carries on past a missing model, a full build prunes, and a duplicate library id is refused.** A
+    missing `.glb` or `.blend` is that model's failure (the message names `build`, or `intake` for a taken-in model)
+    and the rest are still filed. A full `art.ps1 build` removes from `models.json` every scripted model no builder
+    makes any more and prints it; it never removes a taken-in model, and a `-Only` build removes nothing (selftest
+    case `prune`). Registration refuses a model whose library id already has a sidecar in another folder of
+    `Q:\PFS-Media\source`, naming both paths: Stage B's new chest would otherwise be filed beside the old chest's
+    sidecar under the same id. The search covers `source` only, not the whole media drive. Cost if wrong: you retire
+    the old tavern sidecars before Stage B's chest can be filed.
+49. **`modelsFitTheirBodies` (art) checks that the Blender models still fit the bodies players collide with.** The
+    shell model's bounds must match the room's inside grown by what the model may stand outside it, and the counter
+    model's must match the counter and shelf bodies, each face within 2 cm; every lantern's top must be within 5 cm of
+    the beam straight above it. The allowances are named constants copied from `tavern.py`: 0.06 m behind each wall
+    (`BOARD_T`), 0.04 m below the floor (`FLOOR_T`), 0.04 m above the ceiling (the wall backings reach `Z0 + H +
+    0.04`; the brief said `BOARD_T` for every plane, which would put that face exactly on the 2 cm edge), and 0.095 m
+    behind the shelf body (the shelf uprights run back to the wall; the brief named no counter allowance, and without
+    it the key fails on today's correct models). Breaks: the room 0.1 m wider, the counter body 0.1 m longer, one
+    lantern moved 0.5 m along z: each fails. Cost if wrong: an allowance that is too generous hides a 2 cm drift on
+    that face.
+50. **`shellShowsNoBackground` counts green-dominant pixels**, green above both red and blue by more than 0.05,
+    instead of pixels within 0.1 of pure green, so a hairline seam blended by 4x MSAA still counts. The old palette
+    chest (the only green thing in the room) is hidden for the read. Today's room reads at most 0.0000 green excess
+    at every pose; the gappy models of commit 40cc8f6 count 2,965 to 5,109 pixels a pose at a margin of 0.1 (48 to
+    1,896 with the old rule) and leave blended pixels up to 0.094 below it, hence 0.05. Cost if wrong: none seen.
+51. **`greyboxRoomIsReadable` (grey box)**: from the door, the floor 2 m ahead and the far wall at 1.5 m must each
+    have their brightest channel between 0.15 and 0.85. With the old grey-box light they read 0.455 and 0.266.
+    **Its break did not fail it:** with the art lamp numbers in grey box the floor read 0.839 and the wall 0.471, both
+    under 0.85. The point 2 m ahead of the door is between lantern pools, not under one. The key catches a much
+    brighter or a black grey-box room, not the exact fault the final review found. It was left as ruled; a ceiling of
+    0.8, or a floor point under a lantern, would make it bite. Cost if wrong: the grey-box light could creep back up
+    unnoticed until a picture shows it.
+52. **The tavern door's collider sits flush with the wall** (art look). It stood 0.08 m into the room in front of the
+    recessed drawn door, an invisible step. With art it now sits inside the wall body, its face on the interior plane;
+    grey box is unchanged. `spotsAreClearOfBodies` still passes. No key reads the door's position. Cost if wrong:
+    none seen.
 
 ## Things only you can decide or supply
 
-- `TODO(joel):` what the slice may spend on Tripo. Stage B's twelve props are made on your paid Tripo account; what a
+- `TODO(joel):` what the slice may spend on Tripo. Stage B's thirteen props are made on your paid Tripo account; what a
   model costs there is not known to the agents.
 - `TODO(joel):` read the Higgsfield terms. They cover the six shared textures, which ship on every textured model
   (the room shell and the counter today). No textured model should be approved to ship until then.
+- `TODO(joel):` a `higgsfield` entry in `tools/blender/intake_licences.json` is now what lets any textured model be
+  filed or approved at all (item 47); the shell and counter wait on it.
+- `TODO(joel):` retire the old tavern sidecars on Q: (`source/environments/tavern/shipfaced_tavern/`, filed
+  2026-11-25 for the old room) before Stage B's new chest can be filed under the same library id (item 48). No agent
+  touches them.
 - `TODO(joel):` read the Tripo terms for your plan. The agents read only Tripo's help pages, not its binding terms.
 - `TODO(joel):` fill `tools/blender/intake_licences.json` with the licence facts per service (the template is in
   `tools/blender/intake/README.md`). No agent may invent one. The check stops blanks and placeholders; whether the
@@ -315,7 +402,7 @@ entry says what.
   time with them. Frame time was measured with one player.
 - **Any PC but this one**, any resolution but 1600 x 900 windowed, and fullscreen.
 - **The sea under Forward+ beyond the scenarios passing.** Partly checked: one sea picture compared with the build
-  before Forward+ at five points (item 22). No frame time at sea.
+  before Forward+ at five points (item 22), and the sea frame time before and after (the frame-time table).
 - **glTFast's own shaders under Forward+.** Nobody read their source: reads under `game/Library` were refused to the
   implementer and to the reviewer. The only evidence is that every lantern measurably lights the floor and the wall.
 - **Gaps in the room from camera spots other than the six the check uses**, and from behind the bar (a player cannot
@@ -327,7 +414,6 @@ entry says what.
 - **Registration of a taken-in model into the real media library.** Partly checked: dry runs only, the passing one in
   a scratch library with test values.
 - **Whether the same bytes hold on another machine or another Blender version.**
-- **The lantern-to-beam contact.** Partly checked: judged from pictures at a few metres, not measured.
 - **Whether every way a session ends raises the event that restores the sea's light.** Partly checked: the paths were
   traced by reading the code; the two paths the scenarios pass through are checked by `seaLookRestored`.
 
@@ -447,11 +533,21 @@ Stage A changed no prop, physics, network or carrying code. What it did change f
 This needs no decision from you. It is a known fault for the next task that touches carrying: the scenario should
 pick a clear spot or check it is clear before placing the bung, and log where the other props are.
 
+### After the final review's fix wave
+
+On the fix wave's last commit of code (the documents changed afterwards): EditMode tests **96 of 96**; `all` with art
+**34 of 34**; `all -Greybox` **34 of 34**. Art selftest **59 of 59** (the new case is `prune`); art validate **22 of 22**.
+Registration dry run: 18 filed, the shell and counter held at review (item 47). The art readings in `tavern-room`
+equal those of 05f27f2 exactly: the eight floor pairs as in Task 4, and the +x wall on 0.4646, off 0.1156. (Task 4's
+0.4765 / 0.1187 were taken before the plaster tint of commit 0c1d4f5; a build of 05f27f2 itself reads 0.4646 /
+0.1156.)
+
 ## Models awaiting your approval
 
 `tavern_shell` and `tavern_counter` were rebuilt in this stage (textured, new size). No agent ran `approve`. Every
-tavern model, the sailor and the hats are at "review". Whether the media library's sidecars for the shell and counter
-were updated in this stage was not checked by this document's author (only dry runs of registration are recorded).
+tavern model, the sailor and the hats are at "review". The media library's sidecars for the shell and counter were
+not updated in this stage: they are dated 2026-11-25 and still describe the old 9 x 7 m room. Registration now holds
+both until the Higgsfield licence facts exist, and `approve` refuses them until then (item 47).
 To approve: `pwsh tools/art.ps1 approve -Only <models> -Note 'what you thought'`, or tell an agent which ones in your
 own words.
 

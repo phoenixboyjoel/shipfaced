@@ -12,7 +12,7 @@ painted base-colour textures. The rules for each are in `docs/art/style-sheet.md
 ```
 pwsh tools/art.ps1 build [-Only crate,bucket]   # validate, export .glb, save .blend, render the sheet (scripted models)
 pwsh tools/art.ps1 validate                     # checks only (scripted models)
-pwsh tools/art.ps1 selftest                     # proves each validator and intake rule can fail (58 cases today)
+pwsh tools/art.ps1 selftest                     # proves each validator and intake rule can fail (59 cases today)
 pwsh tools/art.ps1 intake [-Only a,b] [-Specs DIR] [-OutDir DIR]
                                                 # take in GLBs made elsewhere, from tools/blender/intake/<name>.json
 pwsh tools/unity.ps1 setup                      # after a build: imports the models and the palette

@@ -40,8 +40,8 @@
 | Input | Who | Needed by | Where it lands |
 |---|---|---|---|
 | Six shared painted textures, 1024 px: `timber_dark`, `timber_light`, `paint_green`, `plaster`, `iron`, `brass` | Controller, with Higgsfield's image model (inside the design's 60-credit limit), checked against concept B and for tiling | Task 1 | `tools/blender/textures/<name>.jpg`, plus `tools/blender/textures/README.md` saying how each was made (service, model, prompt, date, job id) |
-| Concept pictures for twelve props on one sheet, at each prop's game proportions | Controller makes them; **Joel marks each keep or redo** | Task 7 | `Q:\PFS-Media` (reference only; never shipped) |
-| Twelve Tripo GLBs from Joel's paid Tripo account (at most 3,000 faces, texture on, PBR off) | Joel, or the controller once it can reach the account | Task 7 | An incoming folder under `Q:\PFS-Media\source\`, chosen in Task 5 from that drive's own rules |
+| Concept pictures for thirteen props (Stage A review) on one sheet, at each prop's game proportions | Controller makes them; **Joel marks each keep or redo** | Task 7 | `Q:\PFS-Media` (reference only; never shipped) |
+| Thirteen Tripo GLBs (Stage A review) from Joel's paid Tripo account (at most 3,000 faces, texture on, PBR off) | Joel, or the controller once it can reach the account | Task 7 | An incoming folder under `Q:\PFS-Media\source\`, chosen in Task 5 from that drive's own rules |
 | What the slice may spend on Tripo; the Higgsfield terms read | Joel | Tasks 7 and 9 | Recorded in the rulings document |
 
 ## File Structure
@@ -263,12 +263,12 @@ Paths like `Game/X.cs` are under `game/Assets/Shipfaced/`.
 
 ## Stage B: one dressed end (waits on Joel's inputs)
 
-### Task 7: Twelve props taken in
+### Task 7: Thirteen props taken in (Stage A review)
 
-**Files:** Create `tools/blender/intake/tavern_<prop>.json` (twelve), the GLBs they produce, their review sheets.
+**Files:** Create `tools/blender/intake/tavern_<prop>.json` (thirteen, Stage A review), the GLBs they produce, their review sheets. Modify `tools/blender/register_art.py` (Stage A review): thirteen new `ABOUT` entries, one per prop, and the stale `tavern_chest` entry (it describes the old green palette chest) rewritten for the new chest. `tools/blender/models.json` (Stage A review): Step 0's builders leave the manifest only through the prune a full `art.ps1 build` runs (final review fix A3: a full build removes entries no builder makes, never a taken-in one, and a `-Only` build removes nothing), so after Step 0 either run one full build and then `git checkout` the four drifting palette GLBs, or remove the three entries by hand; say which.
 
 **Interfaces:**
-- Consumes: Task 5; the approved concept sheet; the twelve incoming GLBs.
+- Consumes: Task 5; the approved concept sheet; the thirteen incoming GLBs (Stage A review).
 - Produces models, each `centre: "base"`, at these game sizes (x, y, z in metres, Blender axes):
 
   | Name | Size | Collider in Task 8 |
@@ -285,12 +285,12 @@ Paths like `Game/X.cs` are under `game/Assets/Shipfaced/`.
   The chest's size is Joel's pick of 2026-11-26 ("B, taller trunk": 0.9 wide, 0.7 tall). The 0.65 depth is the
   controller's reading of that picture, not a number Joel gave. Its concept picture is `01-chest-b.png`.
 
-- [ ] **Step 0: Stop the scripted versions being rebuilt over the new ones.** Take `tavern_chest`, `tavern_table` and `tavern_barrel` out of `tavern.MODELS` (their builders stay in the file, unused, until Joel accepts the slice), so `art.ps1 build` no longer writes those three GLBs. `git rm` `tavern_table.glb` and `tavern_barrel.glb` with their `.meta` files; the room stopped using them in Task 3. `pwsh tools/art.ps1 build`: expected `failed=0` and no `tavern_chest.glb` written.
-- [ ] **Step 1: Write the twelve specs**, each with its `made_with` filled from what the controller hands over.
+- [ ] **Step 0: Stop the scripted versions being rebuilt over the new ones.** Take `tavern_chest`, `tavern_table` and `tavern_barrel` out of `tavern.MODELS` (their builders stay in the file, unused, until Joel accepts the slice), so `art.ps1 build` no longer writes those three GLBs. `git rm` `tavern_table.glb` and `tavern_barrel.glb` with their `.meta` files; the room stopped using them in Task 3. Build with `-Only` (Stage A review), never a full build here: a full build rewrites the four palette GLBs that change bytes on every build. `pwsh tools/art.ps1 build -Only tavern_shell,tavern_counter,tavern_lantern,tavern_board,tavern_knife`: expected `failed=0` and no `tavern_chest.glb` written; then `git checkout` `scuttler.glb`, `sailor.glb`, `hat_bandana.glb` and `hat_cap.glb` if any shows as modified.
+- [ ] **Step 1: Write the thirteen specs** (Stage A review), each with its `made_with` filled from what the controller hands over.
 - [ ] **Step 2: Take them in.** `pwsh tools/art.ps1 intake`. A prop that raises `IntakeError` goes back to the controller for a new picture; do not widen `STRETCH_MAX`.
 - [ ] **Step 3: Look at every review sheet**, back view included. List each prop with a plain or broken back, a drifted style or a wrong colour; those go back to the controller too.
-- [ ] **Step 4: `pwsh tools/unity.ps1 setup`** so the editor imports them; `git checkout` the nine old `.mat` files and `scuttler.glb`.
-- [ ] **Step 5: Commit** `feat(art): twelve tavern props taken in from Tripo`.
+- [ ] **Step 4: `pwsh tools/unity.ps1 setup`** so the editor imports them; `git checkout` the nine old `.mat` files and the four drifting palette GLBs, `scuttler.glb`, `sailor.glb`, `hat_bandana.glb` and `hat_cap.glb` (Stage A review).
+- [ ] **Step 5: Commit** `feat(art): thirteen tavern props taken in from Tripo` (Stage A review).
 
 ### Task 8: The bar end, dressed
 
@@ -299,10 +299,15 @@ Paths like `Game/X.cs` are under `game/Assets/Shipfaced/`.
 **Interfaces:**
 - Consumes: Task 7's models; `ArtLibrary.Attach(..., ownMaterials: true)`.
 - Produces: a `Dressing` table in `TavernBuilder` (model, position, yaw, collider or not), all within the half of the room where x is below 0. Bodies with colliders are primitives as today; a prop without a collider is a model on a table, the counter or a shelf with no body of its own. The chest body draws the new `tavern_chest` and takes its size: `ChestSize` becomes `(0.9f, 0.7f, 0.65f)` and `ChestCentre`'s height (the lid top) becomes 0.7; the stand points are offsets from `ChestCentre`, so re-prove every chest key after the change. A few candle lights without shadows may be added on tables if the end reads dark.
+- (Stage A review) Taken-in models are base-centred (the intake puts the base centre at the origin), unlike today's palette chest, which is centred. So the new chest's model hangs at the chest body's base, not its centre, and is attached with `ownMaterials: true`. It touches two places in `TavernBuilder.cs`: the `Body("Chest", ...)` call, which passes `ownMaterials: true`, and a new line after it that moves the chest's `Model` child down to the body's base, as the counter's model is placed today (`counterModel.position = ...`). Every dressing model is base-centred too.
+- (Stage A review) The counter has 43 triangles to spare in its 3,000 budget. Any change to the counter in Stage B takes its triangles from the centrepiece budget, and says so.
+- (Stage A review) The dressed half of the room (x below 0) already holds Stage A's reads: the floor points under lanterns 0, 1, 4 and 5 (`everyLanternLightsTheFloor`), the shadow test box beside lantern 1 and its floor point (`propsCastLanternShadows`), the `counter-front` pose of `shellShowsNoBackground`, and spots 0 and 2. Dressing keeps 0.6 m clear of each, or the read moves to the other half and is re-proved there; the implementer says which, for each one, in the report.
+- (Stage A review) The chest camera's sight check sweeps only 0.85 to 1.35 m high and its fallback ignores sight (ledger, Task 3 deferred minor). With barrels, a crate and stools by the chest this goes live: extend the sweep to cover the sailor from knee to head, and give `chestCameraSeesTheSailor` a low body to fail on in Step 5.
 - New keys in `tavern-room`:
   - `dressingLoadedUnlessGreybox`: every `Dressing` model is found.
   - `dressingLeavesTheWaysClear`: a capsule can be swept from each of the eight spots to the board stand point and to the chest stand point without hitting a dressing collider.
-  - `smallPropsRestOnSomething`: each prop without a collider has a body within 0.02 m under it.
+  - `smallPropsRestOnSomething`: each prop without a collider has a body within 0.02 m under it. (Stage A review) As first written this cannot pass on the shelves, because the shelf body is one solid box. The shelf stays one collider; the builder copies the three shelf-top heights from the model (`tavern.py` `SHELF_Z`) as named constants, and the key accepts a prop resting within 0.02 m of a body's top or of a named shelf top.
+  - (Stage A review, for Review Focus 4) `dressingDrawsItsTexture`: every dressing model draws its own texture (no renderer wears the Palette material, none reads magenta). The existing check that textured models keep their materials (`TexturedModelsKeepTheirMaterials`) stops hard-coding "Floor" and "Counter" and covers every model attached with `ownMaterials: true`.
   - `tavernFrameMs` still at or under 16.6.
   - Pictures: the five from Task 3, plus `tavern-bar-end`.
 
@@ -310,13 +315,18 @@ Paths like `Game/X.cs` are under `game/Assets/Shipfaced/`.
 - [ ] **Step 2: Build and run and see them fail.** `pwsh tools/unity.ps1 build`, `selftest tavern-room`. Expected: compile error on `Dressing`.
 - [ ] **Step 3: Implement** the table and its bodies.
 - [ ] **Step 4: Run** the tavern scenarios both ways: `pwsh tools/unity.ps1 all -Only tavern-room,tavern-signon,looks,full-run,session-end-clean,menu-look,steam-init`, then with `-Greybox`. Expected: all PASS.
-- [ ] **Step 5: Show the keys can fail.** A barrel placed on the path from the door to the board; a tankard lifted 0.1 m; a model name misspelt. Record; restore; rebuild.
+- [ ] **Step 5: Show the keys can fail.** A barrel placed on the path from the door to the board; a tankard lifted 0.1 m; a model name misspelt; (Stage A review) one dressing model attached without `ownMaterials`; a low box between the chest camera and the sailor's legs. Record; restore; rebuild.
 - [ ] **Step 6: Look** at the six pictures beside concept B and say what falls short.
 - [ ] **Step 7: Commit** `feat(game): the bar end of the tavern, dressed`.
 
 ### Task 9: The slice, handed over
 
 **Files:** Modify `docs/art/style-sheet.md`, `docs/art/blender-processes.md`, `CLAUDE.md`, the rulings document. Create `docs/art/review/direction-b/slice-*.png`.
+
+**Inputs before Step 2 (Stage A review)**, none of them implementer work:
+- `tools/blender/intake_licences.json` with Joel's real licence facts for Tripo and for Higgsfield (the `higgsfield` entry is what lets any textured model, the shell and counter included, be filed at all), and an evidence file from Joel under `Q:\PFS-Media\source\_library\provenance\`.
+- The incoming GLBs moved out of `source\_intake\` to `source\_thirdparty\tripo\shipfaced\`, the specs pointed there, and a re-intake (`pwsh tools/art.ps1 intake`).
+- The old tavern sidecars on Q: (`environments/tavern/shipfaced_tavern/`) retired by Joel: registration refuses a model whose library id already has a sidecar in another folder, and the new chest's id is the old chest's.
 
 - [ ] **Step 1: Pictures.** Door, bar end, board wall, back at the door: each beside today's room and concept B.
 - [ ] **Step 2: Registration.** With the licence facts Joel has given, `python tools/blender/register_art.py --repo C:/PFS/projects/shipfaced --media Q:/PFS-Media` (from Git Bash). Every new model at "review". The controller runs `pfs asset index`.
