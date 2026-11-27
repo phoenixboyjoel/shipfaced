@@ -33,6 +33,7 @@ PUPIL_REST = 0.72               # a pupil's centre sits this fraction of its eye
 PUPIL_RADII = (0.26, 0.36, 0.26)
 BALL_SEGMENTS = (12, 7)         # an eye or pupil ball: around, and top to bottom
 CAP_BULGE = 0.5                 # a cap's middle stands out from its cut by this times the rim's mean radius
+CAP_RINGS = 3                   # bands of a cap's dome from rim to apex; 1 is a fan of triangles about the apex
 CAP_LAYER = "sf_cap"            # the face attribute marking cap faces (check_parts reads it)
 PLANE_EPS = 1e-4                # a vertex this close to a cut plane is on it, so no sliver faces are made
 BOX_EPS = 1e-6
@@ -64,6 +65,9 @@ def _parts(spec):
         for key in ("name", "from", "plane", "joint"):
             if key not in c:
                 raise PartsError("%s: cut %r has no %r" % (name, c.get("name"), key))
+        if "cap_rings" in c and (not isinstance(c["cap_rings"], int) or isinstance(c["cap_rings"], bool)
+                                 or c["cap_rings"] < 1):
+            raise PartsError("%s: %s: cap_rings %r must be a whole number, 1 or more" % (name, c["name"], c["cap_rings"]))
         if "rest" in c and "dir" not in c["rest"]:
             raise PartsError("%s: %s: rest has no 'dir'" % (name, c["name"]))
     eyes = P.get("eyes")
@@ -324,10 +328,11 @@ def _cut_one(name, src, c, mat):
         if any(sides) and not all(sides):
             pairs.append((e.verts[0].index, e.verts[1].index))
     bulge = float(c.get("cap_bulge", CAP_BULGE))
+    rings = int(c.get("cap_rings", CAP_RINGS))
 
     part_bm = bm.copy()
-    _cap(part_bm, _keep(part_bm, took, pairs, True), -n, bulge)
-    _cap(bm, _keep(bm, took, pairs, False), n, bulge)
+    _cap(part_bm, _keep(part_bm, took, pairs, True), -n, bulge, rings)
+    _cap(bm, _keep(bm, took, pairs, False), n, bulge, rings)
 
     me = bpy.data.meshes.new(c["name"])
     part_bm.to_mesh(me)
@@ -356,11 +361,31 @@ def _keep(bm, took, pairs, keep_taken):
     return [e for e in rim if e is not None and e.is_valid and len(e.link_loops) == 1]
 
 
-def _cap(bm, rim, outward, bulge):
-    """Closes each loop of rim edges with a fan of triangles about one new vertex: the loop's centre, moved `outward`
-    by bulge times the loop's mean radius. Each cap face is marked CAP_LAYER and painted with the UV of one corner
-    beside the cut (the rim corner of the largest face along the loop). Faces run against their neighbours' winding,
-    so the cap faces out as the surface does."""
+def _dome_point(v, centre, outward, a, h, t):
+    """The point a fraction t of the way from rim vertex v (t = 0) to the apex (t = 1) along a spherical cap of base
+    radius a and height h about the axis through `centre` along `outward`. The rim's own unevenness (its distance from
+    the axis and its offset along it) fades out towards the apex, so ring 0 is the rim itself."""
+    d = v - centre
+    along = d.dot(outward)
+    perp = d - outward * along
+    if h < 1e-6 or a < 1e-9:                    # flat: straight in towards the centre
+        return centre + d * (1.0 - t)
+    rs = (a * a + h * h) / (2.0 * h)            # the sphere's radius; its centre is centre + outward * (h - rs)
+    phi = math.atan2(a, rs - h) * (1.0 - t)     # polar angle from the axis, rim to apex
+    scale = perp.length / a if perp.length > 1e-12 else 0.0
+    u = perp.normalized() if perp.length > 1e-12 else Vector((0.0, 0.0, 0.0))
+    return (centre + outward * (h - rs + rs * math.cos(phi)) + u * (rs * math.sin(phi) * scale)
+            + outward * (along * (1.0 - t)))
+
+
+def _cap(bm, rim, outward, bulge, rings=CAP_RINGS):
+    """Closes each loop of rim edges with a dome: `rings` bands from the rim up to one new vertex, the apex, at the
+    loop's centre moved `outward` by bulge times the loop's mean radius, the bands following a spherical cap of that
+    height (rings 1 is a fan of triangles about the apex). Ring vertices are made by arithmetic, in the order of the
+    rim's vertices, so the mesh is the same every time. Each cap face is marked CAP_LAYER, shaded smooth and painted
+    with the UV of one corner beside the cut (the rim corner of the largest face along the loop). Faces run against
+    their neighbours' winding, so the cap faces out as the surface does."""
+    rings = max(1, int(rings))
     cap = bm.faces.layers.int.get(CAP_LAYER) or bm.faces.layers.int.new(CAP_LAYER)
     uv = bm.loops.layers.uv.active
     bm.verts.index_update()
@@ -388,7 +413,12 @@ def _cap(bm, rim, outward, bulge):
                     verts.append(v)
         centre = sum((v.co for v in verts), Vector()) / len(verts)
         radius = sum((v.co - centre).length for v in verts) / len(verts)
-        apex = bm.verts.new(centre + outward * (bulge * radius))
+        height = bulge * radius
+        ring = {v.index: [v] for v in verts}    # rim vertex -> its vertex on ring 0 (itself), 1, ..., rings - 1
+        for k in range(1, rings):
+            for v in verts:
+                ring[v.index].append(bm.verts.new(_dome_point(v.co, centre, outward, radius, height, k / rings)))
+        apex = bm.verts.new(centre + outward * height)
         best = None
         for e in edges:
             loop = e.link_loops[0]
@@ -398,13 +428,20 @@ def _cap(bm, rim, outward, bulge):
         paint = best[1][uv].uv.copy() if uv is not None else None
         for e in edges:
             loop = e.link_loops[0]
-            f = bm.faces.new((loop.link_loop_next.vert, loop.vert, apex))
-            f[cap] = 1
-            f.material_index = loop.face.material_index
-            f.smooth = True
-            if paint is not None:
-                for corner in f.loops:
-                    corner[uv].uv = paint
+            a, b = ring[loop.vert.index], ring[loop.link_loop_next.vert.index]
+            tris = []
+            for k in range(rings - 1):
+                tris.append((b[k], a[k], a[k + 1]))
+                tris.append((b[k], a[k + 1], b[k + 1]))
+            tris.append((b[-1], a[-1], apex))
+            for corners in tris:
+                f = bm.faces.new(corners)
+                f[cap] = 1
+                f.material_index = loop.face.material_index
+                f.smooth = True
+                if paint is not None:
+                    for corner in f.loops:
+                        corner[uv].uv = paint
 
 
 def _under(part, cuts):
@@ -442,7 +479,7 @@ def _ball(name, ob_name, radii, paint, mat, lid):
     if lid is not None:
         bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=PLANE_EPS, plane_co=lid[0],
                                plane_no=lid[1], clear_outer=True)
-        _cap(bm, [e for e in bm.edges if e.is_boundary], lid[1], 0.0)
+        _cap(bm, [e for e in bm.edges if e.is_boundary], lid[1], 0.0, 1)     # flat: a fan is enough
     me = bpy.data.meshes.new(ob_name)
     bm.to_mesh(me)
     bm.free()

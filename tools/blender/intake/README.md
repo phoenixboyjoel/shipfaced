@@ -201,6 +201,7 @@ Use `measure` (below) to read these numbers off the raw model before writing any
 | `widen` (optional) | Before cutting, vertices under `below_z` are scaled by `x` and `y` about the vertical line through 0, 0. Arms and anything else under `below_z` move too, so cut planes and joints are where the parts are after widening. |
 | `cuts[]` | In order. The part is the faces of `from` on the normal's side of `plane`. With `within`, only geometry inside that box (faces whose every corner is in it) is cut or taken. `from` is also its parent, and must be `Body` or a part cut earlier. Both holes are capped. `joint` becomes the part's origin. |
 | `cap_bulge` | A cap is a dome: its middle stands out from the cut by this times the rim's mean radius. 0 is flat. Default 0.5. |
+| `cap_rings` (optional) | How many bands the dome has from rim to apex, on a spherical-cap profile: a whole number, 1 or more (anything else is refused). Default 3. 1 is a fan of triangles about the apex (a low cone). Each band costs about two triangles per rim edge, on both caps of the cut. |
 | `rest` (optional) | After all cuts, the part and everything under it turns about `joint` by the shortest turn that brings the line from `joint` to the centroid of the part's own vertices onto `dir`, then `roll_deg` about `dir`. Baked into the vertices: no object carries a rotation. Rests are applied in cut order, so a forearm's rest is measured after its upper arm's has moved it. |
 | `swing_deg` (optional) | Used only for the "moved" sheet: the part is drawn turned by this (Blender XYZ degrees about its origin). Not exported. |
 | `eyes` | `L`, `R`: eye centres. Each eye is a ball of `radius` (12 by 7) named `EyeL`, `EyeR`, child of `Body`, origin at its centre. Each pupil is a ball 0.26, 0.36, 0.26 of the radius (its front stands 0.08 of the radius proud of the eye, clear of the eye ball's flat facets; the disc that shows is about 0.33 of the radius across), named `PupilL`, `PupilR`, child of its eye, origin and centre 0.72 of the radius straight ahead (-y). `lid` (optional, `{at, normal}`): the eye whites are cut away on the normal's side and capped flat. The plane is given for `EyeL`; `EyeR`'s is its mirror across x = 0, so a slanted lid makes a V (a scowl). |
@@ -209,8 +210,12 @@ Use `measure` (below) to read these numbers off the raw model before writing any
 | `markers[]` | Empties, child of `parent` (any name the spec makes before it), at `at`. They follow their parent's rest pose. |
 
 The mesh `take_in` returns is renamed `Body`. Cap faces carry the face attribute `sf_cap` (not exported). A cap is a
-fan of triangles about one new vertex, painted with one texel taken from a corner beside its cut: the rim corner of
-the largest face along that rim. Every mesh wears the one material `own_<name>`.
+dome of `cap_rings` bands from the rim's own vertices up to one new vertex (the apex), following a spherical cap,
+shaded smooth like the surface beside it, and painted with one texel taken from a corner beside its cut: the rim
+corner of the largest face along that rim. The edge where a cap meets the surface shades hard only where the two meet
+at over 50 degrees (`intake.SMOOTH_DEG`): a fan (`cap_rings` 1) usually does, because its triangles run straight from
+the rim to the apex; a dome's first band leaves the rim close to the surface's own slope. Every mesh wears the one
+material `own_<name>`.
 
 ### What check_parts refuses
 
@@ -236,6 +241,7 @@ Each starts with the model's name. Nothing is written for a refused model.
 | `<name>: ArmL: its region holds no faces` | Nothing of `from` lies inside `within` on the normal's side of the plane. | Check the plane's normal points towards the part, and the box against `measure`'s slices. |
 | `<name>: ArmL: 'Leg' is not a part to cut from` | `from` is neither `Body` nor a part cut earlier in `cuts`. | Fix the name, or move the cut after the one that makes its parent. |
 | `<name>: no face within 0.02 m of white_at` (or `pupil_at`) | The point is not on the surface. | Take the point from `measure`'s slices. |
+| `<name>: ArmL: cap_rings 0 must be a whole number, 1 or more` | `cap_rings` is not a whole number of at least 1. | Give 1 (a fan) or more. |
 | `<name>: library_id 'X' must be shipfaced followed by ...` | `library_id` has capitals, underscores or no `shipfaced.` start. | e.g. `shipfaced.creature.nibbler`. |
 | `<name>: the spec has no 'parts'`, `parts has no 'requires'`, `cut 'X' has no 'joint'`, `eyes has no 'radius'`, `the spec makes X more than once`, `marker X: 'Y' is not a part` | The spec is incomplete. | Fill it in. |
 

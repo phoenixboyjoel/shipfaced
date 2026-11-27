@@ -1614,6 +1614,31 @@ def parts_selftest():
                     uv[li].uv = (0.001, 0.001)
         return wants(validate.check_parts(root, spec), "ArmL cap is not painted from beside its cut")
 
+    def cap_rings():
+        # A cap is a dome of rings: with the default (3) ArmL's cap has two rings of new vertices between its rim and
+        # its apex (2n + 1 vertices that only cap faces use, for a rim of n), standing out as a spherical cap; with
+        # cap_rings 1 it is a fan about one apex.
+        def inner_and_rim(spec):
+            me = _named(made(spec), "ArmL").data
+            caps = me.attributes["sf_cap"].data
+            on_cap, off_cap = set(), set()
+            for p in me.polygons:
+                (on_cap if caps[p.index].value else off_cap).update(p.vertices)
+            return len(on_cap - off_cap), len(on_cap & off_cap)
+        problems = []
+        inner, rim = inner_and_rim(_fx_tee_spec(source))
+        if rim < 3 or inner != 2 * rim + 1:
+            problems.append("default cap: %d inner vertices for a rim of %d, want %d" % (inner, rim, 2 * rim + 1))
+        fan = _fx_tee_spec(source)
+        for c in fan["parts"]["cuts"]:
+            c["cap_rings"] = 1
+        inner, rim = inner_and_rim(fan)
+        if inner != 1:
+            problems.append("cap_rings 1: %d inner vertices, want 1 (a fan)" % inner)
+        bad = _fx_tee_spec(source)
+        bad["parts"]["cuts"][0]["cap_rings"] = 0
+        return problems + refused(bad, "cap_rings 0 must be a whole number, 1 or more")
+
     def rest_straight():
         spec = _fx_tee_spec(source)
         straight = _fx_tee_spec(source)
@@ -1692,7 +1717,7 @@ def parts_selftest():
 
     cases = [("parts_clean", clean), ("parts_missing", missing), ("parts_no_faces", no_faces),
              ("parts_unknown_from", unknown_from), ("parts_origin_off", origin_off), ("parts_uncapped", uncapped),
-             ("parts_cap_colour", cap_colour), ("parts_rest_straight", rest_straight), ("parts_pupil_rest", pupil_rest),
+             ("parts_cap_colour", cap_colour), ("parts_cap_rings", cap_rings), ("parts_rest_straight", rest_straight), ("parts_pupil_rest", pupil_rest),
              ("parts_hat_room", hat_room), ("parts_widen", widen), ("parts_library_id", library_id),
              ("parts_repeatable", repeatable), ("measure_reports", measure_reports)]
     results = []
