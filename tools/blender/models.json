@@ -263,8 +263,8 @@
     "library_id": "shipfaced.tavern.counter",
     "folder": "environments/tavern/shipfaced_tavern",
     "blend": "shipfaced_tavern_counter.blend",
-    "tris": 2775,
-    "verts": 1842,
+    "tris": 2957,
+    "verts": 1875,
     "bounds_m": [
       4.5931,
       2.24,
@@ -316,11 +316,11 @@
     "library_id": "shipfaced.tavern.shell",
     "folder": "environments/tavern/shipfaced_tavern",
     "blend": "shipfaced_tavern_shell.blend",
-    "tris": 10932,
-    "verts": 7787,
+    "tris": 11207,
+    "verts": 7921,
     "bounds_m": [
       14.12,
-      3.675,
+      3.68,
       10.121
     ],
     "parts": [

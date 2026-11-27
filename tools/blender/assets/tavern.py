@@ -46,6 +46,8 @@ PLATE_W, PLATE_IN = 0.2, 0.06              # the wall plate under the ceiling
 PLASTER_BACK = 0.02                        # plaster panels sit this far behind the interior plane
 PLASTER_TILE_M = 2.4                       # one plaster texture tile per this many metres (timber keeps TILE_M)
 PLASTER_DARK = 0.82                        # the plaster panels' tint
+BACKING_BACK = 0.055                       # the near-black backing behind each wall's face, inside BOARD_T
+BACKING_TINT = (0.16, 0.12, 0.09)          # backings and underlays: near-black, shown only through joints
 DADO_IN = 0.0                              # the dado boards' face is on the interior plane
 BEAM_W, BEAM_D = 0.26, 0.3                 # beams: width (y) and depth below the ceiling
 BRACE_REACH = 0.75                         # knee braces: from the post face to the beam, this far out and down
@@ -141,7 +143,7 @@ def _wall_model(name, seed, wall, posts, corners=(), door=False, windows=False):
     """One wall: a boarded dado, a rail, plaster panels between dark posts, a wall plate, and openings for the door or
     the windows (their frames are the Door and Windows parts). corners: (u, other-wall inward) pairs for the 45-degree
     corner posts this wall carries."""
-    m = timber.TexturedModel(name, seed)
+    m = timber.TexturedModel(name, seed, cull=False)      # culling would drop the backing (all but hidden)
     r = m.r
     half = wall.half
     edges = [-half] + list(posts) + [half]
@@ -209,16 +211,32 @@ def _wall_model(name, seed, wall, posts, corners=(), door=False, windows=False):
         M = timber.frame(up, out, wall.at(u, Z0 + H / 2, 0.0) + out * 0.1)
         m.emit(_hewn(r, CORNER_W, CORNER_IN - 0.1, H, segs=4, c=0.03, jit=0.008, swell=0.02), "timber_dark", M,
                dark=0.75)
+    # A near-black backing over the whole wall, floor to above the ceiling boards and past both corners, behind
+    # everything else, so no joint between boards, panels and timbers shows what is behind the model. Only the window
+    # openings are left open (the game draws the panes there); the door's planks have it behind them.
+    opens = [(s * WINDOW_X - WINDOW_W / 2, s * WINDOW_X + WINDOW_W / 2, Z0 + WINDOW_Z, Z0 + WINDOW_Z + WINDOW_H)
+             for s in ((-1, 1) if windows else ())]
+    reach = half + BACKING_BACK
+    us = sorted({-reach, reach} | {v for o in opens for v in o[:2]})
+    zs = sorted({0.0, Z0 + H + 0.04} | {v for o in opens for v in o[2:]})
+    for u0, u1 in zip(us, us[1:]):
+        for z0, z1 in zip(zs, zs[1:]):
+            uc, zc = (u0 + u1) / 2, (z0 + z1) / 2
+            if any(o[0] <= uc <= o[1] and o[2] <= zc <= o[3] for o in opens):
+                continue
+            M = timber.frame(up, wall.IN, wall.at(uc, zc, -BACKING_BACK - 0.002))
+            m.emit(_rim_panel(u1 - u0, z1 - z0, 1, 1, 0.002), "timber_dark", M, tint=BACKING_TINT, flat=True)
     return m
 
 
 def _floor():
     """Separate dark boards of uneven width running the room's depth, butt joints staggered, a dark underlay
     showing between them."""
-    m = timber.TexturedModel("Floor", 4101)
+    m = timber.TexturedModel("Floor", 4101, cull=False)
     r = m.r
     X, Y = HW + BOARD_T - 0.006, HD + BOARD_T - 0.006     # a little in, so a turned board stays inside the size
-    m.emit(_rim_panel(2 * X - 0.02, 2 * Y - 0.02, 1, 1, 0.002), "timber_dark", tint=(0.22, 0.17, 0.13), flat=True)
+    m.emit(_rim_panel(2 * (HW + BOARD_T) - 0.002, 2 * (HD + BOARD_T) - 0.002, 1, 1, 0.002), "timber_dark",
+           tint=(0.22, 0.17, 0.13), flat=True)                       # the underlay, under every gap
     x = -X
     while x < X - 0.05:
         w = min(r.uniform(0.29, 0.38), X - x)
@@ -242,12 +260,12 @@ def _floor():
 
 def _ceiling():
     """Boards across the beams (along y), their undersides at the room's height, a dark underlay above the gaps."""
-    m = timber.TexturedModel("Ceiling", 4102)
+    m = timber.TexturedModel("Ceiling", 4102, cull=False)
     r = m.r
     X, Y = HW + BOARD_T, HD + BOARD_T
     top = Z0 + H + 0.035
     M = Matrix.Translation((0, 0, top)) @ Matrix.Rotation(math.pi, 4, "X")
-    m.emit(_rim_panel(2 * X - 0.02, 2 * Y - 0.02, 1, 1, 0.002), "timber_dark", M, tint=(0.16, 0.12, 0.09), flat=True)
+    m.emit(_rim_panel(2 * X - 0.002, 2 * Y - 0.002, 1, 1, 0.002), "timber_dark", M, tint=BACKING_TINT, flat=True)
     x = -X
     while x < X - 0.05:
         w = min(r.uniform(0.34, 0.46), X - x)
@@ -288,7 +306,7 @@ def _beams():
 def _door():
     """A ledged and braced plank door in a hewn frame, on the north wall (Blender -y), with iron strap hinges, studs
     and a ring pull. It does not open."""
-    m = timber.TexturedModel("Door", 4104)
+    m = timber.TexturedModel("Door", 4104, cull=False)
     r = m.r
     face = -HD                                 # the north wall's interior plane; +y is into the room
     inward = Vector((0, 1, 0))
@@ -412,7 +430,7 @@ def counter():
     half = COUNTER_L / 2
     out = Vector((0, -1, 0))
 
-    m = timber.TexturedModel("Counter", 4201)
+    m = timber.TexturedModel("Counter", 4201, cull=False)
     r = m.r
     face = front + 0.05                          # the planks' face, under the top's overhang
     x = -half + 0.11
@@ -460,9 +478,14 @@ def counter():
                "iron", M)
         for xc, _w in planks[::2]:
             m.rivet(Vector((xc, face - 0.006, z)), out, radius=0.011, height=0.007)
+    # a closed near-black box inside, just behind the planks, the ends, the bartender's board and under the top, so no
+    # joint shows what is behind the counter
+    y0, y1 = face + 0.035, back - 0.035
+    m.emit(timber.cbox((COUNTER_L - 0.11, y1 - y0, COUNTER_H - 0.072), 0.0), "timber_dark",
+           Matrix.Translation((0, (y0 + y1) / 2, (COUNTER_H - 0.072) / 2)), tint=BACKING_TINT, flat=True)
     m.build(root)
 
-    s_ = timber.TexturedModel("Shelves", 4202)
+    s_ = timber.TexturedModel("Shelves", 4202, cull=False)
     r = s_.r
     wall = COUNTER_BACK / 2 - SHELF_GAP          # the back board's back face
     lo_z, hi_z = SHELF_Z[0] - 0.3, 2.24
@@ -485,6 +508,9 @@ def counter():
         M = Matrix.Translation((xu, (y0 + y1) / 2, (lo_z + hi_z) / 2))
         s_.emit(_hewn(r, 0.06, y1 - y0, L, segs=2, c=0.01, jit=0.0, closed=True, swell=0.0), "timber_dark",
                 M @ Matrix.Rotation(-math.pi / 2, 4, "X"), dark=0.75)
+    # a near-black backing behind the back boards' joints
+    M = timber.frame((1, 0, 0), out, (0, wall + 0.004, (lo_z + hi_z) / 2))
+    s_.emit(_rim_panel(hi_z - lo_z, SHELF_L + 0.2, 1, 1, 0.002), "timber_dark", M, tint=BACKING_TINT, flat=True)
     s_.build(root)
     return root
 
