@@ -3,6 +3,11 @@
 #   pwsh tools/art.ps1 build [-Only crate,bucket]   validate, export .glb, save .blend, render the review sheet
 #   pwsh tools/art.ps1 validate [-Only name]        validate only, nothing written
 #   pwsh tools/art.ps1 selftest                     prove each validator rule catches a model built to break it
+#   pwsh tools/art.ps1 intake [-Only chest,barrel]  take in GLBs made elsewhere (tools/blender/intake/<name>.json specs,
+#                                                   tools/blender/intake/README.md): same outputs as build, and the
+#                                                   review sheet adds the back. A spec's source must be under -Media.
+#        [-Specs DIR] [-OutDir DIR]                 for trials: specs from DIR; GLB, sheet and manifest into -OutDir
+#                                                   instead of the game, docs and tools/blender/models.json
 #   pwsh tools/art.ps1 register                     write or update each model's sidecar in the media library
 #                                                   (run after build; then run 'pfs asset index' to rebuild the index)
 #   pwsh tools/art.ps1 approve -Only crate,bucket [-Note '...']
@@ -18,9 +23,11 @@
 #   tools/blender/models.json                           what was built (triangles, size, parts), for the sidecars
 # Run in the foreground, one at a time. Passes only if the last line says failed=0.
 param(
-    [Parameter(Position = 0)][ValidateSet('build', 'validate', 'selftest', 'register', 'approve')][string]$Verb = 'build',
+    [Parameter(Position = 0)][ValidateSet('build', 'validate', 'selftest', 'intake', 'register', 'approve')][string]$Verb = 'build',
     [string[]]$Only = @(),
     [string]$Note = '',          # approve: what Joel said about them, in his words
+    [string]$Specs = '',         # intake: folder of <name>.json specs (default tools/blender/intake)
+    [string]$OutDir = '',        # intake: write GLB, review sheet and manifest here instead of the repo (trials)
     [string]$Blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe',
     # .blend files never live on C: (studio rule): they go into the media library's source tree, beside their sidecars.
     [string]$Media = 'Q:\PFS-Media'
@@ -51,6 +58,17 @@ if ($Verb -eq 'build') {
         '--palette', (Join-Path $repo 'game\Assets\Shipfaced\Art\sf_palette.png')
     )
 }
+if ($Verb -eq 'intake') {
+    $argv += @('--media', (Join-Path $Media 'source'), '--library', $Media)
+    if ($Specs) { $argv += @('--specs', $Specs) }
+    if ($OutDir) {
+        $argv += @('--glb', (Join-Path $OutDir 'glb'), '--review', (Join-Path $OutDir 'review'),
+                   '--manifest', (Join-Path $OutDir 'models.json'))
+    } else {
+        $argv += @('--glb', (Join-Path $repo 'game\Assets\Shipfaced\Resources\Models'),
+                   '--review', (Join-Path $repo 'docs\art\review'))
+    }
+}
 
 $out = & $Blender @argv 2>&1 | ForEach-Object { "$_" }
 $code = $LASTEXITCODE
@@ -58,15 +76,15 @@ $out | Where-Object { $_ -match '^SF_ART|Traceback|Error|^\s+File ' } | ForEach-
 $result = $out | Where-Object { $_ -match '^SF_ART_RESULT' } | Select-Object -Last 1
 $selftestFail = $out | Where-Object { $_ -match '^SF_ART_SELFTEST .* FAIL' }
 if ($Verb -eq 'selftest') {
-    if ($code -ne 0 -or $selftestFail) { Write-Host 'ART FAIL'; exit 1 }
+    if ($code -ne 0 -or $selftestFail -or -not $result) { Write-Host 'ART FAIL'; exit 1 }
     Write-Host 'ART PASS'; exit 0
 }
 if ($code -ne 0 -or -not $result -or $result -notmatch 'failed=0') {
     if (-not $result) { $out | Select-Object -Last 30 | ForEach-Object { Write-Host $_ } }
     Write-Host 'ART FAIL'; exit 1
 }
-if ($Verb -eq 'build') {
-    $tiles = Join-Path $repo 'docs\art\review\_tiles'
+if ($Verb -eq 'build' -or $Verb -eq 'intake') {
+    $tiles = if ($Verb -eq 'intake' -and $OutDir) { Join-Path $OutDir 'review\_tiles' } else { Join-Path $repo 'docs\art\review\_tiles' }
     if (Test-Path $tiles) { Remove-Item -Recurse -Force $tiles }
 }
 Write-Host 'ART PASS'

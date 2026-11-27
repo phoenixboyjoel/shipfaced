@@ -1,5 +1,5 @@
-"""Review sheets: one PNG a person can judge a model from. Front, side and three-quarter views in daylight on a
-pale backdrop, tiled left to right. EEVEE, Standard view transform, so the colours are the palette's.
+"""Review sheets: one PNG a person can judge a model from. Front, side and three-quarter views (a taken-in model's
+sheet adds its back) in daylight on a pale backdrop, tiled left to right. EEVEE, Standard view transform, so the colours are the palette's.
 
 Each model draws with the materials it was built with, under the same light: a palette model with its flat swatch
 materials (shapes.material), a textured model with its shared-texture materials (textures.material: the image times
@@ -19,6 +19,9 @@ from mathutils import Vector
 from . import validate
 
 VIEWS = (("front", 0.0, 12.0), ("side", 90.0, 12.0), ("tq", 35.0, 22.0))
+# A taken-in model's sheet adds its back, which a picture-to-3D service invents (design 5.2): a plain or broken back
+# must be seen by a person. The sun moves round with the back view so the back is lit as the front is.
+INTAKE_VIEWS = (("front", 0.0, 12.0), ("side", 90.0, 12.0), ("back", 180.0, 12.0), ("tq", 35.0, 22.0))
 FOV = 30.0
 PREFIX = "SF_RENDER_"
 
@@ -60,8 +63,8 @@ def _object(name, data):
     return ob
 
 
-def stills(root_ob, out_dir, name, size=384):
-    """Renders each view of the model under root_ob. Returns the PNG paths in VIEWS order."""
+def stills(root_ob, out_dir, name, size=384, views=VIEWS):
+    """Renders each view of the model under root_ob. Returns the PNG paths in the order of `views`."""
     scn = setup(size)
     lo, hi = validate.bounds(root_ob)
     centre = (lo + hi) * 0.5
@@ -80,7 +83,12 @@ def stills(root_ob, out_dir, name, size=384):
 
     paths = []
     try:
-        for view, yaw, pitch in VIEWS:
+        for view, yaw, pitch in views:
+            if view == "back":
+                sun.location = centre + _dir(140.0, 50.0) * 5.0
+            else:
+                sun.location = centre + _dir(-40.0, 50.0) * 5.0
+            _aim(sun, centre)
             dist = radius * 1.2 / math.sin(math.radians(FOV) * 0.5)
             cam.location = centre + _dir(yaw, pitch) * dist
             _aim(cam, centre)

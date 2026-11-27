@@ -4,7 +4,8 @@
 
 Verbs: build (validate, export .glb, save .blend into the media library's source tree, render the review sheet, and
 write tools/blender/models.json, the facts tools/blender/register_art.py files each model under), validate (no files written),
-selftest (proves each validator rule catches a model built to break it).
+selftest (proves each validator rule catches a model built to break it), intake (takes in each GLB made elsewhere named
+by a spec in tools/blender/intake/, with the same outputs as build; needs --library, the media library root).
 Prints one SF_ART line per model and a final SF_ART_RESULT line; exits 1 if anything failed.
 """
 
@@ -26,7 +27,7 @@ import bmesh  # noqa: E402
 import bpy  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
 
-from sf_kit import export, palette, render, shapes, textures, timber, validate  # noqa: E402
+from sf_kit import export, intake, palette, render, shapes, textures, timber, validate  # noqa: E402
 from assets import hats, props, sailor, scuttler, sky, tavern  # noqa: E402
 
 # name -> (builder, spec, exported to the game, folder under Q:\PFS-Media\source that holds its .blend and sidecar)
@@ -46,6 +47,7 @@ for _name, (_builder, _spec) in tavern.MODELS.items():
 # Render-only sheets, a row per variant, for the owner to pick from: sheet name -> the module with VARIANTS and SPEC.
 VARIANT_SHEETS = {"scuttler_variants": scuttler, "sailor_variants": sailor}
 MANIFEST = os.path.join(HERE, "models.json")
+INTAKE_DIR = os.path.join(HERE, "intake")       # <name>.json specs for models made elsewhere (intake/README.md)
 
 
 def args_after_dashes():
@@ -96,14 +98,104 @@ def build_one(name, opts, write):
         (export.glb_textured if textured else export.glb)(root, os.path.join(opts["glb"], name + ".glb"))
     built = facts(name, root, folder)
     export.blend(os.path.join(opts["media"], *folder.split("/"), built["blend"]))
-    manifest = json.load(open(MANIFEST, encoding="utf-8")) if os.path.isfile(MANIFEST) else {}
-    manifest[name] = built
-    with open(MANIFEST, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(dict(sorted(manifest.items())), f, indent=2)
-        f.write("\n")
+    record(name, built, opts.get("manifest", MANIFEST))
     tiles = render.stills(root, opts["review"], name)
     render.sheet(tiles, os.path.join(opts["review"], name + ".png"), cols=len(tiles))
     return True
+
+
+def record(name, built, path):
+    """Writes one model's facts into the manifest (tools/blender/models.json), keeping the others."""
+    manifest = json.load(open(path, encoding="utf-8")) if os.path.isfile(path) else {}
+    manifest[name] = built
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(dict(sorted(manifest.items())), f, indent=2)
+        f.write("\n")
+
+
+def intake_specs(folder):
+    """name -> spec path for every tools/blender/intake/<name>.json."""
+    if not os.path.isdir(folder):
+        return {}
+    return {f[:-5]: os.path.join(folder, f) for f in sorted(os.listdir(folder)) if f.endswith(".json")}
+
+
+def intake_spec_problems(name, spec, library):
+    """What the intake verb refuses before taking a model in: a source outside the media library (incoming GLBs wait
+    there, never in the repo or on C:), a name a scripted model already has, and a spec without its records."""
+    problems = []
+    src = os.path.normcase(os.path.abspath(spec.get("source", "")))
+    lib = os.path.normcase(os.path.abspath(library))
+    try:
+        inside = os.path.commonpath([src, lib]) == lib
+    except ValueError:      # another drive
+        inside = False
+    if not inside:
+        problems.append("source %s is not under the media library %s; incoming GLBs wait there (README)"
+                        % (spec.get("source"), library))
+    if name in MODELS or name in VARIANT_SHEETS:
+        problems.append("%s is already a scripted model's name; give the taken-in model its own" % name)
+    for key in ("folder", "made_with"):
+        if not spec.get(key):
+            problems.append("the spec has no %r" % key)
+    return problems
+
+
+def intake_one(name, path, opts):
+    """Takes in one spec's GLB: take_in, check_textured, then the same outputs as a built model (GLB, .blend, review
+    sheet with the back view, manifest entry marked "origin": "external" with the spec's made_with)."""
+    spec = json.load(open(path, encoding="utf-8"))
+    spec["name"] = name
+    problems = intake_spec_problems(name, spec, opts["library"])
+    if not problems:
+        shapes.reset_scene()
+        try:
+            root = intake.take_in(spec)
+        except intake.IntakeError as e:
+            problems = [str(e)]
+    if problems:
+        print("SF_ART %s refused problems=%d" % (name, len(problems)))
+        for p in problems:
+            print("SF_ART_PROBLEM %s: %s" % (name, p))
+        return False
+    problems = validate.check_textured(root, spec, own_texture=True)
+    lo, hi = validate.bounds(root)
+    size = hi - lo
+    print("SF_ART %s tris=%d size=%.3fx%.3fx%.3f problems=%d" % (name, validate.triangles(root), size.x, size.y, size.z,
+                                                                 len(problems)))
+    for p in problems:
+        print("SF_ART_PROBLEM %s: %s" % (name, p))
+    if problems:
+        return False
+    glb = export.glb_textured(root, os.path.join(opts["glb"], name + ".glb"))
+    with open(glb, "rb") as f:
+        print("SF_ART_INTAKE %s glb=%s sha256=%s" % (name, glb, hashlib.sha256(f.read()).hexdigest()))
+    built = facts(name, root, spec["folder"])
+    built["origin"] = "external"
+    built["source"] = spec["source"].replace("\\", "/")
+    built["made_with"] = spec["made_with"]
+    export.blend(os.path.join(opts["media"], *spec["folder"].split("/"), built["blend"]))
+    record(name, built, opts.get("manifest", MANIFEST))
+    tiles = render.stills(root, opts["review"], name, views=render.INTAKE_VIEWS)
+    render.sheet(tiles, os.path.join(opts["review"], name + ".png"), cols=len(tiles))
+    return True
+
+
+def intake_main(opts):
+    for key in ("glb", "media", "review", "library"):
+        if key not in opts:
+            raise SystemExit("intake needs --" + key)
+    specs = intake_specs(opts.get("specs", INTAKE_DIR))
+    names = [n for n in opts.get("only", "").split(",") if n] or list(specs)
+    passed = failed = 0
+    for name in names:
+        if name not in specs:
+            raise SystemExit("no intake spec named %r (have: %s)" % (name, ", ".join(specs) or "none"))
+        good = intake_one(name, specs[name], opts)
+        passed += good
+        failed += not good
+    print("SF_ART_RESULT blender=%s intake ok=%d failed=%d" % (bpy.app.version_string, passed, failed))
+    return failed == 0
 
 
 def variant_sheet(sheet, opts):
@@ -216,6 +308,7 @@ def selftest():
     results.append(textured_test_piece())
     results.append(textured_repeatable())
     results += textured_room_parts()
+    results += intake_selftest()
     print("SF_ART_RESULT blender=%s selftest ok=%d failed=%d"
           % (bpy.app.version_string, results.count(True), results.count(False)))
     return all(results)
@@ -551,10 +644,418 @@ def textured_test_piece():
     return not problems
 
 
+# ---- taken-in models (sf_kit/intake.py) ---------------------------------------------------------
+
+INTAKE_OUT = os.path.join(tempfile.gettempdir(), "shipfaced_art_selftest", "intake")
+
+
+def _fx_box(name, size=(1.0, 0.3, 0.75), nub=0.1, cuts=0, at=(0.0, 0.0, 0.0)):
+    """A box mesh object facing -Y: `size` is width (x) by body depth (y) by height (z), base on z = 0 at `at`. A nub
+    0.2 of the width wide and tall sticks `nub` out of the front face at mid height, so which way is front can be told
+    from the shape alone. UVs are a planar projection inside 0..1. cuts > 0 subdivides the box (for the budget case)."""
+    W, D, H = size
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((W, D, H, 1.0)) @ Matrix.Translation((0, 0, 0.5)))
+    if cuts:
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=cuts, use_grid_fill=True)
+    if nub > 0:
+        M = Matrix.Translation((0, -D / 2 - nub / 2, H / 2)) @ Matrix.Diagonal((0.2 * W, nub, 0.2 * H, 1.0))
+        bmesh.ops.create_cube(bm, size=1.0, matrix=M)
+    uv = bm.loops.layers.uv.new("UVMap")
+    for f in bm.faces:
+        for loop in f.loops:
+            co = loop.vert.co
+            loop[uv].uv = (0.05 + 0.9 * (co.x / W + 0.5) % 1.0, 0.05 + 0.9 * (co.z / max(H, 1e-6)) % 1.0)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    ob.location = at
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def _fx_material(name, image=None, pbr=False, vcol=False):
+    """A fixture material: `image` (a bpy image, or None for none) into Base Color, optionally times the vertex colour
+    "Color" (vcol) and with a metallic-roughness and a normal map (pbr), the way an outside model may arrive."""
+    mat = bpy.data.materials.new(name)
+    try:
+        mat.use_nodes = True
+    except Exception:  # noqa: BLE001 - always on in newer Blender
+        pass
+    nt = mat.node_tree
+    bsdf = _bsdf(mat)
+    bsdf.inputs["Roughness"].default_value = 0.4
+    if image is not None:
+        tex = nt.nodes.new("ShaderNodeTexImage")
+        tex.image = image
+        if vcol:
+            vc = nt.nodes.new("ShaderNodeVertexColor")
+            vc.layer_name = "Color"
+            mix = nt.nodes.new("ShaderNodeMix")
+            mix.data_type = "RGBA"
+            mix.blend_type = "MULTIPLY"
+            mix.inputs["Factor"].default_value = 1.0
+            nt.links.new(tex.outputs["Color"], mix.inputs[6])
+            nt.links.new(vc.outputs["Color"], mix.inputs[7])
+            nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
+        else:
+            nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    if pbr:
+        mr = nt.nodes.new("ShaderNodeTexImage")
+        mr.image = _fx_image(name + "_mr", 256, 256)
+        mr.image.colorspace_settings.name = "Non-Color"
+        sep = nt.nodes.new("ShaderNodeSeparateColor")
+        nt.links.new(mr.outputs["Color"], sep.inputs["Color"])
+        nt.links.new(sep.outputs["Green"], bsdf.inputs["Roughness"])
+        nt.links.new(sep.outputs["Blue"], bsdf.inputs["Metallic"])
+        nm_tex = nt.nodes.new("ShaderNodeTexImage")
+        nm_tex.image = _fx_image(name + "_n", 256, 256)
+        nm_tex.image.colorspace_settings.name = "Non-Color"
+        nm = nt.nodes.new("ShaderNodeNormalMap")
+        nt.links.new(nm_tex.outputs["Color"], nm.inputs["Color"])
+        nt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
+    return mat
+
+
+def _fx_image(name, w, h):
+    img = bpy.data.images.new(name, w, h)
+    img.generated_type = "UV_GRID"
+    return img
+
+
+def _fx_export(objs, path, **settings):
+    """Writes the objects (and their parents) as a GLB the way an outside service might: materials and images in,
+    transforms kept as they are (not applied)."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    for o in bpy.data.objects:
+        o.select_set(False)
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    kw = dict(export.GLTF_TEXTURED_SETTINGS)
+    kw.update(settings)
+    result = bpy.ops.export_scene.gltf(filepath=path, **kw)
+    if "FINISHED" not in result:
+        raise RuntimeError("fixture export failed: %s" % path)
+    return path
+
+
+def _fx_glb(case, image_px=(512, 512), nub=0.1, cuts=0, turn_deg=90.0, at=(3.0, -2.0, 1.5), vcol=False, pbr=False,
+            image=True, **settings):
+    """The standard fixture: one 1 m textured box with its front nub, turned `turn_deg` about up (so with 90 its front
+    faces +X) and off at `at`. Written to INTAKE_OUT/<case>.glb; returns the path."""
+    shapes.reset_scene()
+    ob = _fx_box("fx_box", nub=nub, cuts=cuts)
+    ob.rotation_euler = (0.0, 0.0, math.radians(turn_deg))
+    ob.location = at
+    img = _fx_image("fx_colour", *image_px) if image else None
+    ob.data.materials.append(_fx_material("fx_mat", img, pbr=pbr, vcol=vcol))
+    if vcol:
+        col = ob.data.color_attributes.new(name="Color", type="BYTE_COLOR", domain="CORNER")
+        for i, c in enumerate(col.data):
+            c.color = (0.5 + 0.5 * (i % 2), 0.7, 0.9, 1.0)
+    return _fx_export([ob], os.path.join(INTAKE_OUT, case + ".glb"), **settings)
+
+
+def _fx_spec(source, size=(0.8, 0.32, 0.6), yaw=-90.0, budget=3000):
+    """Spec for the standard fixture: scaled to 0.6 m tall it is exactly 0.8 wide and 0.32 deep (body and nub)."""
+    return dict(name="fx", source=source, size=list(size), front_yaw_deg=yaw, centre="base", budget=budget,
+                folder="props/selftest", made_with=dict(service="selftest", account="", job="", picture="", prompt=""))
+
+
+def _faces_front(root):
+    """True if the model's front (its nub) points -Y: every vertex within 1 mm of the front-most plane lies in the
+    middle 30 percent of the width, which a full box face would not."""
+    lo, hi = validate.bounds(root)
+    width = hi.x - lo.x
+    mid = (lo.x + hi.x) / 2
+    front = [(o.matrix_world @ v.co) for o in shapes.meshes(root) for v in o.data.vertices]
+    front = [w for w in front if w.y < lo.y + 1e-3]
+    return bool(front) and all(abs(w.x - mid) < 0.15 * width for w in front)
+
+
+def _extent(root):
+    lo, hi = validate.bounds(root)
+    return hi - lo
+
+
+def _jpeg_size(data):
+    """(width, height) from a JPEG's first SOF marker, or None."""
+    i = 2
+    while i + 9 < len(data):
+        if data[i] != 0xFF:
+            return None
+        marker, length = data[i + 1], struct.unpack_from(">H", data, i + 2)[0]
+        if marker in (0xC0, 0xC1, 0xC2):
+            h, w = struct.unpack_from(">HH", data, i + 5)
+            return w, h
+        i += 2 + length
+    return None
+
+
+def _glb_images(path):
+    """[(mimeType, bytes)] for each image embedded in a GLB."""
+    js, blob = _glb_parts(path)
+    out = []
+    for img in js.get("images", []):
+        view = js["bufferViews"][img["bufferView"]]
+        start = view.get("byteOffset", 0)
+        out.append((img.get("mimeType"), blob[start:start + view["byteLength"]]))
+    return out
+
+
+def _raw_glb(path, gltf):
+    """Writes a GLB holding only the JSON `gltf` (no binary chunk)."""
+    body = json.dumps(gltf).encode("utf-8")
+    body += b" " * (-len(body) % 4)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(body)) + struct.pack("<II", len(body), 0x4E4F534A) + body)
+    return path
+
+
+def intake_selftest():
+    """One case per thing take_in must do or refuse (sf_kit/intake.py, tools/blender/intake/README.md). Each case writes
+    a small GLB the way an outside model may arrive, takes it in, and checks the result or the refusal's words."""
+    def took(spec):
+        shapes.reset_scene()
+        root = intake.take_in(spec)
+        return root, validate.check_textured(root, spec, own_texture=True)
+
+    def refused(spec, *words):
+        shapes.reset_scene()
+        try:
+            intake.take_in(spec)
+        except intake.IntakeError as e:
+            msg = str(e)
+            return [] if all(w in msg for w in words) else ["refused with %r, wanted %s" % (msg, words)]
+        return ["was taken in, wanted a refusal naming %s" % (words,)]
+
+    def sizes(root, want, problems):
+        got = _extent(root)
+        for axis, label in enumerate("xyz"):
+            if abs(got[axis] - want[axis]) > 0.002:
+                problems.append("%s extent %.4f, want %.4f" % (label, got[axis], want[axis]))
+
+    def clean():
+        spec = _fx_spec(_fx_glb("clean"))
+        root, problems = took(spec)
+        sizes(root, spec["size"], problems)
+        if not _faces_front(root):
+            problems.append("does not face front (-Y)")
+        if validate.triangles(root) > spec["budget"]:
+            problems.append("over budget")
+        return problems
+
+    def too_narrow():   # 31 percent narrower than the spec once scaled to its height
+        return refused(_fx_spec(_fx_glb("narrow"), size=(0.8 / 0.69, 0.32, 0.6)),
+                       "fx: width 0.80 m is 31% under 1.16 m; redo the picture at the game's proportions")
+
+    def too_deep():     # 20 percent deeper than the spec
+        return refused(_fx_spec(_fx_glb("deep"), size=(0.8, 0.32 / 1.2, 0.6)), "depth 0.32 m is 20% over 0.27 m")
+
+    def side_on():      # front to one side (yaw 0 on the fixture that needs -90): refused, with the quarter turn named
+        return refused(_fx_spec(_fx_glb("side_on"), yaw=0.0), "fx: width 0.32 m is 60% under 0.80 m",
+                       "turned a quarter it would fit", "front_yaw_deg to 90 or -90")
+
+    def stretched():    # 10 percent narrower than the spec: stretched to fit
+        spec = _fx_spec(_fx_glb("stretch"), size=(0.8 / 0.9, 0.32, 0.6))
+        root, problems = took(spec)
+        sizes(root, spec["size"], problems)
+        return problems
+
+    def reduced():      # about 2,000 triangles in, budget 500: reduced to it, still sized and facing front
+        spec = _fx_spec(_fx_glb("reduce", cuts=12), budget=500)
+        root, problems = took(spec)
+        tris = validate.triangles(root)
+        if not 250 <= tris <= 500:
+            problems.append("triangles %d, want 250..500" % tris)
+        if not _faces_front(root):
+            problems.append("does not face front after reduction")
+        return problems
+
+    def image_shrunk():
+        spec = _fx_spec(_fx_glb("image_2048", image_px=(2048, 1024)))
+        root, problems = took(spec)
+        mat = shapes.meshes(root)[0].data.materials[0]
+        imgs = [n.image for n in mat.node_tree.nodes if n.type == "TEX_IMAGE"]
+        got = tuple(imgs[0].size) if imgs else None
+        if got != (1024, 512):
+            problems.append("image is %s, want (1024, 512)" % (got,))
+        return problems
+
+    def jpeg_out():     # a PNG in, exported: one JPEG no larger than textures.MAX_PX
+        spec = _fx_spec(_fx_glb("png_in", image_px=(2048, 1024)))
+        root, problems = took(spec)
+        js, _ = _glb_parts(spec["source"])
+        if [i.get("mimeType") for i in js.get("images", [])] != ["image/png"]:
+            problems.append("fixture is not a PNG: %s" % js.get("images"))
+        images = _glb_images(export.glb_textured(root, os.path.join(INTAKE_OUT, "png_in_out.glb")))
+        if len(images) != 1 or images[0][0] != "image/jpeg" or not images[0][1].startswith(b"\xff\xd8\xff"):
+            problems.append("exported images %s, want one JPEG" % [m for m, _ in images])
+        elif _jpeg_size(images[0][1]) != (1024, 512):
+            problems.append("exported JPEG is %s, want (1024, 512)" % (_jpeg_size(images[0][1]),))
+        return problems
+
+    def unreadable():
+        path = _raw_glb(os.path.join(INTAKE_OUT, "basisu.glb"),
+                        {"asset": {"version": "2.0"}, "extensionsUsed": ["KHR_texture_basisu"],
+                         "extensionsRequired": ["KHR_texture_basisu"]})
+        return refused(_fx_spec(path), "KHR_texture_basisu", "gltf-transform copy")
+
+    def meshopt():      # the installed importer reads EXT_meshopt_compression: such a file is taken in
+        path = _fx_glb("meshopt", export_meshopt_compression_enable=True)
+        js, _ = _glb_parts(path)
+        problems = [] if "EXT_meshopt_compression" in js.get("extensionsUsed", []) else \
+            ["fixture is not meshopt-compressed: %s" % js.get("extensionsUsed")]
+        spec = _fx_spec(path)
+        root, more = took(spec)
+        sizes(root, spec["size"], more)
+        return problems + more
+
+    def joined():       # two meshes, two materials, one shared image: one mesh, one material, one image
+        shapes.reset_scene()
+        img = _fx_image("fx_colour", 512, 512)
+        body = _fx_box("fx_body", size=(1.0, 0.3, 0.5), nub=0.1)
+        lid = _fx_box("fx_lid", size=(1.0, 0.3, 0.25), nub=0.0, at=(0, 0, 0.5))
+        body.data.materials.append(_fx_material("fx_body_mat", img))
+        lid.data.materials.append(_fx_material("fx_lid_mat", img))
+        for o in (body, lid):
+            o.rotation_euler = (0, 0, math.radians(90))
+            o.location += Vector((2.0, 1.0, 0.0))
+        spec = _fx_spec(_fx_export([body, lid], os.path.join(INTAKE_OUT, "joined.glb")))
+        root, problems = took(spec)
+        sizes(root, spec["size"], problems)
+        meshes = shapes.meshes(root)
+        mats = {m for o in meshes for m in o.data.materials}
+        imgs = {n.image for m in mats for n in m.node_tree.nodes if n.type == "TEX_IMAGE"}
+        if len(meshes) != 1 or len(mats) != 1 or len(imgs) != 1:
+            problems.append("%d meshes, %d materials, %d images; want 1 each" % (len(meshes), len(mats), len(imgs)))
+        return problems
+
+    def two_images():
+        shapes.reset_scene()
+        body = _fx_box("fx_body", size=(1.0, 0.3, 0.5))
+        lid = _fx_box("fx_lid", size=(1.0, 0.3, 0.25), nub=0.0, at=(0, 0, 0.5))
+        body.data.materials.append(_fx_material("fx_body_mat", _fx_image("fx_a", 256, 256)))
+        lid.data.materials.append(_fx_material("fx_lid_mat", _fx_image("fx_b", 128, 128)))
+        spec = _fx_spec(_fx_export([body, lid], os.path.join(INTAKE_OUT, "two_images.glb")))
+        return refused(spec, "different images")
+
+    def no_image():
+        return refused(_fx_spec(_fx_glb("no_image", image=False)), "has no image")
+
+    def no_uv():
+        return refused(_fx_spec(_fx_glb("no_uv", export_texcoords=False)), "no UV map")
+
+    def no_mesh():
+        shapes.reset_scene()
+        empty = bpy.data.objects.new("fx_empty", None)
+        bpy.context.scene.collection.objects.link(empty)
+        return refused(_fx_spec(_fx_export([empty], os.path.join(INTAKE_OUT, "no_mesh.glb"))), "no mesh")
+
+    def pbr_dropped():
+        spec = _fx_spec(_fx_glb("pbr", pbr=True))
+        js, _ = _glb_parts(spec["source"])
+        src_mat = js["materials"][0]
+        problems = [] if "normalTexture" in src_mat and "metallicRoughnessTexture" in src_mat.get(
+            "pbrMetallicRoughness", {}) else ["fixture lacks the maps: %s" % src_mat]
+        root, more = took(spec)
+        problems += more
+        mat = shapes.meshes(root)[0].data.materials[0]
+        bsdf = _bsdf(mat)
+        if bsdf.inputs["Roughness"].is_linked or abs(bsdf.inputs["Roughness"].default_value - 0.9) > 1e-6:
+            problems.append("roughness is not a plain 0.9")
+        js_out, _ = _glb_parts(export.glb_textured(root, os.path.join(INTAKE_OUT, "pbr_out.glb")))
+        out_mat = js_out["materials"][0]
+        if "normalTexture" in out_mat or "metallicRoughnessTexture" in out_mat.get("pbrMetallicRoughness", {}) \
+                or len(js_out.get("images", [])) != 1:
+            problems.append("exported material still has maps: %s, %d images" % (out_mat, len(js_out.get("images", []))))
+        return problems
+
+    def colours_dropped():
+        spec = _fx_spec(_fx_glb("vcol", vcol=True))
+        js, _ = _glb_parts(spec["source"])
+        problems = [] if any("COLOR_0" in p["attributes"] for m in js["meshes"] for p in m["primitives"]) else \
+            ["fixture has no COLOR_0"]
+        root, more = took(spec)
+        problems += more
+        me = shapes.meshes(root)[0].data
+        if len(me.color_attributes):
+            problems.append("mesh keeps colour layers %s" % [c.name for c in me.color_attributes])
+        js_out, _ = _glb_parts(export.glb_textured(root, os.path.join(INTAKE_OUT, "vcol_out.glb")))
+        if any("COLOR_0" in p["attributes"] for m in js_out["meshes"] for p in m["primitives"]):
+            problems.append("exported GLB still has COLOR_0")
+        return problems
+
+    def transforms():   # a non-uniformly scaled, turned parent over a turned child: applied, then sized and faced
+        shapes.reset_scene()
+        parent = bpy.data.objects.new("fx_parent", None)
+        bpy.context.scene.collection.objects.link(parent)
+        parent.location = (-1.0, 4.0, 2.0)
+        parent.rotation_euler = (0, 0, math.radians(30))
+        parent.scale = (2.0, 1.0, 0.5)
+        child = _fx_box("fx_child", size=(1.0, 0.3, 0.75), nub=0.1)
+        child.data.materials.append(_fx_material("fx_mat", _fx_image("fx_colour", 256, 256)))
+        child.parent = parent
+        child.rotation_euler = (0, 0, math.radians(90))
+        child.location = (0.3, -0.2, 0.1)
+        # child front -Y -> +X (child turn) -> parent's x (doubled: depth 0.4 -> 0.8) -> 30 degrees: yaw -120 fronts it
+        spec = _fx_spec(_fx_export([parent, child], os.path.join(INTAKE_OUT, "transforms.glb")),
+                        size=(0.8, 0.64, 0.3), yaw=-120.0)
+        root, problems = took(spec)
+        sizes(root, spec["size"], problems)
+        if not _faces_front(root):
+            problems.append("does not face front (-Y)")
+        return problems
+
+    def repeatable():   # same source and spec twice in this process: the same GLB bytes (decimation and resize too)
+        digests = {}
+        for case, kw, budget in (("rep_clean", {}, 3000), ("rep_reduce", dict(cuts=12, image_px=(2048, 1024)), 500)):
+            path = _fx_glb(case, **kw)
+            for run in range(2):
+                root, _ = took(_fx_spec(path, budget=budget))
+                out = export.glb_textured(root, os.path.join(INTAKE_OUT, "%s_out.glb" % case))
+                with open(out, "rb") as f:
+                    digests.setdefault(case, []).append(hashlib.sha256(f.read()).hexdigest())
+        print("SF_ART_INTAKE_HASH %s" % " ".join("%s=%s" % (k, ",".join(d)) for k, d in sorted(digests.items())))
+        return [] if all(len(set(d)) == 1 for d in digests.values()) else ["hashes differ: %s" % digests]
+
+    def outside_library():
+        return [] if any("not under" in p for p in intake_spec_problems(
+            "fx", _fx_spec("C:/elsewhere/fx.glb"), "Q:/PFS-Media")) else ["a source outside the library was allowed"]
+
+    def scripted_name():
+        return [] if any("scripted model" in p for p in intake_spec_problems(
+            "crate", _fx_spec("Q:/PFS-Media/source/_intake/fx.glb"), "Q:/PFS-Media")) else \
+            ["a spec named like a scripted model was allowed"]
+
+    cases = [("intake_clean", clean), ("intake_too_narrow", too_narrow), ("intake_too_deep", too_deep),
+             ("intake_side_on", side_on), ("intake_stretched", stretched), ("intake_reduced", reduced), ("intake_image_shrunk", image_shrunk),
+             ("intake_jpeg_out", jpeg_out), ("intake_unreadable", unreadable), ("intake_meshopt", meshopt),
+             ("intake_joined", joined), ("intake_two_images", two_images), ("intake_no_image", no_image),
+             ("intake_no_uv", no_uv), ("intake_no_mesh", no_mesh), ("intake_pbr_dropped", pbr_dropped),
+             ("intake_colours_dropped", colours_dropped), ("intake_transforms", transforms),
+             ("intake_repeatable", repeatable), ("intake_outside_library", outside_library),
+             ("intake_scripted_name", scripted_name)]
+    results = []
+    for name, case in cases:
+        try:
+            problems = case()
+        except Exception as e:  # noqa: BLE001 - a crash in one case is that case's failure
+            problems = ["crashed: %s: %s" % (type(e).__name__, e)]
+        print("SF_ART_SELFTEST %s %s %s" % (name, "ok" if not problems else "FAIL", problems))
+        results.append(not problems)
+    return results
+
+
 def main():
     verb, opts = args_after_dashes()
     if verb == "selftest":
         return selftest()
+    if verb == "intake":
+        return intake_main(opts)
     names = [n for n in opts.get("only", "").split(",") if n] or list(MODELS) + list(VARIANT_SHEETS)
     write = verb == "build"
     if write:

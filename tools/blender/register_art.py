@@ -1,10 +1,15 @@
-"""Files Shipfaced's scripted models in the studio media library: one *.asset.json sidecar beside each .blend under
+"""Files Shipfaced's models in the studio media library: one *.asset.json sidecar beside each .blend under
 Q:\\PFS-Media\\source, written from tools/blender/models.json and the built files, and checked against the library's
 schema (Q:\\PFS-Media\\index\\schemas\\asset.schema.json). Plain Python, run by `pwsh tools/art.ps1 register` after a
 build. It does not touch the library's index: run `pfs asset index` for that.
 
 Re-running keeps each sidecar's uuid, created date and version; the version's patch number goes up when the .glb
 changed. The licence facts are the owner's (see LICENSE below); do not change them here without asking him.
+
+A model taken in from elsewhere (models.json "origin": "external", tools/blender/intake/README.md) is filed from its
+spec's made_with and from licence facts Joel has given, kept per service in tools/blender/intake_licences.json. This
+script never writes, guesses or defaults those facts: until they are all there (and the model's records are complete)
+it refuses to file the model and prints exactly what is missing.
 
 The owner's review is the human pass. The library holds an AI-generated asset at status "review" until a human pass
 is recorded, and Joel decided on 2026-11-24 that he reviews each model himself. `--approve <name>` records that he
@@ -18,6 +23,7 @@ import argparse
 import datetime
 import json
 import os
+import struct
 import sys
 import uuid
 
@@ -130,6 +136,20 @@ def unity_guid(meta_path):
 
 
 REVIEWS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reviews.json")
+LICENCES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "intake_licences.json")
+
+# A taken-in model's licence block: these come from what Joel has given, per service, in intake_licences.json ...
+GIVEN = ("spdx", "source_url", "order_ref", "seat_bound", "commercial_use", "modification_allowed", "redistributable",
+         "attribution_required", "attribution_text", "engine_restrictions", "nft_or_ai_training_restricted", "evidence",
+         "reviewed_by", "reviewed_on")
+# ... with a record of who gave them, when, and his words ...
+GIVEN_RECORD = ("given_by", "given_on", "words")
+# ... and these come from the model's spec (made_with), copied into models.json by `art.ps1 intake`.
+MADE_WITH = ("service", "account", "model", "job", "picture", "prompt", "date")
+# The shared painted textures every textured scripted model wears (tools/blender/textures/README.md).
+TEXTURES_MADE = ("its painted textures (tools/blender/textures/*.jpg) were generated with Higgsfield's image model "
+                 "gpt_image_2_6 on 2026-11-26 from Joel's Higgsfield account (prompts and job ids in "
+                 "tools/blender/textures/README.md); Higgsfield's terms have not been read")
 
 
 def load_reviews(path):
@@ -156,7 +176,7 @@ def approve(names, repo, by, note, reviews_path, today):
         f.write("\n")
 
 
-def sidecar_for(name, built, repo, media, today, reviews):
+def sidecar_for(name, built, repo, media, today, reviews, licences=None):
     about = ABOUT[name]
     folder = built["folder"]
     blend_rel = "source/%s/%s" % (folder, built["blend"])
@@ -177,18 +197,29 @@ def sidecar_for(name, built, repo, media, today, reviews):
             major, minor, patch = (int(x) for x in version.split("."))
             version, updated = "%d.%d.%d" % (major, minor, patch + 1), today
 
-    script = "tools/blender/assets/" + about["script"]
     exported_at = datetime.datetime.fromtimestamp(os.path.getmtime(glb), datetime.timezone.utc).replace(microsecond=0).isoformat()
     guid = unity_guid(glb + ".meta")
-    license_block = dict(LICENSE)
-    license_block["origin_detail"] = (
-        "Generated in-house for Shipfaced by a deterministic Blender Python script (%s in the shipfaced repo, on the "
-        "shared kit tools/blender/sf_kit); no external asset, reference image or generative mesh model was used. "
-        "Licence id chosen by the owner, Joel Z, on 2026-11-24." % script)
-    license_block["ai_detail"] = (
-        "The generator script was written by Claude Code (model claude-fable-5-2) on 2026-11-24 from the owner's brief "
-        "(bright chunky low-poly in the family of How to Fish and R.E.P.O.; docs/art/style-sheet.md) and run in "
-        "%s. The build is seeded and repeatable; the script is the prompt." % built["blender"])
+    external = built.get("origin") == "external"
+    textured = external or glb_has_images(glb)
+    if external:
+        license_block = external_licence(name, built, licences)
+    else:
+        script = "tools/blender/assets/" + about["script"]
+        license_block = dict(LICENSE)
+        license_block["origin_detail"] = (
+            "Generated in-house for Shipfaced by a deterministic Blender Python script (%s in the shipfaced repo, on the "
+            "shared kit tools/blender/sf_kit); no external asset, reference image or generative mesh model was used. "
+            "Licence id chosen by the owner, Joel Z, on 2026-11-24." % script)
+        if textured:
+            license_block["origin_detail"] = (
+                "Generated in-house for Shipfaced by a deterministic Blender Python script (%s in the shipfaced repo, on "
+                "the shared kit tools/blender/sf_kit); no external mesh or generative mesh model was used, but %s. "
+                "Licence id chosen by the owner, Joel Z, on 2026-11-24; it does not settle the textures' terms."
+                % (script, TEXTURES_MADE))
+        license_block["ai_detail"] = (
+            "The generator script was written by Claude Code (model claude-fable-5-2) on 2026-11-24 from the owner's brief "
+            "(bright chunky low-poly in the family of How to Fish and R.E.P.O.; docs/art/style-sheet.md) and run in "
+            "%s. The build is seeded and repeatable; the script is the prompt." % built["blender"])
     review = reviews.get(name)
     passed = review is not None and review.get("glb") == glb_hash
     if passed:
@@ -220,7 +251,8 @@ def sidecar_for(name, built, repo, media, today, reviews):
         "author": "pfs",
         "tags": about["tags"],
         "reuse": ["none"],
-        "style": {"family": "stylized-low-poly", "palette": "sf_palette", "target_texel_density_px_per_m": 256},
+        "style": {"family": "stylized-hand-painted" if external else "stylized-low-poly",
+                  "palette": None if textured else "sf_palette", "target_texel_density_px_per_m": 256},
         "source": {
             "dcc": "blender",
             "dcc_version": built["blender"],
@@ -262,14 +294,91 @@ def sidecar_for(name, built, repo, media, today, reviews):
         "last_verified": today,
         "verify_every": "180d",
         "vault_note": "50-Registry/assets/%s.md" % built["library_id"],
-        "notes": (
-            "Project asset for Shipfaced, not in a pack: the .glb lives in the game repo and is imported there by glTFast"
-            "%s. The .blend is a build output of the generator script and is rewritten by `tools/art.ps1 build`; the "
-            "script is the real source. Colour is palette UVs only (game/Assets/Shipfaced/Art/sf_palette.png); the .glb "
-            "carries no materials, textures, colliders, rig or animation. The game draws it under a code-built collider. "
-            "Parts: %s. Review sheet: docs/art/review/%s.png in the repo. No thumbnail in the library index yet."
-            % ((" (Unity guid %s)" % guid) if guid else "", ", ".join(built["parts"]), name)),
+        "notes": notes(name, built, guid, external, textured),
     }
+
+
+def notes(name, built, guid, external, textured):
+    head = ("Project asset for Shipfaced, not in a pack: the .glb lives in the game repo and is imported there by "
+            "glTFast%s. " % ((" (Unity guid %s)" % guid) if guid else ""))
+    tail = ("The game draws it under a code-built collider. Parts: %s. Review sheet: docs/art/review/%s.png in the repo. "
+            "No thumbnail in the library index yet." % (", ".join(built["parts"]), name))
+    if external:
+        return head + (
+            "Made elsewhere (see license.origin_detail) and taken in by `tools/art.ps1 intake` "
+            "(tools/blender/sf_kit/intake.py): turned to face front, scaled to the game's size, reduced to budget, its "
+            "image shrunk to a 1024 px JPEG, drawn rough and non-metallic with no normal map. Incoming file: %s. The "
+            ".blend is a build output of the intake and is rewritten by it. The .glb carries one material with its own "
+            "texture, and no vertex colours, colliders, rig or animation. " % built["source"]) + tail
+    if textured:
+        return head + (
+            "The .blend is a build output of the generator script and is rewritten by `tools/art.ps1 build`; the script "
+            "is the real source. Colour is the shared painted textures (tools/blender/textures/) times vertex colours, "
+            "one mesh per texture; the .glb carries those materials, images and vertex colours, and no colliders, rig "
+            "or animation. ") + tail
+    return head + (
+        "The .blend is a build output of the generator script and is rewritten by `tools/art.ps1 build`; the "
+        "script is the real source. Colour is palette UVs only (game/Assets/Shipfaced/Art/sf_palette.png); the .glb "
+        "carries no materials, textures, colliders, rig or animation. ") + tail
+
+
+def glb_has_images(path):
+    """True if the GLB embeds an image (a textured model)."""
+    with open(path, "rb") as f:
+        head = f.read(20)
+        length = struct.unpack_from("<I", head, 12)[0]
+        return bool(json.loads(f.read(length)).get("images"))
+
+
+def external_problems(name, built, licences, media, licences_path=LICENCES):
+    """What a taken-in model still lacks before it can be filed: its ABOUT entry, its made_with records, the licence
+    facts Joel gives for its service, and its incoming file out of source/_intake. Empty when it can be filed."""
+    problems = []
+    if name not in ABOUT:
+        problems.append("no entry in ABOUT (name, summary, subkind, pivot, tags) in tools/blender/register_art.py")
+    made = built.get("made_with") or {}
+    empty = [k for k in MADE_WITH if not made.get(k)]
+    if empty:
+        problems.append("made_with in its spec (tools/blender/intake/%s.json) lacks %s" % (name, ", ".join(empty)))
+    service = made.get("service")
+    facts = licences.get(service) if service else None
+    if facts is None:
+        problems.append("no licence facts for service %r in %s; Joel gives them: %s, and who gave them (%s)"
+                        % (service, licences_path.replace("\\", "/"), ", ".join(GIVEN), ", ".join(GIVEN_RECORD)))
+    else:
+        missing = [k for k in GIVEN + GIVEN_RECORD if k not in facts]
+        if missing:
+            problems.append("licence facts for service %r lack %s" % (service, ", ".join(missing)))
+        if not facts.get("evidence"):
+            problems.append("licence facts for service %r have no evidence file (the library requires one under "
+                            "source/_library/provenance/ for anything not made in-house)" % service)
+        for ev in facts.get("evidence") or []:
+            if not os.path.isfile(os.path.join(media, *ev.split("/"))):
+                problems.append("evidence %s does not exist in the media library" % ev)
+    if "/_intake/" in built.get("source", "").replace("\\", "/"):
+        problems.append("its incoming file %s is still in source/_intake; move it to source/_thirdparty/<service>/"
+                        "shipfaced/, point the spec's source there and take it in again (README)" % built.get("source"))
+    return problems
+
+
+def external_licence(name, built, licences):
+    """The licence block of a taken-in model: Joel's facts for its service, with origin and AI detail from made_with."""
+    made = built["made_with"]
+    facts = licences[made["service"]]
+    block = {k: facts[k] for k in GIVEN}
+    block["origin"] = "ai-generated"
+    block["acquired"] = made["date"]
+    block["ai_involvement"] = "generated"
+    block["origin_detail"] = (
+        "Made with %s (model %s) on %s, job %s, from the concept picture %s; then taken in for Shipfaced by "
+        "tools/art.ps1 intake. Licence facts given by %s on %s: %s"
+        % (made["service"], made["model"], made["account"], made["job"], made["picture"], facts["given_by"],
+           facts["given_on"], facts["words"]))
+    block["ai_detail"] = (
+        "%s %s image-to-3D, job %s, on %s, from the picture %s, which was made from the prompt: %s. Taken in by "
+        "tools/blender/sf_kit/intake.py in Blender %s." % (made["service"], made["model"], made["job"], made["date"],
+                                                         made["picture"], made["prompt"], built["blender"]))
+    return block
 
 
 def main():
@@ -281,9 +390,12 @@ def main():
     ap.add_argument("--note", default="")
     ap.add_argument("--reviews", default=REVIEWS, help="where approvals are kept (tests point this elsewhere)")
     ap.add_argument("--dry-run", action="store_true", help="check and print, write no sidecar")
-    args = ap.parse_args()
     here = os.path.dirname(os.path.abspath(__file__))
-    manifest = json.load(open(os.path.join(here, "models.json"), encoding="utf-8"))
+    ap.add_argument("--manifest", default=os.path.join(here, "models.json"), help="tests point this elsewhere")
+    ap.add_argument("--licences", default=LICENCES, help="Joel's licence facts per outside service")
+    args = ap.parse_args()
+    manifest = json.load(open(args.manifest, encoding="utf-8"))
+    licences = json.load(open(args.licences, encoding="utf-8")) if os.path.isfile(args.licences) else {}
     schema = json.load(open(os.path.join(args.media, "index", "schemas", "asset.schema.json"), encoding="utf-8"))
     checker = jsonschema.validators.validator_for(schema)(schema, format_checker=jsonschema.FormatChecker())
     today = datetime.date.today().isoformat()
@@ -293,11 +405,20 @@ def main():
 
     failed = 0
     for name in sorted(manifest):
-        if name not in ABOUT:
+        if manifest[name].get("origin") == "external":
+            missing = external_problems(name, manifest[name], licences, args.media, args.licences)
+            if missing:
+                failed += 1
+                print("SF_REGISTER %s REFUSED: a model made elsewhere is filed only from facts Joel has given; missing:"
+                      % name)
+                for m in missing:
+                    print("SF_REGISTER %s   - %s" % (name, m))
+                continue
+        elif name not in ABOUT:
             print("SF_REGISTER %s FAIL no entry in ABOUT" % name)
             failed += 1
             continue
-        path, sidecar = sidecar_for(name, manifest[name], args.repo, args.media, today, reviews)
+        path, sidecar = sidecar_for(name, manifest[name], args.repo, args.media, today, reviews, licences)
         errors = sorted(checker.iter_errors(sidecar), key=lambda e: list(e.path))
         if errors:
             failed += 1

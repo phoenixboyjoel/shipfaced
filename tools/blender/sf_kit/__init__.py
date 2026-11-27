@@ -5,7 +5,8 @@ Conventions (Q:\\PFS-Media\\PIPELINE-3D.md): metres, unit scale 1, the model fac
 Unity. Two looks. A palette model (shapes.py): every face's UVs sit on one swatch of the one palette texture
 (palette.py); it carries no materials into the .glb and Unity gives it the one Palette material. A textured model
 (timber.py, spec "look": "textured"): parts wear the shared painted textures (textures.py), one mesh per material,
-and its materials, images and vertex colours go into the .glb.
+and its materials, images and vertex colours go into the .glb. A taken-in model (intake.py) is a GLB made elsewhere,
+brought to the same rules with one material and its own image.
 """
 
-from . import palette, shapes, validate, export, render, textures, timber  # noqa: F401
+from . import palette, shapes, validate, export, render, textures, timber, intake  # noqa: F401
