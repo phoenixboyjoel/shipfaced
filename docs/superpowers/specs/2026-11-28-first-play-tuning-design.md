@@ -62,6 +62,13 @@ All numbers are starting values, kept in one place (`Sim/NibblerBrain.cs`), to b
    second as today, and cannot be grabbed while dazed **[Call]**. It then goes to rest for 4 to 8 seconds, not a full
    rest **[Call]**, so wriggling free does not buy the crew twenty quiet seconds. Throwing it overboard (gone 30
    seconds) and jamming it in a hole (20 seconds) work as today, and four seconds is enough to do either.
+
+   **Changed during the build [Call]:** the same short rest and the same dazed second now follow *any* release, not
+   only a struggle. The first build of this rule kept today's full rest for a Nibbler the player lets go, and its
+   builder showed in a run that this left a cheap way to switch a Nibbler off: grab it and let go at once, and it stayed
+   quiet for 16 seconds or more. So picking a Nibbler up only stops the punch it was winding up; to be rid of it for a
+   while you have to throw it overboard or jam it in a hole. Cost if wrong: grabbing feels too weak, or a lone player on
+   voyage one is too busy; it is one line to put back.
 6. **The three cargo crates are drawn as barrels** (the tavern's barrel, already in the game). Their bodies do not
    change: the same place, size, weight, name and id, so Nibblers still hide beside them and they can still be jammed
    into a hole. They still do nothing else; the drinking design is where they get a purpose. In grey box they stay the
