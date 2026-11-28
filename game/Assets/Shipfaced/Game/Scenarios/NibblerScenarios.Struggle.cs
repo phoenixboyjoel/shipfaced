@@ -17,8 +17,9 @@ namespace Shipfaced.Game
     //   Nibbler falls away from its hold point (joinerHandsEmptyAfter, the joiner's report); the joiner's GrabRequestMsg sent
     //   straight to the host in the dazed second is refused (hostRefusesDazedGrab); left alone, it walks again 4.5 to 9.5 s
     //   after breaking free (restAfterBreakFreeS);
-    //   the host lets go at 2 s: a grab 0.3 s later is refused (letGoIsDazedToo) and it does not walk for 16 s
-    //   (letGoRestsInFull);
+    //   the host lets go at 2 s: a grab 0.3 s later is refused (letGoIsDazedToo) and it walks again 4.5 to 9.5 s after the
+    //   release, the short rest too (letGoRestsShortToo); then, a measurement with no bound, grabbed the moment its wind-up
+    //   starts and let go at once, the time to its next wind-up (grabOnlyDelayS);
     //   thrown over the rail at 2 s it swims as today (thrownInsideFourSecondsGoesOverboard); jammed in a leaking hole at 2 s it
     //   stays 20 s as today (jammedInsideFourSecondsStays); held out over the sea from the rail until it breaks free, it falls
     //   in and swims back (brokeFreeOverTheSeaSwimsBack).
@@ -111,7 +112,12 @@ namespace Shipfaced.Game
             Action<NetProp, int> onHolder = (p, h) => { if (p == prop) changes.Add(new HolderChange { Holder = h, At = Time.time, Wall = DateTime.UtcNow.Ticks }); };
             props.HolderChanged += onHolder;
             var walks = new List<float>();
-            Action<Nibbler> onPhase = x => { if (x.Phase == NibblerPhase.Walking) walks.Add(Time.time); };
+            var windUps = new List<float>();
+            Action<Nibbler> onPhase = x =>
+            {
+                if (x.Phase == NibblerPhase.Walking) walks.Add(Time.time);
+                else if (x.Phase == NibblerPhase.WindUp) windUps.Add(Time.time);
+            };
             s.PhaseChanged += onPhase;
             sim.HostCastOff();
             yield return new WaitForSeconds(0.5f);
@@ -209,11 +215,33 @@ namespace Shipfaced.Game
             t.Report("letGoTryRayHit", rayHit3);
             t.Report("letGoIsDazedToo", grabbed && l3 >= 0f && rayHit3 && refused3 && s.BreakFrees == breaks3);
             player.TeleportToDeck(Dinghy.Spawn);
-            while (grabbed && Time.time < l3 + LetGoWatchSeconds && WalkAfter(walks, l3) < 0f) yield return null;
+            yield return AutoTest.Until(() => WalkAfter(walks, l3) >= 0f, LetGoWatchSeconds);
             float walk3 = WalkAfter(walks, l3);
-            // From the let-go to its next walk, or to the end of the watch when it did not walk.
-            t.Report("letGoQuietForS", l3 >= 0f ? (walk3 >= 0f ? walk3 : Time.time) - l3 : float.NaN);
-            t.Report("letGoRestsInFull", grabbed && l3 >= 0f && walk3 < 0f && Time.time >= l3 + LetGoWatchSeconds);
+            t.Report("letGoRestsShortToo", grabbed && walk3 >= 0f ? walk3 - l3 : float.NaN, 4.5f, 9.5f);
+
+            // 5b. A measurement, no bound: grabbed the moment its wind-up starts and let go at once, how long until it winds
+            // up again (how long a grab buys).
+            bool caught = false;
+            float windStart7 = -1f;
+            for (float end = Time.time + 15f; Time.time < end && !caught;)
+            {
+                AimAtNibbler(s);
+                if (s.Phase == NibblerPhase.WindUp && s.Prop.Holder == -1)
+                {
+                    windStart7 = s.PhaseSince;
+                    carry.TryGrab();
+                    caught = s.Prop.Holder == me && carry.Held == s.Prop;
+                }
+                if (!caught) yield return null;
+            }
+            float g7 = caught ? LastChangeTo(changes, me) : -1f;
+            if (caught) { yield return null; carry.Drop(); }
+            float l7 = caught ? ChangeAfter(changes, -1, g7, out _) : -1f;
+            player.TeleportToDeck(Dinghy.Spawn);
+            if (l7 >= 0f) yield return AutoTest.Until(() => WalkAfter(windUps, l7) >= 0f, 20f);
+            float w7 = WalkAfter(windUps, l7);
+            t.Report("grabOnlyGrabbedIntoWindUpS", caught ? g7 - windStart7 : float.NaN);
+            t.Report("grabOnlyDelayS", w7 >= 0f ? w7 - l7 : float.NaN);
 
             // 6. Thrown over the rail at 2 s: overboard as today, no break-free.
             yield return Grab(s.Prop, g => grabbed = g);
@@ -289,7 +317,7 @@ namespace Shipfaced.Game
         }
 
         const float StunAndMargin = Nibbler.StunSeconds + 0.15f;
-        const float LetGoWatchSeconds = 16f;
+        const float LetGoWatchSeconds = 12f;   // the short rest is 4 to 8 s after the dazed second
 
         // Host: stands about a metre from the Nibbler (toward the middle of the boat), looks at it; true when the grab ray from
         // the eye now hits its body first.
