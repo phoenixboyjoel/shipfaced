@@ -31,6 +31,8 @@ namespace Shipfaced.Game
     // and it drops on the deck; the host stows it and ends the session and its slot is empty. Fix round 1: the host's refusal
     // of a take-out with full hands is asked straight (past Carry), and the joiner takes it out of its own slot before it
     // stows it again and leaves (joinerTakesOut).
+    // salvage-harpoon (pair): only a player with the harpoon stowed hooks a crate (FloaterSync.HookAllowed); the crew's own
+    // gear is hooked as before and wins the aim without it. Described above SalvageHarpoon.
     sealed partial class FixScenarios
     {
         const int SalvageSeed = 7;
@@ -931,6 +933,271 @@ namespace Shipfaced.Game
             yield return null;
             Application.logMessageReceived -= watch;
             t.Report("slotsClearedAtSessionEnd", mine && !session.InSession && gadgets.Local == GadgetKind.None && problems == 0);
+        }
+
+        // ---- salvage-harpoon -------------------------------------------------------------------
+
+        const int HarpoonRaceTrials = 5;
+        const int RaceMarker = -1;   // a FloaterGrabMsg for no prop: FloaterSync ignores it; the host's race watcher sees it
+        const float HookLandSeconds = 2f;
+
+        // Free, held by nobody, inside the hull's outline (the same test as the harpoon on deck).
+        static bool FreeAboard(NetProp p) => HarpoonOnDeck(p);
+
+        // salvage-harpoon (pair): only the harpoon hooks a crate (FloaterSync.HookAllowed, Carry.AimedFloater). Sea calm, not
+        // under way, bilge kept dry. The joiner stows the harpoon and hooks a crate 8 m out; Sail Again; the host, without the
+        // harpoon, is told Copy.NeedsHarpoon, is refused a hook sent straight, still hooks a tape roll and the thrown harpoon,
+        // and its own gear wins the aim over a crate; with the harpoon stowed it hooks a crate 8 m out, the crate wins the aim,
+        // and a bung in hand stops the hook. Last, five races at the joiner's rail: the host's hook and the joiner's hand on one
+        // crate in one host frame. The joiner sends a marker FloaterGrabMsg just before its real one; on even trials the host
+        // hooks when the marker lands (hook first, then the hand in the same frame), on odd trials when the hand request has
+        // been handled (hand first, then the hook in the same frame).
+        IEnumerator SalvageHarpoon(AutoTest t)
+        {
+            if (t.IsHost) { yield return SalvageHarpoonHost(t); yield break; }
+
+            yield return AutoTest.Until(() => session.InSession, 25f);
+            t.Report("connected", session.InSession);
+            if (!session.InSession) { yield return LeaveSession(); yield break; }
+            var crew = SalvageCrew.Instance;
+            var gadgets = GadgetSync.Instance;
+            player.TeleportToDeck(JoinerWatchSpot);
+            NetProp h = Harpoon();
+            yield return AutoTest.Until(() => h != null && props.HasHostState(h), 5f);
+
+            // Stow the harpoon, then hook a crate 8 m out from the starboard rail.
+            yield return WaitSignal(t, "joiner-stow", 40f);
+            bool got = false;
+            yield return Grab(h, ok => got = ok);
+            carry.ToggleGadget();
+            yield return AutoTest.Until(() => gadgets.Local == GadgetKind.Harpoon && h.Mode == PropMode.Stowed, 3f);
+            player.TeleportToDeck(RailSpot);
+            Signal(t, "joiner-stowed", got && gadgets.Local == GadgetKind.Harpoon ? "1" : "0");
+            yield return WaitSignal(t, "joiner-hook", 15f);
+            int[] ids = ReadIds(t, "joiner-hook");
+            NetProp c = null;
+            yield return AutoTest.Until(() => ids.Length == 1 && (c = SalvageById(crew, ids[0])) != null && c.Floating, 3f);
+            yield return HandsLookFrom(RailSpot, c);
+            bool hooked = carry.TryHook();
+            Signal(t, "joiner-hooked", hooked ? "1" : "0");
+            yield return WaitSignal(t, "joiner-hook-done", 15f);
+            player.TeleportToDeck(JoinerWatchSpot);
+
+            // The races: a marker request, then the hand, in one frame.
+            for (int k = 0; k < HarpoonRaceTrials; k++)
+            {
+                string name = "race-" + k.ToString(CultureInfo.InvariantCulture);
+                yield return WaitSignal(t, name, k == 0 ? 150f : 20f);
+                int[] r = ReadIds(t, name);
+                player.TeleportToDeck(RailSpot);
+                c = null;
+                yield return AutoTest.Until(() => r.Length == 1 && (c = SalvageById(crew, r[0])) != null && c.Floating, 3f);
+                yield return HandsLookFrom(RailSpot, c);
+                session.ToHost(new FloaterGrabMsg { Prop = RaceMarker }, true);
+                bool asked = carry.TryGrab();
+                Signal(t, name + "-sent", asked ? "1" : "0");
+                yield return WaitSignal(t, name + "-done", 20f);
+                yield return AutoTest.Until(() => carry.Held == null, 3f);   // the host removes the crate
+            }
+
+            yield return WaitSignal(t, "host-done", 20f);
+            t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
+            yield return LeaveSession();
+        }
+
+        IEnumerator SalvageHarpoonHost(AutoTest t)
+        {
+            yield return AutoTest.Until(() => session.PlayerIds.Count >= 2, 30f);
+            int joiner = OtherPlayer();
+            t.Report("clientJoined", joiner > 0);
+            if (joiner <= 0) yield break;
+            var sim = Sim;
+            var crew = SalvageCrew.Instance;
+            var gadgets = GadgetSync.Instance;
+            var floaters = carry.Floaters;
+            int me = session.LocalId;
+            sim.HostSetSeaIntensity(0f);
+            sim.HostReset();
+            t.StartCoroutine(KeepDry());
+            crew.HostRemoveAll();
+            ClearStarboardRail();
+            player.TeleportToDeck(Dinghy.Spawn);
+            yield return new WaitForSeconds(0.5f);
+            NetProp h = Harpoon();
+
+            // The joiner stows the harpoon and hooks a crate 8 m out: free on deck within 2 m of the joiner.
+            Signal(t, "joiner-stow");
+            yield return WaitSignal(t, "joiner-stowed", 30f);
+            yield return AutoTest.Until(() => gadgets.Of(joiner) == GadgetKind.Harpoon, 3f);
+            bool theirs = gadgets.Of(joiner) == GadgetKind.Harpoon && gadgets.Of(me) == GadgetKind.None;
+            NetProp jc = HandCrate(crew, 8f);
+            Signal(t, "joiner-hook", IdText(jc));
+            yield return WaitSignal(t, "joiner-hooked", 15f);
+            int[] jAsked = ReadIds(t, "joiner-hooked");
+            Func<bool> nearJoiner = () => jc != null && jc.Mode == PropMode.Free && jc.Holder == -1
+                && players.TryGetLastState(joiner, out Vector3 jb, out _, out _) && Horizontal(jc.Body.position - jb) <= 2f;
+            yield return AutoTest.Until(nearJoiner, HookLandSeconds + 1f);
+            Debug.Log("salvage-harpoon: joiner's hook: joiner stowed " + theirs + ", asked " + (jAsked.Length == 1 && jAsked[0] == 1)
+                + ", crate mode " + (jc != null ? jc.Mode.ToString() : "gone") + " at " + (jc != null ? jc.Body.position : Vector3.zero));
+            t.Report("joinerHooksWithHarpoon", theirs && jAsked.Length == 1 && jAsked[0] == 1 && nearJoiner());
+            Signal(t, "joiner-hook-done");
+
+            // Sail Again: the harpoon back on deck, every slot empty.
+            sim.HostReset();
+            props.HostResetScene();
+            crew.HostRemoveAll();
+            sim.HostSetSeaIntensity(0f);
+            ClearStarboardRail();
+            yield return new WaitForSeconds(0.5f);
+
+            // No harpoon, a crate 8 m out alone in the aim: told it needs the harpoon, and E asks nothing.
+            NetProp c1 = HandCrate(crew, 8f);
+            yield return HandsLookFrom(RailSpot, c1);
+            bool saysNeeds = carry.Prompt == Copy.NeedsHarpoon;
+            bool asked = carry.TryHook();
+            Debug.Log("salvage-harpoon: no harpoon, crate alone: prompt '" + carry.Prompt + "', TryHook " + asked);
+            t.Report("needsHarpoonPrompt", c1 != null && gadgets.Local == GadgetKind.None && saysNeeds && !asked);
+
+            // A hook request straight to the host: the crate is still floating 1.5 s later.
+            floaters.RequestHook(c1);
+            bool c1Free = false, c1Afloat = false;
+            yield return HandsWatch(c1, HandsRefuseWatchSeconds, (a, b) => { c1Free = a; c1Afloat = b; });
+            t.Report("hostRefusesCrateWithoutHarpoon", c1 != null && c1Free && c1Afloat);
+            crew.HostRemoveAll();
+
+            // No harpoon: a tape roll 7 m out and a crate nearer the crosshair, both in the cone. The tape roll comes aboard.
+            NetProp tape = Tool(ToolKind.TapeRoll, 0);
+            if (tape != null) floaters.HostPutInSea(tape, new Vector3(Dinghy.HalfBeam + 7f, 0f, 0.6f));
+            NetProp c2 = HandCrate(crew, 7f);
+            yield return HandsLookFrom(RailSpot, c2);
+            bool saysHook = carry.Prompt == Copy.HookAboard;
+            asked = carry.TryHook();
+            yield return AutoTest.Until(() => FreeAboard(tape), HookLandSeconds + 1f);
+            Debug.Log("salvage-harpoon: own gear vs crate: prompt said hook " + saysHook + ", asked " + asked + ", tape " + (tape != null ? tape.Mode.ToString() : "none")
+                + ", crate " + (c2 != null ? c2.Mode.ToString() : "gone"));
+            t.Report("ownGearWinsTheAim", tape != null && c2 != null && saysHook && asked && FreeAboard(tape) && c2.Floating);
+            HandsPutBack(tape);
+            crew.HostRemoveAll();
+
+            // No harpoon: a tape roll floating 6 m out comes aboard, and so does the harpoon after it is thrown overboard.
+            if (tape != null) floaters.HostPutInSea(tape, new Vector3(Dinghy.HalfBeam + 6f, 0f, 0f));
+            yield return HandsLookFrom(RailSpot, tape);
+            bool tapeAsked = carry.TryHook();
+            yield return AutoTest.Until(() => FreeAboard(tape), HookLandSeconds + 1f);
+            bool tapeAboard = tapeAsked && FreeAboard(tape);
+            HandsPutBack(tape);
+            bool gotH = false;
+            yield return Grab(h, ok => gotH = ok);
+            player.TeleportToDeck(RailSpot);
+            player.Yaw = 90f;
+            player.Pitch = -20f;
+            yield return new WaitForSeconds(0.4f);
+            carry.Throw();
+            yield return AutoTest.Until(() => h.Floating, 4f);
+            bool overboard = gotH && h.Floating;
+            yield return HandsLookFrom(RailSpot, h);
+            bool harpoonAsked = carry.TryHook();
+            yield return AutoTest.Until(() => FreeAboard(h), HookLandSeconds + 1f);
+            Debug.Log("salvage-harpoon: own gear: tape asked " + tapeAsked + " aboard " + tapeAboard + "; harpoon overboard " + overboard
+                + ", asked " + harpoonAsked + ", mode " + h.Mode + " at " + h.Body.position);
+            t.Report("hookStillTakesOwnGear", tapeAboard && overboard && harpoonAsked && FreeAboard(h));
+
+            // Stow the harpoon.
+            yield return Grab(h, ok => gotH = ok);
+            carry.ToggleGadget();
+            yield return AutoTest.Until(() => gadgets.Local == GadgetKind.Harpoon && h.Mode == PropMode.Stowed, 2f);
+            bool stowed = gotH && gadgets.Local == GadgetKind.Harpoon;
+
+            // Harpoon stowed, a crate 8 m out: E, and within 2 s it is free inside the hull's outline.
+            NetProp c3 = HandCrate(crew, 8f);
+            yield return HandsLookFrom(RailSpot, c3);
+            asked = carry.TryHook();
+            yield return AutoTest.Until(() => FreeAboard(c3), HookLandSeconds);
+            t.Report("hookBringsFarCrate", stowed && asked && FreeAboard(c3));
+            crew.HostRemoveAll();
+
+            // Harpoon stowed, the same tape roll and crate: the crate, nearer the crosshair, comes aboard.
+            if (tape != null) floaters.HostPutInSea(tape, new Vector3(Dinghy.HalfBeam + 7f, 0f, 0.6f));
+            NetProp c4 = HandCrate(crew, 7f);
+            yield return HandsLookFrom(RailSpot, c4);
+            asked = carry.TryHook();
+            yield return AutoTest.Until(() => FreeAboard(c4), HookLandSeconds + 1f);
+            t.Report("withHarpoonNearestWins", stowed && tape != null && asked && FreeAboard(c4) && tape.Floating);
+            crew.HostRemoveAll();
+            yield return HandsLookFrom(RailSpot, tape);   // the tape roll back aboard
+            carry.TryHook();
+            yield return AutoTest.Until(() => FreeAboard(tape), HookLandSeconds + 1f);
+            HandsPutBack(tape);
+
+            // Harpoon stowed, holding a bung, a crate in the aim: E asks nothing.
+            NetProp bung = Tool(ToolKind.Bung, 0);
+            bool gotBung = false;
+            yield return Grab(bung, ok => gotBung = ok);
+            NetProp c5 = HandCrate(crew, 8f);
+            yield return HandsLookFrom(RailSpot, c5);
+            asked = carry.TryHook();
+            t.Report("hookRefusedWithFullHands", gotBung && carry.Held == bung && gadgets.Local == GadgetKind.Harpoon && c5 != null && !asked);
+            HandsPutBack(bung);
+            crew.HostRemoveAll();
+
+            // The races. The watcher runs after FloaterSync's own handler for every FloaterGrabMsg.
+            int raceCrate = -1, hookFrame = -1, handFrame = -1;
+            bool hookFirst = false;
+            session.OnHost<FloaterGrabMsg>((sender, m) =>
+            {
+                if (raceCrate < 0 || sender != joiner) return;
+                if (m.Prop == RaceMarker)
+                {
+                    // Hook first: the joiner's hand request is next in this same delivery.
+                    if (hookFirst && hookFrame < 0) { hookFrame = Time.frameCount; session.ToHost(new HookRequestMsg { Prop = raceCrate }, true); }
+                    return;
+                }
+                if (m.Prop != raceCrate || handFrame >= 0) return;
+                handFrame = Time.frameCount;
+                // Hand first: FloaterSync has just handled it; the hook follows in this frame.
+                if (!hookFirst) { hookFrame = Time.frameCount; session.ToHost(new HookRequestMsg { Prop = raceCrate }, true); }
+            });
+            player.TeleportToDeck(Dinghy.Spawn);
+            player.Yaw = 0f;
+            player.Pitch = 0f;
+            yield return new WaitForSeconds(0.5f);
+            int good = 0;
+            for (int k = 0; k < HarpoonRaceTrials; k++)
+            {
+                hookFirst = k % 2 == 0;
+                hookFrame = handFrame = -1;
+                NetProp rc = HandCrate(crew, 1.5f);
+                int count = crew.All.Count;
+                raceCrate = rc != null ? rc.Id : -1;
+                bool badFrame = false, countChanged = false;
+                string name = "race-" + k.ToString(CultureInfo.InvariantCulture);
+                Signal(t, name, IdText(rc));
+                float settleAt = float.PositiveInfinity;
+                for (float end = Time.realtimeSinceStartup + 15f; Time.realtimeSinceStartup < end && Time.realtimeSinceStartup < settleAt;)
+                {
+                    if (rc != null && rc.Mode == PropMode.Hooking && rc.Holder != -1) badFrame = true;
+                    if (crew.All.Count != count) countChanged = true;
+                    if (handFrame >= 0 && float.IsPositiveInfinity(settleAt)) settleAt = Time.realtimeSinceStartup + 2.5f;   // the hook flies 0.9 s
+                    yield return null;
+                }
+                raceCrate = -1;
+                bool joinerHas = rc != null && rc.Mode == PropMode.Free && rc.Holder == joiner;
+                bool onDeck = FreeAboard(rc);
+                bool sameFrame = handFrame >= 0 && hookFrame == handFrame;
+                bool ok = rc != null && count == 1 && (joinerHas || onDeck) && !badFrame && !countChanged && sameFrame;
+                if (ok) good++;
+                Debug.Log("salvage-harpoon: race " + k + (hookFirst ? " (hook first)" : " (hand first)") + ": hook frame " + hookFrame + ", hand frame "
+                    + handFrame + ", mode " + (rc != null ? rc.Mode.ToString() : "gone") + ", holder " + (rc != null ? rc.Holder : -2)
+                    + ", joiner has " + joinerHas + ", on deck " + onDeck + ", Hooking-while-held frame " + badFrame + ", count changed " + countChanged);
+                crew.HostRemoveAll();
+                Signal(t, name + "-done");
+                yield return new WaitForSeconds(0.3f);
+            }
+            t.Report("oneCrateOneOutcome", good == HarpoonRaceTrials);
+
+            t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
+            Signal(t, "host-done");
+            yield return WaitForPlayerToLeave(joiner, 20f);
         }
     }
 }
