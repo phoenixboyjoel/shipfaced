@@ -147,10 +147,12 @@ namespace Shipfaced.Net
     // the reset, SimSync.ClientResetToDock), then its own player back ashore at their spot, and clears the payout.
     public struct DockResetMsg : IBroadcast { public int Epoch; }
 
-    // Host to all, reliable, once when a voyage ends: the condition report, the fee, the pay and the purse after it.
+    // Host to all, reliable, once when a voyage ends: the condition report, the fee, the salvage crates the host counted
+    // aboard and the bonus per crate, the pay and the purse after it.
     public struct PayoutMsg : IBroadcast
     {
         public int Voyage, OpenSmall, OpenLarge, Jammed, Taped, Pasted, Bunged, Planked, FloodPoints, ConditionPct, Fee, Pay, Purse;
+        public int Crates, CrateBonus;                // Pay includes Crates * CrateBonus
         public bool Sunk;
     }
 }

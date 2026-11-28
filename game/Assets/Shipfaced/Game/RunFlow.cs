@@ -23,8 +23,9 @@ namespace Shipfaced.Game
     //             runs at VoyageClock.Seconds / FastVoyageSeconds with FastVoyage (-fast), else at real time.
     //   end       the clock reaches Arrived, or the hull sinks and the clock goes to Sunk (the boat goes under as SinkExtra
     //             rises and the crew ends up swimming; the payout appears SunkPayoutDelaySeconds later). At that moment the
-    //             host assesses the hull once (Payout.Assess, Payout.Pay with DeliveryFee), adds the pay to Purse and sends
-    //             the result to every window (PayoutMsg), so all show identical numbers (PayoutScreen).
+    //             host assesses the hull once (Payout.Assess), counts the salvage crates aboard once (SalvageCrew.AboardCount),
+    //             pays (Payout.Pay with DeliveryFee and SalvageRules.CrateBonus per crate; nothing when sunk), adds the pay to
+    //             Purse and sends the result to every window (PayoutMsg), so all show identical numbers (PayoutScreen).
     //   again     the host presses Sail Again, or ReturnAfterPayoutSeconds pass after the host's view first reads Payout
     //             (10 times as fast with FastSignOn) (HostSailAgain): a fresh hull and clock, every prop back at its spawn
     //             with its uses, every player ashore at their spot, nobody signed, the sea back at DockIntensity, no
@@ -91,6 +92,7 @@ namespace Shipfaced.Game
         internal Carry Carry;
         internal SteamLobby Lobby;
         internal PlayerSync Players;
+        internal SalvageCrew Salvage;
 
         // The board's state as the host last sent it; the host's own state on the host.
         public SignOnState Sign => Session.IsHost ? signOn.State : shownSign;
@@ -350,14 +352,15 @@ namespace Shipfaced.Game
         {
             payoutSent = true;
             ConditionReport r = Shipfaced.Sim.Payout.Assess(Sim.Hull);
-            int pay = Shipfaced.Sim.Payout.Pay(DeliveryFee, r, sunk);
+            int crates = Salvage != null ? Salvage.AboardCount() : 0;
+            int pay = Shipfaced.Sim.Payout.Pay(DeliveryFee, r, sunk, crates, SalvageRules.CrateBonus);
             Purse += pay;
             VoyagesDone++;
             Session.ToAll(new PayoutMsg
             {
                 Voyage = VoyagesDone, OpenSmall = r.OpenSmall, OpenLarge = r.OpenLarge, Jammed = r.Jammed, Taped = r.Taped, Pasted = r.Pasted,
                 Bunged = r.Bunged, Planked = r.Planked, FloodPoints = r.FloodPoints, ConditionPct = r.ConditionPct,
-                Fee = DeliveryFee, Pay = pay, Purse = Purse, Sunk = sunk,
+                Fee = DeliveryFee, Crates = crates, CrateBonus = SalvageRules.CrateBonus, Pay = pay, Purse = Purse, Sunk = sunk,
             }, true);
             SendState();
         }

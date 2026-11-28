@@ -240,7 +240,7 @@ namespace Shipfaced.Game
             floaters.HandCanTake = p => !NibblerCrew.IsNibblerId(p.Id);   // a hand at the rail never takes a Nibbler
             // Only a player with the harpoon stowed hooks a salvage crate; anything else hooks as before.
             floaters.HookAllowed = (player, p) => !SalvageCrew.IsSalvageId(p.Id) || gadgets.Of(player) == GadgetKind.Harpoon;
-            DinghyBuilder.AddSalvage(session.gameObject, props, floaters, slippery);
+            var salvage = DinghyBuilder.AddSalvage(session.gameObject, props, floaters, slippery);
 
             // The run flow and its screens. Under a scenario that skips straight into a session it stays passive, and the
             // crew is spawned when hosting starts, as before; with the flow, nobody is aboard until cast-off.
@@ -256,6 +256,7 @@ namespace Shipfaced.Game
             run.Player = player;
             run.Carry = carry;
             run.Players = players;
+            run.Salvage = salvage;   // the crates aboard at the payout, and the HUD's count
             run.Lobby = SteamLobby.Instance;
             flow.AddComponent<ScreenFade>();   // the departure's fade to black and back, over everything
             if (run.Active) crew.InitialCount = 0;

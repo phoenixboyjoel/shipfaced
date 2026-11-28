@@ -7,7 +7,7 @@ namespace Shipfaced.Game
 {
     // The payout, on every window, from the host's PayoutMsg only (never this window's own hull), so every window shows
     // identical numbers: one line per ConditionReport field with its count and the points it cost, the condition percent,
-    // the fee, "Sunk: no delivery fee" when sunk, the pay and the running purse. The host gets a Sail Again button
+    // the fee, "Sunk: no delivery fee" when sunk, else the salvage crates and their bonus, the pay and the running purse. The host gets a Sail Again button
     // (RunFlow.SailAgainKey does the same); everyone can leave. Lines and Numbers are what it shows, for scenarios.
     public sealed class PayoutScreen : MonoBehaviour
     {
@@ -54,10 +54,16 @@ namespace Shipfaced.Game
             lines.Add(Copy.ConditionLine(m.ConditionPct));
             lines.Add(Copy.FeeLine(m.Fee));
             if (m.Sunk) lines.Add(Copy.SunkNoFee);
+            else lines.Add(Copy.CratesLine(m.Crates, m.CrateBonus));
             lines.Add(Copy.PayLine(m.Pay));
             lines.Add(Copy.PurseTotal(m.Purse));
             numbers.Add(m.ConditionPct);
             numbers.Add(m.Fee);
+            if (!m.Sunk)
+            {
+                numbers.Add(m.Crates);
+                numbers.Add(m.Crates * m.CrateBonus);
+            }
             numbers.Add(m.Pay);
             numbers.Add(m.Purse);
             numbers.Add(m.Sunk ? 1 : 0);
@@ -79,7 +85,7 @@ namespace Shipfaced.Game
             GUI.depth = -5;
             Ui.Begin();
             Ui.Shade();
-            float w = Ui.S(620f), h = Ui.S(700f);
+            float w = Ui.S(620f), h = Ui.S(744f);   // one total line more than before the crates line, so Leave is not cut off
             GUILayout.BeginArea(new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h), Ui.Panel);
             GUILayout.Label(title, Ui.Title);
             GUILayout.Label(Copy.ConditionReportTitle, Ui.Small);

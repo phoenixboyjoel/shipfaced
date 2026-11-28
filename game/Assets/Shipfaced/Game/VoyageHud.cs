@@ -17,9 +17,10 @@ namespace Shipfaced.Game
     //            Hosting on Steam adds: Invite Friends (the Steam invite overlay for the lobby) and the lobby member count
     //            when there is a lobby, else "invites unavailable"; and always the host's Steam ID with a Copy button.
     //   voyage   a corner panel: a voyage progress bar from Clock.Progress01, the flood percent (a large red warning once
-    //            past the line, and when the boat has gone under), the purse, the crew and the Nibblers aboard.
+    //            past the line, and when the boat has gone under), the purse, the crew and the Nibblers aboard, and on its own row
+    //            the salvage crates aboard (Copy.CrewLine, SalvageCrew.AboardCount).
     // In any view in a session, RunFlow.NoticeText (an invite answered while already in a session) shows under the panel.
-    // DisplayedProgress, ProgressShown, DockLine, HintShown, ClockLineShown, AddressShown and the Steam fields are what this
+    // DisplayedProgress, ProgressShown, CrewLineShown, DockLine, HintShown, ClockLineShown, AddressShown and the Steam fields are what this
     // window shows, for scenarios.
     public sealed class VoyageHud : MonoBehaviour
     {
@@ -40,8 +41,13 @@ namespace Shipfaced.Game
         public bool CopyButtonShown { get; private set; }
         public bool InviteButtonShown { get; private set; }
         public bool InvitesUnavailableShown { get; private set; }
+        // The crew line the voyage panel shows (Copy.CrewLine); "" outside the voyage.
+        public string CrewLineShown { get; private set; } = "";
 
         string lanAddress;
+        const string CrewRowSeparator = "   ";   // between the parts of Copy.CrewLine
+        string crewRow = "", cratesRow = "";
+        int shownPlayers, shownNibblers, shownCrates;
         readonly StringBuilder sb = new StringBuilder();
         readonly List<int> ids = new List<int>();
 
@@ -74,6 +80,8 @@ namespace Shipfaced.Game
                 DisplayedProgress = Sim.Clock.Progress01;
                 LastDrawnAt = DateTime.UtcNow.Ticks;
             }
+            if (ProgressShown) TakeCrewLine();
+            else CrewLineShown = "";
             bool dock = v == RunFlow.View.Dock;
             DockLine = dock ? BuildDockLine() : null;
             HintShown = dock ? BuildHint() : "";
@@ -84,6 +92,22 @@ namespace Shipfaced.Game
                 SteamIdShown = "";
                 CopyButtonShown = InviteButtonShown = InvitesUnavailableShown = false;
             }
+        }
+
+        // Rebuilt only when a number changes. The whole line does not fit the panel's width, so it is drawn as two rows, cut
+        // at the last separator: the crew and the Nibblers, then the crates aboard.
+        void TakeCrewLine()
+        {
+            int players = Session.PlayerIds.Count, nibblers = Crew != null ? Crew.All.Count : 0;
+            int crates = Run.Salvage != null ? Run.Salvage.AboardCount() : 0;
+            if (CrewLineShown != "" && players == shownPlayers && nibblers == shownNibblers && crates == shownCrates) return;
+            shownPlayers = players;
+            shownNibblers = nibblers;
+            shownCrates = crates;
+            CrewLineShown = Copy.CrewLine(players, nibblers, crates);
+            int cut = CrewLineShown.LastIndexOf(CrewRowSeparator, StringComparison.Ordinal);
+            crewRow = cut > 0 ? CrewLineShown.Substring(0, cut) : CrewLineShown;
+            cratesRow = cut > 0 ? CrewLineShown.Substring(cut + CrewRowSeparator.Length) : "";
         }
 
         string BuildDockLine()
@@ -178,7 +202,7 @@ namespace Shipfaced.Game
         void DrawVoyage(bool sunk)
         {
             var sim = Sim;
-            float w = Ui.S(330f), h = Ui.S(170f), x = Ui.S(16f), y = Ui.S(16f);
+            float w = Ui.S(330f), h = Ui.S(196f), x = Ui.S(16f), y = Ui.S(16f);
             GUI.Box(new Rect(x, y, w, h), GUIContent.none, Ui.Panel);
             float ix = x + Ui.S(16f), iw = w - Ui.S(32f);
             GUI.Label(new Rect(ix, y + Ui.S(10f), iw, Ui.S(28f)), Copy.VoyageLabel, Ui.Body);
@@ -186,7 +210,8 @@ namespace Shipfaced.Game
             bool past = sim.Hull.PastTheLine;
             GUI.Label(new Rect(ix, y + Ui.S(64f), iw, Ui.S(28f)), Copy.Flood(Mathf.RoundToInt(sim.Hull.Flood01 * 100f)), past ? Ui.Warning : Ui.Body);
             GUI.Label(new Rect(ix, y + Ui.S(94f), iw, Ui.S(26f)), Copy.PurseLine(Run.Purse), Ui.Small);
-            GUI.Label(new Rect(ix, y + Ui.S(120f), iw, Ui.S(26f)), Copy.CrewLine(Session.PlayerIds.Count, Crew != null ? Crew.All.Count : 0), Ui.Small);
+            GUI.Label(new Rect(ix, y + Ui.S(120f), iw, Ui.S(26f)), crewRow, Ui.Small);
+            GUI.Label(new Rect(ix, y + Ui.S(146f), iw, Ui.S(26f)), cratesRow, Ui.Small);
             if (past || sunk)
                 GUI.Label(new Rect(0f, Ui.S(110f), Screen.width, Ui.S(48f)), sunk ? Copy.Sinking : Copy.PastTheLine, Ui.BigWarning);
         }

@@ -153,7 +153,8 @@ namespace Shipfaced.Game
         public const string Sinking = "She's gone under. Swim!";
         public static string PurseLine(int purse) => "Purse: " + purse;
         // TODO(joel): "Nibbler" is your word; the plural "Nibblers" is the agent's.
-        public static string CrewLine(int players, int nibblers) => "Crew: " + players + "   Nibblers aboard: " + nibblers;
+        // TODO(joel): placeholder words, the agent's ("Crates aboard").
+        public static string CrewLine(int players, int nibblers, int crates) => "Crew: " + players + "   Nibblers aboard: " + nibblers + "   Crates aboard: " + crates;
 
         // ---- payout (PayoutScreen) -----------------------------------------------------------------
 
@@ -171,6 +172,8 @@ namespace Shipfaced.Game
         public static string PayoutLine(string what, int count, int points) => what + ": " + count + "   (-" + points + ")";
         public static string ConditionLine(int pct) => "Condition: " + pct + "%";
         public static string FeeLine(int fee) => "Delivery fee: " + fee;
+        // TODO(joel): placeholder words, the agent's; the bonus per crate is SalvageRules.CrateBonus (a stand-in amount).
+        public static string CratesLine(int crates, int bonus) => "Crates salvaged: " + crates + " x " + bonus + " = " + crates * bonus;
         public const string SunkNoFee = "Sunk: no delivery fee";
         public static string PayLine(int pay) => "Your pay: " + pay;
         public static string PurseTotal(int purse) => "Purse: " + purse;

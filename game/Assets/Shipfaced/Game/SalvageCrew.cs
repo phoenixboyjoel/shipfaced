@@ -195,6 +195,18 @@ namespace Shipfaced.Game
 
         // ---- both ----------------------------------------------------------------------------------
 
+        // Any window: salvage crates that are Free (loose or held) and inside Dinghy.InFootprint.
+        // Jammed into a hole, flying on the hook (Hooking) or floating, a crate is not aboard. A crate held by a swimmer cannot
+        // happen: going overboard drops what is held (Carry). The positions, modes and holders are the host's, mirrored, so a
+        // joiner counts what the host counts; the pay uses the host's count only.
+        public int AboardCount()
+        {
+            int n = 0;
+            foreach (var p in crates)
+                if (p != null && p.Mode == PropMode.Free && Dinghy.InFootprint(p.Body.position)) n++;
+            return n;
+        }
+
         void RemoveAll()
         {
             foreach (var p in crates) Remove(p);
