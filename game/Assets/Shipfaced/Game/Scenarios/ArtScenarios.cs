@@ -311,7 +311,8 @@ namespace Shipfaced.Game
         // topLineFitsPanel: Copy.CrewLine(4, 3, 12) measured in the HUD's own style (Ui.Small) fits the voyage panel's inner
         // width (VoyageHud.PanelWidth less two insets), or the crates part is on its own row and each row fits. The widths are
         // reported. salvageUnlikeCargoColour: a salvage crate and a cargo crate side by side on deck, read off the rendered
-        // frame (the mean of five points on each front face); their RGB distance. crateShowsAt30MPixels: under way, a crate
+        // frame (the mean of five points on each front face); their RGB distance (no number if the salvage crate draws nothing).
+        // crateShowsAt30MPixels: under way, a crate
         // 30 m ahead of the bow; the main camera renders the same moment twice, the crate drawn and the crate hidden, and the
         // pixels that differ are counted (near lane and far lane, the key is the smaller). The same count at 15 m and alongside
         // is reported as a plain number. Nibblers are taken off so none wanders into a picture.
@@ -394,9 +395,12 @@ namespace Shipfaced.Game
                 var probe = new PixelProbe(cam, points.ToArray());
                 yield return probe.Read();
                 Color salvageColour = Mean(probe.Colours, 0, 5), cargoColour = Mean(probe.Colours, 5, 5);
-                float gap = probe.AllOnScreen ? PixelProbe.Distance(salvageColour, cargoColour) : float.NaN;
+                // A crate that draws nothing has no colour of its own: the deck behind it would be read instead.
+                bool drawn = false;
+                foreach (var r in onDeck.GetComponentsInChildren<Renderer>()) drawn |= r.enabled;
+                float gap = probe.AllOnScreen && drawn ? PixelProbe.Distance(salvageColour, cargoColour) : float.NaN;
                 Debug.Log("art-salvage: on deck the salvage crate reads " + Rgb(salvageColour) + " and the cargo crate " + Rgb(cargoColour)
-                    + ", distance " + gap.ToString("F4") + ", on screen " + probe.AllOnScreen);
+                    + ", distance " + gap.ToString("F4") + ", on screen " + probe.AllOnScreen + ", salvage crate drawn " + drawn);
                 t.Report("salvageUnlikeCargoColour", gap, ColourGapMin, float.PositiveInfinity);
                 yield return t.Shot("salvage-deck-colours");
             }
