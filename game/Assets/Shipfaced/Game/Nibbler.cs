@@ -412,7 +412,7 @@ namespace Shipfaced.Game
                         break;
                     }
                     TrackProgress(standAt, dt);
-                    if (sinceProgress >= BlockedSeconds) StartWalking(); // blocked: pick again
+                    if (sinceProgress >= BlockedSeconds) StartWalking(TargetSite); // blocked: pick again, somewhere else if it can
                     break;
                 case NibblerPhase.WindUp:
                     if (Flat(Dinghy.HoleSites[TargetSite] - body.position) > ReachM + ShovedAwayM)
@@ -447,10 +447,11 @@ namespace Shipfaced.Game
             sinceProgress = 0f;
         }
 
-        void StartWalking()
+        // blockedFrom: the site a blocked walk could not reach, left out of this one pick (NibblerBrain.PickSite); -1 after a rest.
+        void StartWalking(int blockedFrom = -1)
         {
             var sim = SimSync.Instance;
-            int site = NibblerBrain.PickSite(sim.Hull.Sites, rng, crew.SitesClaimedByOthers(this));
+            int site = NibblerBrain.PickSite(sim.Hull.Sites, rng, crew.SitesClaimedByOthers(this), blockedFrom);
             if (site < 0) { rest = 1f; return; }
             Enter(NibblerPhase.Walking, site);
             standAt = StandPoint(site);

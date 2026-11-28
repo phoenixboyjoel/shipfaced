@@ -50,6 +50,10 @@ namespace Shipfaced.Sim.Tests
             foreach (var w in want) Assert.AreEqual(w.n, NibblerBrain.CountFor(w.p, w.v), "players " + w.p + ", voyage " + w.v); }
         [Test] public void PrefersACrackedSpotNobodyHasFixed() { var s = Sites((HoleState.Intact, FixKind.None), (HoleState.Cracked, FixKind.None), (HoleState.Small, FixKind.None), (HoleState.Intact, FixKind.None));
             for (int seed = 0; seed < 50; seed++) Assert.AreEqual(1, NibblerBrain.PickSite(s, new System.Random(seed))); }
+        [Test] public void LeavesOutTheSpotABlockedWalkCouldNotReach() { var s = Sites((HoleState.Cracked, FixKind.None), (HoleState.Intact, FixKind.None), (HoleState.Intact, FixKind.None));
+            for (int seed = 0; seed < 50; seed++) Assert.AreNotEqual(0, NibblerBrain.PickSite(s, new System.Random(seed), new HashSet<int>(), 0));
+            var one = Sites((HoleState.Cracked, FixKind.None));
+            Assert.AreEqual(0, NibblerBrain.PickSite(one, new System.Random(1), new HashSet<int>(), 0)); }
         [Test] public void PrefersACrackedSpotAmongTheUnclaimed() { var s = Sites((HoleState.Cracked, FixKind.None), (HoleState.Cracked, FixKind.None), (HoleState.Intact, FixKind.None));
             var claimed = new HashSet<int> { 0 };
             for (int seed = 0; seed < 50; seed++) Assert.AreEqual(1, NibblerBrain.PickSite(s, new System.Random(seed), claimed));

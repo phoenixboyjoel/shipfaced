@@ -47,6 +47,21 @@ namespace Shipfaced.Sim
             return pick >= 0 ? pick : PickSite(sites, rng);
         }
 
+        // The same, also leaving out `avoid` (the site a blocked walk could not reach) for this one pick, so a single cracked
+        // spot it cannot get to does not hold it forever. The avoided site is taken only when every other site is claimed
+        // (then as the overload above). avoid < 0: exactly the overload above.
+        public static int PickSite(IReadOnlyList<HoleSite> sites, System.Random rng, ICollection<int> claimedByOthers, int avoid)
+        {
+            if (avoid < 0) return PickSite(sites, rng, claimedByOthers);
+            if (sites == null || sites.Count == 0) return -1;
+            System.Func<HoleSite, bool> free = s => s.Id != avoid && (claimedByOthers == null || !claimedByOthers.Contains(s.Id));
+            int pick = PickWhere(sites, rng, s => free(s) && s.Fix == FixKind.None && s.State == HoleState.Cracked);
+            if (pick < 0) pick = PickWhere(sites, rng, s => free(s) && s.Fix == FixKind.None && s.State < HoleState.Large);
+            if (pick < 0) pick = PickWhere(sites, rng, s => free(s) && s.Fix != FixKind.None);
+            if (pick < 0) pick = PickWhere(sites, rng, free);
+            return pick >= 0 ? pick : PickSite(sites, rng, claimedByOthers);
+        }
+
         // The first rest after cast-off: uniform in [FirstRestMin, FirstRestMax] (one draw), or exactly FastRestSeconds when
         // fast (which draws nothing, so a fast run's site picks follow the same seed).
         public static float FirstRest(System.Random rng, bool fast) =>
