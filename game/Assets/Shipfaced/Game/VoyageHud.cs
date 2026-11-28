@@ -44,6 +44,10 @@ namespace Shipfaced.Game
         // The crew line the voyage panel shows (Copy.CrewLine); "" outside the voyage.
         public string CrewLineShown { get; private set; } = "";
 
+        // The voyage panel's width and the inset of its text on each side, before Ui.S scaling (art-salvage measures the top
+        // line against these).
+        internal const float PanelWidth = 330f, PanelInset = 16f;
+
         string lanAddress;
         const string CrewRowSeparator = "   ";   // between the parts of Copy.CrewLine
         string crewRow = "", cratesRow = "";
@@ -105,9 +109,15 @@ namespace Shipfaced.Game
             shownNibblers = nibblers;
             shownCrates = crates;
             CrewLineShown = Copy.CrewLine(players, nibblers, crates);
-            int cut = CrewLineShown.LastIndexOf(CrewRowSeparator, StringComparison.Ordinal);
-            crewRow = cut > 0 ? CrewLineShown.Substring(0, cut) : CrewLineShown;
-            cratesRow = cut > 0 ? CrewLineShown.Substring(cut + CrewRowSeparator.Length) : "";
+            CrewRows(CrewLineShown, out crewRow, out cratesRow);
+        }
+
+        // The two rows the voyage panel draws a crew line as: cut at the last separator; the second row is "" when there is none.
+        internal static void CrewRows(string line, out string crew, out string crates)
+        {
+            int cut = line.LastIndexOf(CrewRowSeparator, StringComparison.Ordinal);
+            crew = cut > 0 ? line.Substring(0, cut) : line;
+            crates = cut > 0 ? line.Substring(cut + CrewRowSeparator.Length) : "";
         }
 
         string BuildDockLine()
@@ -202,9 +212,9 @@ namespace Shipfaced.Game
         void DrawVoyage(bool sunk)
         {
             var sim = Sim;
-            float w = Ui.S(330f), h = Ui.S(196f), x = Ui.S(16f), y = Ui.S(16f);
+            float w = Ui.S(PanelWidth), h = Ui.S(196f), x = Ui.S(16f), y = Ui.S(16f);
             GUI.Box(new Rect(x, y, w, h), GUIContent.none, Ui.Panel);
-            float ix = x + Ui.S(16f), iw = w - Ui.S(32f);
+            float ix = x + Ui.S(PanelInset), iw = w - Ui.S(2f * PanelInset);
             GUI.Label(new Rect(ix, y + Ui.S(10f), iw, Ui.S(28f)), Copy.VoyageLabel, Ui.Body);
             Ui.Bar(new Rect(ix, y + Ui.S(42f), iw, Ui.S(16f)), DisplayedProgress, false);
             bool past = sim.Hull.PastTheLine;
