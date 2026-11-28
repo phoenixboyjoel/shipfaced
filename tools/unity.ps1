@@ -87,6 +87,8 @@ $AllScenarios = @(
     @{ N = 'nibbler-loop'; M = 'pair'; A = @{ LagMs = 100; HostArgs = '-greybox' }; L = 'nibbler-loop host -greybox' }
     @{ N = 'art-slice'; M = 'selftest' }
     @{ N = 'art-slice'; M = 'selftest'; A = @{ ExtraArgs = '-greybox' }; L = 'art-slice -greybox' }
+    @{ N = 'art-salvage'; M = 'selftest'; A = @{ TimeoutSec = 150 } }
+    @{ N = 'art-salvage'; M = 'selftest'; A = @{ TimeoutSec = 150; ExtraArgs = '-greybox' }; L = 'art-salvage -greybox' }
     @{ N = 'looks'; M = 'pair' }
     @{ N = 'tavern-room'; M = 'selftest'; A = @{ TimeoutSec = 150 } }
     @{ N = 'tavern-signon'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 150 } }
