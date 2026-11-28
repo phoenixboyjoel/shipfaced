@@ -26,6 +26,7 @@ namespace Shipfaced.Game
         internal NetSession Session;
         internal PropSync Props;
         internal FloaterSync Floaters;
+        internal PlayerSync Players;   // who holds a crate, and where they stand (AboardCount)
         internal PhysicsMaterial Material;
 
         // Crates from the schedule. False in an -autotest run until a scenario sets it.
@@ -195,16 +196,27 @@ namespace Shipfaced.Game
 
         // ---- both ----------------------------------------------------------------------------------
 
-        // Any window: salvage crates that are Free (loose or held) and inside Dinghy.InFootprint.
-        // Jammed into a hole, flying on the hook (Hooking) or floating, a crate is not aboard. A crate held by a swimmer cannot
-        // happen: going overboard drops what is held (Carry). The positions, modes and holders are the host's, mirrored, so a
-        // joiner counts what the host counts; the pay uses the host's count only.
+        // Any window: salvage crates that are Free and aboard. A loose crate is aboard inside Dinghy.InFootprint. A held crate
+        // is aboard when its holder is not swimming and the holder's body is inside Dinghy.InFootprint, wherever the crate
+        // itself is (it rides HoldDistanceM ahead of the eye, so a player on deck facing a side holds it out over the sea);
+        // if this window draws no body for the holder, the crate's own position decides. Jammed into a hole, flying on the
+        // hook (Hooking) or floating, a crate is not aboard. Modes and holders are the host's, mirrored, and each window
+        // judges a holder by the body it draws, so a joiner counts what the host counts once poses have arrived; the pay uses
+        // the host's count only.
         public int AboardCount()
         {
             int n = 0;
             foreach (var p in crates)
-                if (p != null && p.Mode == PropMode.Free && Dinghy.InFootprint(p.Body.position)) n++;
+                if (p != null && p.Mode == PropMode.Free && Aboard(p)) n++;
             return n;
+        }
+
+        bool Aboard(NetProp p)
+        {
+            if (p.Holder == -1 || Players == null) return Dinghy.InFootprint(p.Body.position);
+            if (Players.IsSwimming(p.Holder)) return false;
+            Transform body = Players.AvatarOf(p.Holder);
+            return Dinghy.InFootprint(body != null ? body.position : p.Body.position);
         }
 
         void RemoveAll()

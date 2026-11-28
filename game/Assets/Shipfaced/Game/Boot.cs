@@ -242,7 +242,7 @@ namespace Shipfaced.Game
             floaters.HookAllowed = (player, p) => !SalvageCrew.IsSalvageId(p.Id) || gadgets.Of(player) == GadgetKind.Harpoon;
             // A hooked salvage crate lands clear of its hooker and of what is already there; the crew's own gear as before.
             floaters.HookLandsClear = p => SalvageCrew.IsSalvageId(p.Id);
-            var salvage = DinghyBuilder.AddSalvage(session.gameObject, props, floaters, slippery);
+            var salvage = DinghyBuilder.AddSalvage(session.gameObject, props, floaters, players, slippery);
 
             // The run flow and its screens. Under a scenario that skips straight into a session it stays passive, and the
             // crew is spawned when hosting starts, as before; with the flow, nobody is aboard until cast-off.
