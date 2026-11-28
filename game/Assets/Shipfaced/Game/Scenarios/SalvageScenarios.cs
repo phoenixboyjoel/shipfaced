@@ -1431,7 +1431,8 @@ namespace Shipfaced.Game
         // clock is held at scale 1 after cast-off (RunFlow sets it every frame, so the scenario sets it after RunFlow each
         // frame) and the Nibblers are taken off, so the deck work has the time it needs; the bilge is kept dry. Voyage one: the
         // host stows the harpoon and hooks crates A, B and D aboard; crate C goes in the sea; D is jammed into a leaking hole
-        // (2 aboard), pulled out (3), B held on deck (3), the host walks off the deck holding B (B floats; 2); back aboard,
+        // (2 aboard), pulled out (3), B held on deck (3), B held out over the sea from the rail (3 on both windows: the holder
+        // is on deck), the host walks off the deck holding B (B left out of the count while it is still held; B floats; 2); back aboard,
         // 1 s after the last change both windows count the same and show it on the crew line. Then E is hooked, and while it
         // flies (Hooking) over the deck the clock is sped up so the voyage arrives in the next fixed step: the count at arrival
         // leaves E out.
@@ -1530,13 +1531,40 @@ namespace Shipfaced.Game
             Debug.Log("salvage-pay: B held " + gotB + " at " + (b != null ? b.Body.position : Vector3.zero) + ", count " + heldCount);
             t.Report("heldCrateAboard", gotB && b.Holder == me && carry.Held == b && Dinghy.InFootprint(b.Body.position) && heldCount == 3);
 
-            // Off the deck by the port gunwale holding B: B is let go and floats.
+            // B2: against the starboard rail facing the sea, level, B held out over the water: it counts on both windows,
+            // because the one holding it stands on deck.
+            player.TeleportToDeck(RailSpot);
+            player.Yaw = 90f;
+            player.Pitch = 0f;
+            yield return new WaitForSeconds(0.6f);
+            bool overWater = gotB && b.Holder == me && carry.Held == b && !Dinghy.InFootprint(b.Body.position);
+            int seaCount = crew.AboardCount();
+            Signal(t, "held-sea", IdText(b) + " " + seaCount.ToString(CultureInfo.InvariantCulture));
+            yield return WaitSignal(t, "joiner-held-sea", 10f);
+            string[] js = HasSignal(t, "joiner-held-sea") ? File.ReadAllText(SignalPath(t, "joiner-held-sea")).Split(' ') : new string[0];
+            bool joinerCounts = js.Length == 2 && js[0] == "3" && js[1] == "1";
+            Debug.Log("salvage-pay: B held over the sea " + overWater + " at " + (b != null ? b.Body.position : Vector3.zero).ToString("F2") + ", host at "
+                + player.transform.position.ToString("F2") + ", count " + seaCount + "; joiner '" + string.Join(" ", js) + "'");
+            t.Report("heldCrateCountsFacingTheSea", overWater && seaCount == 3 && joinerCounts);
+
+            // Off the deck by the port gunwale holding B: B is let go and floats. B2: in every frame between the host's body
+            // leaving the hull's outline and B being let go, the count leaves B out.
             player.TeleportToDeck(new Vector3(-Dinghy.HalfBeam + 0.05f, Dinghy.Gunwale + 0.05f, Dinghy.LadderTop.z));
             player.Yaw = -90f;
             player.Pitch = 0f;
             player.MoveInput = Vector3.forward;
-            yield return AutoTest.Until(() => player.Swimming, 3f);
+            int offDeckFrames = 0, offDeckWithB = 0;
+            for (float end = Time.realtimeSinceStartup + 3f; !player.Swimming && Time.realtimeSinceStartup < end;)
+            {
+                yield return null;
+                Transform hostBody = players.AvatarOf(me);
+                if (player.Swimming || b == null || b.Holder != me || hostBody == null || Dinghy.InFootprint(hostBody.position)) continue;
+                offDeckFrames++;
+                if (crew.AboardCount() > (FreeAboard(a) ? 1 : 0) + (FreeAboard(d) ? 1 : 0)) offDeckWithB++;
+            }
             player.MoveInput = Vector3.zero;
+            Debug.Log("salvage-pay: leaving the deck holding B: " + offDeckFrames + " frames off the deck still holding it, " + offDeckWithB + " of them counted B");
+            t.Report("heldCrateNotAboardWhenHolderLeavesTheDeck", gotB && offDeckFrames > 0 && offDeckWithB == 0);
             bool swam = player.Swimming;
             yield return AutoTest.Until(() => b != null && b.Floating, 3f);
             yield return new WaitForSeconds(0.2f);
@@ -1736,6 +1764,20 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => sim.Clock.Phase == VoyagePhase.Sailing, 30f);
             yield return AutoTest.Until(() => Tavern.Instance != null && !Tavern.Instance.Ashore, 5f);
             player.TeleportToDeck(PayJoinerSpot);
+
+            // B2: the host at the rail holding B out over the sea: this window counts it too.
+            yield return WaitSignal(t, "held-sea", 120f);
+            string[] hs = HasSignal(t, "held-sea") ? File.ReadAllText(SignalPath(t, "held-sea")).Split(' ') : new string[0];
+            int bId = hs.Length == 2 && int.TryParse(hs[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int bi) ? bi : -1;
+            NetProp hb = null;
+            yield return AutoTest.Until(() => (hb = SalvageById(crew, bId)) != null && hb.Holder == host && !Dinghy.InFootprint(hb.Body.position)
+                && crew.AboardCount() == 3, 3f);
+            bool seenOver = hb != null && hb.Holder == host && !Dinghy.InFootprint(hb.Body.position);
+            int seaCount = crew.AboardCount();
+            Debug.Log("salvage-pay: joiner sees B held over the sea " + seenOver + " at " + (hb != null ? hb.Body.position : Vector3.zero).ToString("F2")
+                + ", count " + seaCount + ", host's '" + string.Join(" ", hs) + "'");
+            Signal(t, "joiner-held-sea", seaCount.ToString(CultureInfo.InvariantCulture) + " " + (seenOver ? "1" : "0"));
+            t.Report("heldCrateCountsFacingTheSea", seenOver && seaCount == 3);
 
             // At rest: this window's count and crew line against the host's count.
             yield return WaitSignal(t, "rest", 120f);
