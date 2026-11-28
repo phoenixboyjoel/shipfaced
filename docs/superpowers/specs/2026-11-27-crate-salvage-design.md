@@ -313,3 +313,28 @@ Keep, change or kill is Joel's call after people have played it.
 - The distances for the lanes are worked out from the code's numbers, not measured in the game.
 - Whether roughly ten crates a voyage is too many or too few.
 - Raft and Sea of Thieves, the two games this resembles, are described from memory and were not looked at.
+
+## 16. Amendments after the whole-branch review (for Joel to confirm or reverse)
+
+The first build followed sections 5.3 and 5.4 as written. A review of the whole branch found that two of those rules,
+followed exactly, go wrong in the first minute of play. Claude changed both in the fix wave; the rest of this document
+is unchanged. Each needs your yes or no.
+
+1. **A hooked salvage crate lands clear of the player who hooked it, and of whatever is already where it lands.**
+   Section 5.3 says the harpoon's hook "does exactly what today's hook does" and lands the thing 1.2 m in front of the
+   player. For a 0.6 m crate hooked by someone standing at the rail facing the sea (the natural way to reach a far
+   crate), that spot is just inside the hull's edge and inside the player. During the build one crate that landed inside
+   the player and on a cargo crate was thrown back out of the boat; in three later trials of the old rule from the rail
+   the crate stayed aboard and the player ended up standing on it. A second crate hooked from the same spot landed inside
+   the first. Now, for salvage crates
+   only: if the landing spot is less than 0.8 m from the player, the crate lands 1.2 m from the player toward the middle
+   of the deck instead; and if something already stands there, it is let go higher (its own height plus 5 cm, up to three
+   times) and falls onto it. The crew's own gear (a lost tool, the harpoon itself) lands exactly as before. Cost if
+   wrong: you wanted the hook untouched; this is one rule to take out.
+2. **A crate in the hands of someone standing on deck counts as aboard, wherever the crate itself is.** Section 5.4 says
+   a held crate counts if it is inside the hull's outline, and also that a crate held by a swimmer does not. A held crate
+   rides 1.9 m in front of the eyes and the hull is 1.5 m from its middle to its side, so a player on deck who turns to
+   face a side holds the crate out over the water: the count dropped as they turned, and facing the wrong way at arrival
+   would have cost the bonus. Read together, the two sentences make the holder what matters. Now a held crate counts
+   when the person holding it is not swimming and is standing inside the hull's outline; a loose crate counts as before.
+   Cost if wrong: a player on deck holding a crate out over the sea at arrival is paid for it; a few lines put it back.

@@ -63,9 +63,11 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   Decisions for Joel, the before/after/target table, frame times and what no check covers:
   `docs/superpowers/plans/2026-11-27-characters-b-rulings.md`.
 - Crate salvage, first build: branch `feature/crate-salvage` (cut from `art/direction-b`, not merged) and NOT played by a
-  person: only automated scenarios have run it. Salvage crates drift past the dinghy; a hand at the rail or the crew's one
-  loaner harpoon (stowed with G) brings them aboard, and each crate aboard at arrival adds a flat bonus to the pay (40, a
-  stand-in). Design: `docs/superpowers/specs/2026-11-27-crate-salvage-design.md`. Decisions for Joel to confirm or reverse,
+  person: only automated scenarios have run it. Salvage crates drift past the dinghy. A hand at the rail takes a near crate
+  out of the water into the hands (automated checks have done it to a drifting crate, and lifted one over the rail and set
+  it on deck from a standing start; no person has), and with the crew's one loaner harpoon stowed (G) the hook flies a far
+  crate aboard, landing it clear of the player who hooked it. A crate counts while it is loose on deck or held by someone
+  standing on deck; each one aboard when the host works out the pay adds a flat bonus (40, a stand-in). Design: `docs/superpowers/specs/2026-11-27-crate-salvage-design.md`. Decisions for Joel to confirm or reverse,
   the placeholder words and what no check covers: `docs/superpowers/plans/2026-11-27-crate-salvage-rulings.md`. Pictures:
   `docs/art/review/crate-salvage/` (`art-` and `greybox-`). The salvage crate (red) and the harpoon (primitives) are
   stand-in looks.
