@@ -28,7 +28,9 @@ namespace Shipfaced.Game
     // host stows it and the joiner sees it on the host's back while it walks; G with full hands keeps it stowed, with empty
     // hands takes it out; a tape roll cannot be stowed, nor nothing; it jams into a hole and comes out; it stays stowed
     // through a swim; Sail Again empties the slots and brings it back, also from 25 m astern; the joiner stows it and leaves
-    // and it drops on the deck; the host stows it and ends the session and its slot is empty.
+    // and it drops on the deck; the host stows it and ends the session and its slot is empty. Fix round 1: the host's refusal
+    // of a take-out with full hands is asked straight (past Carry), and the joiner takes it out of its own slot before it
+    // stows it again and leaves (joinerTakesOut).
     sealed partial class FixScenarios
     {
         const int SalvageSeed = 7;
@@ -643,6 +645,14 @@ namespace Shipfaced.Game
             yield return t.Shot("salvage-gadget-back");
             Signal(t, "shot-done");
 
+            // The host, holding a tape roll, asked straight to take the harpoon out: still in its slot here, tape still held.
+            yield return WaitSignal(t, "full-refused", 30f);
+            NetProp jtape = Tool(ToolKind.TapeRoll, 0);
+            yield return AutoTest.Until(() => gadgets.Of(host) == GadgetKind.Harpoon && h.Mode == PropMode.Stowed && jtape != null && jtape.Holder == host, 2f);
+            t.Report("takeOutRefusedWhenFull", gadgets.Of(host) == GadgetKind.Harpoon && gadgets.PropOf(host) == h && h.Mode == PropMode.Stowed
+                && h.Holder == -1 && jtape != null && jtape.Holder == host);
+            Signal(t, "saw-full-refused");
+
             // Taken out on the host: its slot is empty here too, and it holds the harpoon.
             yield return WaitSignal(t, "taken-out", 40f);
             yield return AutoTest.Until(() => gadgets.Of(host) == GadgetKind.None && h.Holder == host, 3f);
@@ -665,6 +675,42 @@ namespace Shipfaced.Game
             yield return WaitSignal(t, "joiner-stow", 60f);
             bool got = false;
             yield return Grab(h, ok => got = ok);
+            carry.ToggleGadget();
+            // The slot (reliable) and the prop's mode (unreliable prop state) arrive separately: wait for both.
+            yield return AutoTest.Until(() => gadgets.Local == GadgetKind.Harpoon && h.Mode == PropMode.Stowed, 3f);
+            bool stowedHere = got && gadgets.Local == GadgetKind.Harpoon && h.Mode == PropMode.Stowed;
+
+            // Taken out again here (this window asks; PropSync.ExpectGrant holds it until the host's grant): 1.5 s later
+            // still held, the slot empty, drawn. Every frame meanwhile: frames it was hidden or away from the hold point.
+            yield return new WaitForSeconds(0.5f);
+            carry.ToggleGadget();
+            var drawn = h.GetComponentsInChildren<Renderer>(true);
+            int hiddenFrames = 0, awayFrames = 0, frames = 0, grantedOddFrames = 0;
+            for (float end = Time.realtimeSinceStartup + 1.5f; Time.realtimeSinceStartup < end;)
+            {
+                yield return null;
+                frames++;
+                bool anyOff = false;
+                foreach (var r in drawn) if (!r.enabled) anyOff = true;
+                if (anyOff) hiddenFrames++;
+                bool away = carry.Held == h && Vector3.Distance(h.transform.position, carry.HoldPoint) > 1f;
+                if (away) awayFrames++;
+                // Granted by host state, yet hidden or away from the hands: the slot clearing (reliable) behind the grant.
+                if (h.Holder == me && (anyOff || away)) grantedOddFrames++;
+            }
+            bool allDrawn = drawn.Length > 0;
+            foreach (var r in drawn) allDrawn &= r.enabled;
+            Debug.Log("salvage-gadget: joiner take-out: held " + (carry.Held != null ? carry.Held.name : "nothing") + ", holder " + h.Holder
+                + ", mode " + h.Mode + ", slot " + gadgets.Local + ", drawn " + allDrawn + "; over " + frames + " frames, hidden in "
+                + hiddenFrames + ", more than 1 m from the hold point in " + awayFrames + ", granted yet hidden or away in " + grantedOddFrames);
+            bool tookOutHere = stowedHere && carry.Held == h && h.Holder == me && h.Mode == PropMode.Free && gadgets.Local == GadgetKind.None
+                && gadgets.PropOf(me) == null && gadgets.Of(host) == GadgetKind.None && allDrawn;
+            t.Report("joinerTakesOut", tookOutHere);
+            Signal(t, "joiner-took-out");
+            yield return WaitSignal(t, "host-saw-took-out", 10f);
+
+            // Stow it again and leave the session.
+            if (carry.Held != h) yield return Grab(h, ok => got = ok);
             carry.ToggleGadget();
             yield return AutoTest.Until(() => gadgets.Local == GadgetKind.Harpoon, 3f);
             player.TeleportToDeck(JoinerWatchSpot);
@@ -736,10 +782,17 @@ namespace Shipfaced.Game
             yield return Grab(tape, ok => gotTape = ok);
             t.Report("canGrabWhileStowed", handsEmpty && gotTape && carry.Held == tape && h.Holder == -1 && gadgets.Local == GadgetKind.Harpoon
                 && h.Mode == PropMode.Stowed);
+            // G with full hands (Carry sends nothing then), and a take-out request straight to the host past Carry, as the
+            // bad-input rows do: one second later the harpoon is still stowed in this slot and the tape still held.
             carry.ToggleGadget();
-            yield return new WaitForSeconds(0.5f);
+            session.ToHost(new GadgetRequestMsg { Stow = false }, true);
+            yield return new WaitForSeconds(1f);
+            Debug.Log("salvage-gadget: full-hands take-out: harpoon mode " + h.Mode + ", holder " + h.Holder + ", slot " + gadgets.Of(me)
+                + ", held " + (carry.Held != null ? carry.Held.name : "nothing"));
             t.Report("takeOutRefusedWhenFull", gotTape && carry.Held == tape && tape.Holder == me && gadgets.Local == GadgetKind.Harpoon
-                && h.Mode == PropMode.Stowed && h.Holder == -1);
+                && gadgets.PropOf(me) == h && h.Mode == PropMode.Stowed && h.Holder == -1);
+            Signal(t, "full-refused");
+            yield return WaitSignal(t, "saw-full-refused", 10f);
             HandsPutBack(tape);
             yield return new WaitForSeconds(0.3f);
 
@@ -845,6 +898,14 @@ namespace Shipfaced.Game
             // The joiner stows it and leaves: it drops on the deck where the joiner stood.
             player.TeleportToDeck(GadgetHostAside);
             Signal(t, "joiner-stow");
+
+            // The joiner stows it and takes it out again: here it holds prop 14 and both slots are empty.
+            yield return WaitSignal(t, "joiner-took-out", 30f);
+            Debug.Log("salvage-gadget: host sees the joiner's take-out: holder " + h.Holder + ", mode " + h.Mode + ", slot " + gadgets.Of(joiner));
+            t.Report("joinerTakesOut", HasSignal(t, "joiner-took-out") && h.Holder == joiner && h.Mode == PropMode.Free
+                && gadgets.Of(joiner) == GadgetKind.None && gadgets.PropOf(joiner) == null && gadgets.Of(me) == GadgetKind.None);
+            Signal(t, "host-saw-took-out");
+
             yield return WaitSignal(t, "joiner-stowed", 30f);
             yield return AutoTest.Until(() => gadgets.Of(joiner) == GadgetKind.Harpoon, 3f);
             bool theirs = gadgets.Of(joiner) == GadgetKind.Harpoon && h.Mode == PropMode.Stowed;
