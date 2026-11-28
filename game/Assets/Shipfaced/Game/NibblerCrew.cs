@@ -30,7 +30,7 @@ namespace Shipfaced.Game
         internal PropSync Props;
         internal FloaterSync Floaters;
         internal FixSync Fixes;
-        internal List<NetProp> Crates;     // the loose props; the ones that are not tools or buckets are crates
+        internal List<NetProp> Crates;     // the loose props; the ones that are not tools, buckets or gadgets are crates
         internal PhysicsMaterial Material;
         // A pinned seed every spawn uses (-seed n, or a scenario); null (the default) draws a fresh seed for every spawn.
         public int? Seed;
@@ -149,12 +149,15 @@ namespace Shipfaced.Game
 
         static NibblerStateMsg StateOf(Nibbler s) => new NibblerStateMsg { Prop = s.Prop.Id, Phase = (byte)s.Phase, Site = s.TargetSite };
 
+        // How many props a Nibbler may hide beside right now (scenarios).
+        internal int HidingPropCount => CratesOnDeck().Count;
+
         List<NetProp> CratesOnDeck()
         {
             var list = new List<NetProp>();
             if (Crates == null) return list;
             foreach (var p in Crates)
-                if (p != null && p.Tool == null && p.Bucket == null && p.Mode == PropMode.Free && p.Holder == -1 && Dinghy.InFootprint(p.Body.position))
+                if (p != null && p.Tool == null && p.Bucket == null && p.Gadget == null && p.Mode == PropMode.Free && p.Holder == -1 && Dinghy.InFootprint(p.Body.position))
                     list.Add(p);
             return list;
         }

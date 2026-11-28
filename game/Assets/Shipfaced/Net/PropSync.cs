@@ -7,13 +7,15 @@ namespace Shipfaced.Net
     // Free: on deck or flying (held or not). Floating: in the sea, kinematic, placed in ocean space. Hooking: flying back
     // aboard along the host's arc, kinematic. Jammed: parked in a hole as its fix, kinematic, no collider. FloaterSync owns
     // Floating and Hooking, FixSync owns Jammed; PropSync only grabs, holds and syncs Free props (it sends every prop's pose).
-    public enum PropMode : byte { Free, Floating, Hooking, Jammed }
+    // Stowed: in a player's gadget slot (GadgetSync), held by nobody, kinematic, no collider, placed on its owner's back.
+    public enum PropMode : byte { Free, Floating, Hooking, Jammed, Stowed }
 
     public sealed class NetProp : MonoBehaviour
     {
         public int Id; public Rigidbody Body; public Collider Collider;
         public ToolItem Tool;                   // set when the prop is a repair tool (added before Register), else null
         public Bucket Bucket;                   // set when the prop is a bucket (added before Register), else null
+        public GadgetItem Gadget;               // set when the prop can go into a gadget slot (added before Register), else null
         public int Holder = -1;                 // -1 when free
         public PropMode Mode;                   // host state, mirrored on clients
         public bool Floating => Mode == PropMode.Floating;
@@ -127,6 +129,7 @@ namespace Shipfaced.Net
             p.Collider = rb.GetComponent<Collider>();
             p.Tool = rb.GetComponent<ToolItem>();
             p.Bucket = rb.GetComponent<Bucket>();
+            p.Gadget = rb.GetComponent<GadgetItem>();
             p.Holder = -1;
             props.Add(p);
             byId[p.Id] = p;
@@ -246,7 +249,7 @@ namespace Shipfaced.Net
                     continue;
                 }
                 SetKinematic(p, true);
-                if (!tr.HasState || p.Floating) continue; // FloaterSync places floaters
+                if (!tr.HasState || p.Floating || p.Mode == PropMode.Stowed) continue; // FloaterSync places floaters, GadgetSync stowed props
                 p.Body.MovePosition(Vector3.Lerp(p.Body.position, tr.NetPos, k));
                 p.Body.MoveRotation(Quaternion.Slerp(p.Body.rotation, tr.NetRot, k));
             }

@@ -14,6 +14,7 @@ namespace Shipfaced.Game
     // Held (UseHeld, E held or scripted) on a leaking site it sends SimSync.RequestFixProgress at 10 Hz: with a tool that
     // fixes, with empty hands it helps. Pressed (PressUse) with a prop that is not a tool it jams the prop in; pressed with
     // empty hands on a jammed site it pulls the prop out. The host checks everything again.
+    // The gadget key (G, ToggleGadget) stows a held gadget into the player's one slot, or takes it back out into empty hands.
     // With a bucket in hand and nothing to do at a hole, Use scoops (empty bucket) or tips it out (holding water), by
     // SimSync.RequestScoop / RequestDump; the host decides from where it has the bucket. A bucket on a leaking hole in
     // reach is still jammed in, like any prop that is not a tool.
@@ -29,6 +30,10 @@ namespace Shipfaced.Game
         internal PropSync Props;
         internal FloaterSync Floaters;
         internal FixSync Fixes;
+        internal GadgetSync Gadgets;
+
+        // Stows the held gadget into this player's slot, or takes the stowed one out into empty hands (ToggleGadget).
+        public const KeyCode GadgetKey = KeyCode.G;
 
         // True while Use is held: PlayerController sets it from E, or a scenario sets it directly.
         public bool UseHeld;
@@ -39,6 +44,7 @@ namespace Shipfaced.Game
         public NetProp Held => Props != null ? Props.HeldByLocal : null;
         public Vector3 HoldPoint => player.Eye + player.LookDirection * HoldDistanceM;
         public string Prompt { get; private set; } = "";
+        static readonly string StowPrompt = Copy.StowIt(Copy.Key(GadgetKey)), StowedPrompt = Copy.GadgetStowed(Copy.Key(GadgetKey));
 
         PlayerController player;
         CharacterController cc;
@@ -74,6 +80,27 @@ namespace Shipfaced.Game
             if (f == null || Floaters == null) return false;
             Floaters.RequestHandGrab(f);
             return true;
+        }
+
+        // The gadget key: holding a gadget with an empty slot, stow it (GadgetSync.RequestStow); with empty hands, on deck,
+        // and a gadget stowed, take it out (GadgetSync.RequestTakeOut). Anything else does nothing. The host checks again.
+        public void ToggleGadget()
+        {
+            if (Gadgets == null || Props == null) return;
+            NetProp held = Held;
+            if (held != null)
+            {
+                if (held.Gadget == null || Gadgets.Local != GadgetKind.None) return;
+                // Its collider goes off while stowed; collisions with this capsule are restored first (FixedUpdate sets the
+                // ignore again if the host refuses).
+                if (ignoring == held && ignoringOn && held.Collider != null && held.Collider.enabled && cc.enabled)
+                    Physics.IgnoreCollision(held.Collider, cc, false);
+                ignoring = null;
+                ignoringOn = false;
+                Gadgets.RequestStow();
+                return;
+            }
+            if (!player.Swimming && Gadgets.Local != GadgetKind.None) Gadgets.RequestTakeOut();
         }
 
         public void Drop()
@@ -269,12 +296,16 @@ namespace Shipfaced.Game
             UpdateHold();
             string use = UsePrompt();
             bool emptyOnDeck = !player.Swimming && Held == null;
+            bool slotEmpty = Gadgets == null || Gadgets.Local == GadgetKind.None;
             Prompt = use != "" ? use
+                : Held != null && Held.Gadget != null && slotEmpty && Gadgets != null ? StowPrompt
                 : emptyOnDeck && AimedHandFloater() != null ? Copy.TakeFromSea
-                : emptyOnDeck && AimedFloater() != null ? Copy.HookAboard : "";
+                : emptyOnDeck && AimedFloater() != null ? Copy.HookAboard
+                : emptyOnDeck && !slotEmpty ? StowedPrompt : "";
             if (!player.InputEnabled || Cursor.lockState != CursorLockMode.Locked || player.CursorJustLocked) return;
             if (Input.GetMouseButtonDown(0)) { if (Held != null) Drop(); else TryGrab(); }
             if (Input.GetMouseButtonDown(1)) Throw();
+            if (Input.GetKeyDown(GadgetKey)) ToggleGadget();
         }
     }
 }

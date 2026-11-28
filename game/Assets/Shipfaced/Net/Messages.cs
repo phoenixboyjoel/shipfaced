@@ -61,6 +61,16 @@ namespace Shipfaced.Net
     // Host to all, reliable: every scene prop back at its spawn as it was (Sail Again). Each window resets its own copy.
     public struct PropsResetMsg : IBroadcast { }
 
+    // ---- gadget slots (GadgetSync) ----
+
+    // Client to host, reliable: stow what I hold into my gadget slot (Stow), or take my gadget out into my hands. Which prop,
+    // and whether the sender may, is the host's own state: only the choice travels.
+    public struct GadgetRequestMsg : IBroadcast { public bool Stow; }
+
+    // Host to all, reliable, on every change and to everyone when a player joins: every filled slot, as two arrays of one
+    // length (player id, the prop id stowed in that player's slot). A player not listed has an empty slot.
+    public struct GadgetStateMsg : IBroadcast { public int[] Players; public int[] Props; }
+
     // ---- hull, sea and voyage (SimSync) ----
 
     // Host to all, reliable, at 10 Hz and on every change. Per-site arrays are indexed by site id.

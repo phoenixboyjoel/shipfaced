@@ -191,6 +191,8 @@ namespace Shipfaced.EditorTools
             Mat("Paste", LitShader, new Color(0.96f, 0.95f, 0.88f));
             Mat("Bung", LitShader, new Color(0.55f, 0.10f, 0.10f));
             Mat("Plank", LitShader, new Color(0.96f, 0.90f, 0.72f));
+            // The loaner harpoon's pole (its point is Tool grey): teal, unlike any other prop and the deck.
+            Mat("Harpoon", LitShader, new Color(0.12f, 0.52f, 0.56f));
             Mat("Progress", UnlitShader, new Color(0.25f, 0.90f, 0.35f));
             // Bucket (BucketView): the body and the fill disc.
             Mat("Bucket", LitShader, new Color(0.18f, 0.50f, 0.28f));

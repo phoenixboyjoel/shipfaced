@@ -8,7 +8,8 @@ namespace Shipfaced.Game
     // The greybox dinghy in ship space: static, level, at the world origin, with ordinary colliders.
     // Floor top at y = 0, walls up to the gunwale, a red stripe inside at the bilge height of the point of no return,
     // and a ladder marker outside the port wall by LadderOutside. A HoleView at every hole site.
-    // SpawnLoose puts the loose props on the floor: 3 crates, then 2 tape rolls, 1 paste tub, 3 bungs, 3 planks and 2 buckets.
+    // SpawnLoose puts the loose props on the floor: 3 crates, then 2 tape rolls, 1 paste tub, 3 bungs, 3 planks, 2 buckets and
+    // the loaner harpoon.
     // AddNibblers puts the Nibbler crew beside them: 1 Nibbler, spawned by the host once it is hosting (Game/Nibbler.cs).
     public static class DinghyBuilder
     {
@@ -58,7 +59,7 @@ namespace Shipfaced.Game
 
         // ---- loose props ---------------------------------------------------------------------
 
-        struct Loose { public string Name; public PrimitiveType Shape; public Vector3 Size; public float Mass; public string Mat; public ToolKind Tool; public Vector3 At; public bool Bail; public string Model; }
+        struct Loose { public string Name; public PrimitiveType Shape; public Vector3 Size; public float Mass; public string Mat; public ToolKind Tool; public Vector3 At; public bool Bail; public string Model; public GadgetKind Gadget; }
 
         // Kept clear of the hole sites, the spawn point, the ladder top and the middle of the floor. Each shape and colour
         // differs: a crate is a 0.6 m box, a tape roll a flat silver disc, a paste tub a cream drum, a bung a small red stub,
@@ -79,6 +80,9 @@ namespace Shipfaced.Game
             new Loose { Name = "Plank", Shape = PrimitiveType.Cube, Size = new Vector3(0.25f, 0.05f, 1.1f), Mass = 4f, Mat = "Plank", Tool = ToolKind.Plank, At = new Vector3(0.55f, 0.045f, -2.25f) },
             new Loose { Name = "Bucket", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.3f, 0.25f, 0.3f), Mass = 0.8f, Mat = "Bucket", Model = "bucket", Bail = true, At = new Vector3(1.05f, 0.14f, -0.2f) },
             new Loose { Name = "Bucket", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.3f, 0.25f, 0.3f), Mass = 0.8f, Mat = "Bucket", Model = "bucket", Bail = true, At = new Vector3(1.05f, 0.14f, 0.3f) },
+            // The loaner harpoon (HarpoonIndex): a teal pole with a grey point at its bow end, lying along the starboard wall
+            // beside the plank row, clear of the planks, the hole sites and every spot a scenario stands a player.
+            new Loose { Name = "Harpoon", Shape = PrimitiveType.Cube, Size = new Vector3(0.07f, 0.07f, 1.3f), Mass = 2f, Mat = "Harpoon", Gadget = GadgetKind.Harpoon, At = new Vector3(1.33f, 0.04f, -2.2f) },
         };
 
         // Registers every loose prop with PropSync in a fixed order (prop ids must match in every window): crates first.
@@ -93,6 +97,9 @@ namespace Shipfaced.Game
         }
 
         public static int LooseCount => LooseProps.Length;
+
+        // The loaner harpoon: the last loose prop, appended after the original fourteen so their ids are unchanged.
+        public const int HarpoonIndex = 14;
 
         // The model loose prop i is drawn with when art is on, or null if it has none yet (scenarios).
         internal static string LooseModel(int i) => LooseProps[i].Model;
@@ -139,7 +146,26 @@ namespace Shipfaced.Game
                 g.AddComponent<Bucket>();
                 g.AddComponent<BucketView>();
             }
+            if (l.Gadget != GadgetKind.None)
+            {
+                g.AddComponent<GadgetItem>().Kind = l.Gadget;
+                AddPoint(g.transform, l.Size);
+            }
             return rb;
+        }
+
+        // A gadget's point: a small grey block at the +z end of the pole, drawn only (no collider), the same with art and in
+        // grey box.
+        static void AddPoint(Transform pole, Vector3 size)
+        {
+            const float Across = 0.12f, Long = 0.18f;
+            var point = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            point.name = "Point";
+            Object.DestroyImmediate(point.GetComponent<Collider>());
+            point.transform.SetParent(pole, false);
+            point.transform.localPosition = new Vector3(0f, 0f, 0.5f + Long * 0.5f / size.z);
+            point.transform.localScale = new Vector3(Across / size.x, Across / size.y, Long / size.z);
+            point.GetComponent<Renderer>().sharedMaterial = Load("Tool");
         }
 
         // The Nibbler crew on the Net object: one Nibbler for now, hidden beside a crate. The host spawns it when it starts

@@ -33,6 +33,7 @@ namespace Shipfaced.Game
         TavernScenarios tavernScenarios;
 
         PlayerSync players;
+        GadgetSync gadgets;
         PropSync props;
         FloaterSync floaters;
         FixSync fixes;
@@ -145,6 +146,7 @@ namespace Shipfaced.Game
             props = net.AddComponent<PropSync>();
             floaters = net.AddComponent<FloaterSync>();
             players = net.AddComponent<PlayerSync>();
+            gadgets = net.AddComponent<GadgetSync>();
             net.AddComponent<LookSync>();
             if (withSea) fixes = net.AddComponent<FixSync>();
             if (withSea) net.AddComponent<BailSync>();
@@ -175,6 +177,7 @@ namespace Shipfaced.Game
             carry.Props = props;
             carry.Floaters = floaters;
             carry.Fixes = fixes;
+            carry.Gadgets = gadgets;
             players.LocalBody = body.transform;
             players.LocalHand = () => carry.HoldPoint;
             players.LocalSwimming = () => player.Swimming;

@@ -275,7 +275,8 @@ namespace Shipfaced.Net
             var e = E(p);
             p.Mode = mode;
             if (p.Collider != null) p.Collider.enabled = mode == PropMode.Free;
-            p.Body.interpolation = mode == PropMode.Floating ? RigidbodyInterpolation.None : e.Interpolation;
+            // Floaters and stowed props are placed by transform every frame (LateUpdate), so they are not interpolated.
+            p.Body.interpolation = mode == PropMode.Floating || mode == PropMode.Stowed ? RigidbodyInterpolation.None : e.Interpolation;
             if (wasFloating != p.Floating) FloatingChanged?.Invoke(p, p.Floating);
         }
 
@@ -284,7 +285,7 @@ namespace Shipfaced.Net
         // Called by PropSync for each fresh host state, before it applies position and holder.
         void ClientOnState(NetProp p, PropStateMsg m)
         {
-            var mode = (PropMode)Math.Min(m.Mode, (byte)PropMode.Jammed);
+            var mode = (PropMode)Math.Min(m.Mode, (byte)PropMode.Stowed);
             if (mode == PropMode.Floating)
             {
                 var e = E(p);

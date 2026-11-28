@@ -12,8 +12,9 @@ namespace Shipfaced.Game
         // ---- on deck (PlayerController) ----------------------------------------------------------
 
         public const string Crosshair = "+";
+        // TODO(joel): placeholder. The gadget key (Carry.GadgetKey) is named in the second line.
         public const string ControlsHint = "Click to play.  WASD move, mouse look, Space jump, Left Shift run\n"
-                                         + "Left mouse grab or drop, right mouse throw, Esc frees the mouse\n"
+                                         + "Left mouse grab or drop, right mouse throw, G stow or take out the harpoon, Esc frees the mouse\n"
                                          + "E use: hold on a hole to fix it with a tool (or to help), press to jam a crate in or pull it out, hook a floater, climb the ladder\n"
                                          + "With a bucket: dip it in the water and press E to scoop, press E held out over the side to tip it out";
         public const string ClimbLadder = "E: climb the ladder";
@@ -35,6 +36,10 @@ namespace Shipfaced.Game
         // TODO(joel): placeholder
         public const string TakeFromSea = "Click: take it out of the water";
         public static string FixIt(ToolKind tool) => "Hold E: fix it (" + tool + ")";
+        // TODO(joel): placeholder
+        public static string StowIt(string key) => key + ": stow the harpoon";
+        // TODO(joel): placeholder
+        public static string GadgetStowed(string key) => "Harpoon stowed. " + key + ": take it out";
 
         // ---- menu (MenuScreen) ---------------------------------------------------------------------
 

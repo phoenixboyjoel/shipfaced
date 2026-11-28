@@ -10,7 +10,7 @@ namespace Shipfaced.Net
     // A swimmer sends its pose in ocean space (Swimming set), so every window shows it on its own copy of the sea.
     public sealed class PlayerSync : MonoBehaviour
     {
-        const float BodyHalfHeight = 0.85f;
+        internal const float BodyHalfHeight = 0.85f;   // a remote avatar's capsule centre above its feet (GadgetSync)
         const float FollowRate = 18f;
         // A drawn player more than this far above or below where its pose says jumps there instead of gliding: going ashore
         // or back to sea (the room floor is 60 m above the deck) or a joiner's first pose sent from the dinghy. At sea no
