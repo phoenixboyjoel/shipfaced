@@ -22,12 +22,20 @@ namespace Shipfaced.Net
         const float FloaterHullPad = 0.5f;       // floaters are kept this far outside the hull footprint while it floats
         const float HookSeconds = 0.9f, HookArcM = 2.2f, HookLandAheadM = 1.2f, HookLandY = 0.5f;
         public const float HookMaxRangeM = 20f;  // host check against the requester's last known position
+        // A prop HookLandsClear names lands clear: not within HookClearOfBodyM (flat) of its hooker, and lifted HookLiftPadM above
+        // its own height clear of what already stands at the landing point, at most HookLiftTries times.
+        const float HookClearOfBodyM = 0.8f, HookMiddleNearM = 0.1f, HookLiftPadM = 0.05f;
+        const int HookLiftTries = 3;
 
         public event Action<NetProp, bool> FloatingChanged;   // the prop, and whether it is now a floater
         // Which floaters a hand at the rail may take (Boot sets it: not a Nibbler); null means every floater.
         public Func<NetProp, bool> HandCanTake;
         // Host: may this player hook this floater? (Boot sets it: a salvage crate only with the harpoon stowed.) Null means yes.
         public Func<int, NetProp, bool> HookAllowed;
+        // Host: does a hooked prop land clear of its hooker and of what is already there (HostOnHook)? (Boot sets it: salvage
+        // crates.) Null means no prop: everything lands 1.2 m ahead of its hooker, as the free hook always has.
+        public Func<NetProp, bool> HookLandsClear;
+        static readonly Collider[] landingHits = new Collider[16];
 
         sealed class Entry
         {
@@ -164,7 +172,7 @@ namespace Shipfaced.Net
         }
 
         // A floater HookAllowed allows, a requester on deck within HookMaxRangeM of it: fly it to the floor just ahead of the
-        // requester.
+        // requester. A prop HookLandsClear names lands clear of the requester and of what is already there (LandClear).
         void HostOnHook(int sender, HookRequestMsg m)
         {
             NetProp p = props.ById(m.Prop);
@@ -176,10 +184,41 @@ namespace Shipfaced.Net
             Vector3 to = body + Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * HookLandAheadM;
             float mx = Dinghy.HalfBeam - 0.45f, mz = Dinghy.HalfLength - 0.45f;
             e.HookTo = new Vector3(Mathf.Clamp(to.x, -mx, mx), HookLandY, Mathf.Clamp(to.z, -mz, mz));
+            if (HookLandsClear != null && HookLandsClear(p)) e.HookTo = LandClear(p, e.HookTo, body, mx, mz);
             e.HookFrom = from;
             e.HookT = 0f;
             p.Body.position = from;
             SetMode(p, PropMode.Hooking);
+        }
+
+        // Where a prop HookLandsClear names lands instead of `land` (today's point, clamped inside the hull). (a) If `land` is
+        // less than HookClearOfBodyM from the hooker's body, measured flat, it lands HookLandAheadM from the hooker toward the
+        // middle of the deck (x = 0, z = 0), clamped the same way; a hooker within HookMiddleNearM of the middle keeps `land`.
+        // (b) While a box of the prop's size there overlaps any collider but the prop's own (triggers ignored), the point is
+        // raised by the prop's height plus HookLiftPadM, at most HookLiftTries times.
+        static Vector3 LandClear(NetProp p, Vector3 land, Vector3 body, float mx, float mz)
+        {
+            var flatBody = new Vector2(body.x, body.z);
+            if (new Vector2(land.x - body.x, land.z - body.z).magnitude < HookClearOfBodyM && flatBody.magnitude >= HookMiddleNearM)
+            {
+                Vector2 to = flatBody - flatBody.normalized * HookLandAheadM;
+                land = new Vector3(Mathf.Clamp(to.x, -mx, mx), land.y, Mathf.Clamp(to.y, -mz, mz));
+            }
+            if (!(p.Collider is BoxCollider box)) return land;
+            Vector3 s = p.transform.lossyScale;
+            Vector3 half = new Vector3(Mathf.Abs(box.size.x * s.x), Mathf.Abs(box.size.y * s.y), Mathf.Abs(box.size.z * s.z)) * 0.5f;
+            Quaternion rot = p.transform.rotation;
+            for (int lifts = 0; lifts < HookLiftTries && Blocked(p, land + rot * Vector3.Scale(box.center, s), half, rot); lifts++)
+                land.y += half.y * 2f + HookLiftPadM;
+            return land;
+        }
+
+        static bool Blocked(NetProp p, Vector3 centre, Vector3 half, Quaternion rot)
+        {
+            int n = Physics.OverlapBoxNonAlloc(centre, half, landingHits, rot, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+                if (landingHits[i] != null && landingHits[i] != p.Collider) return true;
+            return false;
         }
 
         // A floater HandCanTake allows, a sender on deck within PropSync's reach of where it floats: out of the sea there,
