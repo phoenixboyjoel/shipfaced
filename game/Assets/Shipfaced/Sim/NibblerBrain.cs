@@ -9,18 +9,27 @@ namespace Shipfaced.Sim
     // The Nibbler's rules that need no scene: its timings, which hole site it goes for, and how many come aboard.
     public static class NibblerBrain
     {
-        public const float WindUpSeconds = 1.5f, RestMin = 20f, RestMax = 30f, SwimBackSeconds = 30f;
+        public const float WindUpSeconds = 1.5f, SwimBackSeconds = 30f;
         public const float FastRestSeconds = 3f;   // the rest with -fast (scenarios)
+        // Starting values from the first-play tuning pass (design 2026-11-28, section 3), to be retuned after play.
+        public const float FirstRestMin = 4f, FirstRestMax = 8f;          // the first rest after cast-off
+        public const float RestMin = 16f, RestMax = 24f;                  // between punches on voyage one
+        // Each later voyage takes RestStepPerVoyage off both ends of the rest, down to the floor RestFloorMin..RestFloorMax.
+        public const float RestStepPerVoyage = 2f, RestFloorMin = 8f, RestFloorMax = 12f;
+        // One more Nibbler from voyage ExtraFromVoyage, and one more again from SecondExtraFromVoyage.
+        public const int ExtraFromVoyage = 3, SecondExtraFromVoyage = 5;
         public const float JamSeconds = HullModel.JamNibblerSeconds;
         // The most Nibblers aboard at once; a client never holds more, whatever a roster message says.
         public const int MaxCount = 8;
 
-        // Prefers, in order: an unfixed site that is not yet Large, then any fixed site, then any site; at random within
-        // the first group that has one. -1 only when sites is empty.
+        // Prefers, in order: an unfixed site that is Cracked (it finishes what it started), then an unfixed site that is not
+        // yet Large, then any fixed site, then any site; at random within the first group that has one. -1 only when sites
+        // is empty.
         public static int PickSite(IReadOnlyList<HoleSite> sites, System.Random rng)
         {
             if (sites == null || sites.Count == 0) return -1;
-            int pick = PickWhere(sites, rng, s => s.Fix == FixKind.None && s.State < HoleState.Large);
+            int pick = PickWhere(sites, rng, s => s.Fix == FixKind.None && s.State == HoleState.Cracked);
+            if (pick < 0) pick = PickWhere(sites, rng, s => s.Fix == FixKind.None && s.State < HoleState.Large);
             if (pick < 0) pick = PickWhere(sites, rng, s => s.Fix != FixKind.None);
             return pick >= 0 ? pick : sites[rng.Next(sites.Count)].Id;
         }
@@ -31,19 +40,47 @@ namespace Shipfaced.Sim
         {
             if (claimedByOthers == null || claimedByOthers.Count == 0) return PickSite(sites, rng);
             if (sites == null || sites.Count == 0) return -1;
-            int pick = PickWhere(sites, rng, s => !claimedByOthers.Contains(s.Id) && s.Fix == FixKind.None && s.State < HoleState.Large);
+            int pick = PickWhere(sites, rng, s => !claimedByOthers.Contains(s.Id) && s.Fix == FixKind.None && s.State == HoleState.Cracked);
+            if (pick < 0) pick = PickWhere(sites, rng, s => !claimedByOthers.Contains(s.Id) && s.Fix == FixKind.None && s.State < HoleState.Large);
             if (pick < 0) pick = PickWhere(sites, rng, s => !claimedByOthers.Contains(s.Id) && s.Fix != FixKind.None);
             if (pick < 0) pick = PickWhere(sites, rng, s => !claimedByOthers.Contains(s.Id));
             return pick >= 0 ? pick : PickSite(sites, rng);
         }
 
-        // The next rest between punches: uniform in [RestMin, RestMax], or exactly FastRestSeconds when fast (which draws
-        // nothing, so a fast run's site picks follow the same seed). Each Nibbler draws from its own generator.
-        public static float NextRest(System.Random rng, bool fast) =>
-            fast ? FastRestSeconds : RestMin + (float)rng.NextDouble() * (RestMax - RestMin);
+        // The first rest after cast-off: uniform in [FirstRestMin, FirstRestMax] (one draw), or exactly FastRestSeconds when
+        // fast (which draws nothing, so a fast run's site picks follow the same seed).
+        public static float FirstRest(System.Random rng, bool fast) =>
+            fast ? FastRestSeconds : FirstRestMin + (float)rng.NextDouble() * (FirstRestMax - FirstRestMin);
 
-        // 1 for 1 to 2 players, 2 for 3 to 6; never more than MaxCount.
-        public static int CountFor(int players) => System.Math.Min(MaxCount, players >= 3 ? 2 : 1);
+        // The rest between punches on a voyage (1 is the first of a session; below 1 counts as 1): RestMin..RestMax less
+        // RestStepPerVoyage per voyage after the first, neither end below its floor.
+        public static void RestRange(int voyage, out float min, out float max)
+        {
+            int later = System.Math.Max(1, voyage) - 1;
+            min = System.Math.Max(RestFloorMin, RestMin - RestStepPerVoyage * later);
+            max = System.Math.Max(RestFloorMax, RestMax - RestStepPerVoyage * later);
+        }
+
+        // The next rest between punches: uniform in RestRange(voyage), or exactly FastRestSeconds when fast (which draws
+        // nothing, so a fast run's site picks follow the same seed). Each Nibbler draws from its own generator.
+        public static float NextRest(System.Random rng, bool fast, int voyage)
+        {
+            if (fast) return FastRestSeconds;
+            RestRange(voyage, out float min, out float max);
+            return min + (float)rng.NextDouble() * (max - min);
+        }
+
+        // One for every two players, rounded up; one more from ExtraFromVoyage and one more again from SecondExtraFromVoyage;
+        // never more than players + 1 nor MaxCount, and at least 1. A voyage below 1 counts as 1.
+        public static int CountFor(int players, int voyage)
+        {
+            int n = (players + 1) / 2;
+            if (voyage >= ExtraFromVoyage) n++;
+            if (voyage >= SecondExtraFromVoyage) n++;
+            n = System.Math.Min(n, players + 1);
+            n = System.Math.Min(n, MaxCount);
+            return System.Math.Max(1, n);
+        }
 
         static int PickWhere(IReadOnlyList<HoleSite> sites, System.Random rng, System.Func<HoleSite, bool> ok)
         {
