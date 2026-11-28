@@ -729,10 +729,13 @@ namespace Shipfaced.Game
             yield return WaitSignal(t, "shot-done", 15f);
 
             // A tape roll in hand with the harpoon stowed; then G with full hands leaves it stowed.
+            // Hands empty and the harpoon held by nobody before the grab (Grab would drop anything held first).
             NetProp tape = Tool(ToolKind.TapeRoll, 0);
+            bool handsEmpty = carry.Held == null && h.Holder == -1 && players.HeldPropOf(me) < 0;
             bool gotTape = false;
             yield return Grab(tape, ok => gotTape = ok);
-            t.Report("canGrabWhileStowed", gotTape && carry.Held == tape && gadgets.Local == GadgetKind.Harpoon && h.Mode == PropMode.Stowed);
+            t.Report("canGrabWhileStowed", handsEmpty && gotTape && carry.Held == tape && h.Holder == -1 && gadgets.Local == GadgetKind.Harpoon
+                && h.Mode == PropMode.Stowed);
             carry.ToggleGadget();
             yield return new WaitForSeconds(0.5f);
             t.Report("takeOutRefusedWhenFull", gotTape && carry.Held == tape && tape.Holder == me && gadgets.Local == GadgetKind.Harpoon
