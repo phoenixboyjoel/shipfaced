@@ -1157,6 +1157,26 @@ namespace Shipfaced.Game
                 // Hand first: FloaterSync has just handled it; the hook follows in this frame.
                 if (!hookFirst) { hookFrame = Time.frameCount; session.ToHost(new HookRequestMsg { Prop = raceCrate }, true); }
             });
+            // A crate seen Hooking must next be seen Free and held by nobody (it landed) before anyone holds it. The hand
+            // handler sets Free and grants in one call, in the same delivery as the hook, so frames alone cannot see it: the
+            // last mode seen is also taken at the source, when the crate leaves the sea (FloatingChanged) and when it gets a
+            // holder (HolderChanged).
+            PropMode lastSeen = PropMode.Floating;
+            bool takenOffHook = false;
+            string takenNote = "";
+            Action<NetProp, bool> onFloating = (p, nowFloating) => { if (raceCrate >= 0 && p.Id == raceCrate) lastSeen = p.Mode; };
+            Action<NetProp, int> onHolder = (p, holder) =>
+            {
+                if (raceCrate < 0 || p.Id != raceCrate || holder == -1) return;
+                if (lastSeen == PropMode.Hooking && !takenOffHook)
+                {
+                    takenOffHook = true;
+                    takenNote = "held by " + holder + " (mode now " + p.Mode + ") at frame " + Time.frameCount + ", last seen Hooking";
+                }
+                lastSeen = p.Mode;
+            };
+            floaters.FloatingChanged += onFloating;
+            props.HolderChanged += onHolder;
             player.TeleportToDeck(Dinghy.Spawn);
             player.Yaw = 0f;
             player.Pitch = 0f;
@@ -1166,6 +1186,9 @@ namespace Shipfaced.Game
             {
                 hookFirst = k % 2 == 0;
                 hookFrame = handFrame = -1;
+                lastSeen = PropMode.Floating;
+                takenOffHook = false;
+                takenNote = "";
                 NetProp rc = HandCrate(crew, 1.5f);
                 int count = crew.All.Count;
                 raceCrate = rc != null ? rc.Id : -1;
@@ -1176,6 +1199,15 @@ namespace Shipfaced.Game
                 for (float end = Time.realtimeSinceStartup + 15f; Time.realtimeSinceStartup < end && Time.realtimeSinceStartup < settleAt;)
                 {
                     if (rc != null && rc.Mode == PropMode.Hooking && rc.Holder != -1) badFrame = true;
+                    if (rc != null)
+                    {
+                        if (lastSeen == PropMode.Hooking && rc.Holder != -1 && !takenOffHook)
+                        {
+                            takenOffHook = true;
+                            takenNote = "held by " + rc.Holder + " (mode " + rc.Mode + ") on sampled frame " + Time.frameCount + ", last seen Hooking";
+                        }
+                        lastSeen = rc.Mode;
+                    }
                     if (crew.All.Count != count) countChanged = true;
                     if (handFrame >= 0 && float.IsPositiveInfinity(settleAt)) settleAt = Time.realtimeSinceStartup + 2.5f;   // the hook flies 0.9 s
                     yield return null;
@@ -1184,15 +1216,18 @@ namespace Shipfaced.Game
                 bool joinerHas = rc != null && rc.Mode == PropMode.Free && rc.Holder == joiner;
                 bool onDeck = FreeAboard(rc);
                 bool sameFrame = handFrame >= 0 && hookFrame == handFrame;
-                bool ok = rc != null && count == 1 && (joinerHas || onDeck) && !badFrame && !countChanged && sameFrame;
+                bool ok = rc != null && count == 1 && (joinerHas || onDeck) && !badFrame && !countChanged && sameFrame && !takenOffHook;
                 if (ok) good++;
                 Debug.Log("salvage-harpoon: race " + k + (hookFirst ? " (hook first)" : " (hand first)") + ": hook frame " + hookFrame + ", hand frame "
                     + handFrame + ", mode " + (rc != null ? rc.Mode.ToString() : "gone") + ", holder " + (rc != null ? rc.Holder : -2)
-                    + ", joiner has " + joinerHas + ", on deck " + onDeck + ", Hooking-while-held frame " + badFrame + ", count changed " + countChanged);
+                    + ", joiner has " + joinerHas + ", on deck " + onDeck + ", Hooking-while-held frame " + badFrame + ", count changed " + countChanged
+                    + ", taken off the hook " + takenOffHook + (takenOffHook ? " (" + takenNote + ")" : ""));
                 crew.HostRemoveAll();
                 Signal(t, name + "-done");
                 yield return new WaitForSeconds(0.3f);
             }
+            floaters.FloatingChanged -= onFloating;
+            props.HolderChanged -= onHolder;
             t.Report("oneCrateOneOutcome", good == HarpoonRaceTrials);
 
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
