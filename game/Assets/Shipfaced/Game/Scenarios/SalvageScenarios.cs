@@ -1114,14 +1114,17 @@ namespace Shipfaced.Game
         const float HookSettleSeconds = 2f, HookStaysNearM = 2.5f, HookAtRestMps = 0.5f;
         static readonly Vector3 JoinerPortSpot = new(-1.08f, 0.1f, -0.5f);   // against the port rail, clear of the bungs and the tub
 
-        // Waits for a hooked prop to land (Free after the flight), then HookSettleSeconds more: done(landed, where it landed).
-        static IEnumerator HookLandsThenSettles(NetProp c, Action<bool, Vector3> done)
+        // Waits for a hooked prop to land (Free after the flight), then HookSettleSeconds more: done(landed, where it landed, how
+        // far from the hooker's body it landed, measured flat; NaN if it did not land or the hooker is unknown).
+        static IEnumerator HookLandsThenSettles(NetProp c, Func<Vector3?> hooker, Action<bool, Vector3, float> done)
         {
             yield return AutoTest.Until(() => c != null && c.Mode == PropMode.Free, HookLandSeconds + 1f);
             bool landed = c != null && c.Mode == PropMode.Free;
             Vector3 at = landed ? c.Body.position : new Vector3(float.NaN, float.NaN, float.NaN);
+            Vector3? by = hooker();
+            float fromHooker = landed && by.HasValue ? Horizontal(at - by.Value) : float.NaN;
             if (landed) yield return new WaitForSeconds(HookSettleSeconds);
-            done(landed, at);
+            done(landed, at, fromHooker);
         }
 
         // Free, held by nobody, inside the hull's outline, moving slower than HookAtRestMps and (nearM > 0) within nearM of `near`.
@@ -1253,15 +1256,13 @@ namespace Shipfaced.Game
             yield return WaitSignal(t, "joiner-port-hooked", 15f);
             int[] pAsked = ReadIds(t, "joiner-port-hooked");
             bool pLanded = false;
-            Vector3 pLandedAt = Vector3.zero, jAtLanding = Vector3.zero;
-            bool jKnownAtLanding = false;
-            yield return AutoTest.Until(() => pc != null && pc.Mode == PropMode.Free, HookLandSeconds + 1f);
-            jKnownAtLanding = players.TryGetLastState(joiner, out jAtLanding, out _, out _);
-            yield return HookLandsThenSettles(pc, (ok, at) => { pLanded = ok; pLandedAt = at; });
+            Vector3 pLandedAt = Vector3.zero;
+            float pFromJoiner = float.NaN;
+            Func<Vector3?> joinerBody = () => players.TryGetLastState(joiner, out Vector3 jb, out _, out _) ? jb : (Vector3?)null;
+            yield return HookLandsThenSettles(pc, joinerBody, (ok, at, from) => { pLanded = ok; pLandedAt = at; pFromJoiner = from; });
             bool jKnown = players.TryGetLastState(joiner, out Vector3 jAt, out _, out bool jSwim);
-            float pFromJoiner = pLanded && jKnownAtLanding ? Horizontal(pLandedAt - jAtLanding) : float.NaN;
             Debug.Log("salvage-harpoon: joiner at the port rail: asked " + (pAsked.Length == 1 && pAsked[0] == 1) + ", landed " + pLanded
-                + " at " + pLandedAt.ToString("F2") + ", joiner then at " + jAtLanding.ToString("F2") + " (" + pFromJoiner + " m flat), 2 s later"
+                + " at " + pLandedAt.ToString("F2") + ", " + pFromJoiner + " m (flat) from the joiner, 2 s later"
                 + Settled("crate", pc) + ", joiner at " + jAt.ToString("F2") + " swimming " + jSwim);
             t.Report("joinerHookedFromRailStaysAboard", theirs && pAsked.Length == 1 && pAsked[0] == 1 && pLanded && jKnown && !jSwim
                 && StaysAboard(pc, jAt, HookStaysNearM));
@@ -1344,13 +1345,18 @@ namespace Shipfaced.Game
 
             // B1: that crate, hooked against the starboard rail facing the sea: 2 s after it lands it is free inside the hull's
             // outline, within 2.5 m of the host and at rest.
+            // Where it landed against where the host stood is reported too: a first trial of the old landing rule left the crate
+            // aboard every time (the host ended up standing on it), so staying aboard alone does not show the crate landed clear.
             bool c3Landed = false;
             Vector3 c3LandedAt = Vector3.zero;
-            yield return HookLandsThenSettles(c3, (ok, at) => { c3Landed = ok; c3LandedAt = at; });
+            float c3FromHost = float.NaN;
+            Func<Vector3?> hostBody = () => player.transform.position;
+            yield return HookLandsThenSettles(c3, hostBody, (ok, at, from) => { c3Landed = ok; c3LandedAt = at; c3FromHost = from; });
             Vector3 hostAt = player.transform.position;
-            Debug.Log("salvage-harpoon: from the rail: landed " + c3Landed + " at " + c3LandedAt.ToString("F2") + ", 2 s later" + Settled("crate", c3)
-                + ", host at " + hostAt.ToString("F2"));
+            Debug.Log("salvage-harpoon: from the rail: landed " + c3Landed + " at " + c3LandedAt.ToString("F2") + ", " + c3FromHost + " m (flat) from the host, 2 s later"
+                + Settled("crate", c3) + ", host at " + hostAt.ToString("F2"));
             t.Report("hookedFromRailStaysAboard", stowed && asked && c3Landed && StaysAboard(c3, hostAt, HookStaysNearM));
+            t.Report("hookLandsFromHostM", c3FromHost, 0.8f, HookStaysNearM);
 
             // B1: a second crate hooked from the same spot without moving: 2 s after it lands both are free inside the outline and
             // at rest.
@@ -1363,7 +1369,7 @@ namespace Shipfaced.Game
             bool askedB = carry.TryHook();
             bool c3bLanded = false;
             Vector3 c3bLandedAt = Vector3.zero;
-            yield return HookLandsThenSettles(c3b, (ok, at) => { c3bLanded = ok; c3bLandedAt = at; });
+            yield return HookLandsThenSettles(c3b, hostBody, (ok, at, _) => { c3bLanded = ok; c3bLandedAt = at; });
             Debug.Log("salvage-harpoon: second from the same spot: asked " + askedB + ", landed " + c3bLanded + " at " + c3bLandedAt.ToString("F2")
                 + ", 2 s later" + Settled("first", c3) + Settled("second", c3b) + ", host at " + player.transform.position.ToString("F2"));
             t.Report("secondCrateFromSameSpotStaysAboard", stowed && askedB && c3bLanded && StaysAboard(c3, Vector3.zero, 0f) && StaysAboard(c3b, Vector3.zero, 0f));
