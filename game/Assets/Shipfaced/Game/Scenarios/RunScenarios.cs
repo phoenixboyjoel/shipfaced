@@ -22,7 +22,7 @@ namespace Shipfaced.Game
     //                               bungs site 2 with a bung (single use: the tool is used up and destroyed in every window),
     //                               leaves 10 s in, is refused while the voyage is under way, and retries until it is let in
     //                               at the dock. Arrival and the payout on the host; Sail Again resets everything; a second
-    //                               voyage with both players where the joiner bungs a hole with the rebuilt bung (used up
+    //                               voyage (the crew's Voyage is 2) with both players where the joiner bungs a hole with the rebuilt bung (used up
     //                               again) while the host floods past the line and the boat sinks; a last Sail Again that the
     //                               joiner checks from its side, the rebuilt bung included (it picks it up). That last reset
     //                               is forced into the bad order (the reset message before any fresh hull, stale sunk hulls
@@ -35,7 +35,7 @@ namespace Shipfaced.Game
     //                               a first fast voyage arrives and pays (so the purse is not zero), then mid-way through
     //                               the second, a bung used up, a crate jammed in a hole, a crate floating, a bucket full
     //                               (held by the host) and the joiner holding a tape roll; the host quits. The joiner checks its clean slate,
-    //                               then hosts a session of its own in the same process and casts off.
+    //                               then hosts a session of its own in the same process and casts off (voyage one again).
     //   menu-look (single window):  screenshots of the menu, the settings panel, the tavern on arriving, the board before and
     //                               after signing (the dock panel with its signed line; the board's clocks at normal speed,
     //                               so the countdown leaves time for the picture), the voyage HUD and the payout after a short
@@ -414,6 +414,7 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 8f);
             RunFlow.FastSignOn = false;   // the sunk payout must stay up until this scenario's own Sail Again
             t.Report("sailingAgain", Phase == VoyagePhase.Sailing);
+            t.Report("voyagePassedToCrew", Phase == VoyagePhase.Sailing && crew.Voyage == 2);   // the second voyage of the session
             int purseBefore = run.Purse;
             sim.HostHit(2);   // for the joiner to bung with the rebuilt bung
             sim.HostHit(2);
@@ -868,6 +869,8 @@ namespace Shipfaced.Game
             yield return SignAtBoard();
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing && crew.All.Count == 1, 6f);
             t.Report("canHostAgainAndCastOff", session.IsHost && Phase == VoyagePhase.Sailing && crew.All.Count == 1 && sim.Clock.Progress01 >= 0f);
+            // This window's last session had a voyage done; the new session's first cast-off is voyage one again.
+            t.Report("voyageBackToOneInANewSession", session.IsHost && Phase == VoyagePhase.Sailing && crew.Voyage == 1);
             yield return new WaitForSeconds(1f);
             run.Leave();
             yield return null;

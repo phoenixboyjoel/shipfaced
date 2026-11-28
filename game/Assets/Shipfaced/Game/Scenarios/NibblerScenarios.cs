@@ -24,6 +24,12 @@ namespace Shipfaced.Game
     //                   out and the leak resumes. Screenshots of the wind-up (and windup-close-1 to -4) and of the jam. Both
     //                   windows watch the first wind-up frame by frame: the pupils stay inside their eyes
     //                   (pupilFarthestInEyeRadii) and, with a model, ArmL flails (armsFlailInWindUp; true with -greybox).
+    //   nibbler-opening: real rests (not -fast), pinned seeds, a calm sea, sim.HostCastOff directly. One Nibbler on voyage
+    //                   one: its first wind-up 4 to 12 s after cast-off, its first hit only cracks, its second walk goes back
+    //                   to the cracked spot (and so on two more seeds with the short rest), its second wind-up 16 to 30 s
+    //                   after the first, the first leak 20 to 45 s after cast-off. Then voyage seven (wind-ups 8 to 17 s
+    //                   apart), then five Nibblers on voyage five with the short rest for 25 s: each punches, none stuck on
+    //                   another. The joiner has the same Nibbler ids and sees each wind-up within 0.5 s of the host.
     sealed partial class FixScenarios
     {
         static void RegisterNibbler(Func<FixScenarios> get)
@@ -31,6 +37,7 @@ namespace Shipfaced.Game
             AutoTest.Register("nibbler", Scene, t => get().NibblerRun(t));
             AutoTest.Register("nibbler-loop", Scene, t => get().NibblerLoop(t));
             AutoTest.Register("nibbler-two", Scene, t => get().NibblerTwo(t));   // in NibblerScenarios.Two.cs
+            AutoTest.Register("nibbler-opening", Scene, t => get().NibblerOpening(t));
             AutoTest.Register("salvage-drift", Scene, t => get().SalvageDrift(t));   // in SalvageScenarios.cs
             AutoTest.Register("salvage-hands", Scene, t => get().SalvageHands(t));   // in SalvageScenarios.cs
             AutoTest.Register("salvage-gadget", Scene, t => get().SalvageGadget(t));   // in SalvageScenarios.cs
@@ -582,6 +589,270 @@ namespace Shipfaced.Game
             Vector2 p2 = new(p.x, p.z), a2 = new(a.x, a.z), b2 = new(b.x, b.z), ab = b2 - a2;
             float u = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector2.Dot(p2 - a2, ab) / ab.sqrMagnitude) : 0f;
             return Vector2.Distance(p2, a2 + ab * u);
+        }
+
+        // ---- nibbler-opening ----------------------------------------------------------------------
+
+        // Real rests, voyage one. Its draws (first rest, pick, rest, pick) give a first pick of 3 and, without the
+        // cracked-first rule, a second pick of 2; and a first rest and rest long enough that the full first rest would put
+        // the first leak past 45 s. Found by replaying System.Random's seeded sequence for seeds 1 to 59 (task-1 report).
+        const int OpeningSeed = 10;
+        // The short rest draws nothing, so these draws are pick, pick: without the rule seed 2 picks 3 then 1, and seed 3
+        // picks 1 then 2.
+        static readonly int[] OpeningFastSeeds = { 2, 3 };
+        const float OpeningFiveSeconds = 25f;
+        const string OpeningWindUpsFile = "nibbler-opening-host-windups.txt";
+
+        // One Nibbler's first two walks and wind-ups after a cast-off, and the hull just after its first punch.
+        sealed class OpeningWatch
+        {
+            public float CastOffAt, FirstWindUp = -1f, SecondWindUp = -1f;
+            public int FirstTarget = -1, SecondTarget = -1;
+            public HoleState[] AfterFirstPunch;
+            public bool LeakingAfterFirstPunch;
+        }
+
+        IEnumerator NibblerOpening(AutoTest t)
+        {
+            if (t.IsHost) { yield return NibblerOpeningHost(t); yield break; }
+
+            yield return AutoTest.Until(() => session.InSession, 25f);
+            t.Report("connected", session.InSession);
+            if (!session.InSession) { yield return LeaveSession(); yield break; }
+            var crew = NibblerCrew.Instance;
+            var mine = new List<KeyValuePair<int, long>>();
+            bool watching = true;
+            t.StartCoroutine(WatchWindUps(crew, mine, () => watching));
+            player.TeleportToDeck(JoinerWatchSpot);
+            bool sameIds = true;
+            foreach (string name in new[] { "ids-1", "ids-5" })
+            {
+                yield return WaitSignal(t, name, 150f);
+                int[] want = HasSignal(t, name) ? ReadIds(SignalPath(t, name)) : null;
+                yield return AutoTest.Until(() => want != null && SameIds(crew, want), 5f);
+                bool same = want != null && SameIds(crew, want);
+                if (!same) Debug.Log("nibbler-opening: the joiner's Nibbler ids differ from the host's at " + name);
+                sameIds &= same;
+            }
+            yield return WaitSignal(t, "host-done", 90f);
+            yield return new WaitForSeconds(1f);   // the last state messages in
+            watching = false;
+
+            string path = Path.Combine(t.OutputDir, OpeningWindUpsFile);
+            var host = new List<KeyValuePair<int, long>>();
+            if (File.Exists(path))
+                foreach (string line in File.ReadAllLines(path))
+                {
+                    string[] f = line.Split(' ');
+                    if (f.Length == 2) host.Add(new KeyValuePair<int, long>(int.Parse(f[0], CultureInfo.InvariantCulture), long.Parse(f[1], CultureInfo.InvariantCulture)));
+                }
+            float gap = 0f;
+            int matched = 0;
+            var log = new StringBuilder();
+            foreach (var j in mine) log.Append(j.Key.ToString(CultureInfo.InvariantCulture)).Append(' ').Append(j.Value.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            File.WriteAllText(Path.Combine(t.OutputDir, "nibbler-opening-joiner-windups.txt"), log.ToString());
+            foreach (var h in host)
+            {
+                long best = long.MaxValue;
+                foreach (var j in mine) if (j.Key == h.Key) best = Math.Min(best, Math.Abs(j.Value - h.Value));
+                if (best == long.MaxValue) continue;
+                matched++;
+                float s = best / (float)TimeSpan.TicksPerSecond;
+                if (s > 0.5f) Debug.Log("nibbler-opening: host wind-up of Nibbler " + h.Key + " at " + h.Value + " has its nearest joiner wind-up " + s.ToString("F3", CultureInfo.InvariantCulture) + " s away");
+                gap = Mathf.Max(gap, s);
+            }
+            t.Report("hostWindUps", host.Count);
+            t.Report("joinerWindUpsMatched", matched);
+            t.Report("joinerWindUpGapS", host.Count > 0 && matched == host.Count ? gap : float.NaN, 0f, 0.5f);
+            t.Report("joinerSeesTheSame", sameIds && host.Count > 0 && matched == host.Count && gap <= 0.5f);
+            t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
+            yield return LeaveSession();
+        }
+
+        IEnumerator NibblerOpeningHost(AutoTest t)
+        {
+            yield return AutoTest.Until(() => session.PlayerIds.Count >= 2, 30f);
+            int joiner = OtherPlayer();
+            t.Report("clientJoined", joiner > 0);
+            if (joiner <= 0) yield break;
+            var sim = Sim;
+            var crew = NibblerCrew.Instance;
+            sim.HostSetSeaIntensity(0f);
+            NibblerCrew.FastRest = false;
+            t.StartCoroutine(KeepDry());
+            player.TeleportToDeck(Dinghy.Spawn);
+            var windUps = new List<KeyValuePair<int, long>>();
+            bool watching = true;
+            t.StartCoroutine(WatchWindUps(crew, windUps, () => watching));
+            float leakAt = -1f;
+            Action<int> onSite = i => { if (leakAt < 0f && SiteOf(i).Leaking) leakAt = Time.time; };
+            sim.SiteChanged += onSite;
+
+            // 1. Voyage one, real rests: the short first rest, the first hit cracks, the second goes back to finish it.
+            var w = new OpeningWatch();
+            yield return OpeningVoyage(t, OpeningSeed, 1, 1, w, "ids-1", () => leakAt >= 0f, 70f);
+            t.Report("firstWindUpAfterCastOffS", w.FirstWindUp >= 0f ? w.FirstWindUp - w.CastOffAt : float.NaN, 4f, 12f);
+            bool cracked = w.AfterFirstPunch != null && w.FirstTarget >= 0 && w.AfterFirstPunch[w.FirstTarget] == HoleState.Cracked;
+            t.Report("firstHitState", w.AfterFirstPunch != null && w.FirstTarget >= 0 ? (float)w.AfterFirstPunch[w.FirstTarget] : float.NaN);
+            t.Report("firstHitOnlyCracks", cracked && !w.LeakingAfterFirstPunch);
+            t.Report("secondWindUpAfterFirstS", w.FirstWindUp >= 0f && w.SecondWindUp >= 0f ? w.SecondWindUp - w.FirstWindUp : float.NaN, 16f, 30f);
+            t.Report("firstLeakAfterCastOffS", leakAt >= 0f ? leakAt - w.CastOffAt : float.NaN, 20f, 45f);
+            bool finishes = ReportTargets(t, OpeningSeed, w);
+
+            // 2. Two more seeds, short rests, for the second pick alone.
+            NibblerCrew.FastRest = true;
+            foreach (int seed in OpeningFastSeeds)
+            {
+                var f = new OpeningWatch();
+                yield return OpeningVoyage(t, seed, 1, 1, f, null, () => f.SecondTarget >= 0, 30f);
+                finishes &= ReportTargets(t, seed, f);
+            }
+            t.Report("secondPunchHitsTheCrackedSpot", finishes);
+
+            // 3. Voyage seven, real rests: the rest between punches is down at the floor.
+            NibblerCrew.FastRest = false;
+            var v7 = new OpeningWatch();
+            yield return OpeningVoyage(t, OpeningSeed, 1, 7, v7, null, () => v7.SecondWindUp >= 0f, 50f);
+            t.Report("crewVoyageAtSeven", crew.Voyage);
+            t.Report("restAtVoyageSevenS", v7.FirstWindUp >= 0f && v7.SecondWindUp >= 0f ? v7.SecondWindUp - v7.FirstWindUp : float.NaN, 8f, 17f);
+
+            // 4. Five at once (voyage five, short rests): every one gets to punch, none stuck on another.
+            NibblerCrew.FastRest = true;
+            crew.Seed = OpeningSeed;
+            sim.HostReset();
+            crew.HostSpawn(5, 5);
+            yield return new WaitForSeconds(0.5f);
+            int n = crew.All.Count;
+            var ids = new StringBuilder();
+            for (int i = 0; i < n; i++) ids.Append(i > 0 ? " " : "").Append(crew.All[i].Prop.Id.ToString(CultureInfo.InvariantCulture));
+            Signal(t, "ids-5", ids.ToString());
+            int exceptions = 0;
+            Application.LogCallback onLog = (msg, stack, type) => { if (type == LogType.Exception) exceptions++; };
+            Application.logMessageReceived += onLog;
+            var closeSince = new float[n, n];
+            for (int a = 0; a < n; a++) for (int b = 0; b < n; b++) closeSince[a, b] = -1f;
+            float longestClose = 0f;
+            sim.HostCastOff();
+            for (float end = Time.realtimeSinceStartup + OpeningFiveSeconds; Time.realtimeSinceStartup < end;)
+            {
+                for (int a = 0; a < n; a++)
+                    for (int b = a + 1; b < n; b++)
+                    {
+                        if (Horizontal(crew.All[a].transform.position - crew.All[b].transform.position) >= 0.2f) { closeSince[a, b] = -1f; continue; }
+                        if (closeSince[a, b] < 0f) closeSince[a, b] = Time.time;
+                        longestClose = Mathf.Max(longestClose, Time.time - closeSince[a, b]);
+                    }
+                yield return null;
+            }
+            Application.logMessageReceived -= onLog;
+            bool allPunched = n == 5;
+            for (int i = 0; i < n; i++)
+            {
+                t.Report("fivePunches" + i, crew.All[i].Punches);
+                allPunched &= crew.All[i].Punches >= 1;
+            }
+            t.Report("fiveSpawned", n);
+            t.Report("fiveLongestCloseS", longestClose);
+            t.Report("fiveExceptions", exceptions);
+            t.Report("fiveNibblersNoStall", allPunched && longestClose <= 1f && exceptions == 0);
+
+            sim.SiteChanged -= onSite;
+            watching = false;
+            var sb = new StringBuilder();
+            foreach (var e in windUps) sb.Append(e.Key.ToString(CultureInfo.InvariantCulture)).Append(' ').Append(e.Value.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            string path = Path.Combine(t.OutputDir, OpeningWindUpsFile);
+            File.WriteAllText(path + ".tmp", sb.ToString());
+            File.Move(path + ".tmp", path);
+            t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
+            NibblerCrew.FastRest = false;
+            crew.Seed = null;
+            Signal(t, "host-done");
+            yield return WaitForPlayerToLeave(joiner, 10f);
+        }
+
+        // Host: a fresh hull at the dock, n Nibblers for the voyage on the pinned seed, cast off, and the first Nibbler's first
+        // two walks and wind-ups recorded into w until done() or the timeout. Signals the Nibbler's id under idsSignal if given.
+        IEnumerator OpeningVoyage(AutoTest t, int seed, int n, int voyage, OpeningWatch w, string idsSignal, Func<bool> done, float timeout)
+        {
+            var sim = Sim;
+            var crew = NibblerCrew.Instance;
+            crew.Seed = seed;
+            sim.HostReset();
+            crew.HostSpawn(n, voyage);
+            yield return new WaitForSeconds(0.5f);
+            Nibbler s = TheNibbler();
+            if (s == null) yield break;
+            if (idsSignal != null) Signal(t, idsSignal, s.Prop.Id.ToString(CultureInfo.InvariantCulture));
+            Action<Nibbler> onPhase = x =>
+            {
+                if (x.Phase == NibblerPhase.Walking)
+                {
+                    if (x.Punches == 0 && w.FirstTarget < 0) w.FirstTarget = x.TargetSite;
+                    else if (x.Punches == 1 && w.SecondTarget < 0) w.SecondTarget = x.TargetSite;
+                }
+                else if (x.Phase == NibblerPhase.WindUp)
+                {
+                    if (x.Punches == 0 && w.FirstWindUp < 0f) w.FirstWindUp = Time.time;
+                    else if (x.Punches == 1 && w.SecondWindUp < 0f) w.SecondWindUp = Time.time;
+                }
+                else if (x.Phase == NibblerPhase.Hiding && x.Punches == 1 && w.AfterFirstPunch == null)
+                {
+                    w.AfterFirstPunch = SiteStates();
+                    for (int i = 0; i < sim.Hull.Sites.Count; i++) w.LeakingAfterFirstPunch |= SiteOf(i).Leaking;
+                }
+            };
+            s.PhaseChanged += onPhase;
+            sim.HostCastOff();
+            w.CastOffAt = Time.time;
+            yield return AutoTest.Until(done, timeout);
+            s.PhaseChanged -= onPhase;
+            // Not straight into the next reset: a wind-up that has just begun stays on screen long enough for the joiner's
+            // per-frame watch to see it before the roster removes this Nibbler.
+            yield return new WaitForSeconds(0.5f);
+            Debug.Log("nibbler-opening: seed " + seed + ", voyage " + voyage + ": first target " + w.FirstTarget + ", wind-up at "
+                + (w.FirstWindUp - w.CastOffAt).ToString("F2", CultureInfo.InvariantCulture) + " s; second target " + w.SecondTarget
+                + ", wind-up at " + (w.SecondWindUp - w.CastOffAt).ToString("F2", CultureInfo.InvariantCulture) + " s");
+        }
+
+        // A seed's first and second targets, and whether the second was the spot its first punch cracked.
+        static bool ReportTargets(AutoTest t, int seed, OpeningWatch w)
+        {
+            string k = seed.ToString(CultureInfo.InvariantCulture);
+            t.Report("firstTargetSeed" + k, w.FirstTarget);
+            t.Report("secondTargetSeed" + k, w.SecondTarget);
+            return w.FirstTarget >= 0 && w.SecondTarget == w.FirstTarget && w.AfterFirstPunch != null && w.AfterFirstPunch[w.FirstTarget] == HoleState.Cracked;
+        }
+
+        // Every window: the wall time each Nibbler starts a wind-up, as this window sees it (id, ticks).
+        static IEnumerator WatchWindUps(NibblerCrew crew, List<KeyValuePair<int, long>> into, Func<bool> keepGoing)
+        {
+            var last = new Dictionary<int, NibblerPhase>();
+            while (keepGoing())
+            {
+                for (int i = 0; i < crew.All.Count; i++)
+                {
+                    var s = crew.All[i];
+                    if (s == null || s.Prop == null) continue;
+                    int id = s.Prop.Id;
+                    bool had = last.TryGetValue(id, out NibblerPhase was);
+                    if (s.Phase == NibblerPhase.WindUp && (!had || was != NibblerPhase.WindUp)) into.Add(new KeyValuePair<int, long>(id, DateTime.UtcNow.Ticks));
+                    last[id] = s.Phase;
+                }
+                yield return null;
+            }
+        }
+
+        static int[] ReadIds(string path)
+        {
+            string text = File.ReadAllText(path).Trim();
+            return text.Length == 0 ? new int[0] : Array.ConvertAll(text.Split(' '), v => int.Parse(v, CultureInfo.InvariantCulture));
+        }
+
+        static bool SameIds(NibblerCrew crew, int[] want)
+        {
+            if (crew.All.Count != want.Length) return false;
+            foreach (int id in want) if (crew.ById(id) == null) return false;
+            return true;
         }
 
         // ---- position samples -------------------------------------------------------------------

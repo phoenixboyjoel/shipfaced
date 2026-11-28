@@ -17,8 +17,9 @@ namespace Shipfaced.Game
     {
         const int TwoSeed = 7;
         // The first four sites picked with seed 7 and the short rest (recorded from runs of this scenario). Four, not two:
-        // an unseeded run matches two picks by chance about one time in twelve.
-        static readonly int[] TwoSeedFirstTargets = { 1, 3, 0, 3 };
+        // an unseeded run matches two picks by chance about one time in twelve. Each goes back to the spot it cracked
+        // (finish a cracked spot first, first-play tuning pass); before that rule they were 1, 3, 0, 3.
+        static readonly int[] TwoSeedFirstTargets = { 1, 3, 1, 3 };
         const float TwoWatchSeconds = 40f;
 
         static string TwoSamplesFile(int id) => "nibbler-two-host-samples-" + id.ToString(CultureInfo.InvariantCulture) + ".txt";
