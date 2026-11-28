@@ -60,6 +60,9 @@ namespace Shipfaced.Net
         // scene sets it; the body is registered with the same id and Rebuilt is raised.
         public Func<int, Rigidbody> Rebuild;
         public event Action<NetProp> Rebuilt;
+        // Host: may this player be given this prop (HostGive: a grab, a hand at the rail, a gadget taken out)? The scene sets it
+        // (a dazed Nibbler: no). Null means yes.
+        public Func<int, NetProp, bool> GrabAllowed;
         internal event Action ScenePropsReset;   // after every scene reset (FloaterSync, FixSync and BailSync clear theirs)
         internal event Action<NetProp> Unregistered;   // just before the NetProp component goes (FloaterSync forgets it)
         public NetProp HeldByLocal { get; private set; }
@@ -157,9 +160,9 @@ namespace Shipfaced.Net
             return null;
         }
 
-        // Host: takes a prop out of its holder's hands (it is jammed into a hole, or used up). The holder's window lets go
+        // Host: takes a prop out of its holder's hands (it is jammed into a hole, used up, or a Nibbler struggles free). The holder's window lets go
         // when host state says it no longer holds it. The caller decides what the body does next.
-        internal void HostTakeFromHolder(NetProp p)
+        public void HostTakeFromHolder(NetProp p)
         {
             if (!session.IsHost || p == null || p.Holder == -1) return;
             if (p.Holder == session.LocalId && HeldByLocal == p) HeldByLocal = null;
@@ -300,11 +303,12 @@ namespace Shipfaced.Net
         }
 
         // Host: the grant half of a grab, after the caller's own checks. False if the prop is held or not Free, or the player
-        // already holds something (one prop per player).
+        // already holds something (one prop per player), or GrabAllowed says no.
         internal bool HostGive(NetProp p, int player)
         {
             if (!session.IsHost || p == null || p.Holder != -1 || p.Mode != PropMode.Free || !tracks.TryGetValue(p, out var tr)) return false;
             foreach (var q in props) if (q.Holder == player) return false;
+            if (GrabAllowed != null && !GrabAllowed(player, p)) return false;
             tr.Grant++;
             tr.Pose = p.Body.position;
             tr.PoseRot = p.Body.rotation;

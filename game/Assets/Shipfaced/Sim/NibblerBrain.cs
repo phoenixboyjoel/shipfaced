@@ -19,6 +19,8 @@ namespace Shipfaced.Sim
         // One more Nibbler from voyage ExtraFromVoyage, and one more again from SecondExtraFromVoyage.
         public const int ExtraFromVoyage = 3, SecondExtraFromVoyage = 5;
         public const float JamSeconds = HullModel.JamNibblerSeconds;
+        // A held Nibbler struggles free after this long in one player's hands (the host takes it from them).
+        public const float StruggleSeconds = 4f;
         // The most Nibblers aboard at once; a client never holds more, whatever a roster message says.
         public const int MaxCount = 8;
 

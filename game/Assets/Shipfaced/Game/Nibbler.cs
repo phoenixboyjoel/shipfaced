@@ -16,8 +16,10 @@ namespace Shipfaced.Game
     //   Walking    heads at WalkSpeed for a standing point on the floor within ReachM of the site; no progress for
     //              BlockedSeconds and it picks again
     //   WindUp     stops, giggles and shakes for WindUpSeconds (the tell), then SimSync.HostHit(site) and back to Hiding
-    //   Held       while a player holds it; a wind-up in progress is cancelled and does not punch. Released, it is stunned
-    //              for StunSeconds, then Hiding with a fresh rest
+    //   Held       while a player holds it; a wind-up in progress is cancelled and does not punch. Held for
+    //              NibblerCrew.StruggleSeconds while sailing it struggles free (the host takes it from the holder). Let go or
+    //              broken free, it is dazed for StunSeconds (Dazed: nobody can grab it), then Hiding: the voyage's full rest
+    //              after a let-go, NibblerBrain.FirstRest after a break-free
     //   Overboard  while it floats (or flies back aboard); after SwimBackSeconds the host flies it to the ladder top along
     //              the hook arc. Hooked back sooner by a player, that works too
     //   Jammed     while it is the prop parked in a hole; after JamSeconds the host pulls the jam (FixSync.HostPopJam), and
@@ -43,6 +45,10 @@ namespace Shipfaced.Game
         public bool Giggling => voice != null && voice.isPlaying && voice.clip == GiggleClip;
         public event Action<Nibbler> PhaseChanged;           // every window, after Phase and TargetSite change
         public int Punches { get; private set; }              // host: punches landed
+        // Host: let go or broken free, and its dazed second (StunSeconds) is still running. No one can grab it meanwhile
+        // (NibblerCrew.IsDazed, PropSync.GrabAllowed).
+        public bool Dazed => rng != null && Phase == NibblerPhase.Held && Prop != null && Prop.Holder == -1 && Prop.Mode == PropMode.Free && stun > 0f;
+        public int BreakFrees { get; private set; }            // host: how many times it has struggled free
         // Host: the spot it is hiding at or heading for while Hiding (claimed: no other Nibbler picks it), else null.
         public Vector3? HideClaim => rng != null && Phase == NibblerPhase.Hiding ? hideAt : (Vector3?)null;
         // Host: the site it has claimed (walking to it or winding up on it), else -1. Claims end with the punch, an
@@ -73,7 +79,9 @@ namespace Shipfaced.Game
         // Host brain, with its own generator (NibblerCrew seeds it), stepped by the crew in a fixed order.
         System.Random rng;
         float rest, timer, stun, sinceProgress, bestDist;
+        float heldFor;       // seconds in the current holder's hands while sailing, from zero on every new hold
         bool returning;
+        bool brokeFree;      // the dazed second running is after a break-free (then the short rest follows)
         Vector3 hideAt, standAt;
 
         // ---- build (every window) ------------------------------------------------------------
@@ -341,6 +349,7 @@ namespace Shipfaced.Game
             var sim = SimSync.Instance;
             if (sim == null) return;
             bool sailing = sim.Sailing;
+            if (Prop.Holder == -1 || Prop.Mode != PropMode.Free) heldFor = 0f;   // not held: the next hold counts from zero
 
             // What the players and the sea have done to it comes first.
             if (Prop.Mode == PropMode.Jammed)
@@ -370,6 +379,18 @@ namespace Shipfaced.Game
             {
                 if (Phase != NibblerPhase.Held) Enter(NibblerPhase.Held, -1); // a wind-up in progress ends here, unpunched
                 stun = StunSeconds;
+                brokeFree = false;
+                if (sailing) heldFor += dt;
+                if (heldFor < NibblerCrew.StruggleSeconds) return;
+                // It struggles free: out of the holder's hands, dropping where it is (a remote holder's kinematic copy turns
+                // dynamic again), then dazed below like any let-go Nibbler. Over the sea it falls in and swims.
+                crew.Props.HostTakeFromHolder(Prop);
+                if (body.isKinematic) body.isKinematic = false;
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+                heldFor = 0f;
+                brokeFree = true;
+                BreakFrees++;
                 return;
             }
 
@@ -378,8 +399,8 @@ namespace Shipfaced.Game
             switch (Phase)
             {
                 case NibblerPhase.Held:
-                    stun -= dt;   // let go: dazed for a moment
-                    if (stun <= 0f) EnterHiding();
+                    stun -= dt;   // let go or broken free: dazed for a moment
+                    if (stun <= 0f) EnterHiding(brokeFree);
                     return;
                 case NibblerPhase.Jammed:
                     EnterHiding();
@@ -438,10 +459,12 @@ namespace Shipfaced.Game
             crew.HostSendState(this);
         }
 
-        void EnterHiding()
+        // shortRest: after struggling free it rests NibblerBrain.FirstRest, not the voyage's full rest.
+        void EnterHiding(bool shortRest = false)
         {
             Enter(NibblerPhase.Hiding, -1);
-            rest = NibblerBrain.NextRest(rng, NibblerCrew.FastRest, crew.Voyage);
+            brokeFree = false;
+            rest = shortRest ? NibblerBrain.FirstRest(rng, NibblerCrew.FastRest) : NibblerBrain.NextRest(rng, NibblerCrew.FastRest, crew.Voyage);
             hideAt = crew.HidingSpotNear(body.position, this);
             bestDist = Flat(hideAt - body.position);
             sinceProgress = 0f;

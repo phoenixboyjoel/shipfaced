@@ -180,6 +180,7 @@ namespace Shipfaced.Game
             crew.Material = material;
             crew.Crates = loose;
             crew.InitialCount = 1;
+            props.GrabAllowed = (player, p) => !crew.IsDazed(p);   // nobody grabs a Nibbler in its dazed second
             return crew;
         }
 

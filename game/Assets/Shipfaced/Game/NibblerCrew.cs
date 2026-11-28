@@ -22,6 +22,9 @@ namespace Shipfaced.Game
 
         // -fast on the command line, or a scenario: every rest is FastRestSeconds instead of NibblerBrain's ranges.
         public static bool FastRest;
+        // How long a Nibbler stays in one player's hands before it struggles free (a scenario may lengthen it for a step, as
+        // with FastRest).
+        public static float StruggleSeconds = NibblerBrain.StruggleSeconds;
 
         public int InitialCount = 1;
         public IReadOnlyList<Nibbler> All => crew;
@@ -100,6 +103,14 @@ namespace Shipfaced.Game
         {
             foreach (var s in crew) if (s != null && s.Prop != null && s.Prop.Id == propId) return s;
             return null;
+        }
+
+        // Host: true for a Nibbler's prop during its dazed second (PropSync.GrabAllowed refuses it then).
+        internal bool IsDazed(NetProp p)
+        {
+            if (p == null || !IsNibblerId(p.Id)) return false;
+            for (int i = 0; i < crew.Count; i++) if (crew[i] != null && crew[i].Prop == p) return crew[i].Dazed;
+            return false;
         }
 
         // ---- host --------------------------------------------------------------------------------
