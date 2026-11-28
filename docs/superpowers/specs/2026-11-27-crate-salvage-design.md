@@ -317,8 +317,9 @@ Keep, change or kill is Joel's call after people have played it.
 ## 16. Amendments after the whole-branch review (for Joel to confirm or reverse)
 
 The first build followed sections 5.3 and 5.4 as written. A review of the whole branch found that two of those rules,
-followed exactly, go wrong in the first minute of play. Claude changed both in the fix wave; the rest of this document
-is unchanged. Each needs your yes or no.
+followed exactly, go wrong in the first minute of play. Both changes below are rulings that Claude (the agent running
+the build) made on your behalf during that review, for you to confirm or reverse; they were built in the fix wave that
+followed. The rest of this document is unchanged. Each needs your yes or no.
 
 1. **A hooked salvage crate lands clear of the player who hooked it, and of whatever is already where it lands.**
    Section 5.3 says the harpoon's hook "does exactly what today's hook does" and lands the thing 1.2 m in front of the

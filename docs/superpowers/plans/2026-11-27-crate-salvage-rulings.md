@@ -38,10 +38,14 @@ the controller here) made the call. Each item says what was decided, why, and wh
 - **Checks.** Six new scenarios, seven new rows in the full run (`salvage-drift`, `salvage-hands`, `salvage-gadget`,
   `salvage-harpoon`, `salvage-pay`, and `art-salvage` twice, once in grey box), so 42 rows in all, each also run in grey
   box by `all -Greybox`. Nine new unit tests, 105 in all; three of them (the pay sum) never had a failing run of their
-  own, because the compiler stopped first. Every scenario key was shown failing under a deliberate break, but for three
-  of them the failure came only by a side route, one break was not rerun after its check was tightened, and two keys
-  added in the fix wave fail under their breaks only some of the time; see "Checks that are weaker than they look",
-  which also names one behaviour that has no check at all.
+  own, because the compiler stopped first. Every scenario key with a pass condition was shown failing under a deliberate
+  break except one: `handLiftsCrateAboard` (the fix wave's lift over the rail) is a measurement and was never run against
+  a break (its early failures were earlier versions of the check letting go too soon, not a break of the game). The
+  numbers reported with no pass bound (the lift times, the drifting crates' speeds) cannot fail and were not broken.
+  Of the keys that were broken, three from earlier tasks failed only by a side route, one break was not rerun after its
+  check was tightened, and three fix-wave keys failed under their breaks only in some runs: `hookedFromRailStaysAboard`
+  in 1 of 7, `joinerHookedFromRailStaysAboard` in 2 of 7, `secondCrateFromSameSpotStaysAboard` in 2 of 3. See "Checks
+  that are weaker than they look", which also names behaviours that have no check at all.
 
 ## Look at these first
 
@@ -112,14 +116,18 @@ A3. **"Harpoon stowed. G: take it out" sits in the middle of the screen whenever
    2.3 m out taken, 2.4 m refused, because the hand reach is the normal 3.2 m from the eye. That meets the design's two lines but takes the near lane plus a little more. Item 14.
 7. **A crate taken by hand comes out of the water outside the hull, at sea level, and you lift it in by turning.** The
    fix wave measured it (key `handLiftsCrateAboard`, `salvage-hands`, not under way, flat sea): the host took a crate
-   1.0 m out at the starboard rail and turned to face inboard, looking level. The crate pressed against the outside of
-   the hull for about 0.2 s, slid up over the 0.8 m rail, was inside the hull's outline after 0.25 s, wholly inside the
-   hull after 0.28 s and at rest in front of the host after 0.58 s; let go there, it sat on the deck. Three ways of
-   letting go too soon lost it, in the check's own first runs: as soon as its centre crossed the side (half of it still
-   over the gunwale, it tipped back into the sea); while it was still swinging through the host's own body (it was
-   thrown out over the far side, 8 m to port); and on reaching the hold point still moving at about 2.7 m/s (a drop
-   keeps the crate's speed, and it flew on over the port gunwale). A person turning and clicking quickly may meet all
-   three. Nobody has tried it by hand, and nothing has tried it on a moving sea. Item 16.
+   1.0 m out at the starboard rail and turned to face inboard, looking level. What the check measured (nobody watched
+   it happen): the crate's centre spent 0.22 s in a zone just outside the starboard side, below the top of the rail plus
+   0.3 m (key `handLiftAtRailSeconds`), which suggests the hull held it back briefly; its centre was inside the hull's
+   outline after 0.25 s, the whole crate inside the hull after 0.28 s, and it was at rest in front of the host after
+   0.58 s, its highest point 1.64 m up (the check's log); let go there, it was free on the deck 1 s later. Three ways of
+   letting go too soon lost it, in the check's own first runs (the positions are from those runs' logs; nobody watched):
+   as soon as its centre crossed the side (half of it still over the gunwale; it ended floating about 0.9 m outside the
+   starboard side); while it was still passing through the host's own body (it ended floating about 6.6 m off the port
+   side); and on reaching the hold point but not yet at rest (a drop keeps the crate's speed, and it ended floating about
+   1.3 m off the port side; that run did not record its speed). **How carrying works was not changed**: only the moment
+   at which the check lets go. A person turning and clicking quickly may meet all three. Nobody has tried it by hand, and
+   nothing has tried it on a moving sea. Item 16.
 8. **The harpoon is a stand-in made of two boxes**: a teal pole with a grey block for a point. On deck it lies along the
    starboard wall in the stern corner, beside the three planks, in the wall's shadow (`art-harpoon-on-deck.png`); the
    Task 4 controller judged it easy to miss there. Stowed, it runs diagonally across the sailor's back from the left hip
@@ -199,7 +207,7 @@ the dock panel was in view).
 | `crates-on-deck` | Looking forward along the deck: a red salvage crate beside a tan cargo crate in the middle of the deck, the other two cargo crates behind, three red bungs to the left, two green buckets to the right. |
 | `harpoon-on-deck` | From the spawn point, looking into the stern-starboard corner: the teal pole with its grey point lies along the wall next to the three cream planks, in the wall's shadow. A green bucket lies on its side at the left edge. The Task 7 agent thinks the crate hooked aboard earlier in the run for the colour check knocked it over; that was not confirmed. |
 | `harpoon-stowed-back` | The joiner's window looking at the host's red sailor from close behind and above. The big head hides much of the pole; the pole runs from the left hip up past the right of the head, point at the top right. Grey box: the red capsule, the pole entering it at the lower left and leaving at the right shoulder. A Nibbler is visible by a crate. |
-| `top-line` | The voyage panel top left: "Voyage", the progress bar, "Flooded: 0%", "Purse: 0", "Crew: 2   Nibblers aboard: 0" and on its own row "Crates aboard: 2", all inside the panel. The joiner's blue sailor in front; the prompt "Harpoon stowed. G: take it out" in the middle of the screen. With art, one red salvage crate on deck beside two tan cargo crates (the fix-wave agent looked at the art picture again; the count says 2, so the other is out of frame). |
+| `top-line` | The voyage panel top left: "Voyage", the progress bar, "Flooded: 0%", "Purse: 0", "Crew: 2   Nibblers aboard: 0" and on its own row "Crates aboard: 2", all inside the panel. The joiner's blue sailor in front; the prompt "Harpoon stowed. G: take it out" in the middle of the screen. With art, one red salvage crate and two tan cargo crates can be seen; the joiner's head hides the middle of the deck, and the second salvage crate the count names cannot be seen (the fix-wave agent and the last reviewer each opened the art picture). |
 | `pay-two-crates` | "Delivered!", the eight condition rows, "Condition: 92%", "Delivery fee: 500", "Crates salvaged: 2 x 40 = 80", "Your pay: 540", "Purse: 540", and both buttons inside the panel. |
 | `pay-no-crates` | An ordinary voyage (the `full-run` check) with no crates: "Condition: 73%", "Delivery fee: 500", "Crates salvaged: 0 x 40 = 0", "Your pay: 365", "Purse: 365"; both buttons inside the panel. |
 | `sunk-holding-a-crate` | "Sunk.", the condition rows, "Condition: 72%", "Delivery fee: 500", "Sunk: no delivery fee", "Your pay: 0", "Purse: 540", no crates line though a crate was held aboard; both buttons inside the panel. |
@@ -221,7 +229,7 @@ the dock panel was in view).
 | Crate's height in the water | centre 0.12 m under the surface, bobbing 0.1 m either way, rocking up to 8 degrees | `Net/FloaterSync.cs`, `LateUpdate` (read, not measured) |
 | Where a crate hooked from the rail lands, from the hooker (fix wave) | 1.20 m, host and joiner | `salvage-harpoon`, keys `hookLandsFromHostM`, `joinerHookLandsFromJoinerM`, one run with art before the full runs |
 | Where a tape roll hooked from the rail lands, from the old spot (fix wave) | 0.04 m | `salvage-harpoon`, key `ownGearLandsWhereItDid` (passes within 0.1 m), its log, same run |
-| Lifting a hand-taken crate over the rail by turning (fix wave) | inside the outline 0.25 s, wholly inside 0.28 s, at rest in the hands 0.58 s, 0.22 s pressed against the hull | `salvage-hands`, keys `handLiftSeconds`, `handLiftClearSeconds`, `handLiftSettleSeconds`, `handLiftAtRailSeconds`, one run with art before the full runs |
+| Lifting a hand-taken crate over the rail by turning (fix wave) | inside the outline 0.25 s, wholly inside 0.28 s, at rest in the hands 0.58 s; 0.22 s with its centre in a zone just outside the side, below the rail top plus 0.3 m (nobody watched it) | `salvage-hands`, keys `handLiftSeconds`, `handLiftClearSeconds`, `handLiftSettleSeconds`, `handLiftAtRailSeconds`, one run with art before the full runs |
 | A drifting crate taken by hand (fix wave) | host: 2.50 m/s, held 0.02 s after asking; joiner: 2.51 m/s, the host saw it held 0.17 s after the ask | `salvage-hands`, keys `handDriftSpeedMps`, `joinerHandDriftSpeedMps` and the log, same run |
 
 ## Decisions, by subject
@@ -409,15 +417,18 @@ the dock panel was in view).
 52. **Two keys were added that the controller's list did not name**, `hookLandsFromHostM` and
     `joinerHookLandsFromJoinerM` in `salvage-harpoon`: how far, measured flat, the crate landed from the player who
     hooked it (passes from 0.8 to 2.5 m; 1.20 m both in the passing runs). Without them the fix had no check that shows
-    it: with the old landing rule tried three times from the rail, the host's crate stayed aboard every time (the host
-    ended up standing on it, 0.67 m up), so "it stays aboard" passed; and a joiner has no collider on the host's window,
-    so the host never sees the crate land inside the joiner (on the joiner's own window the joiner was pushed about
-    0.9 m). Cost if wrong: two more numbers in the check; they fail whenever the crate lands within 0.8 m of the hooker.
+    it: with the old landing rule tried three times from the rail, the host's crate stayed aboard every time (2 s after
+    the landing the host's body was 0.67 to 0.68 m up, by the logged positions, presumably standing on the crate; nobody
+    watched), so "it stays aboard" passed; and a joiner has no collider on the host's window, so the host never sees the
+    crate land inside the joiner. On the joiner's own window the joiner was moved, by the joiner's positions as the host
+    received them: in the three old-rule runs it ended 0.50 to 0.68 m up, and in two of them also 0.5 to 0.6 m inboard;
+    in the six runs with only the first part of the new rule left out it ended 0.85 to 0.96 m from where it stood. Cost if wrong: two more numbers in the check; they fail whenever the crate lands within 0.8 m of the hooker.
 53. **The lift check lets go once the crate is wholly inside the hull and at rest in front of the host** (within 0.25 m
     of the hold point and slower than 0.5 m/s), because its first three runs let go sooner and lost the crate each time
     ("Look at these first", 7). It reports four measurements with no pass bound: `handLiftSeconds` (inside the
     outline), `handLiftClearSeconds` (wholly inside), `handLiftSettleSeconds` (at rest in the hands) and
-    `handLiftAtRailSeconds` (time pressed against the outside of the hull). Cost if wrong: the check shows that a
+    `handLiftAtRailSeconds` (time the crate's centre spent in a zone just outside the starboard side, below the rail top
+    plus 0.3 m; it does not show contact). Carrying itself was not changed. Cost if wrong: the check shows that a
     careful player can lift a crate in, not that a hasty one can.
 54. **The joiner's drifting-crate speed is measured from the host's positions**, by wall clock over the quarter second
     before the joiner asked. Measured on the joiner's own window, where the crate is drawn from lagged states, one run
@@ -433,8 +444,11 @@ the dock panel was in view).
 
 ## Checks that are weaker than they look
 
-Every key failed under a deliberate break, but these failed only by a side route, only some of the time, or were not
-rerun. None is a fault a player would meet today.
+Every scenario key with a pass condition failed under a deliberate break, except `handLiftsCrateAboard`, which is a
+measurement and was never run against a break. The numbers reported with no pass bound cannot fail. The keys below
+failed only by a side route, only in some runs, or were not rerun. None is a fault a player would meet today.
+- `handLiftsCrateAboard` has no break run at all (the controller ruled it a measurement). If lifting a crate in stopped
+  working, it would fail; nothing has shown that it can.
 - The joiner's crate-position check has only failed through "no samples", never through a measured gap: a crate that
   floats on the joiner's screen in the wrong place is untested.
 - The check that the harpoon comes back after being lost 25 m astern fails under its break only because the first reset
@@ -447,10 +461,13 @@ rerun. None is a fault a player would meet today.
   aboard. They are unchanged; the fix wave's keys below read the crate 2 s after it lands.
 - **The fix wave's "stays aboard" keys fail under their breaks only some of the time**, because the physics does not
   throw the crate every time. With the "move it away from the hooker" part of the rule left out: `hookedFromRailStaysAboard`
-  failed in 1 of 7 runs (the crate still moving at 0.58 m/s 2 s after landing; in the others it ended at rest about
-  1 m from the host, because the "lift it clear" part found the host's body, let the crate go 2.4 m up, and it fell
-  onto the host and rolled off), and `joinerHookedFromRailStaysAboard` in 2 of 7 (still moving at 1.10 and 0.89 m/s).
-  With the old rule (both parts left out) the host's crate stayed aboard in 3 of 3 runs, the host standing on it. With
+  failed in 1 of 7 runs (the crate still moving at 0.58 m/s 2 s after landing). Of the six runs where it passed, five
+  have logs: in each, the crate was let go 2.44 m up, straight above where the host stood (the "lift it clear" part had
+  found the host's body), and 2 s later it lay at rest, speed 0.00 to 0.05 m/s, about 1.0 m inboard of the host. That
+  it fell onto the host and rolled off is inferred from those two positions; nobody watched. The sixth passing run's log
+  was overwritten, so nothing is known of it beyond the pass. `joinerHookedFromRailStaysAboard` failed in 2 of 7 (still
+  moving at 1.10 and 0.89 m/s). With the old rule (both parts left out) the host's crate stayed aboard in 3 of 3 runs,
+  the host's body ending about 0.67 m up, presumably on it. With
   the "lift it clear" part left out, `secondCrateFromSameSpotStaysAboard` failed in 2 of 3 runs (the second crate still
   moving at 1.49 and 0.66 m/s; in the third it was at 0.45 m/s, under the 0.5 limit). The landing-distance keys (item
   52) failed in every run that had them under either break: `joinerHookLandsFromJoinerM` 10 of 10 (0.03 m from the
@@ -472,6 +489,20 @@ Not weak keys but missing ones:
 From the task reviews and the whole-branch review, each judged minor by its effect, with what a player gets if it bites:
 - (Closed in the fix wave.) A crate held by a swimmer now has a rule of its own: it does not count ("Look at these
   first", A2). Still no check has a joiner holding a crate at the moment of arrival.
+- The landing rule's box test (A1) counts the hull's own side wall as something already there. A crate that has turned
+  about 45 degrees while afloat, landing at the edge of the allowed area (0.45 m inside the hull), reaches the wall, so
+  it can be lifted once and let go about 1.15 m up beside the rail; this happens when someone hooks from mid-deck facing
+  a side. A player gets a crate that drops by the rail and may roll in or tip out. Worked out by the last reviewer from
+  the code; not run.
+- The box test uses the crate's turn at the moment of the hook request. Whether it keeps that turn through the 0.9 s
+  flight was not checked. A player gets, at worst, a crate let go a little higher or lower than it needed to be.
+- The lift over what is already at the landing spot has no check that cannot pass without it: its one key
+  (`secondCrateFromSameSpotStaysAboard`) failed in 2 of 3 runs with the lift left out. A check on the height at which
+  the crate is let go would settle it; none exists. If the lift broke, a player could see a second crate land inside
+  the first and be thrown, and the checks might not notice.
+- The design (in two places, sections 5.1 and 15) and one code comment (`Game/SalvageCrew.cs`, at `MaxAlive`) still say
+  about or roughly ten crates a voyage; the schedule gives 9 to 14, about 11. A player gets nothing from it; a reader
+  of those places gets the old figure.
 - The host's 6 m slack on a hand grab (item 11): a modified joiner could take crates by hand about half-way into the
   far lane without the harpoon. An honest player gets nothing from it.
 - The hand and hook aim walk the prop list up to four times a frame (`Carry.Update`), allocating a little each time.
