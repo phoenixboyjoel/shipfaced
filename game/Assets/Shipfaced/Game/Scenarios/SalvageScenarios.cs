@@ -1324,7 +1324,8 @@ namespace Shipfaced.Game
         // host stows the harpoon and hooks crates A, B and D aboard; crate C goes in the sea; D is jammed into a leaking hole
         // (2 aboard), pulled out (3), B held on deck (3), the host walks off the deck holding B (B floats; 2); back aboard,
         // 1 s after the last change both windows count the same and show it on the crew line. Then E is hooked, and while it
-        // flies (Hooking) the clock is sped up so the voyage arrives in the next fixed step: the count at arrival leaves E out.
+        // flies (Hooking) over the deck the clock is sped up so the voyage arrives in the next fixed step: the count at arrival
+        // leaves E out.
         // The payout carries that count and 40, the pay adds them, the crates line follows the fee line, both windows show
         // the same numbers. Sail Again clears every crate and slot and brings the harpoon back. Voyage two (scale 1 again):
         // two crates hooked aboard, then holes and water past the line until she sinks: no pay, the purse unchanged, and no
@@ -1469,6 +1470,7 @@ namespace Shipfaced.Game
             bool arrived = false;
             int countAtArrival = -1;
             PropMode eModeAtArrival = PropMode.Free;
+            bool eOverDeckAtArrival = false;
             ConditionReport expected = default;
             NetProp e = null;
             int purseBefore = run.Purse;
@@ -1478,14 +1480,17 @@ namespace Shipfaced.Game
                 arrived = true;
                 countAtArrival = crew.AboardCount();
                 eModeAtArrival = e != null ? e.Mode : PropMode.Free;
+                eOverDeckAtArrival = e != null && Dinghy.InFootprint(e.Body.position);
                 expected = Payout.Assess(sim.Hull);
             };
             sim.PhaseChanged += onPhase;
             e = crew.HostSpawnAt(true, PayHookOutM, PayEZ - Dinghy.HalfLength);
             yield return HandsLookFrom(new Vector3(PayHookX, RailSpot.y, PayEZ), e);
             bool eAsked = carry.TryHook();
+            // Over the deck but still on the hook: inside the hull's outline for about the last tenth of its 0.9 s flight.
             yield return AutoTest.Until(() => e != null && e.Mode == PropMode.Hooking, 1f);
-            bool eFlying = e != null && e.Mode == PropMode.Hooking;
+            yield return AutoTest.Until(() => e != null && e.Mode == PropMode.Hooking && Dinghy.InFootprint(e.Body.position), 1f);
+            bool eFlying = e != null && e.Mode == PropMode.Hooking && Dinghy.InFootprint(e.Body.position);
             dry = false;
             float remaining = (1f - sim.Clock.Progress01) * VoyageClock.Seconds;
             Debug.Log("salvage-pay: voyage one under way " + (Time.realtimeSinceStartup - sailedAt) + " s, progress " + sim.Clock.Progress01
@@ -1499,8 +1504,8 @@ namespace Shipfaced.Game
             sim.PhaseChanged -= onPhase;
             scale = float.NaN;
             Debug.Log("salvage-pay: arrived " + arrived + " after " + (Time.realtimeSinceStartup - sailedAt) + " s, count " + countAtArrival
-                + ", E mode " + eModeAtArrival);
-            t.Report("hookingCrateNotAboard", eFlying && arrived && eModeAtArrival == PropMode.Hooking && countAtArrival == 2);
+                + ", E mode " + eModeAtArrival + ", over the deck " + eOverDeckAtArrival);
+            t.Report("hookingCrateNotAboard", eFlying && arrived && eModeAtArrival == PropMode.Hooking && eOverDeckAtArrival && countAtArrival == 2);
 
             // The payout.
             yield return AutoTest.Until(() => payout.Visible, 5f);
