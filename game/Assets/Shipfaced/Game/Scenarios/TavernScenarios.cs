@@ -2111,7 +2111,7 @@ namespace Shipfaced.Game
             t.Report("voyageUnderWay", sailing && sim.Clock.Phase == VoyagePhase.Sailing);
             if (host)
             {
-                int want = NibblerBrain.CountFor(2);
+                int want = NibblerBrain.CountFor(2, 1);
                 t.Report("nibblersAboard", crew.All.Count, want, want);
                 // Read once the fade back in has begun (up to 3 s after sailing), so a cast-off at the wrong time reads as
                 // a number. The right build casts off at the end of the black and fades in that frame: a frame or two.

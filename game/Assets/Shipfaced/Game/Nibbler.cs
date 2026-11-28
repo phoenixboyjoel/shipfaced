@@ -11,8 +11,8 @@ namespace Shipfaced.Game
     // ordinary prop paths, and clients see it through the ordinary prop sync. Its brain runs on the host only and moves it
     // by steering its velocity, never by moving its transform. Nothing a client sends reaches the brain.
     // The brain acts only while the voyage is Sailing (at the dock it stays hidden and still):
-    //   Hiding     rests RestMin to RestMax s (3 s with -fast) beside the nearest crate, walking there if it is elsewhere;
-    //              then picks a site (NibblerBrain.PickSite)
+    //   Hiding     rests (NibblerBrain.FirstRest after a spawn, then NibblerBrain.NextRest for the crew's voyage; 3 s with
+    //              -fast) beside the nearest crate, walking there if it is elsewhere; then picks a site (NibblerBrain.PickSite)
     //   Walking    heads at WalkSpeed for a standing point on the floor within ReachM of the site; no progress for
     //              BlockedSeconds and it picks again
     //   WindUp     stops, giggles and shakes for WindUpSeconds (the tell), then SimSync.HostHit(site) and back to Hiding
@@ -105,11 +105,11 @@ namespace Shipfaced.Game
             return s;
         }
 
-        // Host: a fresh Nibbler starts hiding where it spawned, with a rest drawn from its own generator.
+        // Host: a fresh Nibbler starts hiding where it spawned, with the short first rest drawn from its own generator.
         internal void HostInit(System.Random generator)
         {
             rng = generator;
-            rest = NibblerBrain.NextRest(rng, NibblerCrew.FastRest);
+            rest = NibblerBrain.FirstRest(rng, NibblerCrew.FastRest);
             hideAt = body.position;
             bestDist = 0f;
             sinceProgress = 0f;
@@ -441,7 +441,7 @@ namespace Shipfaced.Game
         void EnterHiding()
         {
             Enter(NibblerPhase.Hiding, -1);
-            rest = NibblerBrain.NextRest(rng, NibblerCrew.FastRest);
+            rest = NibblerBrain.NextRest(rng, NibblerCrew.FastRest, crew.Voyage);
             hideAt = crew.HidingSpotNear(body.position, this);
             bestDist = Flat(hideAt - body.position);
             sinceProgress = 0f;

@@ -20,7 +20,7 @@ namespace Shipfaced.Game
 
         public static NibblerCrew Instance { get; private set; }
 
-        // -fast on the command line, or a scenario: the rest between punches is FastRestSeconds instead of RestMin to RestMax.
+        // -fast on the command line, or a scenario: every rest is FastRestSeconds instead of NibblerBrain's ranges.
         public static bool FastRest;
 
         public int InitialCount = 1;
@@ -36,6 +36,8 @@ namespace Shipfaced.Game
         public int? Seed;
         // The seed the last spawn used (as logged); null before the first spawn.
         public int? SeedInUse { get; private set; }
+        // The voyage the last HostSpawn was for (1 is the first of a session); the rests between punches shorten with it.
+        public int Voyage { get; private set; } = 1;
 
         readonly List<Nibbler> crew = new List<Nibbler>();
         int count, nextId = FirstId;
@@ -66,7 +68,7 @@ namespace Shipfaced.Game
             Session.PlayerJoined += HostOnJoined;
             Session.SessionEnded += _ => { hosting = false; RemoveAll(); };
             var sim = SimSync.Instance;
-            if (sim != null) sim.HostWasReset += () => { if (Simulating) HostSpawn(count); };
+            if (sim != null) sim.HostWasReset += () => { if (Simulating) HostSpawn(count, Voyage); };
         }
 
         void OnDestroy()
@@ -102,16 +104,18 @@ namespace Shipfaced.Game
 
         // ---- host --------------------------------------------------------------------------------
 
-        // Host: replaces the crew with n fresh Nibblers at hiding spots beside the crates (the crew is respawned at this
-        // size after every hull reset). A later task calls it with NibblerBrain.CountFor(players) at cast-off.
-        public void HostSpawn(int n)
+        // Host: replaces the crew with n fresh Nibblers at hiding spots beside the crates, for this voyage of the session
+        // (below 1 counts as 1). The crew is respawned at this size and voyage after every hull reset. RunFlow calls it at
+        // cast-off with NibblerBrain.CountFor(players, voyage).
+        public void HostSpawn(int n, int voyage = 1)
         {
             if (!Simulating) return;
             count = Mathf.Clamp(n, 0, NibblerBrain.MaxCount);
+            Voyage = Mathf.Max(1, voyage);
             RemoveAll();
             int seed = Seed ?? (Guid.NewGuid().GetHashCode() & int.MaxValue);   // unpinned: a fresh one every spawn
             SeedInUse = seed;
-            Debug.Log("Nibbler seed " + seed + " (" + count + " spawned)");
+            Debug.Log("Nibbler seed " + seed + " (" + count + " spawned, voyage " + Voyage + ")");
             var crates = CratesOnDeck();
             for (int i = 0; i < count; i++)
             {
