@@ -24,6 +24,8 @@ namespace Shipfaced.Game
     // FloaterGrabMsg sent straight to itself (HostGive says no; the crate must be afloat again in the same frame). The joiner
     // takes a crate at the rail; sends FloaterGrabMsg straight to the host for a crate 10 m out, and as a swimmer for one 1 m
     // away (each refused, the crate afloat throughout); then both ask for one crate at one wall-clock moment, five times.
+    // Then the host takes a crate 1.0 m out and turns inboard, and how long the crate takes to come over the rail is measured;
+    // last, under way at the cruise speed, the host and then the joiner each take a crate drifting past 1.0 m out.
     // salvage-gadget (pair): the gadget slot and the loaner harpoon (GadgetSync, Carry.ToggleGadget): on deck at the start; the
     // host stows it and the joiner sees it on the host's back while it walks; G with full hands keeps it stowed, with empty
     // hands takes it out; a tape roll cannot be stowed, nor nothing; it jams into a hole and comes out; it stays stowed
@@ -389,6 +391,25 @@ namespace Shipfaced.Game
                 carry.TryGrab();
             }
 
+            // B3: under way, a crate drifting past the starboard rail, taken when AimedHandFloater first names it.
+            yield return WaitSignal(t, "drift", 60f);
+            yield return AutoTest.Until(() => carry.Held == null, 3f);
+            player.TeleportToDeck(RailSpot);
+            yield return new WaitForSeconds(0.5f);
+            Signal(t, "drift-at-rail");
+            yield return WaitSignal(t, "drift-crate", 10f);
+            int[] dr = ReadIds(t, "drift-crate");
+            c = null;
+            yield return AutoTest.Until(() => dr.Length == 1 && (c = SalvageById(crew, dr[0])) != null && c.Floating, 3f);
+            bool dAsked = false;
+            float dSpeed = float.NaN;
+            long dAt = 0;
+            yield return HandsTakeDrifting(c, HandsDriftWatchSeconds, (ok, v, ticks) => { dAsked = ok; dSpeed = v; dAt = ticks; });
+            Signal(t, "drift-asked", (dAsked ? "1 " : "0 ") + dAt.ToString(CultureInfo.InvariantCulture) + " "
+                + (float.IsNaN(dSpeed) ? "NaN" : dSpeed.ToString("R", CultureInfo.InvariantCulture)));
+            yield return WaitSignal(t, "drift-done", 15f);
+            yield return AutoTest.Until(() => carry.Held == null, 3f);
+
             yield return WaitSignal(t, "host-done", 20f);
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
             yield return LeaveSession();
@@ -414,8 +435,8 @@ namespace Shipfaced.Game
             yield return new WaitForSeconds(0.5f);
             bool floats = true;   // every refused floater stays afloat
 
-            // 1.5 m out: offered, then taken.
-            NetProp near = HandCrate(crew, 1.5f);
+            // 1.5 m out (SalvageRules.HandYesM): offered, then taken.
+            NetProp near = HandCrate(crew, SalvageRules.HandYesM);
             yield return HandsLookFrom(RailSpot, near);
             t.Report("promptSaysTake", near != null && carry.Held == null && carry.Prompt == Copy.TakeFromSea);
             carry.TryGrab();
@@ -423,8 +444,8 @@ namespace Shipfaced.Game
             t.Report("handTakesNearCrate", near != null && near.Holder == me && near.Mode == PropMode.Free && carry.Held == near);
             crew.HostRemoveAll();
 
-            // 2.5 m out: not offered, not taken.
-            NetProp beyond = HandCrate(crew, 2.5f);
+            // 2.5 m out (SalvageRules.HandNoM): not offered, not taken.
+            NetProp beyond = HandCrate(crew, SalvageRules.HandNoM);
             yield return HandsLookFrom(RailSpot, beyond);
             bool notAimed = carry.AimedHandFloater() == null;
             carry.TryGrab();
@@ -434,11 +455,11 @@ namespace Shipfaced.Game
             floats &= beyondAfloat;
             crew.HostRemoveAll();
 
-            // The farthest crate out that a hand takes, in 0.1 m steps from 1.5 m.
+            // The farthest crate out that a hand takes, in 0.1 m steps from HandYesM.
             float farthest = float.NaN;
             for (int i = 0; i <= 15; i++)
             {
-                float outM = 1.5f + 0.1f * i;
+                float outM = SalvageRules.HandYesM + 0.1f * i;
                 NetProp c = HandCrate(crew, outM);
                 yield return HandsLookFrom(RailSpot, c);
                 carry.TryGrab();
@@ -446,7 +467,7 @@ namespace Shipfaced.Game
                 if (c != null && c.Holder == me) farthest = outM;
                 crew.HostRemoveAll();
             }
-            t.Report("handReachOutM", farthest, 1.5f, 2.4f);
+            t.Report("handReachOutM", farthest, SalvageRules.HandYesM, SalvageRules.HandNoM - 0.1f);
 
             // A tape roll put in the sea 1 m out.
             Vector3 sea = new Vector3(Dinghy.HalfBeam + 1f, 0f, 0f);
@@ -477,7 +498,7 @@ namespace Shipfaced.Game
             NetProp bung = Tool(ToolKind.Bung, 0);
             bool gotBung = false;
             yield return Grab(bung, ok => gotBung = ok);
-            NetProp full = HandCrate(crew, 1.5f);
+            NetProp full = HandCrate(crew, SalvageRules.HandYesM);
             yield return HandsLookFrom(RailSpot, full);
             bool asked = carry.TryGrab();
             bool fullFree = false, fullAfloat = false;
@@ -500,7 +521,7 @@ namespace Shipfaced.Game
 
             // The joiner's hand takes a crate 1.5 m out.
             player.TeleportToDeck(Dinghy.Spawn);
-            NetProp jc = HandCrate(crew, 1.5f);
+            NetProp jc = HandCrate(crew, SalvageRules.HandYesM);
             Signal(t, "take", IdText(jc));
             yield return AutoTest.Until(() => jc != null && jc.Holder == joiner, 8f);
             t.Report("joinerHandTakesCrate", jc != null && jc.Holder == joiner && jc.Mode == PropMode.Free);
@@ -565,9 +586,151 @@ namespace Shipfaced.Game
             }
             t.Report("twoHandsOneCrate", good == HandsPairTrials);
 
+            // B3: not under way, a crate taken 1.0 m out at the starboard rail; then the host turns to face inboard, level. A
+            // measurement of something nobody had tried: how long until the held crate is inside the hull's outline and above
+            // the deck, and how long it spent against the outside of the hull on the way. Dropped, 1 s later it is free inside
+            // the outline.
+            player.TeleportToDeck(RailSpot);
+            yield return new WaitForSeconds(0.3f);
+            NetProp lc = HandCrate(crew, 1.0f);
+            yield return HandsLookFrom(RailSpot, lc);
+            carry.TryGrab();
+            yield return AutoTest.Until(() => lc != null && lc.Holder == me && carry.Held == lc, 2f);
+            bool liftHeld = lc != null && lc.Holder == me && carry.Held == lc;
+            Vector3 liftStart = lc != null ? lc.Body.position : Vector3.zero;
+            player.Yaw = -90f;
+            player.Pitch = 0f;
+            // The crate is let go once the whole of it is inside the hull's inner faces and it has reached the hold point in
+            // front of the host and come to rest there (a drop keeps the crate's own velocity). Earlier runs of this check let go
+            // sooner: as soon as its centre crossed the side, with half of it still over the gunwale (it tipped back into the
+            // sea); while it was still swinging through the host's own body (it was thrown out over the far side); and on reaching
+            // the hold point still moving at about 2.7 m/s (it flew on over the port gunwale).
+            const float clearX = Dinghy.HalfBeam - Dinghy.WallThickness - SalvageRules.CrateSizeM * 0.5f;
+            float liftFrom = Time.realtimeSinceStartup, liftSeconds = float.NaN, clearSeconds = float.NaN, settleSeconds = float.NaN;
+            float atRailSeconds = 0f, liftTopY = float.NegativeInfinity;
+            for (float end = liftFrom + HandsLiftSeconds, last = liftFrom; liftHeld && Time.realtimeSinceStartup < end;)
+            {
+                yield return null;
+                float now = Time.realtimeSinceStartup;
+                if (lc == null || lc.Holder != me) break;
+                Vector3 q = lc.Body.position;
+                liftTopY = Mathf.Max(liftTopY, q.y);
+                // Against the outside of the starboard side, below the top of the gunwale plus half a crate.
+                if (q.x > Dinghy.HalfBeam && q.x < Dinghy.HalfBeam + SalvageRules.CrateSizeM && q.y < Dinghy.Gunwale + SalvageRules.CrateSizeM * 0.5f)
+                    atRailSeconds += now - last;
+                last = now;
+                bool over = Dinghy.InFootprint(q) && q.y > SalvageRules.CrateSizeM * 0.5f;
+                if (over && float.IsNaN(liftSeconds)) liftSeconds = now - liftFrom;
+                if (over && Mathf.Abs(q.x) < clearX && float.IsNaN(clearSeconds)) clearSeconds = now - liftFrom;
+                if (!float.IsNaN(clearSeconds) && (q - carry.HoldPoint).magnitude < HandsLiftSettleM && lc.Body.linearVelocity.magnitude < HookAtRestMps)
+                {
+                    settleSeconds = now - liftFrom;
+                    break;
+                }
+            }
+            Vector3 liftEnd = lc != null ? lc.Body.position : Vector3.zero;
+            carry.Drop();
+            yield return new WaitForSeconds(1f);
+            bool droppedAboard = FreeAboard(lc);
+            Debug.Log("salvage-hands: lift over the rail: held " + liftHeld + " from " + liftStart.ToString("F2") + ", inside the outline after " + liftSeconds
+                + " s, wholly inside the hull after " + clearSeconds + " s, at the hold point after " + settleSeconds + " s at " + liftEnd.ToString("F2")
+                + ", highest y " + liftTopY + ", " + atRailSeconds + " s against the outside of the hull; dropped" + PayWhere("crate", lc));
+            t.Report("handLiftsCrateAboard", liftHeld && !float.IsNaN(liftSeconds) && !float.IsNaN(settleSeconds) && droppedAboard);
+            t.Report("handLiftSeconds", float.IsNaN(liftSeconds) ? HandsLiftSeconds : liftSeconds);   // a measurement: no pass bound
+            t.Report("handLiftClearSeconds", float.IsNaN(clearSeconds) ? HandsLiftSeconds : clearSeconds);   // a measurement: no pass bound
+            t.Report("handLiftSettleSeconds", float.IsNaN(settleSeconds) ? HandsLiftSeconds : settleSeconds);   // a measurement: no pass bound
+            t.Report("handLiftAtRailSeconds", atRailSeconds);
+            crew.HostRemoveAll();
+
+            // B3: under way at the cruise speed, sea calm: a near-lane crate 1.0 m out drifts past the host at the starboard rail,
+            // and the host takes it when AimedHandFloater first names it.
+            sim.ClockScale = 1f;
+            sim.HostCastOff();
+            yield return AutoTest.Until(() => sim.Sailing, 3f);
+            player.TeleportToDeck(RailSpot);
+            yield return new WaitForSeconds(0.3f);
+            NetProp dc = crew.HostSpawnAt(true, 1.0f, HandsDriftAheadM);
+            bool dAsked = false;
+            float dSpeed = float.NaN;
+            yield return HandsTakeDrifting(dc, HandsDriftWatchSeconds, (ok, v, _) => { dAsked = ok; dSpeed = v; });
+            float dAskedAt = Time.realtimeSinceStartup;
+            yield return AutoTest.Until(() => dc != null && dc.Holder == me && carry.Held == dc, 1.5f);
+            float dHeldAfter = dc != null && dc.Holder == me ? Time.realtimeSinceStartup - dAskedAt : float.NaN;
+            Debug.Log("salvage-hands: drifting crate: sailing " + sim.Sailing + ", asked " + dAsked + " at speed " + dSpeed + ", held after " + dHeldAfter
+                + " s" + PayWhere("crate", dc));
+            t.Report("handTakesDriftingCrate", sim.Sailing && dAsked && dHeldAfter <= 1f && dSpeed >= 2.3f && dSpeed <= 2.7f);
+            t.Report("handDriftSpeedMps", dSpeed);
+            crew.HostRemoveAll();
+            if (carry.Held != null) carry.Drop();
+
+            // B3: the same for the joiner, with the row's lag; the host sees the joiner hold it.
+            player.TeleportToDeck(Dinghy.Spawn);
+            Signal(t, "drift");
+            yield return WaitSignal(t, "drift-at-rail", 10f);
+            NetProp jd = crew.HostSpawnAt(true, 1.0f, HandsDriftAheadM);
+            Signal(t, "drift-crate", IdText(jd));
+            // The crate's speed is taken from the host's own positions (by wall clock) over the HandsDriftSpeedWindowS before the
+            // joiner asked: the joiner's window draws it extrapolated from lagged states, and a first run measured 2.9 m/s there.
+            long jdSeen = 0;
+            var jdTicks = new List<long>();
+            var jdSpots = new List<Vector3>();
+            for (float end = Time.realtimeSinceStartup + HandsDriftWatchSeconds + 3f; Time.realtimeSinceStartup < end && jd != null;)
+            {
+                if (jd.Holder == joiner) { jdSeen = DateTime.UtcNow.Ticks; break; }
+                if (jd.Floating) { jdTicks.Add(DateTime.UtcNow.Ticks); jdSpots.Add(jd.transform.position); }
+                yield return null;
+            }
+            yield return WaitSignal(t, "drift-asked", 5f);
+            string[] ja = HasSignal(t, "drift-asked") ? File.ReadAllText(SignalPath(t, "drift-asked")).Split(' ') : new string[0];
+            bool jAsked = ja.Length == 3 && ja[0] == "1";
+            long jAskedAt = jAsked ? long.Parse(ja[1], CultureInfo.InvariantCulture) : 0;
+            float jDrawnSpeed = jAsked ? float.Parse(ja[2], CultureInfo.InvariantCulture) : float.NaN;
+            int jEnd = jdTicks.FindLastIndex(k => k <= jAskedAt);
+            long jFromTicks = jAskedAt - (long)(HandsDriftSpeedWindowS * TimeSpan.TicksPerSecond);
+            int jStart = jdTicks.FindLastIndex(k => k <= jFromTicks);
+            float jSpeed = jAsked && jStart >= 0 && jEnd > jStart
+                ? Horizontal(jdSpots[jEnd] - jdSpots[jStart]) / ((jdTicks[jEnd] - jdTicks[jStart]) / (float)TimeSpan.TicksPerSecond) : float.NaN;
+            float jHeldAfter = jAsked && jdSeen > 0 ? (jdSeen - jAskedAt) / (float)TimeSpan.TicksPerSecond : float.NaN;
+            Debug.Log("salvage-hands: joiner's drifting crate: asked " + jAsked + "; its speed on the host just before " + jSpeed + ", as the joiner drew it "
+                + jDrawnSpeed + "; host saw the joiner hold it " + jHeldAfter + " s after the ask" + PayWhere("crate", jd));
+            t.Report("joinerHandTakesDriftingCrate", sim.Sailing && jAsked && jdSeen > 0 && jHeldAfter <= 1f && jSpeed >= 2.3f && jSpeed <= 2.7f);
+            t.Report("joinerHandDriftSpeedMps", jSpeed);
+            t.Report("joinerHandDriftDrawnSpeedMps", jDrawnSpeed);   // a measurement on the joiner's window: no pass bound
+            crew.HostRemoveAll();
+            Signal(t, "drift-done");
+            sim.HostReset();
+
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
             Signal(t, "host-done");
             yield return WaitForPlayerToLeave(joiner, 20f);
+        }
+
+        const float HandsLiftSeconds = 3f, HandsLiftSettleM = 0.25f, HandsDriftAheadM = 10f, HandsDriftWatchSeconds = 8f, HandsDriftSpeedWindowS = 0.25f;
+
+        // Looks at a drifting floater every frame until AimedHandFloater first names it (or `seconds` pass), then takes it with
+        // TryGrab: done(asked, its flat speed over the HandsDriftSpeedWindowS just before, wall-clock ticks when asked).
+        IEnumerator HandsTakeDrifting(NetProp c, float seconds, Action<bool, float, long> done)
+        {
+            var times = new Queue<float>();
+            var spots = new Queue<Vector3>();
+            for (float end = Time.realtimeSinceStartup + seconds; c != null && c.Floating && Time.realtimeSinceStartup < end;)
+            {
+                Vector3 at = c.transform.position;
+                times.Enqueue(Time.time);
+                spots.Enqueue(at);
+                while (times.Count > 2 && Time.time - times.Peek() > HandsDriftSpeedWindowS) { times.Dequeue(); spots.Dequeue(); }
+                player.LookAt(at);
+                if (carry.AimedHandFloater() == c)
+                {
+                    float span = Time.time - times.Peek();
+                    float speed = span > 0.1f ? Horizontal(at - spots.Peek()) / span : float.NaN;
+                    long ticks = DateTime.UtcNow.Ticks;
+                    done(carry.TryGrab(), speed, ticks);
+                    yield break;
+                }
+                yield return null;
+            }
+            done(false, float.NaN, 0);
         }
 
         // ---- salvage-gadget --------------------------------------------------------------------
