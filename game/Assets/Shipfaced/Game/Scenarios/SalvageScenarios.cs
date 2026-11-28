@@ -33,6 +33,8 @@ namespace Shipfaced.Game
     // stows it again and leaves (joinerTakesOut).
     // salvage-harpoon (pair): only a player with the harpoon stowed hooks a crate (FloaterSync.HookAllowed); the crew's own
     // gear is hooked as before and wins the aim without it. Described above SalvageHarpoon.
+    // salvage-pay (pair, through the run flow): crates aboard at arrival add a flat bonus to the pay; the count, the pay screen
+    // and the crew line on both windows. Described above SalvagePay.
     sealed partial class FixScenarios
     {
         const int SalvageSeed = 7;
@@ -268,14 +270,15 @@ namespace Shipfaced.Game
             return text.Length == 0 ? new long[0] : Array.ConvertAll(text.Split(' '), v => long.Parse(v, CultureInfo.InvariantCulture));
         }
 
-        // Host: the buckets stand against the starboard rail amidships; move them to the middle of the floor.
-        void ClearStarboardRail()
+        // Host: the buckets stand against the starboard rail amidships; move them to the middle of the floor (or to `aside`).
+        void ClearStarboardRail(Vector3[] aside = null)
         {
+            Vector3[] to = aside ?? BucketAside;
             int k = 0;
             foreach (var p in loose)
             {
                 if (p == null || p.Bucket == null || p.Holder != -1 || p.Mode != PropMode.Free) continue;
-                Vector3 at = BucketAside[k++ % BucketAside.Length];
+                Vector3 at = to[k++ % to.Length];
                 if (!p.Body.isKinematic) { p.Body.linearVelocity = Vector3.zero; p.Body.angularVelocity = Vector3.zero; }
                 p.Body.position = at;
                 p.Body.rotation = Quaternion.identity;
@@ -1233,6 +1236,443 @@ namespace Shipfaced.Game
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
             Signal(t, "host-done");
             yield return WaitForPlayerToLeave(joiner, 20f);
+        }
+
+        // ---- salvage-pay -----------------------------------------------------------------------
+
+        // A hooked crate lands HookLandAheadM (1.2 m) ahead of the hooker (FloaterSync.HostOnHook). The host hooks from x = PayHookX
+        // facing starboard, so each crate lands at x = 0.9 abreast of it, clear of the host's own capsule (a crate landing
+        // inside a capsule or another crate is thrown out of the boat), of the scene crate at (0.9, 1.6), of the hole at
+        // (0.7, -1.2) and of the buckets, which are moved to the port bow first (PayBucketsAside).
+        const float PayHookX = -0.3f, PayAZ = 0.9f, PayBZ = 0f, PayDZ = -0.9f, PayEZ = 0f, PaySecondZ1 = 0.9f, PaySecondZ2 = 0f;
+        const float PayHookOutM = 6f;
+        static readonly Vector3 PayJoinerSpot = new(-0.7f, 0.1f, -0.4f), PayHoldSpot = new(0f, 0.1f, -1.0f), PayRestSpot = new(-0.5f, 0.1f, -1.6f);
+        static readonly Vector3 PaySinkSpot = new(0.4f, 0.1f, -0.5f);   // the high side as she lists to port
+        static readonly Vector3 PayJamSpot = new(0.1f, 0.1f, -0.5f);   // facing hole site 1, clear of crate B
+        static readonly Vector3[] PayBucketsAside = { new(-0.6f, 0.14f, 1.5f), new(-1.0f, 0.14f, 1.5f) };
+
+        static IEnumerator PayEveryFrame(Func<bool> keepGoing, Action each)
+        {
+            while (keepGoing()) { each(); yield return null; }
+        }
+
+        static string PayWhere(string name, NetProp p) =>
+            " " + name + (p == null ? " none" : " " + p.Mode + "/" + p.Holder + "@" + p.Body.position.ToString("F2"));
+
+        static string PayNumbers(int[] n) => n == null ? "" : string.Join(" ", Array.ConvertAll(n, v => v.ToString(CultureInfo.InvariantCulture)));
+
+        // The run's screens, which Boot puts on the run flow's object.
+        static RunFlow PayRun => RunFlow.Instance;
+        static PayoutScreen PayScreen => RunFlow.Instance != null ? RunFlow.Instance.GetComponent<PayoutScreen>() : null;
+        static VoyageHud PayHud => RunFlow.Instance != null ? RunFlow.Instance.GetComponent<VoyageHud>() : null;
+        static MenuScreen PayMenu => RunFlow.Instance != null ? RunFlow.Instance.GetComponent<MenuScreen>() : null;
+
+        // Stands at the notice board (the host to its left, a joiner to its right) and signs on, as RunScenarios does.
+        IEnumerator PaySignAtBoard()
+        {
+            player.TeleportToDeck(TavernBuilder.BoardCentre + new Vector3(session.IsHost ? -0.5f : 0.5f, -1.4f, 0.8f));
+            player.LookAt(TavernBuilder.BoardCentre);
+            yield return new WaitForSeconds(0.8f);
+            PayRun.RequestSign(true);
+        }
+
+        // Host, harpoon stowed, under way: a crate PayHookOutM out to starboard abreast of z, hooked from (PayHookX, z);
+        // done(the crate) once it is free on deck, else done(null).
+        IEnumerator PayHookAboard(SalvageCrew crew, float z, Action<NetProp> done)
+        {
+            NetProp c = crew.HostSpawnAt(true, PayHookOutM, z - Dinghy.HalfLength);
+            yield return HandsLookFrom(new Vector3(PayHookX, RailSpot.y, z), c);
+            bool asked = carry.TryHook();
+            yield return AutoTest.Until(() => FreeAboard(c), HookLandSeconds + 1f);
+            Debug.Log("salvage-pay: hook at z " + z + ": asked " + asked + ", crate " + (c != null ? c.Mode + " at " + c.Body.position : "none"));
+            done(asked && FreeAboard(c) ? c : null);
+        }
+
+        // Host: takes a crate lying by the starboard rail from 1 m inboard of it (FixScenarios.Grab's first stand, along the
+        // boat, would put the player into the next crate along the rail).
+        IEnumerator PayGrab(NetProp p, Action<bool> done)
+        {
+            if (p != null)
+            {
+                Vector3 at = p.Body.position;
+                player.TeleportToDeck(new Vector3(at.x - 1f, 0.1f, at.z));
+                yield return new WaitForSeconds(0.25f);
+                player.LookAt(p.Body.position);
+                yield return null;
+                carry.TryGrab();
+                yield return AutoTest.Until(() => p == null || (p.Holder == session.LocalId && carry.Held == p), 2f);
+            }
+            done(p != null && p.Holder == session.LocalId && carry.Held == p);
+        }
+
+        // Host: grabs the harpoon and stows it.
+        IEnumerator PayStowHarpoon(Action<bool> done)
+        {
+            var gadgets = GadgetSync.Instance;
+            NetProp h = Harpoon();
+            bool got = false;
+            yield return Grab(h, ok => got = ok);
+            carry.ToggleGadget();
+            yield return AutoTest.Until(() => gadgets.Local == GadgetKind.Harpoon && h.Mode == PropMode.Stowed, 3f);
+            done(got && gadgets.Local == GadgetKind.Harpoon);
+        }
+
+        // salvage-pay (pair, through the run flow as full-run is): the pay and the count (SalvageCrew.AboardCount, PayoutMsg
+        // Crates and CrateBonus, the pay screen's crates line, the HUD's crew line). Both sign on at the board. The voyage
+        // clock is held at scale 1 after cast-off (RunFlow sets it every frame, so the scenario sets it after RunFlow each
+        // frame) and the Nibblers are taken off, so the deck work has the time it needs; the bilge is kept dry. Voyage one: the
+        // host stows the harpoon and hooks crates A, B and D aboard; crate C goes in the sea; D is jammed into a leaking hole
+        // (2 aboard), pulled out (3), B held on deck (3), the host walks off the deck holding B (B floats; 2); back aboard,
+        // 1 s after the last change both windows count the same and show it on the crew line. Then E is hooked, and while it
+        // flies (Hooking) the clock is sped up so the voyage arrives in the next fixed step: the count at arrival leaves E out.
+        // The payout carries that count and 40, the pay adds them, the crates line follows the fee line, both windows show
+        // the same numbers. Sail Again clears every crate and slot and brings the harpoon back. Voyage two (scale 1 again):
+        // two crates hooked aboard, then holes and water past the line until she sinks: no pay, the purse unchanged, and no
+        // crates line.
+        IEnumerator SalvagePay(AutoTest t)
+        {
+            RunFlow.FastVoyage = true;
+            RunFlow.FastSignOn = true;
+            yield return null;
+            if (t.IsHost) yield return SalvagePayHost(t); else yield return SalvagePayJoiner(t);
+        }
+
+        IEnumerator SalvagePayHost(AutoTest t)
+        {
+            var sim = Sim;
+            var run = PayRun;
+            var payout = PayScreen;
+            var hud = PayHud;
+            var crew = SalvageCrew.Instance;
+            var gadgets = GadgetSync.Instance;
+            var nibblers = NibblerCrew.Instance;
+            PayMenu.Host();
+            yield return AutoTest.Until(() => session.InSession, 5f);
+            yield return AutoTest.Until(() => session.PlayerIds.Count >= 2, 40f);
+            int joiner = OtherPlayer();
+            t.Report("clientJoined", joiner > 0);
+            if (joiner <= 0) yield break;
+            int me = session.LocalId;
+
+            // The voyage clock at the scenario's scale while sailing, and the bilge kept dry while asked.
+            float scale = float.NaN;
+            bool dry = false, on = true;
+            t.StartCoroutine(PayEveryFrame(() => on && session.InSession, () =>
+            {
+                if (!float.IsNaN(scale) && sim.Clock.Phase == VoyagePhase.Sailing) sim.ClockScale = scale;
+                if (dry) sim.Hull.Bail(1000f);
+            }));
+
+            // ---- voyage one ----
+            yield return AutoTest.Until(() => run.HasSigned(joiner), 15f);
+            yield return PaySignAtBoard();
+            yield return AutoTest.Until(() => sim.Clock.Phase == VoyagePhase.Sailing, 8f);
+            RunFlow.FastSignOn = false;   // the payout must stay up until this scenario's own Sail Again
+            scale = 1f;
+            float sailedAt = Time.realtimeSinceStartup;
+            if (nibblers != null) nibblers.HostSpawn(0);
+            dry = true;
+            yield return AutoTest.Until(() => Tavern.Instance != null && !Tavern.Instance.Ashore, 5f);
+            yield return new WaitForSeconds(1f);
+            ClearStarboardRail(PayBucketsAside);
+            bool stowed = false;
+            yield return PayStowHarpoon(ok => stowed = ok);
+            NetProp a = null, b = null, d = null;
+            yield return PayHookAboard(crew, PayAZ, c => a = c);
+            yield return PayHookAboard(crew, PayBZ, c => b = c);
+            yield return PayHookAboard(crew, PayDZ, c => d = c);
+            Debug.Log("salvage-pay: stowed " + stowed + "," + PayWhere("A", a) + PayWhere("B", b) + PayWhere("D", d));
+
+            // C in the sea, ahead to port; D jammed into a leaking hole.
+            NetProp cSea = crew.HostSpawnAt(false, 4f, 25f);
+            sim.HostHit(1);
+            sim.HostHit(1);
+            bool gotD = false;
+            yield return PayGrab(d, ok => gotD = ok);
+            yield return StandAt(1, PayJamSpot);
+            yield return new WaitForSeconds(0.3f);
+            carry.PressUse();
+            yield return AutoTest.Until(() => d != null && d.Mode == PropMode.Jammed, 2f);
+            yield return new WaitForSeconds(0.3f);
+            int jammedCount = crew.AboardCount();
+            Debug.Log("salvage-pay: D jammed " + (d != null && d.Mode == PropMode.Jammed) + ", count " + jammedCount + ", crates " + crew.All.Count
+                + ", C floating " + (cSea != null && cSea.Floating) + PayWhere("A", a) + PayWhere("B", b) + PayWhere("D", d));
+            t.Report("jammedCrateNotAboard", gotD && d.Mode == PropMode.Jammed && FreeAboard(a) && FreeAboard(b) && cSea != null && cSea.Floating
+                && jammedCount == 2);
+
+            // D pulled out: it comes back free just above the hole, and is set down.
+            carry.PressUse();
+            yield return AutoTest.Until(() => d != null && d.Mode == PropMode.Free, 2f);
+            yield return AutoTest.Until(() => FreeAboard(d) && d.Body.linearVelocity.magnitude < 0.2f, 3f);
+            yield return new WaitForSeconds(0.3f);
+            int pulledCount = crew.AboardCount();
+            Debug.Log("salvage-pay: D pulled out, count " + pulledCount + PayWhere("A", a) + PayWhere("B", b) + PayWhere("D", d));
+            t.Report("pulledOutCrateAboard", FreeAboard(d) && FreeAboard(a) && FreeAboard(b) && cSea != null && cSea.Floating && pulledCount == 3);
+
+            // B in the host's hands on deck.
+            bool gotB = false;
+            yield return PayGrab(b, ok => gotB = ok);
+            player.TeleportToDeck(PayHoldSpot);
+            player.Yaw = 0f;
+            player.Pitch = 10f;
+            yield return new WaitForSeconds(0.4f);
+            int heldCount = crew.AboardCount();
+            Debug.Log("salvage-pay: B held " + gotB + " at " + (b != null ? b.Body.position : Vector3.zero) + ", count " + heldCount);
+            t.Report("heldCrateAboard", gotB && b.Holder == me && carry.Held == b && Dinghy.InFootprint(b.Body.position) && heldCount == 3);
+
+            // Off the deck by the port gunwale holding B: B is let go and floats.
+            player.TeleportToDeck(new Vector3(-Dinghy.HalfBeam + 0.05f, Dinghy.Gunwale + 0.05f, Dinghy.LadderTop.z));
+            player.Yaw = -90f;
+            player.Pitch = 0f;
+            player.MoveInput = Vector3.forward;
+            yield return AutoTest.Until(() => player.Swimming, 3f);
+            player.MoveInput = Vector3.zero;
+            bool swam = player.Swimming;
+            yield return AutoTest.Until(() => b != null && b.Floating, 3f);
+            yield return new WaitForSeconds(0.2f);
+            int overCount = crew.AboardCount();
+            Debug.Log("salvage-pay: overboard " + swam + ", B holder " + (b != null ? b.Holder : -2) + ", mode " + (b != null ? b.Mode.ToString() : "gone")
+                + ", count " + overCount);
+            t.Report("overboardDropsTheCrate", gotB && swam && b != null && b.Holder == -1 && b.Floating && carry.Held == null && overCount == 2);
+
+            // Back aboard; 1 s after the last change, both windows' counts and crew lines.
+            player.TeleportToDeck(PayRestSpot);
+            player.Yaw = 0f;
+            player.Pitch = 10f;
+            int last = crew.AboardCount();
+            float changedAt = Time.realtimeSinceStartup;
+            for (float end = Time.realtimeSinceStartup + 8f; Time.realtimeSinceStartup < end && Time.realtimeSinceStartup - changedAt < 1f;)
+            {
+                yield return null;
+                int now = crew.AboardCount();
+                if (now != last) { last = now; changedAt = Time.realtimeSinceStartup; }
+            }
+            int restCount = crew.AboardCount();
+            int n = nibblers != null ? nibblers.All.Count : 0;
+            string hostLine = hud.CrewLineShown;
+            bool hostLineOk = hostLine == Copy.CrewLine(2, n, restCount);
+            string full = Copy.CrewLine(2, n, restCount);
+            int cut = full.LastIndexOf("   ", StringComparison.Ordinal);
+            Func<string, float> width = text => Ui.Small != null ? Ui.Small.CalcSize(new GUIContent(text)).x : float.NaN;
+            Debug.Log("salvage-pay: at rest count " + restCount + ", host line '" + hostLine + "'; in Ui.Small the full crew line is " + width(full)
+                + " px wide, its rows " + (cut > 0 ? width(full.Substring(0, cut)) + " and " + width(full.Substring(cut + 3)) : "?")
+                + " px; the voyage panel's text room is " + Ui.S(330f - 32f) + " px (Ui.Scale " + Ui.Scale + ")");
+            Signal(t, "rest", restCount.ToString(CultureInfo.InvariantCulture));
+            yield return WaitSignal(t, "joiner-rest", 10f);
+            string[] jr = HasSignal(t, "joiner-rest") ? File.ReadAllText(SignalPath(t, "joiner-rest")).Split(' ') : new string[0];
+            bool joinerAgrees = jr.Length == 2 && jr[0] == restCount.ToString(CultureInfo.InvariantCulture) && jr[1] == "1";
+            Debug.Log("salvage-pay: joiner at rest '" + string.Join(" ", jr) + "'");
+            yield return t.Shot("salvage-pay-hud");
+            t.Report("hudCountAgreesAtRest", restCount == 2 && hostLineOk && joinerAgrees);
+
+            // E hooked; while it flies the clock is sped up so the voyage arrives in the next fixed step.
+            bool arrived = false;
+            int countAtArrival = -1;
+            PropMode eModeAtArrival = PropMode.Free;
+            ConditionReport expected = default;
+            NetProp e = null;
+            int purseBefore = run.Purse;
+            Action<VoyagePhase> onPhase = ph =>
+            {
+                if (ph != VoyagePhase.Arrived || arrived) return;
+                arrived = true;
+                countAtArrival = crew.AboardCount();
+                eModeAtArrival = e != null ? e.Mode : PropMode.Free;
+                expected = Payout.Assess(sim.Hull);
+            };
+            sim.PhaseChanged += onPhase;
+            e = crew.HostSpawnAt(true, PayHookOutM, PayEZ - Dinghy.HalfLength);
+            yield return HandsLookFrom(new Vector3(PayHookX, RailSpot.y, PayEZ), e);
+            bool eAsked = carry.TryHook();
+            yield return AutoTest.Until(() => e != null && e.Mode == PropMode.Hooking, 1f);
+            bool eFlying = e != null && e.Mode == PropMode.Hooking;
+            dry = false;
+            float remaining = (1f - sim.Clock.Progress01) * VoyageClock.Seconds;
+            Debug.Log("salvage-pay: voyage one under way " + (Time.realtimeSinceStartup - sailedAt) + " s, progress " + sim.Clock.Progress01
+                + "; E asked " + eAsked + ", flying " + eFlying);
+            if (eFlying)
+            {
+                scale = remaining / Time.fixedDeltaTime * 2f + 1f;
+                sim.ClockScale = scale;
+            }
+            yield return AutoTest.Until(() => sim.Clock.Phase != VoyagePhase.Sailing, eFlying ? 2f : 1f);
+            sim.PhaseChanged -= onPhase;
+            scale = float.NaN;
+            Debug.Log("salvage-pay: arrived " + arrived + " after " + (Time.realtimeSinceStartup - sailedAt) + " s, count " + countAtArrival
+                + ", E mode " + eModeAtArrival);
+            t.Report("hookingCrateNotAboard", eFlying && arrived && eModeAtArrival == PropMode.Hooking && countAtArrival == 2);
+
+            // The payout.
+            yield return AutoTest.Until(() => payout.Visible, 5f);
+            var po = run.Payout;
+            Debug.Log("salvage-pay: payout crates " + (po.HasValue ? po.Value.Crates : -1) + ", bonus " + (po.HasValue ? po.Value.CrateBonus : -1)
+                + ", pay " + (po.HasValue ? po.Value.Pay : -1) + ", condition " + expected.ConditionPct + ", purse " + run.Purse);
+            t.Report("payoutCrates", arrived && po.HasValue && countAtArrival > 0 && po.Value.Crates == countAtArrival);
+            t.Report("payoutCrateBonus", po.HasValue && po.Value.CrateBonus == 40);
+            t.Report("payIncludesCrates", arrived && po.HasValue && !po.Value.Sunk && po.Value.Crates > 0 && po.Value.ConditionPct == expected.ConditionPct
+                && po.Value.Pay == 500 * expected.ConditionPct / 100 + po.Value.Crates * 40 && run.Purse == purseBefore + po.Value.Pay);
+            string[] lines = payout.Lines;
+            int fee = lines != null && po.HasValue ? Array.IndexOf(lines, Copy.FeeLine(po.Value.Fee)) : -1;
+            t.Report("payoutLineShown", fee >= 0 && fee + 1 < lines.Length && lines[fee + 1] == Copy.CratesLine(po.Value.Crates, 40));
+            yield return t.Shot("salvage-pay-payout");
+            string mine = PayNumbers(payout.Numbers);
+            Signal(t, "host-numbers", mine);
+            yield return WaitSignal(t, "joiner-numbers", 20f);
+            string theirs = HasSignal(t, "joiner-numbers") ? File.ReadAllText(SignalPath(t, "joiner-numbers")) : null;
+            Debug.Log("salvage-pay: numbers host '" + mine + "', joiner '" + theirs + "'");
+            t.Report("payoutNumbersIdentical", theirs != null && theirs.Length > 0 && theirs == mine);
+
+            // Sail Again: no crate, no slot, the harpoon at its spawn.
+            int cratesBefore = crew.All.Count;
+            run.HostSailAgain();
+            yield return new WaitForSeconds(0.6f);
+            NetProp h = Harpoon();
+            Debug.Log("salvage-pay: Sail Again: crates " + cratesBefore + " -> " + crew.All.Count + ", harpoon at spawn " + HarpoonAtSpawn(h));
+            t.Report("sailAgainClearsSalvage", cratesBefore >= 3 && crew.All.Count == 0 && NoGadgets(gadgets, me, joiner) && HarpoonAtSpawn(h));
+            Signal(t, "sailed-again");
+
+            // ---- voyage two ----
+            yield return AutoTest.Until(() => session.PlayerIds.Count >= 2, 10f);
+            RunFlow.FastSignOn = true;
+            yield return AutoTest.Until(() => run.HasSigned(joiner), 20f);
+            yield return PaySignAtBoard();
+            yield return AutoTest.Until(() => sim.Clock.Phase == VoyagePhase.Sailing, 8f);
+            RunFlow.FastSignOn = false;
+            scale = 1f;
+            float sailed2At = Time.realtimeSinceStartup;
+            if (nibblers != null) nibblers.HostSpawn(0);
+            dry = true;
+            int purseBefore2 = run.Purse;
+            yield return AutoTest.Until(() => Tavern.Instance != null && !Tavern.Instance.Ashore, 5f);
+            yield return new WaitForSeconds(1f);
+            ClearStarboardRail(PayBucketsAside);
+            stowed = false;
+            yield return PayStowHarpoon(ok => stowed = ok);
+            NetProp s1 = null, s2 = null;
+            yield return PayHookAboard(crew, PaySecondZ1, c => s1 = c);
+            yield return PayHookAboard(crew, PaySecondZ2, c => s2 = c);
+            int onDeck2 = crew.AboardCount();
+            Debug.Log("salvage-pay: voyage two: stowed " + stowed + ", two crates aboard " + (s1 != null && s2 != null) + ", count " + onDeck2);
+            // The boat lists as she floods and the sea comes over the low gunwale: a loose crate slides there and floats off
+            // before she sinks. One crate stays in the host's hands on the high side, so the count at the sinking is not 0.
+            bool holding = false;
+            yield return PayGrab(s1, ok => holding = ok);
+            GameSettings.SloshExaggeration = 0f;   // the host's own stagger off, a local comfort setting (as full-run does)
+            player.TeleportToDeck(PaySinkSpot);
+            player.Yaw = 0f;
+            player.Pitch = 10f;
+            dry = false;
+            sim.HostHit(2);
+            sim.HostHit(2);
+            sim.HostAddWater(HullModel.LineAt * HullModel.CapacityLitres + 10f);
+            for (float end = Time.realtimeSinceStartup + 40f, next = 0f; sim.Clock.Phase != VoyagePhase.Sunk && Time.realtimeSinceStartup < end;)
+            {
+                if (Time.realtimeSinceStartup >= next)
+                {
+                    next = Time.realtimeSinceStartup + 2f;
+                    Debug.Log("salvage-pay: sinking, flood " + sim.Hull.Flood01 + ", count " + crew.AboardCount() + PayWhere("S1", s1) + PayWhere("S2", s2));
+                }
+                yield return null;
+            }
+            Debug.Log("salvage-pay: voyage two sunk " + (sim.Clock.Phase == VoyagePhase.Sunk) + " after " + (Time.realtimeSinceStartup - sailed2At) + " s, holding "
+                + holding + PayWhere("S1", s1) + PayWhere("S2", s2));
+            yield return AutoTest.Until(() => payout.Visible, RunFlow.SunkPayoutDelaySeconds + 3f);
+            var po2 = run.Payout;
+            string[] lines2 = payout.Lines;
+            bool noCratesLine = lines2 != null && po2.HasValue && Array.IndexOf(lines2, Copy.CratesLine(po2.Value.Crates, po2.Value.CrateBonus)) < 0
+                && Array.IndexOf(lines2, Copy.CratesLine(po2.Value.Crates, 40)) < 0;
+            Debug.Log("salvage-pay: sunk payout crates " + (po2.HasValue ? po2.Value.Crates : -1) + ", pay " + (po2.HasValue ? po2.Value.Pay : -1)
+                + ", purse " + purseBefore2 + " -> " + run.Purse + ", no crates line " + noCratesLine);
+            t.Report("sunkPaysNothingWithCrates", onDeck2 == 2 && po2.HasValue && po2.Value.Sunk && po2.Value.Crates > 0 && po2.Value.Pay == 0
+                && run.Purse == purseBefore2 && po2.Value.Purse == purseBefore2 && noCratesLine);
+            yield return t.Shot("salvage-pay-sunk");
+            Signal(t, "sunk-checked");
+
+            yield return WaitSignal(t, "joiner-done", 30f);
+            on = false;
+            t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
+            t.Report("joinerFinished", HasSignal(t, "joiner-done"));
+        }
+
+        IEnumerator SalvagePayJoiner(AutoTest t)
+        {
+            var sim = Sim;
+            var run = PayRun;
+            var payout = PayScreen;
+            var hud = PayHud;
+            var menu = PayMenu;
+            var crew = SalvageCrew.Instance;
+            var gadgets = GadgetSync.Instance;
+            var nibblers = NibblerCrew.Instance;
+
+            // Join through the menu, retrying while the host is not listening yet.
+            for (float end = Time.realtimeSinceStartup + 30f; !session.InSession && Time.realtimeSinceStartup < end;)
+            {
+                if (!session.IsClient) menu.Join("127.0.0.1");
+                yield return AutoTest.Until(() => session.InSession || !session.IsClient, 3f);
+                if (!session.InSession && session.IsClient) yield return AutoTest.Until(() => session.InSession, 2f);
+                if (!session.InSession) yield return new WaitForSeconds(0.5f);
+            }
+            t.Report("connected", session.InSession);
+            if (!session.InSession) yield break;
+            int host = NetSession.HostId, me = session.LocalId;
+
+            // Voyage one.
+            yield return PaySignAtBoard();
+            yield return AutoTest.Until(() => sim.Clock.Phase == VoyagePhase.Sailing, 30f);
+            yield return AutoTest.Until(() => Tavern.Instance != null && !Tavern.Instance.Ashore, 5f);
+            player.TeleportToDeck(PayJoinerSpot);
+
+            // At rest: this window's count and crew line against the host's count.
+            yield return WaitSignal(t, "rest", 120f);
+            string[] hr = HasSignal(t, "rest") ? File.ReadAllText(SignalPath(t, "rest")).Split(' ') : new string[0];
+            int hostCount = hr.Length == 1 && int.TryParse(hr[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int hc) ? hc : -1;
+            int myCount = crew.AboardCount();
+            int n = nibblers != null ? nibblers.All.Count : 0;
+            bool lineOk = hud.CrewLineShown == Copy.CrewLine(2, n, hostCount);
+            Debug.Log("salvage-pay: joiner at rest: host count " + hostCount + ", mine " + myCount + ", line '" + hud.CrewLineShown + "'");
+            Signal(t, "joiner-rest", myCount.ToString(CultureInfo.InvariantCulture) + " " + (lineOk ? "1" : "0"));
+            t.Report("hudCountAgreesAtRest", hostCount == 2 && myCount == hostCount && lineOk);
+
+            // The payout from the host's message.
+            yield return AutoTest.Until(() => payout.Visible && run.Payout.HasValue && !run.Payout.Value.Sunk, 60f);
+            var po = run.Payout;
+            string[] lines = payout.Lines;
+            int fee = lines != null && po.HasValue ? Array.IndexOf(lines, Copy.FeeLine(po.Value.Fee)) : -1;
+            t.Report("payoutLineShown", po.HasValue && po.Value.Crates > 0 && fee >= 0 && fee + 1 < lines.Length
+                && lines[fee + 1] == Copy.CratesLine(po.Value.Crates, 40));
+            string mine = PayNumbers(payout.Numbers);
+            Signal(t, "joiner-numbers", mine);
+            yield return WaitSignal(t, "host-numbers", 20f);
+            string theirs = HasSignal(t, "host-numbers") ? File.ReadAllText(SignalPath(t, "host-numbers")) : null;
+            t.Report("payoutNumbersIdentical", theirs != null && theirs.Length > 0 && theirs == mine);
+            yield return t.Shot("salvage-pay-payout");
+
+            // Sail Again, seen from here.
+            yield return WaitSignal(t, "sailed-again", 60f);
+            NetProp h = Harpoon();
+            yield return AutoTest.Until(() => crew.All.Count == 0 && NoGadgets(gadgets, host, me) && HarpoonAtSpawn(h), 3f);
+            t.Report("sailAgainClearsSalvage", HasSignal(t, "sailed-again") && crew.All.Count == 0 && NoGadgets(gadgets, host, me) && HarpoonAtSpawn(h));
+
+            // Voyage two sinks.
+            yield return AutoTest.Until(() => sim.Clock.Phase == VoyagePhase.Dock && Tavern.Instance != null && Tavern.Instance.Ashore, 10f);
+            int purseBefore2 = run.Purse;
+            yield return PaySignAtBoard();
+            yield return AutoTest.Until(() => sim.Clock.Phase == VoyagePhase.Sailing, 30f);
+            yield return AutoTest.Until(() => Tavern.Instance != null && !Tavern.Instance.Ashore, 5f);
+            player.TeleportToDeck(PayJoinerSpot);
+            yield return AutoTest.Until(() => sim.Clock.Phase == VoyagePhase.Sunk, 90f);
+            yield return AutoTest.Until(() => payout.Visible && run.Payout.HasValue && run.Payout.Value.Sunk, RunFlow.SunkPayoutDelaySeconds + 5f);
+            var po2 = run.Payout;
+            string[] lines2 = payout.Lines;
+            bool noCratesLine = lines2 != null && po2.HasValue && Array.IndexOf(lines2, Copy.CratesLine(po2.Value.Crates, po2.Value.CrateBonus)) < 0
+                && Array.IndexOf(lines2, Copy.CratesLine(po2.Value.Crates, 40)) < 0;
+            yield return AutoTest.Until(() => run.Purse == purseBefore2 && po2.HasValue && po2.Value.Purse == purseBefore2, 2f);
+            t.Report("sunkPaysNothingWithCrates", po2.HasValue && po2.Value.Sunk && po2.Value.Crates > 0 && po2.Value.Pay == 0
+                && run.Purse == purseBefore2 && po2.Value.Purse == purseBefore2 && noCratesLine);
+            yield return WaitSignal(t, "sunk-checked", 20f);
+            t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
+            Signal(t, "joiner-done");
         }
     }
 }
