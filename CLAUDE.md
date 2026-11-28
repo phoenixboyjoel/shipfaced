@@ -62,9 +62,16 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   `docs/superpowers/plans/2026-11-27-characters-b.md`. Design: `docs/superpowers/specs/2026-11-27-characters-b-design.md`.
   Decisions for Joel, the before/after/target table, frame times and what no check covers:
   `docs/superpowers/plans/2026-11-27-characters-b-rulings.md`.
+- Crate salvage, first build: branch `feature/crate-salvage` (cut from `art/direction-b`, not merged) and NOT played by a
+  person: only automated scenarios have run it. Salvage crates drift past the dinghy; a hand at the rail or the crew's one
+  loaner harpoon (stowed with G) brings them aboard, and each crate aboard at arrival adds a flat bonus to the pay (40, a
+  stand-in). Design: `docs/superpowers/specs/2026-11-27-crate-salvage-design.md`. Decisions for Joel to confirm or reverse,
+  the placeholder words and what no check covers: `docs/superpowers/plans/2026-11-27-crate-salvage-rulings.md`. Pictures:
+  `docs/art/review/crate-salvage/` (`art-` and `greybox-`). The salvage crate (red) and the harpoon (primitives) are
+  stand-in looks.
 - Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all [-Greybox]`. Every automated
   launch goes through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or accept an
-  invite. `all` runs the 35 rows of `$AllScenarios` in `tools/unity.ps1` (about 20 minutes); `test` runs 96 EditMode tests.
+  invite. `all` runs the 42 rows of `$AllScenarios` in `tools/unity.ps1` (about 25 minutes); `test` runs 105 EditMode tests.
 - Decisions agents made during the M1 build, for Joel to confirm or reverse: `docs/superpowers/plans/2026-11-23-m1-rulings.md`.
 - Art: a style slice is on branch `art/style-slice` (not merged, awaiting Joel's verdict; the playtest zip is still the grey
   box). Models are Python scripts run in headless Blender: `pwsh tools/art.ps1 build | validate | selftest` (the art selftest
