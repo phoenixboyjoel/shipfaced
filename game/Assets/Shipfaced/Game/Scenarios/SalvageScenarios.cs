@@ -24,6 +24,11 @@ namespace Shipfaced.Game
     // FloaterGrabMsg sent straight to itself (HostGive says no; the crate must be afloat again in the same frame). The joiner
     // takes a crate at the rail; sends FloaterGrabMsg straight to the host for a crate 10 m out, and as a swimmer for one 1 m
     // away (each refused, the crate afloat throughout); then both ask for one crate at one wall-clock moment, five times.
+    // salvage-gadget (pair): the gadget slot and the loaner harpoon (GadgetSync, Carry.ToggleGadget): on deck at the start; the
+    // host stows it and the joiner sees it on the host's back while it walks; G with full hands keeps it stowed, with empty
+    // hands takes it out; a tape roll cannot be stowed, nor nothing; it jams into a hole and comes out; it stays stowed
+    // through a swim; Sail Again empties the slots and brings it back, also from 25 m astern; the joiner stows it and leaves
+    // and it drops on the deck; the host stows it and ends the session and its slot is empty.
     sealed partial class FixScenarios
     {
         const int SalvageSeed = 7;
@@ -556,6 +561,312 @@ namespace Shipfaced.Game
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
             Signal(t, "host-done");
             yield return WaitForPlayerToLeave(joiner, 20f);
+        }
+
+        // ---- salvage-gadget --------------------------------------------------------------------
+
+        static readonly Vector3 GadgetWalkFrom = new(-0.4f, 0.1f, 0.6f), GadgetWalkTo = new(-0.4f, 0.1f, -0.9f);
+        static readonly Vector3 GadgetHostAside = new(-0.6f, 0.1f, 0.6f);
+        const float GadgetWalkSeconds = 4f, GadgetSampleSeconds = 3f;
+        // Where a stowed gadget rides, measured here from the drawn avatar (whose centre is 0.85 m above the feet): the
+        // middle of the back is 1.1 m above the feet, and the gadget about 0.25 m behind it.
+        const float GadgetBackUpFromCentreM = 1.1f - 0.85f, GadgetBackBehindM = 0.25f;
+
+        NetProp Harpoon() => loose.Count > DinghyBuilder.HarpoonIndex ? loose[DinghyBuilder.HarpoonIndex] : null;
+
+        Vector3 HarpoonSpawn() => spawns.Count > DinghyBuilder.HarpoonIndex ? spawns[DinghyBuilder.HarpoonIndex] : new Vector3(float.NaN, 0f, 0f);
+
+        static bool HarpoonOnDeck(NetProp h) =>
+            h != null && h.Mode == PropMode.Free && h.Holder == -1 && Dinghy.InFootprint(h.Body.position);
+
+        bool HarpoonAtSpawn(NetProp h) =>
+            h != null && h.Mode == PropMode.Free && h.Holder == -1 && Vector3.Distance(h.Body.position, HarpoonSpawn()) <= 0.3f;
+
+        static bool NoGadgets(GadgetSync g, int a, int b) =>
+            g != null && g.Of(a) == GadgetKind.None && g.Of(b) == GadgetKind.None && g.PropOf(a) == null && g.PropOf(b) == null;
+
+        bool InSessionWith(int id)
+        {
+            foreach (int p in session.PlayerIds) if (p == id) return true;
+            return false;
+        }
+
+        // salvage-gadget (pair): the gadget slot and the loaner harpoon (GadgetSync, Carry.ToggleGadget). Sea calm, not under
+        // way (until the throw), bilge kept dry. Everything that needs the joiner comes first; then the joiner stows the
+        // harpoon and leaves; last the host, alone, stows it and ends the session.
+        IEnumerator SalvageGadget(AutoTest t)
+        {
+            if (t.IsHost) { yield return SalvageGadgetHost(t); yield break; }
+
+            yield return AutoTest.Until(() => session.InSession, 25f);
+            t.Report("connected", session.InSession);
+            if (!session.InSession) { yield return LeaveSession(); yield break; }
+            var gadgets = GadgetSync.Instance;
+            int host = NetSession.HostId, me = session.LocalId;
+            player.TeleportToDeck(JoinerWatchSpot);
+            NetProp h = Harpoon();
+            yield return AutoTest.Until(() => h != null && props.HasHostState(h), 5f);
+            yield return new WaitForSeconds(0.5f);
+            t.Report("harpoonOnDeckAtStart", HarpoonOnDeck(h) && NoGadgets(gadgets, host, me));
+
+            // The host stows it: this window shows the host's slot.
+            yield return WaitSignal(t, "stowed", 40f);
+            yield return AutoTest.Until(() => gadgets != null && gadgets.Of(host) == GadgetKind.Harpoon, 3f);
+            t.Report("stowedShowsOnJoiner", gadgets != null && gadgets.Of(host) == GadgetKind.Harpoon && gadgets.PropOf(host) == h && h != null);
+
+            // On the host's back while it walks, every frame for 3 s.
+            Signal(t, "watching");
+            yield return WaitSignal(t, "walking", 15f);
+            Transform body = players.AvatarOf(host);
+            Vector3 start = body != null ? body.position : Vector3.zero;
+            float worst = 0f, moved = 0f;
+            int n = 0;
+            for (float end = Time.realtimeSinceStartup + GadgetSampleSeconds; Time.realtimeSinceStartup < end;)
+            {
+                body = players.AvatarOf(host);
+                if (body != null && h != null)
+                {
+                    Vector3 fwd = new Vector3(body.forward.x, 0f, body.forward.z).normalized;
+                    Vector3 want = body.position + Vector3.up * GadgetBackUpFromCentreM - fwd * GadgetBackBehindM;
+                    worst = Mathf.Max(worst, Vector3.Distance(h.transform.position, want));
+                    moved = Mathf.Max(moved, Horizontal(body.position - start));
+                    n++;
+                }
+                yield return null;
+            }
+            Debug.Log("salvage-gadget: back samples " + n + ", host moved " + moved + " m, worst " + worst + " m");
+            t.Report("harpoonFromBackM", n >= 30 && moved >= 0.8f ? worst : float.NaN, 0f, 0.6f);
+            yield return WaitSignal(t, "walked", 10f);
+            yield return new WaitForSeconds(0.4f);
+            body = players.AvatarOf(host);
+            if (body != null) player.LookAt(body.position + Vector3.up * 0.2f);
+            yield return t.Shot("salvage-gadget-back");
+            Signal(t, "shot-done");
+
+            // Taken out on the host: its slot is empty here too, and it holds the harpoon.
+            yield return WaitSignal(t, "taken-out", 40f);
+            yield return AutoTest.Until(() => gadgets.Of(host) == GadgetKind.None && h.Holder == host, 3f);
+            t.Report("takenOut", gadgets.Of(host) == GadgetKind.None && gadgets.PropOf(host) == null && h.Holder == host && h.Mode == PropMode.Free);
+            Signal(t, "saw-taken-out");
+
+            // Ask the host straight to stow, holding nothing.
+            yield return WaitSignal(t, "empty-stow", 40f);
+            if (carry.Held != null) carry.Drop();
+            session.ToHost(new GadgetRequestMsg { Stow = true }, true);
+            Signal(t, "empty-sent");
+
+            // The host's Sail Again: slots empty, the harpoon at its spawn.
+            yield return WaitSignal(t, "reset", 100f);
+            yield return AutoTest.Until(() => NoGadgets(gadgets, host, me) && HarpoonAtSpawn(h), 3f);
+            t.Report("resetReturnsHarpoon", HasSignal(t, "reset") && NoGadgets(gadgets, host, me) && HarpoonAtSpawn(h));
+            Signal(t, "saw-reset");
+
+            // Stow it here and leave the session.
+            yield return WaitSignal(t, "joiner-stow", 60f);
+            bool got = false;
+            yield return Grab(h, ok => got = ok);
+            carry.ToggleGadget();
+            yield return AutoTest.Until(() => gadgets.Local == GadgetKind.Harpoon, 3f);
+            player.TeleportToDeck(JoinerWatchSpot);
+            player.Yaw = 0f;
+            yield return new WaitForSeconds(0.6f);
+            t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
+            Signal(t, "joiner-stowed", got && gadgets.Local == GadgetKind.Harpoon ? "1" : "0");
+            yield return new WaitForSeconds(0.3f);
+            yield return LeaveSession();
+        }
+
+        IEnumerator SalvageGadgetHost(AutoTest t)
+        {
+            yield return AutoTest.Until(() => session.PlayerIds.Count >= 2, 30f);
+            int joiner = OtherPlayer();
+            t.Report("clientJoined", joiner > 0);
+            if (joiner <= 0) yield break;
+            var sim = Sim;
+            var gadgets = GadgetSync.Instance;
+            var nibblers = NibblerCrew.Instance;
+            int me = session.LocalId;
+            sim.HostSetSeaIntensity(0f);
+            sim.HostReset();
+            t.StartCoroutine(KeepDry());
+            if (SalvageCrew.Instance != null) SalvageCrew.Instance.HostRemoveAll();
+            player.TeleportToDeck(Dinghy.Spawn);
+            yield return new WaitForSeconds(0.5f);
+            NetProp h = Harpoon();
+
+            // On deck at the start, nobody has a gadget, and the Nibblers hide beside the three crates only.
+            t.Report("harpoonOnDeckAtStart", HarpoonOnDeck(h) && NoGadgets(gadgets, me, joiner));
+            int hiding = nibblers != null ? nibblers.HidingPropCount : -1;
+            Debug.Log("salvage-gadget: hiding props " + hiding);
+            t.Report("threeHidingProps", HarpoonOnDeck(h) && hiding == 3);
+            if (h != null) player.LookAt(h.Body.position);
+            yield return t.Shot("salvage-gadget-deck");
+
+            // Grab it and stow it.
+            bool got = false;
+            yield return Grab(h, ok => got = ok);
+            carry.ToggleGadget();
+            yield return AutoTest.Until(() => gadgets.Local == GadgetKind.Harpoon, 2f);
+            yield return null;
+            t.Report("stowed", got && gadgets.Local == GadgetKind.Harpoon && h.Mode == PropMode.Stowed && h.Holder == -1 && carry.Held == null);
+            Signal(t, "stowed");
+
+            // Walk while the joiner watches the harpoon on this sailor's back, turning to show it the back.
+            yield return WaitSignal(t, "watching", 15f);
+            player.TeleportToDeck(GadgetWalkFrom);
+            player.Yaw = 0f;
+            yield return new WaitForSeconds(0.5f);
+            Signal(t, "walking");
+            for (float k = 0f; k < GadgetWalkSeconds; k += Time.deltaTime)
+            {
+                player.TeleportToDeck(Vector3.Lerp(GadgetWalkFrom, GadgetWalkTo, k / GadgetWalkSeconds));
+                player.Yaw = -90f * k / GadgetWalkSeconds;
+                yield return null;
+            }
+            player.TeleportToDeck(GadgetWalkTo);
+            player.Yaw = -90f;
+            Signal(t, "walked");
+            yield return WaitSignal(t, "shot-done", 15f);
+
+            // A tape roll in hand with the harpoon stowed; then G with full hands leaves it stowed.
+            NetProp tape = Tool(ToolKind.TapeRoll, 0);
+            bool gotTape = false;
+            yield return Grab(tape, ok => gotTape = ok);
+            t.Report("canGrabWhileStowed", gotTape && carry.Held == tape && gadgets.Local == GadgetKind.Harpoon && h.Mode == PropMode.Stowed);
+            carry.ToggleGadget();
+            yield return new WaitForSeconds(0.5f);
+            t.Report("takeOutRefusedWhenFull", gotTape && carry.Held == tape && tape.Holder == me && gadgets.Local == GadgetKind.Harpoon
+                && h.Mode == PropMode.Stowed && h.Holder == -1);
+            HandsPutBack(tape);
+            yield return new WaitForSeconds(0.3f);
+
+            // Empty hands: G takes it out into them.
+            carry.ToggleGadget();
+            yield return AutoTest.Until(() => carry.Held == h && h.Holder == me, 2f);
+            bool tookOut = carry.Held == h && h.Holder == me && h.Mode == PropMode.Free && gadgets.Local == GadgetKind.None && gadgets.PropOf(me) == null;
+            Signal(t, "taken-out");
+            yield return WaitSignal(t, "saw-taken-out", 10f);
+            t.Report("takenOut", tookOut);
+
+            // A tape roll is not a gadget.
+            HandsPutBack(h);
+            yield return Grab(tape, ok => gotTape = ok);
+            gadgets.RequestStow();
+            yield return new WaitForSeconds(0.5f);
+            t.Report("stowRefusedForATapeRoll", gotTape && gadgets.PropOf(me) == null && gadgets.Local == GadgetKind.None
+                && tape.Mode == PropMode.Free && carry.Held == tape);
+            HandsPutBack(tape);
+
+            // The joiner asks straight to stow, holding nothing, while the harpoon lies free on the deck.
+            yield return new WaitForSeconds(0.3f);
+            Signal(t, "empty-stow");
+            yield return WaitSignal(t, "empty-sent", 10f);
+            yield return new WaitForSeconds(1f);
+            t.Report("stowRefusedWithoutHolding", HasSignal(t, "empty-sent") && gadgets.Of(joiner) == GadgetKind.None
+                && gadgets.PropOf(joiner) == null && h.Mode == PropMode.Free && h.Holder == -1);
+
+            // Jammed into a leaking hole as a plug, and pulled out again.
+            sim.HostHit(1);
+            sim.HostHit(1);
+            bool gotH = false;
+            yield return Grab(h, ok => gotH = ok);
+            yield return StandAt(1, WorkSpot[1]);
+            yield return new WaitForSeconds(0.3f);
+            carry.PressUse();
+            yield return AutoTest.Until(() => h.Mode == PropMode.Jammed, 2f);
+            bool jammed = h.Mode == PropMode.Jammed && carry.Held == null;
+            carry.PressUse();
+            yield return AutoTest.Until(() => h.Mode == PropMode.Free, 2f);
+            t.Report("harpoonJamsAndComesOut", gotH && jammed && h.Mode == PropMode.Free && h.Holder == -1);
+
+            // Stowed, overboard by the ladder, and back up it: still stowed.
+            yield return Grab(h, ok => gotH = ok);
+            carry.ToggleGadget();
+            yield return AutoTest.Until(() => gadgets.Local == GadgetKind.Harpoon, 2f);
+            bool stowedAgain = gotH && gadgets.Local == GadgetKind.Harpoon;
+            player.TeleportToDeck(new Vector3(-Dinghy.HalfBeam + 0.05f, Dinghy.Gunwale + 0.05f, Dinghy.LadderTop.z));
+            player.Yaw = -90f;
+            player.Pitch = 0f;
+            player.MoveInput = Vector3.forward;
+            yield return AutoTest.Until(() => player.Swimming, 3f);
+            player.MoveInput = Vector3.zero;
+            bool swam = player.Swimming;
+            yield return new WaitForSeconds(1f);
+            bool climbed = false;
+            Vector3 ladder = new Vector3(Dinghy.LadderOutside.x, 0f, Dinghy.LadderOutside.z);
+            for (float end = Time.time + 15f; swam && !climbed && Time.time < end;)
+            {
+                Vector3 d = ladder - player.Eye;
+                player.Yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                player.MoveInput = Vector3.forward;
+                climbed = player.TryClimb();
+                yield return null;
+            }
+            player.MoveInput = Vector3.zero;
+            yield return new WaitForSeconds(0.5f);
+            t.Report("stowedSurvivesOverboard", stowedAgain && swam && climbed && !player.Swimming && gadgets.Local == GadgetKind.Harpoon
+                && h.Mode == PropMode.Stowed);
+
+            // Sail Again with it stowed: slots empty, the harpoon free at its spawn.
+            bool stowedBefore = gadgets.Local == GadgetKind.Harpoon;
+            sim.HostReset();
+            props.HostResetScene();
+            yield return null;
+            yield return null;
+            t.Report("resetReturnsHarpoon", stowedBefore && NoGadgets(gadgets, me, joiner) && HarpoonAtSpawn(h));
+            Signal(t, "reset");
+            yield return WaitSignal(t, "saw-reset", 10f);
+
+            // Thrown overboard under way and left 10 s (about 25 m astern, still registered); the reset brings it back.
+            yield return Grab(h, ok => gotH = ok);
+            ClearStarboardRail();
+            player.TeleportToDeck(RailSpot);
+            player.Yaw = 90f;
+            player.Pitch = -20f;
+            yield return new WaitForSeconds(0.4f);
+            sim.HostCastOff();
+            carry.Throw();
+            yield return AutoTest.Until(() => h.Floating, 4f);
+            bool overboard = gotH && h.Floating;
+            yield return new WaitForSeconds(10f);
+            float astern = -h.transform.position.z - Dinghy.HalfLength;
+            bool registered = props.HasHostState(h) && h.Id == DinghyBuilder.HarpoonIndex;
+            Debug.Log("salvage-gadget: harpoon " + astern + " m astern after 10 s, floating " + h.Floating + ", registered " + registered);
+            bool lost = overboard && h.Floating && registered && astern >= 20f;
+            sim.HostReset();
+            props.HostResetScene();
+            yield return null;
+            yield return null;
+            t.Report("harpoonBackAfterLossAstern", lost && HarpoonAtSpawn(h));
+
+            // The joiner stows it and leaves: it drops on the deck where the joiner stood.
+            player.TeleportToDeck(GadgetHostAside);
+            Signal(t, "joiner-stow");
+            yield return WaitSignal(t, "joiner-stowed", 30f);
+            yield return AutoTest.Until(() => gadgets.Of(joiner) == GadgetKind.Harpoon, 3f);
+            bool theirs = gadgets.Of(joiner) == GadgetKind.Harpoon && h.Mode == PropMode.Stowed;
+            yield return WaitForPlayerToLeave(joiner, 15f);
+            bool left = !InSessionWith(joiner);
+            yield return AutoTest.Until(() => h.Mode == PropMode.Free && h.Holder == -1 && gadgets.PropOf(joiner) == null, 2f);
+            t.Report("leaverDropsHarpoon", theirs && left && h.Mode == PropMode.Free && h.Holder == -1 && !h.Body.isKinematic
+                && gadgets.PropOf(joiner) == null && gadgets.Of(joiner) == GadgetKind.None && Dinghy.InFootprint(h.Body.position));
+
+            // Alone: stow it and end the session. Every slot empties, and nothing is logged as an error.
+            yield return new WaitForSeconds(1f);
+            yield return Grab(h, ok => gotH = ok);
+            carry.ToggleGadget();
+            yield return AutoTest.Until(() => gadgets.Local == GadgetKind.Harpoon, 2f);
+            bool mine = gotH && gadgets.Local == GadgetKind.Harpoon;
+            int problems = 0;
+            Application.LogCallback watch = (msg, stack, type) => { if (type == LogType.Exception || type == LogType.Error) problems++; };
+            Application.logMessageReceived += watch;
+            t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
+            yield return LeaveSession();
+            yield return AutoTest.Until(() => !session.InSession, 3f);
+            yield return null;
+            yield return null;
+            Application.logMessageReceived -= watch;
+            t.Report("slotsClearedAtSessionEnd", mine && !session.InSession && gadgets.Local == GadgetKind.None && problems == 0);
         }
     }
 }
