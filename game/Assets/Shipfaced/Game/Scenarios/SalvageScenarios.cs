@@ -947,11 +947,34 @@ namespace Shipfaced.Game
         // Free, held by nobody, inside the hull's outline (the same test as the harpoon on deck).
         static bool FreeAboard(NetProp p) => HarpoonOnDeck(p);
 
+        // A hooked crate from the rail (FloaterSync.HookLandsClear): read HookSettleSeconds after it lands.
+        const float HookSettleSeconds = 2f, HookStaysNearM = 2.5f, HookAtRestMps = 0.5f;
+        static readonly Vector3 JoinerPortSpot = new(-1.08f, 0.1f, -0.5f);   // against the port rail, clear of the bungs and the tub
+
+        // Waits for a hooked prop to land (Free after the flight), then HookSettleSeconds more: done(landed, where it landed).
+        static IEnumerator HookLandsThenSettles(NetProp c, Action<bool, Vector3> done)
+        {
+            yield return AutoTest.Until(() => c != null && c.Mode == PropMode.Free, HookLandSeconds + 1f);
+            bool landed = c != null && c.Mode == PropMode.Free;
+            Vector3 at = landed ? c.Body.position : new Vector3(float.NaN, float.NaN, float.NaN);
+            if (landed) yield return new WaitForSeconds(HookSettleSeconds);
+            done(landed, at);
+        }
+
+        // Free, held by nobody, inside the hull's outline, moving slower than HookAtRestMps and (nearM > 0) within nearM of `near`.
+        static bool StaysAboard(NetProp c, Vector3 near, float nearM) => c != null && c.Mode == PropMode.Free && c.Holder == -1
+            && Dinghy.InFootprint(c.Body.position) && c.Body.linearVelocity.magnitude < HookAtRestMps
+            && (nearM <= 0f || Horizontal(c.Body.position - near) <= nearM);
+
+        static string Settled(string name, NetProp c) => PayWhere(name, c) + (c != null ? " speed " + c.Body.linearVelocity.magnitude.ToString("F2", CultureInfo.InvariantCulture) : "");
+
         // salvage-harpoon (pair): only the harpoon hooks a crate (FloaterSync.HookAllowed, Carry.AimedFloater). Sea calm, not
-        // under way, bilge kept dry. The joiner stows the harpoon and hooks a crate 8 m out; Sail Again; the host, without the
+        // under way, bilge kept dry. The joiner stows the harpoon and hooks a crate 8 m out, then one 8 m out from the port rail,
+        // which must stay aboard (FloaterSync.HookLandsClear); Sail Again; the host, without the
         // harpoon, is told Copy.NeedsHarpoon, is refused a hook sent straight, still hooks a tape roll and the thrown harpoon,
-        // and its own gear wins the aim over a crate; with the harpoon stowed it hooks a crate 8 m out, the crate wins the aim,
-        // and a bung in hand stops the hook. Last, five races at the joiner's rail: the host's hook and the joiner's hand on one
+        // and its own gear wins the aim over a crate; with the harpoon stowed it hooks a crate 8 m out from the rail and it stays
+        // aboard, a second from the same spot and both stay, the crate wins the aim, a tape roll hooked from the rail lands
+        // where it always has, and a bung in hand stops the hook. Last, five races at the joiner's rail: the host's hook and the joiner's hand on one
         // crate in one host frame. The joiner sends a marker FloaterGrabMsg just before its real one; on even trials the host
         // hooks when the marker lands (hook first, then the hand in the same frame), on odd trials when the hand request has
         // been handled (hand first, then the hook in the same frame).
@@ -983,6 +1006,20 @@ namespace Shipfaced.Game
             yield return HandsLookFrom(RailSpot, c);
             bool hooked = carry.TryHook();
             Signal(t, "joiner-hooked", hooked ? "1" : "0");
+
+            // At the port rail facing the sea, hook a crate 8 m out to port (B1, read on the host).
+            yield return WaitSignal(t, "joiner-port-hook", 15f);
+            int[] port = ReadIds(t, "joiner-port-hook");
+            c = null;
+            yield return AutoTest.Until(() => port.Length == 1 && (c = SalvageById(crew, port[0])) != null && c.Floating, 3f);
+            yield return HandsLookFrom(JoinerPortSpot, c);
+            for (float end = Time.realtimeSinceStartup + 0.4f; Time.realtimeSinceStartup < end;)   // the host has this pose
+            {
+                if (c != null) player.LookAt(c.transform.position);
+                yield return null;
+            }
+            bool portHooked = carry.TryHook();
+            Signal(t, "joiner-port-hooked", portHooked ? "1" : "0");
             yield return WaitSignal(t, "joiner-hook-done", 15f);
             player.TeleportToDeck(JoinerWatchSpot);
 
@@ -1043,6 +1080,30 @@ namespace Shipfaced.Game
             Debug.Log("salvage-harpoon: joiner's hook: joiner stowed " + theirs + ", asked " + (jAsked.Length == 1 && jAsked[0] == 1)
                 + ", crate mode " + (jc != null ? jc.Mode.ToString() : "gone") + " at " + (jc != null ? jc.Body.position : Vector3.zero));
             t.Report("joinerHooksWithHarpoon", theirs && jAsked.Length == 1 && jAsked[0] == 1 && nearJoiner());
+            crew.HostRemoveAll();
+
+            // B1: the joiner, harpoon stowed, against the port rail facing the sea, hooks a crate 8 m out to port. 2 s after it
+            // lands it is free inside the hull's outline, within 2.5 m of the joiner and at rest. A joiner's avatar has no
+            // collider here, so where it landed against where the joiner stood is reported too.
+            NetProp pc = crew.HostSpawnAt(false, 8f, JoinerPortSpot.z - Dinghy.HalfLength);
+            Signal(t, "joiner-port-hook", IdText(pc));
+            yield return WaitSignal(t, "joiner-port-hooked", 15f);
+            int[] pAsked = ReadIds(t, "joiner-port-hooked");
+            bool pLanded = false;
+            Vector3 pLandedAt = Vector3.zero, jAtLanding = Vector3.zero;
+            bool jKnownAtLanding = false;
+            yield return AutoTest.Until(() => pc != null && pc.Mode == PropMode.Free, HookLandSeconds + 1f);
+            jKnownAtLanding = players.TryGetLastState(joiner, out jAtLanding, out _, out _);
+            yield return HookLandsThenSettles(pc, (ok, at) => { pLanded = ok; pLandedAt = at; });
+            bool jKnown = players.TryGetLastState(joiner, out Vector3 jAt, out _, out bool jSwim);
+            float pFromJoiner = pLanded && jKnownAtLanding ? Horizontal(pLandedAt - jAtLanding) : float.NaN;
+            Debug.Log("salvage-harpoon: joiner at the port rail: asked " + (pAsked.Length == 1 && pAsked[0] == 1) + ", landed " + pLanded
+                + " at " + pLandedAt.ToString("F2") + ", joiner then at " + jAtLanding.ToString("F2") + " (" + pFromJoiner + " m flat), 2 s later"
+                + Settled("crate", pc) + ", joiner at " + jAt.ToString("F2") + " swimming " + jSwim);
+            t.Report("joinerHookedFromRailStaysAboard", theirs && pAsked.Length == 1 && pAsked[0] == 1 && pLanded && jKnown && !jSwim
+                && StaysAboard(pc, jAt, HookStaysNearM));
+            t.Report("joinerHookLandsFromJoinerM", pFromJoiner, 0.8f, HookStaysNearM);
+            crew.HostRemoveAll();
             Signal(t, "joiner-hook-done");
 
             // Sail Again: the harpoon back on deck, every slot empty.
@@ -1117,6 +1178,32 @@ namespace Shipfaced.Game
             asked = carry.TryHook();
             yield return AutoTest.Until(() => FreeAboard(c3), HookLandSeconds);
             t.Report("hookBringsFarCrate", stowed && asked && FreeAboard(c3));
+
+            // B1: that crate, hooked against the starboard rail facing the sea: 2 s after it lands it is free inside the hull's
+            // outline, within 2.5 m of the host and at rest.
+            bool c3Landed = false;
+            Vector3 c3LandedAt = Vector3.zero;
+            yield return HookLandsThenSettles(c3, (ok, at) => { c3Landed = ok; c3LandedAt = at; });
+            Vector3 hostAt = player.transform.position;
+            Debug.Log("salvage-harpoon: from the rail: landed " + c3Landed + " at " + c3LandedAt.ToString("F2") + ", 2 s later" + Settled("crate", c3)
+                + ", host at " + hostAt.ToString("F2"));
+            t.Report("hookedFromRailStaysAboard", stowed && asked && c3Landed && StaysAboard(c3, hostAt, HookStaysNearM));
+
+            // B1: a second crate hooked from the same spot without moving: 2 s after it lands both are free inside the outline and
+            // at rest.
+            NetProp c3b = HandCrate(crew, 8f);
+            for (int i = 0; i < 4; i++)
+            {
+                if (c3b != null) player.LookAt(c3b.transform.position);
+                yield return null;
+            }
+            bool askedB = carry.TryHook();
+            bool c3bLanded = false;
+            Vector3 c3bLandedAt = Vector3.zero;
+            yield return HookLandsThenSettles(c3b, (ok, at) => { c3bLanded = ok; c3bLandedAt = at; });
+            Debug.Log("salvage-harpoon: second from the same spot: asked " + askedB + ", landed " + c3bLanded + " at " + c3bLandedAt.ToString("F2")
+                + ", 2 s later" + Settled("first", c3) + Settled("second", c3b) + ", host at " + player.transform.position.ToString("F2"));
+            t.Report("secondCrateFromSameSpotStaysAboard", stowed && askedB && c3bLanded && StaysAboard(c3, Vector3.zero, 0f) && StaysAboard(c3b, Vector3.zero, 0f));
             crew.HostRemoveAll();
 
             // Harpoon stowed, the same tape roll and crate: the crate, nearer the crosshair, comes aboard.
@@ -1130,6 +1217,28 @@ namespace Shipfaced.Game
             yield return HandsLookFrom(RailSpot, tape);   // the tape roll back aboard
             carry.TryHook();
             yield return AutoTest.Until(() => FreeAboard(tape), HookLandSeconds + 1f);
+            HandsPutBack(tape);
+
+            // B1: the crew's own gear lands where today's rule puts it: a tape roll hooked against the starboard rail lands
+            // within 0.1 m (flat) of 1.2 m ahead of the hooker, clamped 0.45 m inside the hull (FloaterSync.HostOnHook).
+            if (tape != null) floaters.HostPutInSea(tape, new Vector3(Dinghy.HalfBeam + 6f, 0f, 0f));
+            yield return HandsLookFrom(RailSpot, tape);
+            Vector3 hookBody = player.transform.position;
+            Vector3 ahead = hookBody + Quaternion.Euler(0f, player.transform.eulerAngles.y, 0f) * Vector3.forward * 1.2f;
+            float lmx = Dinghy.HalfBeam - 0.45f, lmz = Dinghy.HalfLength - 0.45f;
+            Vector3 todays = new Vector3(Mathf.Clamp(ahead.x, -lmx, lmx), 0f, Mathf.Clamp(ahead.z, -lmz, lmz));
+            bool tapeHooked = tape != null && tape.Floating && carry.TryHook();
+            Vector3 tapeLanded = new Vector3(float.NaN, float.NaN, float.NaN);
+            for (float end = Time.realtimeSinceStartup + HookLandSeconds + 1f; tapeHooked && Time.realtimeSinceStartup < end;)
+            {
+                yield return null;
+                if (tape.Mode == PropMode.Free) { tapeLanded = tape.Body.position; break; }
+            }
+            float tapeOff = Horizontal(tapeLanded - todays);
+            Debug.Log("salvage-harpoon: own gear from the rail: asked " + tapeHooked + ", today's point " + todays.ToString("F2") + ", landed "
+                + tapeLanded.ToString("F2") + " (" + tapeOff + " m flat)");
+            t.Report("ownGearLandsWhereItDid", tapeHooked && !float.IsNaN(tapeOff) && tapeOff <= 0.1f);
+            yield return AutoTest.Until(() => FreeAboard(tape), 1f);
             HandsPutBack(tape);
 
             // Harpoon stowed, holding a bung, a crate in the aim: E asks nothing.
