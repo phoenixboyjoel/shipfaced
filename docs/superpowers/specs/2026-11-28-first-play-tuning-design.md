@@ -1,7 +1,8 @@
 # First-play tuning pass: design
 
-Status: written 2026-11-28 for Joel's approval. Nothing here is built. Branch `feature/first-play-tuning`, cut from
-`feature/crate-salvage` at `42e0400`. It is a small pass: numbers and one new rule, no new systems.
+Status: approved by Joel on 2026-11-28 ("Approve and build", which also waived a separate review of the plan). Nothing
+here is built. Branch `feature/first-play-tuning`, cut from `feature/crate-salvage` at `42e0400`. It is a small pass:
+numbers and one new rule, no new systems.
 
 Words marked **[Joel]** are his. Words marked **[Call]** are Claude's, for him to confirm or reverse.
 
@@ -43,7 +44,9 @@ All numbers are starting values, kept in one place (`Sim/NibblerBrain.cs`), to b
    today, any unfixed spot that is not yet a large hole; then fixed spots; then any. The first hit on a spot still only
    cracks it.
 3. **Rests get shorter each voyage.** Voyage one: 16 to 24 seconds between punches (today 20 to 30 on every voyage).
-   Each later voyage takes 2 seconds off both ends, down to a floor of 8 to 12 at voyage five and after.
+   Each later voyage takes 2 seconds off both ends, and neither end goes below the floor of 8 to 12: voyage two is 14
+   to 22, voyage five 8 to 16, voyage seven and after 8 to 12. (Corrected at planning: as first written this said the
+   floor was reached at voyage five, which the 2-second step does not give.)
 4. **How many come aboard.** One for every two players, rounded up (today one for 1 or 2 players, two for 3 to 6). One
    more from voyage three, and one more again from voyage five. Never more than the number of players plus one, and
    never more than eight.
