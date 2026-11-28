@@ -113,7 +113,8 @@ namespace Shipfaced.Game
             if (Held != null) Props.RequestRelease(Held, player.LookDirection * ThrowSpeed);
         }
 
-        // Asks the host to hook the floater nearest the crosshair (within HookRangeM and HookConeDeg). False when there is none.
+        // Asks the host to hook the floater nearest the crosshair (within HookRangeM and HookConeDeg; a salvage crate only with
+        // the harpoon stowed, AimedFloater). False when there is none.
         public bool TryHook()
         {
             if (Props == null || Floaters == null || player.Swimming || Held != null) return false;
@@ -240,14 +241,32 @@ namespace Shipfaced.Game
             return Copy.FixIt(held.Tool.Kind);
         }
 
-        NetProp AimedFloater()
+        bool HarpoonStowed => Gadgets != null && Gadgets.Local == GadgetKind.Harpoon;
+
+        // A salvage crate is the only floater aimed at, and no harpoon is stowed (so E would hook nothing).
+        public bool AimedCrateNeedsHarpoon
+        {
+            get
+            {
+                if (Props == null || HarpoonStowed || AimedFloater(false) != null) return false;
+                NetProp any = AimedFloater(true);
+                return any != null && SalvageCrew.IsSalvageId(any.Id);
+            }
+        }
+
+        // The floater E hooks: with the harpoon stowed, any; without it, salvage crates are left out (the host would refuse
+        // them), so the crew's own gear wins the aim.
+        NetProp AimedFloater() => AimedFloater(HarpoonStowed);
+
+        // The floater nearest the crosshair within HookRangeM and HookConeDeg; salvage crates only when `crates`.
+        NetProp AimedFloater(bool crates)
         {
             NetProp best = null;
             float bestAngle = HookConeDeg;
             Vector3 eye = player.Eye, look = player.LookDirection;
             foreach (var p in Props.All)
             {
-                if (!p.Floating) continue;
+                if (!p.Floating || (!crates && SalvageCrew.IsSalvageId(p.Id))) continue;
                 Vector3 v = p.transform.position - eye;
                 if (v.magnitude > HookRangeM) continue;
                 float a = Vector3.Angle(look, v);
@@ -301,6 +320,7 @@ namespace Shipfaced.Game
                 : Held != null && Held.Gadget != null && slotEmpty && Gadgets != null ? StowPrompt
                 : emptyOnDeck && AimedHandFloater() != null ? Copy.TakeFromSea
                 : emptyOnDeck && AimedFloater() != null ? Copy.HookAboard
+                : emptyOnDeck && AimedCrateNeedsHarpoon ? Copy.NeedsHarpoon
                 : emptyOnDeck && !slotEmpty ? StowedPrompt : "";
             if (!player.InputEnabled || Cursor.lockState != CursorLockMode.Locked || player.CursorJustLocked) return;
             if (Input.GetMouseButtonDown(0)) { if (Held != null) Drop(); else TryGrab(); }

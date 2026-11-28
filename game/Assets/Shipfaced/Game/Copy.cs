@@ -35,6 +35,8 @@ namespace Shipfaced.Game
         public const string HookAboard = "E: hook it aboard";
         // TODO(joel): placeholder
         public const string TakeFromSea = "Click: take it out of the water";
+        // TODO(joel): placeholder
+        public const string NeedsHarpoon = "Needs the harpoon";
         public static string FixIt(ToolKind tool) => "Hold E: fix it (" + tool + ")";
         // TODO(joel): placeholder
         public static string StowIt(string key) => key + ": stow the harpoon";

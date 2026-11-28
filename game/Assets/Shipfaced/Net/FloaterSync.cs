@@ -26,6 +26,8 @@ namespace Shipfaced.Net
         public event Action<NetProp, bool> FloatingChanged;   // the prop, and whether it is now a floater
         // Which floaters a hand at the rail may take (Boot sets it: not a Nibbler); null means every floater.
         public Func<NetProp, bool> HandCanTake;
+        // Host: may this player hook this floater? (Boot sets it: a salvage crate only with the harpoon stowed.) Null means yes.
+        public Func<int, NetProp, bool> HookAllowed;
 
         sealed class Entry
         {
@@ -161,11 +163,12 @@ namespace Shipfaced.Net
             p.Body.angularVelocity = Vector3.zero;
         }
 
-        // A floater, a requester on deck within HookMaxRangeM of it: fly it to the floor just ahead of the requester.
+        // A floater HookAllowed allows, a requester on deck within HookMaxRangeM of it: fly it to the floor just ahead of the
+        // requester.
         void HostOnHook(int sender, HookRequestMsg m)
         {
             NetProp p = props.ById(m.Prop);
-            if (p == null || !p.Floating || Players == null) return;
+            if (p == null || !p.Floating || (HookAllowed != null && !HookAllowed(sender, p)) || Players == null) return;
             if (!Players.TryGetLastState(sender, out Vector3 body, out float yaw, out bool swimming) || swimming) return;
             Vector3 from = p.transform.position;
             if (!PeerInput.Within(from, body, HookMaxRangeM)) return;

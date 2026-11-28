@@ -238,6 +238,8 @@ namespace Shipfaced.Game
             props.Rebuilt += p => { if (p.Id >= 0 && p.Id < crates.Count) crates[p.Id] = p; };
             var crew = DinghyBuilder.AddNibblers(session.gameObject, props, floaters, fixes, slippery, crates);
             floaters.HandCanTake = p => !NibblerCrew.IsNibblerId(p.Id);   // a hand at the rail never takes a Nibbler
+            // Only a player with the harpoon stowed hooks a salvage crate; anything else hooks as before.
+            floaters.HookAllowed = (player, p) => !SalvageCrew.IsSalvageId(p.Id) || gadgets.Of(player) == GadgetKind.Harpoon;
             DinghyBuilder.AddSalvage(session.gameObject, props, floaters, slippery);
 
             // The run flow and its screens. Under a scenario that skips straight into a session it stays passive, and the
