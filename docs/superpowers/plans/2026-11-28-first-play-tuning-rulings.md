@@ -5,7 +5,10 @@ Written by the agents that built this pass on branch `feature/first-play-tuning`
 `docs/superpowers/specs/2026-11-28-first-play-tuning-design.md`. The plan the agents worked from is
 `2026-11-28-first-play-tuning.md` in this folder. The branch is not merged and not pushed.
 
-**Nobody has played this branch, and no person has looked at it in the game.** Every number below is either measured
+**Nobody has played this branch, and no person has seen it running.** The one human look so far: on 2026-11-28 the
+controller showed you the three barrel pictures (see "The pictures") and you answered "Barrels look good, keep going".
+That is your verdict on the look in those pictures. It is not an approval of the model `tavern_barrel_a`, which stays
+at "review"; `tools/art.ps1 approve` was not run. Every number below is either measured
 by an automated run on this PC (one run unless it says otherwise), worked out by arithmetic from the code's numbers, or
 read from the code. Each says which. The agent running the plan is called the controller here; the agents that built
 each part are called the builders.
@@ -37,8 +40,10 @@ on the body's floor and keeps its own painted texture, as in the tavern. **Drawn
 across** (measured in one `art-slice` run: its drawn bounds). That is small: in the tavern the same barrel is 0.9 m; a
 sailor's body is 1.7 m tall (read from the code: `PlayerSync.BodyHalfHeight` 0.85 m; the drawn sailor model's height was
 not measured), so the barrel is about a third of a sailor's height, a little taller than a Nibbler (0.5 m, `Nibbler.Height`)
-and below the gunwale (0.8 m, `Dinghy.Gunwale`). In the pictures it reads as a small keg. The body was not changed to
-make it bigger; that is yours to decide (item 14).
+and below the gunwale (0.8 m, `Dinghy.Gunwale`). In the pictures it reads as a small keg. You saw the three pictures and said
+"Barrels look good, keep going" (2026-11-28); that is not an approval of the model, which stays at "review", and
+`tools/art.ps1 approve` was not run. The body was not changed to make it bigger. Whether the size is right in play,
+next to your own sailor, is still open (item 14).
 
 ## Try these first (your next play)
 
@@ -51,8 +56,9 @@ make it bigger; that is yours to decide (item 14).
    behave as before.
 3. **A second and a third voyage.** Rests get 2 s shorter each voyage; on voyage three a second Nibbler comes aboard
    when you are alone (the cap of players + 1 keeps a lone player at two). Whether two is too many alone is unknown.
-4. **The barrels.** Do they read as barrels, and is a 0.6 m barrel too small next to your sailor? Does the red bonus
-   crate now stand apart from them? (The colour check says it does, but by much less than before: item 15.)
+4. **The barrels in play.** You have seen them in three pictures ("Barrels look good, keep going"); not yet in the
+   running game. Still open: is a 0.6 m barrel too small next to your own sailor, and does the red bonus crate stand
+   apart from orange barrels while you play? (The colour check says it does, but by much less than before: item 15.)
 5. **Try to switch a Nibbler off**, because three ways were found and all are still open:
    - **Grab it at every wind-up** (about every 7 s on voyage one, staying within grab reach, 3.2 m). Each grab stops
      that punch.
@@ -152,9 +158,11 @@ C. **The barrel is drawn small** (0.6 m tall, 0.41 m across) because the body st
     `tools/blender/models.json`), written into the code, not read from the model when the game runs. Cost if wrong: if
     the model is ever re-made at another height, the barrel would no longer fit its body; the check `barrelFitsItsBody`
     would fail and say so.
-14. **The body stays 0.6 m, so the barrel is small** (controller's ruling). Cost if wrong: you may want a bigger barrel;
-    that means a bigger or taller body, which changes how Nibblers hide beside it, what fits through a hole, and three
-    existing checks' expectations.
+14. **The body stays 0.6 m, so the barrel is small** (controller's ruling). You saw it at that size in the three
+    pictures and said "Barrels look good, keep going" (2026-11-28); that is a verdict on the pictures, not an approval
+    of the model (still at "review"; `tools/art.ps1 approve` was not run). Its size beside your own sailor in play has
+    not been seen. Cost if wrong: you may want a bigger barrel once you play; that means a bigger or taller body, which
+    changes how Nibblers hide beside it, what fits through a hole, and three existing checks' expectations.
 15. **The colour check between the red salvage crate and a cargo prop now reads points on the barrel's own side.** The
     old check read five points on the face of a 0.6 m crate; against a 0.41 m barrel those points would hang in front of
     it. It now finds the side facing the camera from what is drawn and keeps the side points on the barrel (0.08 m
@@ -242,7 +250,9 @@ Two new rows were added in this pass, `nibbler-opening` and `nibbler-struggle`: 
 
 In `docs/art/review/first-play-tuning/`, with art, taken on this PC in a 1600 x 900 window: `art-deck-from-stern` from
 a build of `93bb75f`, the other two from a build of `22c3698` (the last game-code commit, which changed only when
-`art-slice` takes its pictures; `art-salvage`, which takes the stern picture, is the same in both). The Task 3 builder opened each one. The words "Development Build" in the bottom right
+`art-slice` takes its pictures; `art-salvage`, which takes the stern picture, is the same in both). The Task 3 builder opened each one, and on 2026-11-28 the controller showed all three to you; your
+answer was "Barrels look good, keep going". That is your verdict on these pictures, not an approval of the model
+`tavern_barrel_a` (it stays at "review"; `tools/art.ps1 approve` was not run). The words "Development Build" in the bottom right
 corner are Unity's. **None shows this PC's network address**: that appears only on the dock panel, and none of these
 shows it.
 
@@ -254,7 +264,9 @@ shows it.
 
 How they look, as the builder judged: the barrels read clearly as barrels, bright orange wood with dark hoops, the same
 cartoony painted look as the Nibbler. They look small: a 0.6 m barrel in a boat whose gunwale is 0.8 m high. The red
-salvage crate stands apart from them by shape (a box against a round keg) more than by colour (both are warm).
+salvage crate stands apart from them by shape (a box against a round keg) more than by colour (both are warm). Your
+words ("Barrels look good, keep going") settle the look in these pictures; they do not say whether the size is right in
+play or whether the red crate stands out against orange barrels while you play, which stay open.
 
 ## Smaller faults left (deferred)
 
@@ -284,7 +296,8 @@ From the reviews, each judged minor; none was fixed.
   were moved instead). Nothing in this pass touches the wake itself. A future change to that check's timing can make it
   fail again for no reason in the game (Task 3).
 - `nibbler-struggle` failed once in four full runs with art: a Nibbler that struggled free over the sea was not back
-  within 36 s. Cause unknown; one guess from the code is in "The final run" (Task 3).
+  within 36 s. It passed alone and in three full runs since. Cause unknown; what reading the code ruled out and what is
+  still open are in "The final run" (Task 3).
 - The first wind-up key allows 4 to 12 s (the plan); the design says 5 to 12 s. Measured 9.06 s (Task 1 note).
 - Three keys in Task 1 (`firstHitOnlyCracks`, `fiveNibblersNoStall`, `joinerSeesTheSame`) and two in Task 2
   (`thrownInsideFourSecondsGoesOverboard`, `brokeFreeOverTheSeaSwimsBack`) read behaviour that already existed or are
@@ -296,8 +309,8 @@ From the reviews, each judged minor; none was fixed.
   whether four seconds feels fair.
 - **Two Nibblers with one player** (voyage three on). No check has a lone player against two.
 - **A real key press, or a person's reactions**: every check calls the grab code directly.
-- **The barrels' look**, beyond the three pictures and the colour number: in motion, in other light, beside your own
-  sailor in play.
+- **The barrels in the running game.** You have seen three pictures ("Barrels look good, keep going"); nobody has seen
+  them in motion, in other light, or beside your own sailor in play. The model is still at "review".
 - **A player or prop blocking a Nibbler's walk** in a running game (item 6).
 - **Three or more players**; **Steam** (all paired checks ran over the local network); **any PC but this one**.
 
@@ -325,11 +338,18 @@ the Task 3 builder, one after the other:
   check's 36 s wait. Every other key of that row passed, including the thrown one's swim back (30.92 s). The row took
   171 s against 143 s when it passes, which fits a wait that ran out. Its log was overwritten by later rows, so the cause
   is not known. That run was slow (the host's round trip 550 ms and the joiner's 1,057 ms, against about 300 ms when it
-  passes). It passed when run alone straight after (`seaSwimBackS` 30.92 s) and in all three full runs since. One
-  possible cause, from reading `Game/Nibbler.cs` and not shown: after 30 s afloat the host flies the Nibbler to the
-  ladder top once (`returning = true`); if it then fell back into the sea it would stay "overboard", because that flag
-  is only cleared when it first goes overboard. The barrels are at the bow, nowhere near the ladder. Joel's risk if the
-  guess is right: a Nibbler that drops back into the sea while being returned never comes back that voyage.
+  passes). It passed when run alone straight after (`seaSwimBackS` 30.92 s) and in all three full runs since.
+  **The cause is unknown.** Ruled out, by reading the code (not by a run): a Nibbler stuck in the sea for good. When its
+  30 s swim ends, the host starts its flight back to the ladder top (`Game/Nibbler.cs:370-373`); the flight is a fixed
+  path that always ends with it free on deck (`Net/FloaterSync.cs:162-172`); a prop only becomes a floater again from
+  free on deck in the sea or already afloat (`Net/FloaterSync.cs:126-128`, `:147`, `:243`, `:280`); on its first free
+  step it leaves the overboard state (`Game/Nibbler.cs:406-408`); and any later fall starts a fresh swim with the
+  "returning" flag cleared (`Game/Nibbler.cs:367`). An earlier version of this note guessed otherwise; that guess was
+  wrong. Still open, none shown: the swim's 30 s count runs only while the boat is sailing (`Game/Nibbler.cs:369`); a
+  Nibbler that landed at the ladder top and was made a floater again would take another full 30 s; and on a slow run the
+  swim counts game time while the check's wait counts wall time (`Game/AutoTest.cs:120-124`), so a run whose frames are
+  long enough to slow game time could stretch the swim past the 36 s wait. The barrels are at the bow, nowhere near the
+  ladder.
 - `all -Greybox`: 44 of 44.
 - `all` with art, second time: 43 of 44; `art-slice` failed on `wakeBrightensTheSeaAstern` (0.04968); `nibbler-struggle`
   passed.

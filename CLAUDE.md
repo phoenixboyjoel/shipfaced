@@ -86,7 +86,7 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   `docs/art/review/first-play-tuning/`.
 - Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all [-Greybox]`. Every automated
   launch goes through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or accept an
-  invite. `all` runs the 44 rows of `$AllScenarios` in `tools/unity.ps1` (about 25 minutes); `test` runs 110 EditMode tests.
+  invite. `all` runs the 44 rows of `$AllScenarios` in `tools/unity.ps1` (about 29 minutes); `test` runs 110 EditMode tests.
 - Decisions agents made during the M1 build, for Joel to confirm or reverse: `docs/superpowers/plans/2026-11-23-m1-rulings.md`.
 - Art: a style slice is on branch `art/style-slice` (not merged, awaiting Joel's verdict; the playtest zip is still the grey
   box). Models are Python scripts run in headless Blender: `pwsh tools/art.ps1 build | validate | selftest` (the art selftest
