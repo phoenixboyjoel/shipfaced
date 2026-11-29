@@ -1,6 +1,7 @@
 # Fists, the arm, health and the barrels: design
 
-Date: 2026-11-29. Status: **draft for Joel's approval. Nothing here is built, and nothing will be until he approves it.**
+Date: 2026-11-29. Status: **approved by Joel on 2026-11-29 ("Approve and build"), as written. Nothing here is built
+yet.** Stage 1 is planned in `docs/superpowers/plans/2026-11-29-fists-and-the-arm.md`.
 Branch `feature/threats-health-drinking`, cut from `feature/first-play-tuning` at `9bb0131`.
 
 Joel asked for this design on 2026-11-28 and went to bed before it was written, so there was no conversation: every
