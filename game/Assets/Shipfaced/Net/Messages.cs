@@ -25,6 +25,9 @@ namespace Shipfaced.Net
     // While Swimming, Pos and Hand are in ocean space (SeaPose.ToOcean), so the swimmer rides the sea in every window.
     public struct PlayerStateMsg : IBroadcast { public int Id; public Vector3 Pos; public float Yaw; public Vector3 Hand; public int HeldProp; public bool Swimming; }
 
+    // Host to one player, reliable: move. That player's own window applies it to its own movement; nobody else hears it.
+    public struct KnockMsg : IBroadcast { public Vector3 Velocity; }
+
     // ---- looks (LookSync) ----
 
     // Client to host, reliable: the look this player asks for. Colour 255 (or any value past Looks.Colours) means "give me the

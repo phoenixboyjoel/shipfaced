@@ -29,6 +29,12 @@ namespace Shipfaced.Net
         public event Action<int, Transform, Transform> AvatarCreated;
         public event Action<int> AvatarRemoved;
 
+        // In the window a knock-back was for: the clamped velocity (KnockRules.Clamp), never zero. Game's player applies it.
+        public event Action<Vector3> Knocked;
+
+        // Host: knock-backs sent with HostKnock this session.
+        public int KnocksSent { get; private set; }
+
         sealed class Avatar { public Transform Body, Hand; public PlayerStateMsg Target; }
 
         readonly Dictionary<int, PlayerStateMsg> relay = new Dictionary<int, PlayerStateMsg>();   // host: what each player sent
@@ -48,6 +54,7 @@ namespace Shipfaced.Net
             handMat = Resources.Load<Material>("Mats/Marker");
             session.OnHost<PlayerStateMsg>(HostOnState);
             session.OnClient<PlayerStateMsg>(OnState);
+            session.OnClient<KnockMsg>(OnKnock);
             session.PlayerLeft += Remove;
             session.SessionEnded += _ => Clear();
         }
@@ -186,6 +193,23 @@ namespace Shipfaced.Net
             a.Target = m;
         }
 
+        // Host only, to a player in the session: move that player's own window by this velocity (clamped here and again on
+        // arrival). Only the named player hears it; the host's own player gets it at once.
+        public void HostKnock(int id, Vector3 velocity)
+        {
+            if (!session.IsHost || !session.InSession || !IsPlayer(id)) return;
+            session.To(id, new KnockMsg { Velocity = KnockRules.Clamp(velocity) }, true);
+            KnocksSent++;
+        }
+
+        void OnKnock(KnockMsg m)
+        {
+            if (!session.InSession) return;
+            Vector3 v = KnockRules.Clamp(m.Velocity);
+            if (v == Vector3.zero) return;
+            Knocked?.Invoke(v);
+        }
+
         bool IsPlayer(int id)
         {
             foreach (int p in session.PlayerIds) if (p == id) return true;
@@ -236,6 +260,7 @@ namespace Shipfaced.Net
 
         void Clear()
         {
+            KnocksSent = 0;
             relay.Clear();
             seen.Clear();
             foreach (var kv in avatars)
