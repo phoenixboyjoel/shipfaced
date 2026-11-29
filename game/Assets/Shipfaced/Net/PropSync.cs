@@ -150,10 +150,10 @@ namespace Shipfaced.Net
             Destroy(p);
         }
 
-        internal NetProp ById(int id) => byId.TryGetValue(id, out var p) ? p : null;
+        public NetProp ById(int id) => byId.TryGetValue(id, out var p) ? p : null;
 
         // Host: the prop a player holds by host state, or null.
-        internal NetProp HeldBy(int player)
+        public NetProp HeldBy(int player)
         {
             if (player < 0) return null;
             foreach (var p in props) if (p.Holder == player) return p;

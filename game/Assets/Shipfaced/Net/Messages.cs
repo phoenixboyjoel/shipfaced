@@ -28,6 +28,15 @@ namespace Shipfaced.Net
     // Host to one player, reliable: move. That player's own window applies it to its own movement; nobody else hears it.
     public struct KnockMsg : IBroadcast { public Vector3 Velocity; }
 
+    // ---- fists (Game/Fists.cs) ----
+
+    // Client to host, reliable: I threw a punch and my window says it landed on this. Kind is a PunchTarget; Target is a prop id
+    // or an arm id (unused for Nothing). The host checks what it can from its own records and applies the result.
+    public struct PunchMsg : IBroadcast { public byte Kind; public int Target; }
+    // Host to all, reliable, once for every punch it accepted: who swung, what it landed on by the host's judgement (Nothing: a
+    // miss), and where.
+    public struct PunchedMsg : IBroadcast { public int Player; public byte Kind; public int Target; public Vector3 At; }
+
     // ---- looks (LookSync) ----
 
     // Client to host, reliable: the look this player asks for. Colour 255 (or any value past Looks.Colours) means "give me the
