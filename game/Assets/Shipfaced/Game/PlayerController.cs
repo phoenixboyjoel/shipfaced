@@ -63,6 +63,7 @@ namespace Shipfaced.Game
         CharacterController cc;
         Vector3 stagger, swimLocal, swimEye;
         float vy, farSince = -1f;
+        float knockUp;   // a knock-back's upward speed, applied by the next Walk after its grounded reset
         bool jumpRequested;
         int lockedFrame = -1;
         GUIStyle promptStyle, hintStyle;
@@ -97,9 +98,34 @@ namespace Shipfaced.Game
             cc.enabled = true;
             vy = 0f;
             stagger = Vector3.zero;
+            knockUp = 0f;
         }
 
         internal void Jump() => jumpRequested = true;
+
+        // Knock-backs this player has taken.
+        public int KnocksApplied { get; private set; }
+
+        // The flat length of the stagger velocity right now.
+        public float StaggerSpeed => new Vector2(stagger.x, stagger.z).magnitude;
+
+        // A knock-back from the host (PlayerSync.Knocked, already clamped). The flat part joins the stagger, whose flat
+        // length is capped at KnockRules.MaxFlatSpeed; the upward part waits for the next Walk. Nothing while swimming or
+        // ashore. Nothing leaves the hands; going over the side drops through WentOverboard as ever.
+        public void Knock(Vector3 velocity)
+        {
+            if (Swimming || Ashore) return;
+            stagger += new Vector3(velocity.x, 0f, velocity.z);
+            float flat = StaggerSpeed;
+            if (flat > KnockRules.MaxFlatSpeed)
+            {
+                float k = KnockRules.MaxFlatSpeed / flat;
+                stagger.x *= k;
+                stagger.z *= k;
+            }
+            knockUp = Mathf.Max(knockUp, velocity.y);
+            KnocksApplied++;
+        }
 
         // Turns the view so the crosshair points at a world position.
         internal void LookAt(Vector3 world)
@@ -214,6 +240,11 @@ namespace Shipfaced.Game
             {
                 vy = -1f;
                 if (jumpRequested) vy = JumpSpeed;
+            }
+            if (knockUp > 0f)
+            {
+                vy = Mathf.Max(vy, knockUp);   // after the grounded reset, which would eat it
+                knockUp = 0f;
             }
             vy -= Gravity * dt;
             var sim = SimSync.Instance;

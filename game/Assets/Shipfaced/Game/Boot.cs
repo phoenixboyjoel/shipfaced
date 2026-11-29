@@ -181,6 +181,7 @@ namespace Shipfaced.Game
             players.LocalBody = body.transform;
             players.LocalHand = () => carry.HoldPoint;
             players.LocalSwimming = () => player.Swimming;
+            players.Knocked += player.Knock;
             props.LocalHoldPoint = () => carry.HoldPoint;
             AddSailors();
         }
