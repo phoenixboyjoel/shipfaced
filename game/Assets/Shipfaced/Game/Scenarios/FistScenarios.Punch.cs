@@ -685,7 +685,8 @@ namespace Shipfaced.Game
             ReportFlash(t, seen.HitArrived, seen.FlashFromThing, seen.FlashFrom, seen.FlashFor, seen.MissFlash);
             t.Report("swingHandAheadM", seen.HandAhead, SwingAheadLeastM, float.PositiveInfinity);
             t.Report("swingHandSideM", seen.HandSide, 0f, SwingSideMostM);
-            t.Report("swingGoesForward", seen.HandAhead >= SwingAheadLeastM && seen.HandSide <= SwingSideMostM);
+            t.Report("swingHandShown", seen.HandShown ? 1f : 0f);
+            t.Report("swingGoesForward", seen.HandShown && seen.HandAhead >= SwingAheadLeastM && seen.HandSide <= SwingSideMostM);
 
             // B7. A punch straight at the crate the host holds, from 1 m.
             yield return WaitSignal(t, "held", 60f);
@@ -810,7 +811,7 @@ namespace Shipfaced.Game
 
         struct Seen
         {
-            public bool HitArrived, HitSounds, MissSounds, MissFlash, GreyShown;
+            public bool HitArrived, HitSounds, MissSounds, MissFlash, GreyShown, HandShown;
             public long SwingWall;
             public float SwingsRose, MostDeg, FlashFrom, FlashFor, FlashFromThing, HandAhead, HandSide;
         }
@@ -863,6 +864,9 @@ namespace Shipfaced.Game
                 if (!handRead && since >= Sailors.SwingSeconds * 0.5f && hostBody != null && sailors.TryGetSwingHand(host, out Vector3 hand))
                 {
                     handRead = true;
+                    // The model's arm is always drawn; the grey-box fist sphere only while a swing shows it (its place is
+                    // fixed, so without this the reading would pass with no swing at all).
+                    s.HandShown = !ArtLibrary.Greybox || (part != null && part.gameObject.activeInHierarchy);
                     Vector3 facing = Quaternion.Euler(0f, hostBody.eulerAngles.y, 0f) * Vector3.forward;
                     Vector3 rel = hand - hostBody.position;
                     rel.y = 0f;
