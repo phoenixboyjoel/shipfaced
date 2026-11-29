@@ -16,8 +16,9 @@ namespace Shipfaced.Game
     //              camera, a little below centre) in the first JabOutSeconds and back in the rest of JabSeconds, then hides.
     //              No collider, no shadow.
     //   the swing  every other player's punch: Sailors.Swing (their sailor's own right arm jabs ahead, or the grey-box sphere).
-    //   a hit      (a prop or an arm): CodeSounds.Thump at the contact, and a flash on the punched thing's own collider at
-    //              the point nearest the puncher's eye (FlashPoint; the reported contact if it cannot be found): an unlit
+    //   a hit      (a prop or an arm): CodeSounds.Thump at the contact, and a flash on the punched thing's own collider where
+    //              a ray from the puncher's eye to its centre meets it (FlashPoint; the reported contact if it cannot be
+    //              found): an unlit
     //              pale-yellow sphere growing from FlashFromM to FlashToM across over FlashSeconds, then hidden (a ring of
     //              FlashRing made once).
     //   a miss     CodeSounds.Whoosh where the punch ended, and no flash.
@@ -126,15 +127,20 @@ namespace Shipfaced.Game
             return av != null ? av.position + Vector3.up * (CameraRig.EyeHeight - CapsuleCentreAboveFeetM) : (Vector3?)null;
         }
 
-        // The point on the punched thing's own collider, as drawn in this window, nearest the puncher's eye; the reported
-        // contact when the thing is not a prop found here by its id, has no collider, or the puncher is not drawn here.
+        // Where a ray from the puncher's eye toward the punched thing's centre meets that thing's own collider, as drawn in
+        // this window (the face the punch struck); the collider's point nearest the eye if the ray misses (the eye inside
+        // its bounds, say); the reported contact when the thing is not a prop found here by its id, has no collider, or the
+        // puncher is not drawn here.
         Vector3 FlashPoint(PunchTarget kind, int id, Vector3 at, Vector3? eye)
         {
             if (kind != PunchTarget.Prop || !eye.HasValue || Fists == null || Fists.Props == null) return at;
             NetProp p = Fists.Props.ById(id);
             Collider c = p != null ? p.Collider : null;
             if (c == null || !c.enabled) return at;
-            return c.ClosestPoint(eye.Value);
+            Vector3 from = eye.Value, toCentre = c.bounds.center - from;
+            float far = toCentre.magnitude;
+            if (far > 1e-4f && c.Raycast(new Ray(from, toCentre), out RaycastHit hit, far)) return hit.point;
+            return c.ClosestPoint(from);
         }
 
         void StartJab()
