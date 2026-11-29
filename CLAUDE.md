@@ -74,9 +74,19 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   the placeholder words and what no check covers: `docs/superpowers/plans/2026-11-27-crate-salvage-rulings.md`. Pictures:
   `docs/art/review/crate-salvage/` (`art-` and `greybox-`). The salvage crate (red) and the harpoon (primitives) are
   stand-in looks.
+- First-play tuning pass, after Joel's first play: branch `feature/first-play-tuning` (cut from `feature/crate-salvage`, not
+  merged) and NOT played by a person: only automated scenarios have run it. A Nibbler's first rest after cast-off is 4 to 8 s,
+  it finishes a cracked spot first, rests get 2 s shorter each voyage (16 to 24 s on voyage one, floor 8 to 12), more come
+  aboard on later voyages (capped at players + 1), and a held Nibbler struggles free after 4 s; any release is followed by a
+  dazed second (no grab) and a 4 to 8 s rest. The numbers are in `Sim/NibblerBrain.cs`. The three cargo crates are drawn as
+  the tavern's barrel A (at "review", not approved), scaled to fit their unchanged 0.6 m bodies; grey box keeps the cubes.
+  Ways to keep a Nibbler from punching are still open (listed in the decisions). Design:
+  `docs/superpowers/specs/2026-11-28-first-play-tuning-design.md`. Decisions for Joel to confirm or reverse, what to try
+  first and what no check covers: `docs/superpowers/plans/2026-11-28-first-play-tuning-rulings.md`. Pictures:
+  `docs/art/review/first-play-tuning/`.
 - Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all [-Greybox]`. Every automated
   launch goes through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or accept an
-  invite. `all` runs the 42 rows of `$AllScenarios` in `tools/unity.ps1` (about 25 minutes); `test` runs 105 EditMode tests.
+  invite. `all` runs the 44 rows of `$AllScenarios` in `tools/unity.ps1` (about 25 minutes); `test` runs 110 EditMode tests.
 - Decisions agents made during the M1 build, for Joel to confirm or reverse: `docs/superpowers/plans/2026-11-23-m1-rulings.md`.
 - Art: a style slice is on branch `art/style-slice` (not merged, awaiting Joel's verdict; the playtest zip is still the grey
   box). Models are Python scripts run in headless Blender: `pwsh tools/art.ps1 build | validate | selftest` (the art selftest
