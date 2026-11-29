@@ -61,15 +61,18 @@ next to your own sailor, is still open (item 14).
    apart from orange barrels while you play? (The colour check says it does, but by much less than before: item 15.)
    Also knock one over: by arithmetic a tipped barrel is drawn about 0.09 m above the deck and slides instead of
    rolling, because a 0.41 m barrel hangs inside a 0.6 m box (nobody has seen it; the size check measures them upright).
-5. **Try to switch a Nibbler off**, because six ways were found and all are still open. Cheapest first; none has been
-   tried by a person, and only the grab ways have been run by a check (see the next section for which is which):
+5. **Try to switch a Nibbler off**, because six ways were found and all are still open. Fewest actions first, counted
+   the same way for each (actions, and how often); the shove is placed after the jam for the reason given there. None has
+   been tried by a person. Checks have run a single jam, a single throw and a scripted shove, and the grab ways; none has
+   been run repeated as a loop (see the next section for which is which):
+   - **Throw it back the moment it returns.** A grab and a throw about every 31 s.
    - **The jam loop.** Jam it in a leaking hole (instant on Use). When it pops out after 20 s it is not dazed and its
-     hole is leaking again, so grab it and jam it straight back: one grab and one Use every 20 s, and that hole is
-     plugged about 95% of the time.
-   - **Throw it back the moment it returns.** One throw about every 31 s.
+     hole is leaking again, so grab it and jam it straight back: a grab and a Use every 20 s. More actions than the
+     throw; its gain is that the hole stays plugged about 95% of the time (arithmetic: 20 s plugged out of about 21).
    - **The shove.** Walk a carried barrel into it during its 1.5 s wind-up. Pushed more than 1.1 m from its spot, it
-     loses the punch and takes the voyage's full rest (16 to 24 s on voyage one), with no dazed second: a parry about
-     every 22 s. Nobody has done this; whether a player can do it in time is unknown.
+     loses the punch and takes the voyage's full rest (16 to 24 s on voyage one), with no dazed second: one parry about
+     every 22 s. Fewer actions than either, but your hands hold a barrel the whole time and each parry must land inside
+     the 1.5 s wind-up; whether a player can do that is unknown.
    - **Grab it at every wind-up** (about every 7 s on voyage one, staying within grab reach, 3.2 m). Each grab stops
      that punch.
    - **Grab and drop it on a rhythm of 5 s or less, in any phase.** A grab works while it hides and walks too, and every
@@ -84,19 +87,25 @@ next to your own sailor, is still open (item 14).
 
 ## What a player can still do to keep a Nibbler from punching
 
-From the builders' runs and the reviews; nobody has tried these by hand. Cheapest first. The cheap ways are the jam,
-the throw and the shove, not the grab. The jam, the throw and the shove are behaviour this pass was told not to change
-(decisions 21 and 23).
-- **The jam loop**: one grab and one Use every 20 s, and the hole it sits in is plugged about 95% of the time (by
-  reading the code, whole-branch review; not run as a loop). A jam is instant on Use; when the Nibbler pops out after
-  20 s (measured once: 20.02 s) it is not dazed, so it can be grabbed at once, and the hole it left is leaking, so it
-  can go straight back in.
-- **Throw it back the moment it returns**: one throw about every 31 s (by reading; not run as a loop). One throw was
-  measured back on deck after 30.92 s; it then takes a full rest.
+From the builders' runs and the reviews; nobody has tried these by hand, and none has been run repeated as a loop.
+Fewest actions first, counted the same way (actions, and how often), with the shove placed after the jam for the reason
+given in its entry. The cheap ways are the throw, the jam and the shove, not the grab. The throw and the jam are
+behaviour this pass was told not to change: the design says they work as today (decision 23). The design does not
+mention the shove; it was left as it is by the controller's decision after the whole-branch review (decision 21).
+- **Throw it back the moment it returns**: a grab and a throw about every 31 s (by reading; not run as a loop). A single
+  throw is run by a check: back on deck after 30.92 s; it then takes a full rest.
+- **The jam loop**: a grab and a Use every 20 s (by reading the code, whole-branch review; not run as a loop). More
+  actions than the throw; it is listed here because the hole it sits in stays plugged about 95% of the time
+  (arithmetic: 20 s plugged out of about 21). A jam is instant on Use; when the Nibbler pops out after 20 s (a single jam
+  is run by a check: 20.02 s) it is not dazed, so it can be grabbed at once, and the hole it left is leaking, so it can
+  go straight back in.
 - **The shove**: a Nibbler pushed more than 1.1 m from its spot during its 1.5 s wind-up loses the punch and takes the
-  voyage's full rest, with no dazed second (`Game/Nibbler.cs:436-440`, older behaviour). Walking a carried barrel into
-  it should do that inside the wind-up (inferred from the code and the weights; nobody has run it). A parry about every
-  22 s. The check `nibbler` shoves one by setting its speed directly, which shows the rule, not that a player can do it.
+  voyage's full rest, with no dazed second (`Game/Nibbler.cs:436-440`, older behaviour). One parry about every 22 s:
+  fewer actions than the throw or the jam, but it needs a barrel in your hands the whole time and each parry inside the
+  1.5 s wind-up. Walking a carried barrel into it should do that (inferred from the code and the weights; nobody has run
+  it). The check `nibbler` runs a scripted shove: during a wind-up it sets the Nibbler's sideways speed to 3 m/s away
+  from its spot on every physics step for up to 0.6 s (`Game/Scenarios/NibblerScenarios.cs:181-205`), and checks the
+  wind-up is lost and no punch lands. That shows the rule, not that a player or a carried barrel can do it in time.
 - **Grab at every wind-up and let go**: a reaction about every 7 s. One seeded run measured 7.38 s from the release to
   the next wind-up (`grabOnlyDelayS`, `nibbler-struggle`, seed 10, voyage one); by arithmetic 5.5 to 11 s (1 s dazed, a
   4 to 8 s rest, then the walk). Under the rule before the change below it measured 21.2 s.
@@ -125,7 +134,8 @@ A. **The short rest and the dazed second now follow any release, not only a stru
    `letGoRestsShortToo` read 19.40 s; under the break that brings it back after any release, `restAfterBreakFreeS` read
    22.57 s and `letGoRestsShortToo` 19.40 s. So now picking a Nibbler up only stops the punch it was winding up. To be
    rid of it for a while there are three ways: throw it, jam it, or shove it off its spot during the wind-up (see "What a
-   player can still do"). The design is amended to say so (section 3, item 5). Cost if wrong: grabbing feels too weak,
+   player can still do"). The design is amended to the any-release rule (section 3, item 5); it names only the throw
+   and the jam, since the shove was found later. Cost if wrong: grabbing feels too weak,
    or a lone player on voyage one is too busy; one line to put back.
    **The whole truth, found after the build** (whole-branch review): the short rest follows every release, whatever
    rest was running (`Game/Nibbler.cs:398-400`). So picking up a Nibbler during its ordinary 16 to 24 s rest and only
@@ -235,8 +245,11 @@ A last review read the whole branch (nothing was run by the reviewer). It found 
 with no defect a player would hit as a bug, and agreed with every decision above, with two reservations on decision 7
 (in "Look at these first", A, and decision 22 here).
 
-19. **The checks' waits for a swim, a jam, a rest or a struggle now count game time**, in `nibbler-struggle` and in the
-    older `nibbler` check (see "The final run"). A wait limit is not a pass mark: every pass mark stays as it was, and a
+19. **Some of two checks' waits now count game time** (see "The final run"). In `nibbler-struggle`: its waits for a
+    struggle, a rest, a swim back and a jam. In the older `nibbler` check: only its swim-back and jam waits
+    (`Game/Scenarios/NibblerScenarios.cs:245`, `:264`); its two waits for a wind-up after a rest (`:182` and `:208`,
+    25 s each) still count wall-clock time, left because their margin is large and they were outside the fix's scope.
+    A wait limit is not a pass mark: every pass mark stays as it was, and a
     flaky check costs a 29-minute full run each time it trips. Cost if wrong: an existing check's timing was touched
     outside what the plan named; if the game's clock ever stopped altogether such a wait would not end by itself (the
     check's own overall time limit still ends it).
@@ -255,7 +268,7 @@ with no defect a player would hit as a bug, and agreed with every decision above
     wrong: voyage one alone is busier than the design's "not frantic" test allows, for a player who grabs by habit.
 23. **The jam loop and the throw-back loop are left as they are**, and costed plainly in "What a player can still do".
     Both are behaviour the design says does not change; what a jammed or thrown Nibbler does when it comes back belongs
-    to the threat design. Cost if wrong: a lone player can still switch one Nibbler off for one action every 20 s.
+    to the threat design. Cost if wrong: a lone player can still switch one Nibbler off for one grab and one Use every 20 s.
 24. **The number of Nibblers is fixed at cast-off and does not drop if players leave mid-voyage** (declined to judge).
     The design says nothing about leavers, and taking one away needs a rule for which. Cost if wrong: a player whose
     friends drop is left with up to five Nibblers until the voyage ends, against the cap's stated purpose.
@@ -330,7 +343,8 @@ Two new rows were added in this pass, `nibbler-opening` and `nibbler-struggle`: 
 ## The pictures
 
 In `docs/art/review/first-play-tuning/`, with art, taken on this PC in a 1600 x 900 window: `art-deck-from-stern` from
-a build of `93bb75f`, the other two from a build of `22c3698` (the last game-code commit, which changed only when
+a build of `93bb75f`, the other two from a build of `22c3698` (the last commit with game code when the full run was
+done; `8b5ca13` later changed only some waits in two checks, see "The final run"; `22c3698` itself changed only when
 `art-slice` takes its pictures; `art-salvage`, which takes the stern picture, is the same in both). The Task 3 builder opened each one, and on 2026-11-28 the controller showed all three to you; your
 answer was "Barrels look good, keep going". That is your verdict on these pictures, not an approval of the model
 `tavern_barrel_a` (it stays at "review"; `tools/art.ps1 approve` was not run). The words "Development Build" in the bottom right
@@ -380,6 +394,13 @@ From the reviews, each judged minor; none was fixed.
   within the check's 36 s wait. It passed alone and in three full runs since. The likely cause, by elimination from
   reading, not shown, is that the wait counted wall-clock time on a slow run; the waits now count game time. One run
   cannot show a one-in-four failure gone. Details in "The final run" (Task 3, whole-branch review).
+- **The fix may move that failure rather than remove it** (by reading; not seen). In `nibbler-struggle` the second
+  window still waits a fixed 170 s of wall-clock time for the first to finish
+  (`Game/Scenarios/NibblerScenarios.Struggle.cs:85`), and the host's overall limit is 200 s of wall-clock time. The
+  host's waits now follow game time, so on a slow run they take longer in real time, and a slow enough run could fail
+  at the joiner's wait or the overall limit instead (fix-wave re-review).
+- The older `nibbler` check's two waits for a wind-up after a rest (`Game/Scenarios/NibblerScenarios.cs:182`, `:208`,
+  25 s each) still count wall-clock time; their margin is large (fix-wave re-review).
 - `SliceModels` in `ArtScenarios` does not list `tavern_barrel_a`, though `art-slice` says it requires every model of
   the slice; `cargoIsBarrelsUnlessGreybox` covers it in effect (Task 3 review).
 - A comment in `ArtScenarios` still says "3 crates and 2 buckets" (Task 3 review).
@@ -426,7 +447,8 @@ No word on screen changed. The controls hint still says "jam a crate in", which 
 
 **Which commit each result covers.** The full run of all 44 checks with art and in grey box, and the 110 unit tests,
 were on `22c3698`. After that only documents changed until the final fix wave. That wave's one game-folder commit,
-`8b5ca13`, changed only the waits inside two checks, `nibbler-struggle` and `nibbler` (decision 19), and added a new
+`8b5ca13`, changed only some waits (and one comment) inside two checks, `nibbler-struggle` and `nibbler` (decision 19),
+and added a new
 wait helper beside the old one without changing the old one. On `8b5ca13` the unit tests, the build, and those two
 checks with art and in grey box were run; the full run was not repeated on it (decision 20), because nothing else the
 other 42 checks use changed. So every other check's latest result is from `22c3698`.
@@ -441,11 +463,13 @@ other 42 checks use changed. So every other check's latest result is from `22c36
 - `nibbler` with art: passed, 93 s; swim back 30.92 s (`returnedAfterSeconds`), jam 20.02 s (`jamHeldSeconds`).
 - `nibbler` in grey box: passed, 90 s; the same two values.
 
-Times are each command's whole wall-clock time, including starting both windows. Every value matched the earlier runs.
+Times are each command's whole wall-clock time, including starting both windows. Every value counted in game time matched the
+earlier runs (the swims, the jams, the struggles, the rests and `grabOnlyDelayS`). The round trips are not expected to
+match: in grey box they were 355 ms and 346 ms, a little above the 300 to 345 ms the Task 2 runs saw.
 These are single runs: they show the new waits do not break the checks, not that a one-in-four failure is gone.
 
-**On a build of `22c3698`** (the last game-code commit before the fix wave), on this PC, run by the Task 3 builder, one
-after the other:
+**On a build of `22c3698`** (the last commit with game code when the full run was done; `8b5ca13` came later), on
+this PC, run by the Task 3 builder, one after the other:
 - EditMode tests: 110 of 110 (`passed=110 failed=0 total=110`).
 - Build: `OK: build`. The build log (`game/Logs/build.log`) has no line with `warning CS` or `error CS`, and no line with
   the word "warning" at all, on this build and on the build of `93bb75f`. The log does record that the scripts were
@@ -458,7 +482,7 @@ after the other:
   fixed). `nibbler-struggle` failed on `brokeFreeOverTheSeaSwimsBack` and `seaSwimBackS` (no number): the Nibbler that
   struggled free over the sea fell in (it was floating 0.60 s after breaking free) but was not back on deck within the
   check's 36 s wait. Every other key of that row passed, including the thrown one's swim back (30.92 s). That run was
-  slow: the host's round trip was 550 ms and the joiner's 1,057 ms, against about 300 ms when it passes, and the row
+  slow: the host's round trip was 550 ms and the joiner's 1,057 ms, against 300 to 355 ms in the passing runs recorded (Task 2 and the fix wave), and the row
   took 171 s against 143 s. A wait that ran out accounts for only about 5 s of that (36 s against 31); the other 23 s
   say the whole row ran slow. **It failed once in four full runs with art, and passed alone straight after
   (`seaSwimBackS` 30.92 s) and in the three full runs since.** The failed run's log was overwritten by later rows, so
@@ -477,10 +501,16 @@ after the other:
     and the check bails the boat every frame.
   - "Landed and floated again", which would cost another 30 s: a landing sets the Nibbler hiding in the same physics
     step, which would have ended the wait with a number, and the failed run had none.
-  **What was done about it** (the final fix wave, `8b5ca13`): the check's waits for a swim, a jam, a rest or a struggle
-  now count game time, in `nibbler-struggle` and in the older `nibbler` check, which had the same waits (decision 19).
+  **What was done about it** (the final fix wave, `8b5ca13`): in `nibbler-struggle` the waits for a struggle, a rest, a
+  swim back and a jam now count game time; in the older `nibbler` check, which had the same swim and jam waits, only
+  those two were converted, and its two waits for a wind-up after a rest still count wall-clock time (decision 19).
   No pass mark changed. Both checks were rerun with art and in grey box and passed (above). One run each cannot show a
   one-in-four failure gone. The barrels are at the bow, nowhere near the ladder.
+  **The change may move the failure rather than remove it** (by reading; nobody has seen it happen). In
+  `nibbler-struggle` the second window still waits a fixed 170 s of wall-clock time for the first to finish
+  (`Game/Scenarios/NibblerScenarios.Struggle.cs:85`), and the host's overall limit is 200 s of wall-clock time. Because
+  the host's waits now follow game time, on a slow run they take longer in real time, so a slow enough run could now
+  fail at the joiner's wait or at the overall limit instead of at the swim wait.
 - `all -Greybox`: 44 of 44.
 - `all` with art, second time: 43 of 44; `art-slice` failed on `wakeBrightensTheSeaAstern` (0.04968); `nibbler-struggle`
   passed.
