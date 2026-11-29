@@ -1,7 +1,9 @@
 # First-play tuning pass: design
 
-Status: approved by Joel on 2026-11-28 ("Approve and build", which also waived a separate review of the plan). Nothing
-here is built. Branch `feature/first-play-tuning`, cut from `feature/crate-salvage` at `42e0400`. It is a small pass:
+Status: approved by Joel on 2026-11-28 ("Approve and build", which also waived a separate review of the plan). Built on
+branch `feature/first-play-tuning` (cut from `feature/crate-salvage` at `42e0400`); not merged, and not played by a person:
+only automated checks have run it. What was built, the decisions made on Joel's behalf and what to try:
+`docs/superpowers/plans/2026-11-28-first-play-tuning-rulings.md`. It is a small pass:
 numbers and one new rule, no new systems.
 
 Words marked **[Joel]** are his. Words marked **[Call]** are Claude's, for him to confirm or reverse.
@@ -97,7 +99,7 @@ second voyage; the 3 second rest the automated checks use (`-fast`); every word 
 - The existing Nibbler checks that hold a Nibbler longer than 4 seconds, or that recorded which spots a seeded
   Nibbler picks first, are updated for the new rules and each change is listed. No other existing check changes.
 - The picture checks that look at the deck are updated for barrels, with new pictures for Joel.
-- All 42 rows with art and in grey box, and the unit tests, on the last commit with game code.
+- All 42 rows (the pass itself added two rows, making 44) with art and in grey box, and the unit tests, on the last commit with game code.
 
 ## 6. For Joel to confirm or reverse
 
