@@ -17,6 +17,8 @@ namespace Shipfaced.Game
     //   motion  per window and cosmetic, nothing sent: a walk bob (up to 3 cm, at a rate set by ground speed), the feet
     //           alternating, both arms hanging as damped pendulums pushed by the body's acceleration, the pupils lagging as
     //           the Nibbler's do. While a player holds something ArmR and ForearmR turn so HandR points at the hand target.
+    //   punch   Swing (FistView, on another player's punch): for SwingSeconds the right arm comes straight out, forward and up
+    //           to about 100 degrees and back, over the pendulum and the hold; in grey box a sphere shows at chest height ahead.
     // This window's own sailor is built the same way under the local body and stays hidden until ShowLocal(true).
     public sealed class Sailors : MonoBehaviour
     {
@@ -88,6 +90,10 @@ namespace Shipfaced.Game
         const float ArmInwardRad = 0.08f;        // an arm hangs outside the body: it barely swings in through it
         const float PointRate = 5f;               // 1/s, how fast the arm comes up to point and drops again
         const float MaxAcceleration = 25f, TeleportSpeed = 15f;
+        // The punch others see: the right arm forward and up to about SwingDeg and back over SwingSeconds; in grey box a
+        // GreyFistM sphere at chest height (GreyFistUpM above the capsule's centre), GreyFistAheadM in front.
+        internal const float SwingSeconds = 0.3f;
+        const float SwingDeg = 100f, GreyFistM = 0.14f, GreyFistUpM = 0.4f, GreyFistAheadM = 0.6f;
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
 
         public static Sailors Instance { get; private set; }
@@ -121,6 +127,14 @@ namespace Shipfaced.Game
             public float Phase, Point, Seat;
             public readonly Vector2[] Swing = new Vector2[2], SwingVel = new Vector2[2];
             public readonly float[] Side = new float[2];   // which way out from the body each arm hangs (body x), +1 or -1
+            // The punch (FistView): Swing starts it; the right arm (or, in grey box, GreyFist) shows it for SwingSeconds.
+            public float SwingAt = float.NegativeInfinity;
+            public int Swings;
+            public Transform GreyFist;
+            // The mesh that draws the right mitt (HandR is an empty inside it): its filter and renderer, and HandR in its space.
+            public MeshFilter HandFilter;
+            public Renderer HandRenderer;
+            public Vector3 HandInMesh;
         }
 
         readonly Dictionary<int, Sailor> sailors = new Dictionary<int, Sailor>();
@@ -213,6 +227,47 @@ namespace Shipfaced.Game
             local.Root.gameObject.SetActive(show);
         }
 
+        // ---- the punch ------------------------------------------------------------------------
+
+        // Starts this player's right-arm swing in this window (FistView, on Swung). A swing already going starts again.
+        internal void Swing(int id)
+        {
+            Sailor s = Find(id);
+            if (s == null) return;
+            s.SwingAt = Time.time;
+            s.Swings++;
+        }
+
+        // Swings started for this player in this window.
+        internal int SwingsOf(int id) => Find(id)?.Swings ?? 0;
+
+        // What shows the swing: ArmR with a model, the grey-box fist sphere without; null for an unknown player.
+        internal Transform SwingPartOf(int id)
+        {
+            Sailor s = Find(id);
+            if (s == null) return null;
+            return s.Model != null ? s.ArmR : s.GreyFist;
+        }
+
+        // The mesh that draws this player's right mitt (the part HandR, an empty, sits in: ForearmR on sailor_b) and the
+        // material it draws now; false without a model.
+        internal bool TryGetHand(int id, out Mesh mesh, out Material material) => TryGetHand(id, out mesh, out material, out _);
+
+        // As above, with where HandR lies in the mesh's own space (the mesh's origin is the elbow), so the first-person fist
+        // can put the mitt, not the elbow, where the punch goes.
+        internal bool TryGetHand(int id, out Mesh mesh, out Material material, out Vector3 handInMesh)
+        {
+            Sailor s = Find(id);
+            mesh = null;
+            material = null;
+            handInMesh = Vector3.zero;
+            if (s == null || s.Model == null || s.HandFilter == null || s.HandRenderer == null) return false;
+            mesh = s.HandFilter.sharedMesh;
+            material = s.HandRenderer.sharedMaterial;
+            handInMesh = s.HandInMesh;
+            return mesh != null && material != null;
+        }
+
         // ---- building -------------------------------------------------------------------------
 
         void OnAvatarCreated(int id, Transform body, Transform hand)
@@ -267,7 +322,11 @@ namespace Shipfaced.Game
             s.Tint = new MaterialPropertyBlock();
             s.InvScaleY = 1f / Mathf.Max(1e-4f, s.Root.lossyScale.y);
             s.LastPos = s.Root.position;
-            if (!ArtLibrary.Has(Model)) return;
+            if (!ArtLibrary.Has(Model))
+            {
+                BuildGreyFist(s);
+                return;
+            }
             Transform m = ArtLibrary.Attach(Model, s.Root, ownMaterials: true);
             s.Body = ArtLibrary.Part(m, "Body");
             s.HatSocket = ArtLibrary.Part(m, "HatSocket");
@@ -289,6 +348,7 @@ namespace Shipfaced.Game
                 Debug.LogWarning("Sailors: the sailor model lacks a named part; drawing the grey box");
                 Destroy(m.gameObject);
                 s.Body = s.HatSocket = s.ArmL = s.ArmR = s.ForearmL = s.ForearmR = s.HandR = s.FootL = s.FootR = null;
+                BuildGreyFist(s);
                 return;
             }
             s.Model = m;
@@ -317,7 +377,61 @@ namespace Shipfaced.Game
                 s.Sources.Add(f.sharedMesh);
             }
             s.SailorFilters = s.Filters.Count;
+            FindHandMesh(s, m);
             if (s.Capsule != null) s.Capsule.enabled = false;
+        }
+
+        static bool handLogged;
+
+        // HandR is an empty in the right mitt; the mitt is drawn by the nearest part above it that has a mesh (ForearmR on
+        // sailor_b), or failing that by a mesh hanging directly under that part.
+        static void FindHandMesh(Sailor s, Transform model)
+        {
+            for (Transform a = s.HandR; a != null && a != model.parent; a = a.parent)
+            {
+                MeshFilter f = a.GetComponent<MeshFilter>();
+                if (f == null)
+                    for (int i = 0; i < a.childCount && f == null; i++)
+                    {
+                        Transform c = a.GetChild(i);
+                        if (c != s.HandR && !IsAncestor(c, s.HandR)) f = c.GetComponent<MeshFilter>();
+                    }
+                if (f == null || f.sharedMesh == null) continue;
+                s.HandFilter = f;
+                s.HandRenderer = f.GetComponent<Renderer>();
+                s.HandInMesh = f.transform.InverseTransformPoint(s.HandR.position);
+                if (!handLogged)
+                {
+                    handLogged = true;
+                    Debug.Log("Sailors: the right mitt is drawn by " + f.name + " (" + f.sharedMesh.name + ", " + f.sharedMesh.vertexCount
+                        + " vertices, bounds " + f.sharedMesh.bounds + "); HandR lies at " + s.HandInMesh.ToString("F3") + " in it, scale "
+                        + f.transform.lossyScale.ToString("F3"));
+                }
+                return;
+            }
+            Debug.LogWarning("Sailors: no mesh draws the right mitt; the first-person fist will be the grey-box sphere");
+        }
+
+        static bool IsAncestor(Transform a, Transform b)
+        {
+            for (Transform p = b.parent; p != null; p = p.parent) if (p == a) return true;
+            return false;
+        }
+
+        // Grey box: the sphere that shows a punch, hidden until Swing. Sized and placed in metres whatever the root's scale.
+        void BuildGreyFist(Sailor s)
+        {
+            var g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            g.name = "GreyFist";
+            DestroyImmediate(g.GetComponent<Collider>());
+            if (avatarMat != null) g.GetComponent<Renderer>().sharedMaterial = avatarMat;
+            Transform t = g.transform;
+            t.SetParent(s.Root, false);
+            Vector3 scale = s.Root.lossyScale;
+            t.localPosition = new Vector3(0f, GreyFistUpM / scale.y, GreyFistAheadM / scale.z);
+            t.localScale = new Vector3(GreyFistM / scale.x, GreyFistM / scale.y, GreyFistM / scale.z);
+            g.SetActive(false);
+            s.GreyFist = t;
         }
 
         // Shows a look: the hat (rebuilt when it changes), then the colour on everything.
@@ -418,6 +532,9 @@ namespace Shipfaced.Game
             if (vel.sqrMagnitude > TeleportSpeed * TeleportSpeed) vel = s.Vel;   // a teleport, not a step
             s.PrevVel = s.Vel;
             s.Vel = Vector3.Lerp(s.Vel, vel, 1f - Mathf.Exp(-12f * dt));
+            float swingU = (Time.time - s.SwingAt) / SwingSeconds;
+            bool swinging = swingU >= 0f && swingU < 1f;
+            if (s.GreyFist != null && s.GreyFist.gameObject.activeSelf != swinging) s.GreyFist.gameObject.SetActive(swinging);
             if (s.Model == null) return;
 
             Quaternion yaw = Quaternion.Euler(0f, s.Root.eulerAngles.y, 0f), unyaw = Quaternion.Inverse(yaw);
@@ -473,6 +590,17 @@ namespace Shipfaced.Game
                 if (toTarget.sqrMagnitude > 1e-6f) s.ArmR.rotation = Quaternion.FromToRotation(toHand, toTarget) * s.ArmR.rotation;
                 s.ArmR.localRotation = Quaternion.Slerp(armSwing, s.ArmR.localRotation, s.Point);
                 s.ForearmR.localRotation = Quaternion.Slerp(foreSwing, s.ForearmR.localRotation, s.Point);
+            }
+
+            // Punching: the right arm straight out, forward and up to SwingDeg (out in the first 30 percent of the swing, back
+            // over the rest), blended over whatever pose it had as the holding pose is.
+            if (swinging)
+            {
+                float w = swingU < 0.3f ? Mathf.Sin(0.5f * Mathf.PI * swingU / 0.3f) : Mathf.Cos(0.5f * Mathf.PI * (swingU - 0.3f) / 0.7f);
+                Quaternion armBefore = s.ArmR.localRotation, foreBefore = s.ForearmR.localRotation;
+                Pose(s.ArmR, s.ArmRRest, yaw, -SwingDeg, 0f);
+                s.ArmR.localRotation = Quaternion.Slerp(armBefore, s.ArmR.localRotation, w);
+                s.ForearmR.localRotation = Quaternion.Slerp(foreBefore, s.ForeRRest, w);
             }
 
             // Pupils: they swing against the way it moves, as the Nibbler's; standing still they drift and dart about.

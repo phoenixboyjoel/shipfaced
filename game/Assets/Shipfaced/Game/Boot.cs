@@ -176,6 +176,9 @@ namespace Shipfaced.Game
             fists.Carry = carry;
             rig = new GameObject("Camera").AddComponent<CameraRig>();
             rig.Body = body.transform;
+            var fistView = rig.gameObject.AddComponent<FistView>();   // how a punch looks and sounds
+            fistView.Fists = fists;
+            fistView.Session = session;
             player.Rig = rig;
             player.Ocean = ocean;
             player.Carry = carry;
