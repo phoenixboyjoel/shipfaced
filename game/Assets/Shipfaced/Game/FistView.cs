@@ -9,15 +9,17 @@ namespace Shipfaced.Game
     // anything; the puncher's own window plays it all at once from its own pick (Swung is raised there before the host has
     // judged it), so a punch the host then refuses still showed and thumped.
     //   the fist   this window's own punch: one object under the camera, hidden at rest. With art it draws the mesh of the
-    //              local sailor's right mitt in the material it draws now (Sailors.TryGetHand, read at each jab so a change
-    //              of colour follows), the mitt placed where the punch goes and the forearm trailing back to the low right;
-    //              in grey box a FistM sphere in Mats/Avatar. It travels from JabFrom (low right of the view) to JabTo
-    //              (0.45 m ahead of the camera, a little below centre) in the first JabOutSeconds and back in the rest of
-    //              JabSeconds, then hides. No collider, no shadow.
-    //   the swing  every other player's punch: Sailors.Swing (their sailor's right arm, or the grey-box fist sphere).
-    //   a hit      (a prop or an arm): CodeSounds.Thump at the contact, and a flash there, nudged FlashTowardM toward the
-    //              puncher so it is not swallowed by the thing punched: an unlit pale-yellow sphere growing from FlashFromM to
-    //              FlashToM across over FlashSeconds, then hidden (a ring of FlashRing made once).
+    //              local sailor's own right forearm and mitt (the part named ForearmL; the model's names are the viewer's
+    //              side) in the material it draws now (Sailors.TryGetHand, read at each jab so a change of colour follows),
+    //              the mitt placed where the punch goes and the forearm trailing back to the low right; in grey box a FistM
+    //              sphere in Mats/Avatar. It travels from JabFrom (low right of the view) to JabTo (0.45 m ahead of the
+    //              camera, a little below centre) in the first JabOutSeconds and back in the rest of JabSeconds, then hides.
+    //              No collider, no shadow.
+    //   the swing  every other player's punch: Sailors.Swing (their sailor's own right arm jabs ahead, or the grey-box sphere).
+    //   a hit      (a prop or an arm): CodeSounds.Thump at the contact, and a flash on the punched thing's own collider at
+    //              the point nearest the puncher's eye (FlashPoint; the reported contact if it cannot be found): an unlit
+    //              pale-yellow sphere growing from FlashFromM to FlashToM across over FlashSeconds, then hidden (a ring of
+    //              FlashRing made once).
     //   a miss     CodeSounds.Whoosh where the punch ended, and no flash.
     [DefaultExecutionOrder(110)]   // after CameraRig
     public sealed class FistView : MonoBehaviour
@@ -26,7 +28,7 @@ namespace Shipfaced.Game
         const float JabOutSeconds = 0.08f, FistM = 0.14f;
         static readonly Vector3 JabFrom = new(0.2f, -0.18f, 0.3f), JabTo = new(0.04f, -0.1f, 0.45f);   // camera space, metres
         const float ThumpVolume = 0.6f, WhooshVolume = 0.4f;
-        const float FlashFromM = 0.1f, FlashToM = 0.3f, FlashTowardM = 0.18f, AvatarEyeAboveCentreM = 0.75f;
+        const float FlashFromM = 0.1f, FlashToM = 0.3f, CapsuleCentreAboveFeetM = 0.85f;
         const int FlashRing = 3;
         static readonly Color FlashColour = new(1f, 0.95f, 0.62f);
 
@@ -109,19 +111,30 @@ namespace Shipfaced.Game
             if (kind == PunchTarget.Prop || kind == PunchTarget.Arm)
             {
                 CodeSounds.PlayAt(CodeSounds.Thump, at, ThumpVolume);
-                ShowFlash(at, PuncherEye(player, own));
+                ShowFlash(FlashPoint(kind, id, at, PuncherEye(player, own)));
             }
             else CodeSounds.PlayAt(CodeSounds.Whoosh, at, WhooshVolume);
         }
 
-        // Where the puncher's eyes are as this window draws them: its own camera, or the drawn capsule's centre raised to eye
-        // height. Null when the player is not drawn here.
+        // Where the puncher's eyes are as this window draws them: its own camera, or the drawn capsule (its centre is
+        // CapsuleCentreAboveFeetM above the feet) raised to CameraRig.EyeHeight, the sailor's head. Null when not drawn here.
         Vector3? PuncherEye(int player, bool own)
         {
             if (own) return transform.position;
             Fists f = Fists;
             Transform av = f != null && f.Players != null ? f.Players.AvatarOf(player) : null;
-            return av != null ? av.position + Vector3.up * AvatarEyeAboveCentreM : (Vector3?)null;
+            return av != null ? av.position + Vector3.up * (CameraRig.EyeHeight - CapsuleCentreAboveFeetM) : (Vector3?)null;
+        }
+
+        // The point on the punched thing's own collider, as drawn in this window, nearest the puncher's eye; the reported
+        // contact when the thing is not a prop found here by its id, has no collider, or the puncher is not drawn here.
+        Vector3 FlashPoint(PunchTarget kind, int id, Vector3 at, Vector3? eye)
+        {
+            if (kind != PunchTarget.Prop || !eye.HasValue || Fists == null || Fists.Props == null) return at;
+            NetProp p = Fists.Props.ById(id);
+            Collider c = p != null ? p.Collider : null;
+            if (c == null || !c.enabled) return at;
+            return c.ClosestPoint(eye.Value);
         }
 
         void StartJab()
@@ -174,13 +187,8 @@ namespace Shipfaced.Game
             Fist.localPosition = Vector3.LerpUnclamped(JabFrom, JabTo, k);
         }
 
-        void ShowFlash(Vector3 at, Vector3? toward)
+        void ShowFlash(Vector3 at)
         {
-            if (toward.HasValue)
-            {
-                Vector3 d = toward.Value - at;
-                if (d.sqrMagnitude > 1e-6f) at += d.normalized * Mathf.Min(FlashTowardM, d.magnitude * 0.5f);
-            }
             latest = (latest + 1) % FlashRing;
             Transform f = flashes[latest];
             f.position = at;
