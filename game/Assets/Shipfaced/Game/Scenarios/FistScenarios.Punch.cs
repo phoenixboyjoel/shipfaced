@@ -36,8 +36,11 @@ namespace Shipfaced.Game
         static readonly Vector3 HoldJoinerSpot = new(0f, 0.1f, 0f), HoldJoinerLook = new(0f, 1.7f, 2f);
         // The joiner watches B6 from the starboard side ahead of the bung, clear of its lane (x = 0), the crate at (0.9, 1.6) and
         // the buckets, looking between the host's chest and the bung.
+        const float BarrelBackM = 1.1f;
+        static readonly Vector3 BarrelFrom = new(-0.8f, 0f, -0.6f);   // from the barrel toward where the host stands
         static readonly Vector3 SeeStand = new(0.6f, 0.1f, 0.9f), SeeLook = new(0f, 0.85f, -0.7f);
         const float SettleArmsS = 2f;
+        const float SwingAheadLeastM = 0.3f, SwingSideMostM = 0.25f;
         const float FlashNearM = 0.3f, FlashLeastS = 0.05f, FlashMostS = 0.3f, SwingLeastDeg = 40f;
 
         struct Swing { public int Player; public PunchTarget Kind; public int Id; public long Wall; public Vector3 At; }
@@ -391,9 +394,13 @@ namespace Shipfaced.Game
             t.Report("fistJabsIntoView", hit && jab.ShownNextFrame && jab.InView && jab.HiddenAfter >= 0.25f && jab.HiddenAfter <= 0.45f);
             t.Report("fistIsTheSailorsHandUnlessGreybox", jab.IsHandUnlessGreybox);
             t.Report("hitThumpsMissWhooshes", hit && miss && hitSounds && missSounds);
-            t.Report("flashFromDrawnThingM", jab.FlashFromDrawn);
-            ReportFlash(t, hit, jab.FlashFrom, jab.FlashFor, missFlash);
+            ReportFlash(t, hit, jab.FlashFromThing, jab.FlashFrom, jab.FlashFor, missFlash);
             ReportClips(t);
+
+            // B6b. A punch on a cargo barrel (crate 1, a barrel with art; crate 0 is still afloat from A6), from 1.1 m off it
+            // toward the port quarter (clear of the joiner at SeeStand): the picture punch-barrel and the
+            // flash's distance from its centre (the flash sits on its box collider, on the face toward the eye).
+            yield return PunchBarrel(t, fists);
 
             // B7. The joiner punches a crate the host holds, from 1 m: nothing happens, and it stays in the host's hands.
             NetProp crate = Crate(1);
@@ -415,6 +422,31 @@ namespace Shipfaced.Game
             carry.Drop();
             yield return new WaitForSeconds(0.5f);
             PutDown(crate, crate.SpawnPos, crate.SpawnRot);
+        }
+
+        IEnumerator PunchBarrel(AutoTest t, Fists fists)
+        {
+            ResetLoose();
+            yield return UntilLooseStill(2f);
+            NetProp barrel = Crate(1);
+            Vector3 c = barrel.Body.position;
+            Vector3 stand = c + BarrelFrom.normalized * BarrelBackM;
+            player.TeleportToDeck(new Vector3(stand.x, 0.1f, stand.z));
+            player.LookAt(c);
+            yield return AfterGap();
+            fists.Aim(out PunchTarget kind, out int id, out _);
+            bool thrown = PunchNow(fists);
+            FistView fv = FistView.Local;
+            bool shown = fv != null && fv.FlashShown;
+            Vector3 flash = shown ? fv.Flash.position : Vector3.zero;
+            yield return t.Shot("punch-barrel");
+            Vector3 toEye = player.Eye - c;
+            t.Report("barrelAimedAndThrown", kind == PunchTarget.Prop && id == barrel.Id && thrown);
+            t.Report("barrelFlashFromCentreM", shown ? Vector3.Distance(flash, c) : float.NaN);
+            t.Report("barrelFlashTowardEyeM", shown ? Vector3.Dot(flash - c, toEye.normalized) : float.NaN);
+            yield return AutoTest.UntilGameTime(() => false, 1f);
+            ResetLoose();
+            yield return UntilLooseStill(2f);
         }
 
         // C: one Nibbler on voyage one, real rests.
@@ -449,6 +481,8 @@ namespace Shipfaced.Game
             float punchAt = Time.time;
             yield return new WaitForFixedUpdate();
             float knockSpeed = Horizontal(s.Prop.Body.linearVelocity);
+            FistView fv = FistView.Local;
+            t.Report("nibblerFlashFromCentreM", fv != null && fv.FlashShown ? Vector3.Distance(fv.Flash.position, from) : float.NaN);
             yield return t.Shot("punch-fist");   // the fist on its way out, at the Nibbler (a picture only)
             while (Time.time < punchAt + 0.3f) yield return null;
             float at03 = Horizontal(s.Prop.Body.position - from);
@@ -648,8 +682,10 @@ namespace Shipfaced.Game
             t.Report("swingPartMostDeg", seen.MostDeg);
             t.Report("otherSeesTheSwing", seen.SwingsRose == 1f && swingLag <= 0.5f && (ArtLibrary.Greybox ? seen.GreyShown : seen.MostDeg > SwingLeastDeg));
             t.Report("hitThumpsMissWhooshes", seen.HitSounds && seen.MissSounds);
-            t.Report("flashFromDrawnThingM", seen.FlashFromDrawn);
-            ReportFlash(t, seen.HitArrived, seen.FlashFrom, seen.FlashFor, seen.MissFlash);
+            ReportFlash(t, seen.HitArrived, seen.FlashFromThing, seen.FlashFrom, seen.FlashFor, seen.MissFlash);
+            t.Report("swingHandAheadM", seen.HandAhead, SwingAheadLeastM, float.PositiveInfinity);
+            t.Report("swingHandSideM", seen.HandSide, 0f, SwingSideMostM);
+            t.Report("swingGoesForward", seen.HandAhead >= SwingAheadLeastM && seen.HandSide <= SwingSideMostM);
 
             // B7. A punch straight at the crate the host holds, from 1 m.
             yield return WaitSignal(t, "held", 60f);
@@ -700,7 +736,7 @@ namespace Shipfaced.Game
         {
             public bool ShownNextFrame, InView, IsHandUnlessGreybox;
             public Vector3 Viewport;
-            public float HiddenAfter, FlashFrom, FlashFor, FlashFromDrawn;
+            public float HiddenAfter, FlashFrom, FlashFor, FlashFromThing;
         }
 
         // Host, straight after its own punch at `target` (thrown at game time punchedAt): the flash at once (it is shown inside
@@ -708,7 +744,7 @@ namespace Shipfaced.Game
         // the flash are hidden again (at most 1 s of game time).
         IEnumerator WatchOwnHit(NetProp target, float punchedAt, Action<Jab> done)
         {
-            var j = new Jab { HiddenAfter = float.NaN, FlashFrom = float.NaN, FlashFor = float.NaN, Viewport = new Vector3(float.NaN, float.NaN, float.NaN) };
+            var j = new Jab { HiddenAfter = float.NaN, FlashFrom = float.NaN, FlashFor = float.NaN, FlashFromThing = float.NaN, Viewport = new Vector3(float.NaN, float.NaN, float.NaN) };
             FistView view = FistView.Local;
             Sailors sailors = Sailors.Instance;
             if (view == null || sailors == null) { done(j); yield break; }
@@ -716,7 +752,7 @@ namespace Shipfaced.Game
             // From where the punch landed, as this window's Swung gave it (the thing itself is already being shoved).
             int last = SwingFrom(session.LocalId, Math.Max(0, swings.Count - 1));
             if (flashSeen && last >= 0) j.FlashFrom = Vector3.Distance(view.Flash.position, swings[last].At);
-            if (target != null) j.FlashFromDrawn = Vector3.Distance(view.Flash.position, target.Body.position);
+            if (flashSeen && target != null) j.FlashFromThing = Vector3.Distance(view.Flash.position, target.Body.position);
 
             yield return null;
             Camera cam = view.GetComponent<Camera>();
@@ -747,9 +783,13 @@ namespace Shipfaced.Game
             done(any);
         }
 
-        static void ReportFlash(AutoTest t, bool hit, float from, float shownFor, bool missFlash)
+        // Judged from the thing punched as this window draws it (the flash sits on its collider); the distance from the contact
+        // point Swung reported is given for information.
+        static void ReportFlash(AutoTest t, bool hit, float fromThing, float fromContact, float shownFor, bool missFlash)
         {
-            t.Report("flashFromContactM", from, 0f, FlashNearM);
+            float from = fromThing;
+            t.Report("flashFromContactM", fromContact);
+            t.Report("flashFromThingM", from, 0f, FlashNearM);
             t.Report("flashShownForS", shownFor, FlashLeastS, FlashMostS);
             t.Report("missShowedAFlash", missFlash ? 1f : 0f);
             t.Report("flashAtTheContact", hit && from <= FlashNearM && shownFor >= FlashLeastS && shownFor <= FlashMostS && !missFlash);
@@ -772,7 +812,7 @@ namespace Shipfaced.Game
         {
             public bool HitArrived, HitSounds, MissSounds, MissFlash, GreyShown;
             public long SwingWall;
-            public float SwingsRose, MostDeg, FlashFrom, FlashFor, FlashFromDrawn;
+            public float SwingsRose, MostDeg, FlashFrom, FlashFor, FlashFromThing, HandAhead, HandSide;
         }
 
         // Joiner: tells the host it is watching, then waits for the host's next punch (the hit) and follows it for
@@ -780,7 +820,8 @@ namespace Shipfaced.Game
         // shows; the flash; the sounds), taking the picture punch-seen 0.07 s in; then the host's next punch (the miss).
         IEnumerator WatchHostsHitAndMiss(AutoTest t, Action<Seen> done)
         {
-            var s = new Seen { SwingsRose = float.NaN, MostDeg = float.NaN, FlashFrom = float.NaN, FlashFor = float.NaN };
+            var s = new Seen { SwingsRose = float.NaN, MostDeg = float.NaN, FlashFrom = float.NaN, FlashFor = float.NaN, FlashFromThing = float.NaN,
+                HandAhead = float.NaN, HandSide = float.NaN };
             FistView view = FistView.Local;
             Sailors sailors = Sailors.Instance;
             int host = NetSession.HostId;
@@ -809,13 +850,25 @@ namespace Shipfaced.Game
             NetProp thing = props.ById(swings[k].Id);
             bool flashSeen = view.FlashShown;
             if (flashSeen) s.FlashFrom = Vector3.Distance(view.Flash.position, swings[k].At);
-            if (flashSeen && thing != null) s.FlashFromDrawn = Vector3.Distance(view.Flash.position, thing.transform.position);
+            if (flashSeen && thing != null) s.FlashFromThing = Vector3.Distance(view.Flash.position, thing.transform.position);
+            Transform hostBody = players.AvatarOf(host);
+            bool handRead = false;
             float arrived = Time.time;
             bool shot = false;
             s.MostDeg = 0f;
             yield return AutoTest.UntilGameTime(() =>
             {
                 float since = Time.time - arrived;
+                // Halfway through the swing: the punching hand against the host's drawn chest, along its facing and across it.
+                if (!handRead && since >= Sailors.SwingSeconds * 0.5f && hostBody != null && sailors.TryGetSwingHand(host, out Vector3 hand))
+                {
+                    handRead = true;
+                    Vector3 facing = Quaternion.Euler(0f, hostBody.eulerAngles.y, 0f) * Vector3.forward;
+                    Vector3 rel = hand - hostBody.position;
+                    rel.y = 0f;
+                    s.HandAhead = Vector3.Dot(rel, facing);
+                    s.HandSide = Mathf.Abs(Vector3.Dot(rel, Vector3.Cross(Vector3.up, facing)));
+                }
                 if (part != null)
                 {
                     s.GreyShown |= part.gameObject.activeInHierarchy && ArtLibrary.Greybox;
