@@ -194,7 +194,7 @@ namespace Shipfaced.Game
             t.Report("joinerDazedForS", dazedEnd >= 0f ? dazedEnd - fJ : float.NaN);
             t.Report("joinerRequestBeforeDazeEndS", asked > 0 && dazedEndWall > 0 ? (dazedEndWall - asked) / (float)TimeSpan.TicksPerSecond : float.NaN);
             t.Report("hostRefusesDazedGrab", fJ >= 0f && dazedEnd >= 0f && asked > 0 && asked < dazedEndWall && stayedFree);
-            yield return AutoTest.Until(() => WalkAfter(walks, fJ) >= 0f, 12f);
+            yield return AutoTest.Until(() => WalkAfter(walks, fJ) >= 0f, LetGoWatchSeconds);
             float walkJ = fJ >= 0f ? WalkAfter(walks, fJ) : -1f;
             t.Report("restAfterBreakFreeS", walkJ >= 0f ? walkJ - fJ : float.NaN, 4.5f, 9.5f);
 
@@ -238,7 +238,7 @@ namespace Shipfaced.Game
             if (caught) { yield return null; carry.Drop(); }
             float l7 = caught ? ChangeAfter(changes, -1, g7, out _) : -1f;
             player.TeleportToDeck(Dinghy.Spawn);
-            if (l7 >= 0f) yield return AutoTest.Until(() => WalkAfter(windUps, l7) >= 0f, 20f);
+            if (l7 >= 0f) yield return AutoTest.Until(() => WalkAfter(windUps, l7) >= 0f, 32f);
             float w7 = WalkAfter(windUps, l7);
             t.Report("grabOnlyGrabbedIntoWindUpS", caught ? g7 - windStart7 : float.NaN);
             t.Report("grabOnlyDelayS", w7 >= 0f ? w7 - l7 : float.NaN);
@@ -317,7 +317,8 @@ namespace Shipfaced.Game
         }
 
         const float StunAndMargin = Nibbler.StunSeconds + 0.15f;
-        const float LetGoWatchSeconds = 12f;   // the short rest is 4 to 8 s after the dazed second
+        // The short rest is 4 to 8 s after the dazed second; the wait is long enough to measure a full rest (16 to 24 s) too.
+        const float LetGoWatchSeconds = 27f;
 
         // Host: stands about a metre from the Nibbler (toward the middle of the boat), looks at it; true when the grab ray from
         // the eye now hits its body first.
