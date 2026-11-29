@@ -34,6 +34,10 @@ namespace Shipfaced.Game
         static readonly Vector3 HeldHostSpot = new(0f, 0.1f, -1.3f), HeldHostLook = new(0f, 1.2f, 0.5f);
         static readonly Vector3 KnockFrom = new(0f, 0.1f, -2.0f), KnockNibblerAt = new(0f, Nibbler.Height * 0.5f + 0.01f, -1.0f);
         static readonly Vector3 HoldJoinerSpot = new(0f, 0.1f, 0f), HoldJoinerLook = new(0f, 1.7f, 2f);
+        // The joiner watches B6 from the starboard side ahead of the bung, clear of its lane (x = 0), the crate at (0.9, 1.6) and
+        // the buckets, looking between the host's chest and the bung.
+        static readonly Vector3 SeeStand = new(0.6f, 0.1f, 0.9f), SeeLook = new(0f, 0.85f, -0.7f);
+        const float FlashNearM = 0.3f, FlashLeastS = 0.05f, FlashMostS = 0.3f, SwingLeastDeg = 40f;
 
         struct Swing { public int Player; public PunchTarget Kind; public int Id; public long Wall; }
         readonly List<Swing> swings = new List<Swing>();   // every Swung this window raised in the run
@@ -350,18 +354,41 @@ namespace Shipfaced.Game
             player.TeleportToDeck(HitStand);
             yield return UntilLooseStill(2f);
             player.LookAt(bung.Body.position);
+            yield return WaitSignal(t, "see-ready", 30f);   // the joiner is standing where it can see this, and watching
             yield return AfterGap();
             fists.Aim(out kind, out id, out _);
             string hitAt = Ticks();
+            int thumps0 = CodeSounds.Played(CodeSounds.Thump), whooshes0 = CodeSounds.Played(CodeSounds.Whoosh);
             bool hit = PunchNow(fists) && kind == PunchTarget.Prop && id == bung.Id;
+            float hitTime = Time.time;
+            bool hitSounds = CodeSounds.Played(CodeSounds.Thump) == thumps0 + 1 && CodeSounds.Played(CodeSounds.Whoosh) == whooshes0;
             Signal(t, "host-hit", hitAt);
+            Jab jab = default;
+            yield return WatchOwnHit(bung, hitTime, j => jab = j);
             player.Yaw = 0f;
             player.Pitch = SkyPitch;
             yield return AfterGap();
             string missAt = Ticks();
+            thumps0 = CodeSounds.Played(CodeSounds.Thump);
+            whooshes0 = CodeSounds.Played(CodeSounds.Whoosh);
             bool miss = PunchNow(fists);
+            bool missSounds = CodeSounds.Played(CodeSounds.Thump) == thumps0 && CodeSounds.Played(CodeSounds.Whoosh) == whooshes0 + 1;
+            bool missFlash = false;
+            yield return WatchNoFlash(f => missFlash = f);
             Signal(t, "host-miss", missAt);
             t.Report("hostHitAndMissThrown", hit && miss);
+
+            // What the host saw and heard of its own hit and miss.
+            t.Report("fistShownNextFrame", jab.ShownNextFrame);
+            t.Report("fistViewportX", jab.Viewport.x);
+            t.Report("fistViewportY", jab.Viewport.y);
+            t.Report("fistViewportZ", jab.Viewport.z);
+            t.Report("fistHiddenAfterS", jab.HiddenAfter, 0.25f, 0.45f);
+            t.Report("fistJabsIntoView", hit && jab.ShownNextFrame && jab.InView && jab.HiddenAfter >= 0.25f && jab.HiddenAfter <= 0.45f);
+            t.Report("fistIsTheSailorsHandUnlessGreybox", jab.IsHandUnlessGreybox);
+            t.Report("hitThumpsMissWhooshes", hit && miss && hitSounds && missSounds);
+            ReportFlash(t, hit, jab.FlashFrom, jab.FlashFor, missFlash);
+            ReportClips(t);
 
             // B7. The joiner punches a crate the host holds, from 1 m: nothing happens, and it stays in the host's hands.
             NetProp crate = Crate(1);
@@ -417,6 +444,7 @@ namespace Shipfaced.Game
             float punchAt = Time.time;
             yield return new WaitForFixedUpdate();
             float knockSpeed = Horizontal(s.Prop.Body.linearVelocity);
+            yield return t.Shot("punch-fist");   // the fist on its way out, at the Nibbler (a picture only)
             while (Time.time < punchAt + 0.3f) yield return null;
             float at03 = Horizontal(s.Prop.Body.position - from);
             bool dazed = s.Dazed;
@@ -595,7 +623,11 @@ namespace Shipfaced.Game
             yield return new WaitForSeconds(0.3f);
             player.TeleportToDeck(Dinghy.Spawn);
 
-            // B6. The host's hit and miss, seen here.
+            // B6. The host's hit and miss, seen here, from beside the bung's lane, looking at the host and the bung: the swing on
+            // the host's sailor, the thump and the flash, then the whoosh and no flash.
+            yield return StandStill(SeeStand, SeeLook);
+            Seen seen = default;
+            yield return WatchHostsHitAndMiss(t, s => seen = s);
             yield return WaitSignal(t, "host-hit", 60f);
             yield return WaitSignal(t, "host-miss", 10f);
             yield return new WaitForSeconds(0.8f);
@@ -604,6 +636,14 @@ namespace Shipfaced.Game
             t.Report("joinerSawHostHitAfterS", hitLag);
             t.Report("joinerSawHostMissAfterS", missLag);
             t.Report("joinerSeesTheHostsPunch", hitLag >= 0f && hitLag <= 0.5f && missLag >= 0f && missLag <= 0.5f);
+            long hitTicks = SignalTicks(t, "host-hit");
+            float swingLag = seen.SwingWall > 0 && hitTicks > 0 ? (seen.SwingWall - hitTicks) / (float)TimeSpan.TicksPerSecond : float.NaN;
+            t.Report("swingSeenAfterS", swingLag, float.NegativeInfinity, 0.5f);
+            t.Report("swingsOfHostRose", seen.SwingsRose);
+            t.Report("swingPartMostDeg", seen.MostDeg);
+            t.Report("otherSeesTheSwing", seen.SwingsRose == 1f && swingLag <= 0.5f && (ArtLibrary.Greybox ? seen.GreyShown : seen.MostDeg > SwingLeastDeg));
+            t.Report("hitThumpsMissWhooshes", seen.HitSounds && seen.MissSounds);
+            ReportFlash(t, seen.HitArrived, seen.FlashFrom, seen.FlashFor, seen.MissFlash);
 
             // B7. A punch straight at the crate the host holds, from 1 m.
             yield return WaitSignal(t, "held", 60f);
@@ -646,6 +686,147 @@ namespace Shipfaced.Game
             carry.Drop();
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
             yield return LeaveSession();
+        }
+
+        // ---- what a punch looks and sounds like (FistView, CodeSounds, Sailors.Swing) -------------
+
+        struct Jab
+        {
+            public bool ShownNextFrame, InView, IsHandUnlessGreybox;
+            public Vector3 Viewport;
+            public float HiddenAfter, FlashFrom, FlashFor;
+        }
+
+        // Host, straight after its own punch at `target` (thrown at game time punchedAt): the flash at once (it is shown inside
+        // TryPunch), then on the next frame the fist (shown, where on the screen, which mesh), then each frame until the fist and
+        // the flash are hidden again (at most 1 s of game time).
+        IEnumerator WatchOwnHit(NetProp target, float punchedAt, Action<Jab> done)
+        {
+            var j = new Jab { HiddenAfter = float.NaN, FlashFrom = float.NaN, FlashFor = float.NaN, Viewport = new Vector3(float.NaN, float.NaN, float.NaN) };
+            FistView view = FistView.Local;
+            Sailors sailors = Sailors.Instance;
+            if (view == null || sailors == null) { done(j); yield break; }
+            bool flashSeen = view.FlashShown;
+            if (flashSeen && target != null) j.FlashFrom = Vector3.Distance(view.Flash.position, target.Body.position);
+
+            yield return null;
+            Camera cam = view.GetComponent<Camera>();
+            j.ShownNextFrame = view.FistShown;
+            j.Viewport = cam.WorldToViewportPoint(view.Fist.position);
+            j.InView = j.Viewport.x >= 0f && j.Viewport.x <= 1f && j.Viewport.y >= 0f && j.Viewport.y <= 1f && j.Viewport.z > cam.nearClipPlane;
+            MeshFilter mf = view.Fist.GetComponentInChildren<MeshFilter>(true);
+            Renderer mr = mf != null ? mf.GetComponent<Renderer>() : null;
+            bool hasHand = sailors.TryGetHand(session.LocalId, out Mesh handMesh, out Material handMat);
+            if (ArtLibrary.Greybox) j.IsHandUnlessGreybox = !hasHand && mf != null && mf.sharedMesh != null && mf.sharedMesh.name.StartsWith("Sphere");
+            else j.IsHandUnlessGreybox = hasHand && mf != null && mr != null && mf.sharedMesh == handMesh && mr.sharedMaterial == handMat;
+
+            yield return AutoTest.UntilGameTime(() =>
+            {
+                if (float.IsNaN(j.HiddenAfter) && !view.FistShown) j.HiddenAfter = Time.time - punchedAt;
+                if (flashSeen && float.IsNaN(j.FlashFor) && !view.FlashShown) j.FlashFor = Time.time - punchedAt;
+                return !float.IsNaN(j.HiddenAfter) && (!flashSeen || !float.IsNaN(j.FlashFor));
+            }, 1f);
+            done(j);
+        }
+
+        // Whether any flash shows now or in the next 0.2 s of game time.
+        static IEnumerator WatchNoFlash(Action<bool> done)
+        {
+            FistView view = FistView.Local;
+            bool any = view == null || view.FlashShown;
+            yield return AutoTest.UntilGameTime(() => { any |= view == null || view.FlashShown; return false; }, 0.2f);
+            done(any);
+        }
+
+        static void ReportFlash(AutoTest t, bool hit, float from, float shownFor, bool missFlash)
+        {
+            t.Report("flashFromThingM", from, 0f, FlashNearM);
+            t.Report("flashShownForS", shownFor, FlashLeastS, FlashMostS);
+            t.Report("missShowedAFlash", missFlash ? 1f : 0f);
+            t.Report("flashAtTheContact", hit && from <= FlashNearM && shownFor >= FlashLeastS && shownFor <= FlashMostS && !missFlash);
+        }
+
+        static void ReportClips(AutoTest t)
+        {
+            AudioClip thump = CodeSounds.Thump, whoosh = CodeSounds.Whoosh;
+            float thumpS = thump != null ? thump.length : float.NaN, whooshS = whoosh != null ? whoosh.length : float.NaN;
+            float thumpPeak = CodeSounds.Peak(thump), whooshPeak = CodeSounds.Peak(whoosh);
+            t.Report("thumpSeconds", thumpS);
+            t.Report("thumpPeak", thumpPeak);
+            t.Report("whooshSeconds", whooshS);
+            t.Report("whooshPeak", whooshPeak);
+            t.Report("punchClipsAreAudible", thumpS >= 0.05f && thumpS <= 0.5f && thumpPeak >= 0.2f && thumpPeak <= 1f
+                && whooshS >= 0.05f && whooshS <= 0.5f && whooshPeak >= 0.2f && whooshPeak <= 1f);
+        }
+
+        struct Seen
+        {
+            public bool HitArrived, HitSounds, MissSounds, MissFlash, GreyShown;
+            public long SwingWall;
+            public float SwingsRose, MostDeg, FlashFrom, FlashFor;
+        }
+
+        // Joiner: tells the host it is watching, then waits for the host's next punch (the hit) and follows it for
+        // Sailors.SwingSeconds (how far the host's swing part turns from its pose just before, or whether the grey-box fist
+        // shows; the flash; the sounds), taking the picture punch-seen 0.07 s in; then the host's next punch (the miss).
+        IEnumerator WatchHostsHitAndMiss(AutoTest t, Action<Seen> done)
+        {
+            var s = new Seen { SwingsRose = float.NaN, MostDeg = float.NaN, FlashFrom = float.NaN, FlashFor = float.NaN };
+            FistView view = FistView.Local;
+            Sailors sailors = Sailors.Instance;
+            int host = NetSession.HostId;
+            if (view == null || sailors == null) { Signal(t, "see-ready"); done(s); yield break; }
+            int from = swings.Count, swings0 = sailors.SwingsOf(host);
+            int thumps0 = CodeSounds.Played(CodeSounds.Thump), whooshes0 = CodeSounds.Played(CodeSounds.Whoosh);
+            Transform part = sailors.SwingPartOf(host);
+            Quaternion before = part != null ? part.localRotation : Quaternion.identity;
+            int k = -1;
+            Signal(t, "see-ready");
+            yield return AutoTest.Until(() =>
+            {
+                k = SwingFrom(host, from);
+                if (k >= 0) return true;
+                if (part != null) before = part.localRotation;
+                return false;
+            }, 60f);
+            if (k < 0) { done(s); yield break; }
+
+            s.HitArrived = swings[k].Kind == PunchTarget.Prop;
+            s.SwingWall = DateTime.UtcNow.Ticks;
+            s.SwingsRose = sailors.SwingsOf(host) - swings0;
+            s.HitSounds = CodeSounds.Played(CodeSounds.Thump) == thumps0 + 1 && CodeSounds.Played(CodeSounds.Whoosh) == whooshes0;
+            NetProp thing = props.ById(swings[k].Id);
+            bool flashSeen = view.FlashShown;
+            if (flashSeen && thing != null) s.FlashFrom = Vector3.Distance(view.Flash.position, thing.transform.position);
+            float arrived = Time.time;
+            bool shot = false;
+            s.MostDeg = 0f;
+            yield return AutoTest.UntilGameTime(() =>
+            {
+                float since = Time.time - arrived;
+                if (part != null)
+                {
+                    s.GreyShown |= part.gameObject.activeInHierarchy && ArtLibrary.Greybox;
+                    s.MostDeg = Mathf.Max(s.MostDeg, Quaternion.Angle(before, part.localRotation));
+                }
+                if (flashSeen && float.IsNaN(s.FlashFor) && !view.FlashShown) s.FlashFor = since;
+                if (!shot && since >= 0.07f)
+                {
+                    shot = true;
+                    t.StartCoroutine(t.Shot("punch-seen"));
+                }
+                return since >= Sailors.SwingSeconds && (!flashSeen || !float.IsNaN(s.FlashFor));
+            }, 1f);
+
+            int thumps1 = CodeSounds.Played(CodeSounds.Thump), whooshes1 = CodeSounds.Played(CodeSounds.Whoosh);
+            int k2 = -1;
+            yield return AutoTest.Until(() => (k2 = SwingFrom(host, k + 1)) >= 0, 10f);
+            s.MissSounds = k2 >= 0 && swings[k2].Kind == PunchTarget.Nothing && CodeSounds.Played(CodeSounds.Thump) == thumps1
+                && CodeSounds.Played(CodeSounds.Whoosh) == whooshes1 + 1;
+            bool missFlash = false;
+            yield return WatchNoFlash(f => missFlash = f);
+            s.MissFlash = missFlash;
+            done(s);
         }
 
         IEnumerator HoldTapeAndStand(Action<bool> done)
