@@ -212,25 +212,6 @@ namespace Shipfaced.Game
             yield return new WaitForSeconds(0.3f);
             yield return t.Shot("art-props");
 
-            // One cargo prop from close by (with art, a barrel), and the Nibbler where it hides beside the cargo.
-            Vector3 first = loose[0].transform.position;
-            player.TeleportToDeck(new Vector3(first.x + 0.25f, 0.1f, first.z - 0.75f));
-            player.LookAt(first);
-            yield return new WaitForSeconds(0.3f);
-            yield return t.Shot("art-cargo-close");
-            if (s != null)
-            {
-                yield return AutoTest.Until(() => s.Phase == NibblerPhase.Hiding && s.HideClaim.HasValue
-                    && Vector3.Distance(Flat(s.transform.position), Flat(s.HideClaim.Value)) < 0.3f, 6f);
-                Vector3 hid = s.transform.position;
-                Debug.Log("art-slice: the Nibbler is " + s.Phase + " at " + hid.ToString("F2") + ", the nearest cargo prop "
-                    + NearestCargoM(hid).ToString("F2") + " m from it");
-                player.TeleportToDeck(new Vector3(Mathf.Clamp(hid.x * 0.3f, -0.6f, 0.6f), 0.1f, hid.z - 1.5f));
-                player.LookAt(hid);
-                yield return new WaitForSeconds(0.3f);
-                yield return t.Shot("art-nibbler-hiding");
-            }
-
             NetProp bucket = loose.Find(p => p.Bucket != null);
             player.TeleportToDeck(bucket.transform.position + new Vector3(-1.1f, -0.1f, -0.6f));
             player.LookAt(bucket.transform.position);
@@ -368,6 +349,30 @@ namespace Shipfaced.Game
             player.Pitch = 4f;
             yield return new WaitForSeconds(0.3f);
             yield return t.Shot("art-sea");
+
+            // ---- last, back at the dock: one cargo prop from close by (with art, a barrel), and the Nibbler where it hides
+            // beside the cargo. Taken after the wake checks so they are measured at the moment they always were (taken
+            // earlier, these two pictures moved wakeBrightensTheSeaAstern from about 0.065 to about 0.050, on its 0.05 mark).
+            sim.HostReset();
+            yield return new WaitForSeconds(1f);   // props back at their spawns; the Nibbler respawned
+            Vector3 first = loose[0].transform.position;
+            player.TeleportToDeck(new Vector3(first.x + 0.25f, 0.1f, first.z - 0.75f));
+            player.LookAt(first);
+            yield return new WaitForSeconds(0.3f);
+            yield return t.Shot("art-cargo-close");
+            Nibbler h = crew.All.Count > 0 ? crew.All[0] : null;
+            if (h != null)
+            {
+                yield return AutoTest.Until(() => h.Phase == NibblerPhase.Hiding && h.HideClaim.HasValue
+                    && Vector3.Distance(Flat(h.transform.position), Flat(h.HideClaim.Value)) < 0.3f, 6f);
+                Vector3 hid = h.transform.position;
+                Debug.Log("art-slice: the Nibbler is " + h.Phase + " at " + hid.ToString("F2") + ", the nearest cargo prop "
+                    + NearestCargoM(hid).ToString("F2") + " m from it");
+                player.TeleportToDeck(new Vector3(Mathf.Clamp(hid.x * 0.3f, -0.6f, 0.6f), 0.1f, hid.z - 1.5f));
+                player.LookAt(hid);
+                yield return new WaitForSeconds(0.3f);
+                yield return t.Shot("art-nibbler-hiding");
+            }
         }
 
         // ---- art-salvage -----------------------------------------------------------------------
