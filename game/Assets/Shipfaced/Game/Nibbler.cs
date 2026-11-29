@@ -19,7 +19,9 @@ namespace Shipfaced.Game
     //   Held       while a player holds it; a wind-up in progress is cancelled and does not punch. Held for
     //              NibblerCrew.StruggleSeconds while sailing it struggles free (the host takes it from the holder). Let go or
     //              broken free, it is dazed for StunSeconds (Dazed: nobody can grab it), then Hiding with the short rest
-    //              (NibblerBrain.FirstRest): a grab only stops the punch it was winding up
+    //              (NibblerBrain.FirstRest): a grab only stops the punch it was winding up. A player's punch (HostPunched)
+    //              puts it here too, with no holder: knocked away, dazed, then the short rest
+    //   (WindUp)   shoved off its spot by more than ShovedAwayM: no punch, and the short rest
     //   Overboard  while it floats (or flies back aboard); after SwimBackSeconds the host flies it to the ladder top along
     //              the hook arc. Hooked back sooner by a player, that works too
     //   Jammed     while it is the prop parked in a hole; after JamSeconds the host pulls the jam (FixSync.HostPopJam), and
@@ -49,6 +51,7 @@ namespace Shipfaced.Game
         // (NibblerCrew.IsDazed, PropSync.GrabAllowed).
         public bool Dazed => rng != null && Phase == NibblerPhase.Held && Prop != null && Prop.Holder == -1 && Prop.Mode == PropMode.Free && stun > 0f;
         public int BreakFrees { get; private set; }            // host: how many times it has struggled free
+        public int TimesPunched { get; private set; }          // host: punches it has taken (HostPunched)
         // Host: the spot it is hiding at or heading for while Hiding (claimed: no other Nibbler picks it), else null.
         public Vector3? HideClaim => rng != null && Phase == NibblerPhase.Hiding ? hideAt : (Vector3?)null;
         // Host: the site it has claimed (walking to it or winding up on it), else -1. Claims end with the punch, an
@@ -435,7 +438,7 @@ namespace Shipfaced.Game
                 case NibblerPhase.WindUp:
                     if (Flat(Dinghy.HoleSites[TargetSite] - body.position) > ReachM + ShovedAwayM)
                     {
-                        EnterHiding();   // pushed away from its site: the wind-up is lost, no punch
+                        EnterHiding(shortRest: true);   // pushed away from its site: the wind-up is lost, no punch; the short rest
                         break;
                     }
                     Steer(body.position, 0f);
@@ -450,13 +453,28 @@ namespace Shipfaced.Game
             }
         }
 
+        // Host: a punch landed on it while it lay free (Fists). It is knocked away at this velocity, a wind-up in progress ends
+        // here unpunched, and it is dazed for PunchRules.NibblerDazeSeconds in the Held phase with no holder (Dazed: nobody can
+        // grab it); the Held case of HostStep then runs the daze out and takes the short rest.
+        internal void HostPunched(Vector3 velocity)
+        {
+            if (rng == null || Prop == null || Prop.Mode != PropMode.Free || Prop.Holder != -1) return;
+            if (Phase != NibblerPhase.Held) Enter(NibblerPhase.Held, -1);
+            stun = PunchRules.NibblerDazeSeconds;
+            heldFor = 0f;
+            if (!body.isKinematic) body.linearVelocity = velocity;
+            TimesPunched++;
+            // stage 2: a lunge and anger end here.
+        }
+
         void Enter(NibblerPhase phase, int site)
         {
             SetPhase(phase, site);
             crew.HostSendState(this);
         }
 
-        // shortRest: after any release (let go or broken free) it rests NibblerBrain.FirstRest, not the voyage's full rest.
+        // shortRest: after any release (let go or broken free), a punch's daze, or a shove off its spot in a wind-up, it rests
+        // NibblerBrain.FirstRest, not the voyage's full rest. Either rest draws one number (none with FastRest).
         void EnterHiding(bool shortRest = false)
         {
             Enter(NibblerPhase.Hiding, -1);
