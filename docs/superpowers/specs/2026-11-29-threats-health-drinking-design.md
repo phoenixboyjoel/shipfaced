@@ -229,7 +229,7 @@ section 10.
 ```
  0 s   WARNING   the water beside that rail goes dark and bubbles; a low groan rises
  3 s   UP        the arm rears over the rail
- 4 s   SLAM      it lands across the deck. The boat lurches (the camera shakes, loose things near it scatter).
+ 4 s   SLAM      it lands on the deck. The boat lurches (the camera shakes, loose things near it scatter).
                  A player under it loses 2 and is thrown aside.
        GRIP      it holds on. From here it can be punched.
  8 s   sweep     the tip lifts and curls back for 1 s, then sweeps. A player in the arc loses 1 and is knocked
