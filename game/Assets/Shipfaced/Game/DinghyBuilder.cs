@@ -59,16 +59,26 @@ namespace Shipfaced.Game
 
         // ---- loose props ---------------------------------------------------------------------
 
-        struct Loose { public string Name; public PrimitiveType Shape; public Vector3 Size; public float Mass; public string Mat; public ToolKind Tool; public Vector3 At; public bool Bail; public string Model; public GadgetKind Gadget; }
+        // Fit: a model drawn in its own materials, scaled evenly by FitScale, standing on the body's base (its pivot is at
+        // its base centre); otherwise drawn at real size in the palette, centred on the body.
+        struct Loose { public string Name; public PrimitiveType Shape; public Vector3 Size; public float Mass; public string Mat; public ToolKind Tool; public Vector3 At; public bool Bail; public string Model; public GadgetKind Gadget; public bool Fit; }
+
+        // The cargo is drawn as the tavern's barrel A (at "review", not approved), 0.62 x 0.9 x 0.62 m with its pivot at the
+        // base (tools/blender/models.json, bounds_m): its height sets the one even scale that keeps all of it inside the
+        // 0.6 m body, so it is drawn 0.6 m tall and about 0.41 m across. The body stays the 0.6 m crate.
+        const string CargoModel = "tavern_barrel_a";
+        const float CargoModelHeightM = 0.9f, CargoBodyM = 0.6f;
+        internal const float FitScale = CargoBodyM / CargoModelHeightM;
 
         // Kept clear of the hole sites, the spawn point, the ladder top and the middle of the floor. Each shape and colour
-        // differs: a crate is a 0.6 m box, a tape roll a flat silver disc, a paste tub a cream drum, a bung a small red stub,
-        // a plank a long pale board, a bucket a green drum with a blue disc on top when it holds water.
+        // differs: a crate is a 0.6 m box (drawn as a barrel with art), a tape roll a flat silver disc, a paste tub a cream
+        // drum, a bung a small red stub, a plank a long pale board, a bucket a green drum with a blue disc on top when it
+        // holds water.
         static readonly Loose[] LooseProps =
         {
-            new Loose { Name = "Crate", Shape = PrimitiveType.Cube, Size = new Vector3(0.6f, 0.6f, 0.6f), Mass = 12f, Mat = "Crate", Model = "crate", At = new Vector3(-0.5f, 0.3f, 2.3f) },
-            new Loose { Name = "Crate", Shape = PrimitiveType.Cube, Size = new Vector3(0.6f, 0.6f, 0.6f), Mass = 12f, Mat = "Crate", Model = "crate", At = new Vector3(0.5f, 0.3f, 2.3f) },
-            new Loose { Name = "Crate", Shape = PrimitiveType.Cube, Size = new Vector3(0.6f, 0.6f, 0.6f), Mass = 12f, Mat = "Crate", Model = "crate", At = new Vector3(0.9f, 0.3f, 1.6f) },
+            new Loose { Name = "Crate", Shape = PrimitiveType.Cube, Size = new Vector3(0.6f, 0.6f, 0.6f), Mass = 12f, Mat = "Crate", Model = CargoModel, Fit = true, At = new Vector3(-0.5f, 0.3f, 2.3f) },
+            new Loose { Name = "Crate", Shape = PrimitiveType.Cube, Size = new Vector3(0.6f, 0.6f, 0.6f), Mass = 12f, Mat = "Crate", Model = CargoModel, Fit = true, At = new Vector3(0.5f, 0.3f, 2.3f) },
+            new Loose { Name = "Crate", Shape = PrimitiveType.Cube, Size = new Vector3(0.6f, 0.6f, 0.6f), Mass = 12f, Mat = "Crate", Model = CargoModel, Fit = true, At = new Vector3(0.9f, 0.3f, 1.6f) },
             new Loose { Name = "TapeRoll", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.24f, 0.1f, 0.24f), Mass = 0.5f, Mat = "Tape", Tool = ToolKind.TapeRoll, At = new Vector3(-1.15f, 0.07f, -1.75f) },
             new Loose { Name = "TapeRoll", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.24f, 0.1f, 0.24f), Mass = 0.5f, Mat = "Tape", Tool = ToolKind.TapeRoll, At = new Vector3(-1.15f, 0.07f, -1.45f) },
             new Loose { Name = "PasteTub", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.26f, 0.2f, 0.26f), Mass = 1.5f, Mat = "Paste", Tool = ToolKind.PasteTub, At = new Vector3(-1.15f, 0.12f, -1.1f) },
@@ -105,6 +115,8 @@ namespace Shipfaced.Game
         internal static string LooseModel(int i) => LooseProps[i].Model;
         internal static Vector3 LooseSize(int i) => LooseProps[i].Size;
         internal static bool LooseIsCylinder(int i) => LooseProps[i].Shape == PrimitiveType.Cylinder;
+        // Whether loose prop i's model is drawn in its own materials at FitScale (the cargo barrels).
+        internal static bool LooseFits(int i) => LooseProps[i].Fit;
 
         // A fresh body for loose prop i (in SpawnLoose's order) at its spawn, with its ToolItem or Bucket; not registered.
         // PropSync.Rebuild uses it to bring back a used-up tool.
@@ -126,9 +138,18 @@ namespace Shipfaced.Game
                 g.AddComponent<BoxCollider>().size = new Vector3(1f, 2f, 1f);
             }
             g.GetComponent<Collider>().sharedMaterial = material;
-            // A Blender model, where there is one, hangs under the body at real size and the primitive stops drawing.
+            // A model, where there is one, hangs under the body (at real size, or fitted) and the primitive stops drawing.
             // The body itself (name, scale, collider) is the same either way.
-            if (ArtLibrary.Attach(l.Model, g.transform) != null) g.GetComponent<Renderer>().enabled = false;
+            Transform model = ArtLibrary.Attach(l.Model, g.transform, ownMaterials: l.Fit);
+            if (model != null)
+            {
+                g.GetComponent<Renderer>().enabled = false;
+                if (l.Fit)
+                {
+                    model.localScale *= FitScale;
+                    model.localPosition = Vector3.down * 0.5f;   // the base of the unit cube the body is scaled from
+                }
+            }
             var rb = g.AddComponent<Rigidbody>();
             rb.mass = l.Mass;
             rb.linearDamping = 0.05f;
