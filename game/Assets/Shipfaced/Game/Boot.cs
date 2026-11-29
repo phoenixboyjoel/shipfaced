@@ -39,6 +39,7 @@ namespace Shipfaced.Game
         FixSync fixes;
         PlayerController player;
         Carry carry;
+        Fists fists;
         CameraRig rig;
         readonly List<NetProp> crates = new List<NetProp>();
         readonly List<Vector3> crateSpawns = new List<Vector3>();
@@ -168,6 +169,11 @@ namespace Shipfaced.Game
             body.transform.position = at;
             player = body.AddComponent<PlayerController>();
             carry = body.AddComponent<Carry>();
+            fists = body.AddComponent<Fists>();
+            fists.Session = session;
+            fists.Props = props;
+            fists.Players = players;
+            fists.Carry = carry;
             rig = new GameObject("Camera").AddComponent<CameraRig>();
             rig.Body = body.transform;
             player.Rig = rig;
@@ -238,6 +244,7 @@ namespace Shipfaced.Game
             props.Rebuild = id => id >= 0 && id < DinghyBuilder.LooseCount ? DinghyBuilder.MakeLoose(id, slippery) : null;
             props.Rebuilt += p => { if (p.Id >= 0 && p.Id < crates.Count) crates[p.Id] = p; };
             var crew = DinghyBuilder.AddNibblers(session.gameObject, props, floaters, fixes, slippery, crates);
+            fists.Nibblers = crew;   // a punched Nibbler is knocked away and dazed
             floaters.HandCanTake = p => !NibblerCrew.IsNibblerId(p.Id);   // a hand at the rail never takes a Nibbler
             // Only a player with the harpoon stowed hooks a salvage crate; anything else hooks as before.
             floaters.HookAllowed = (player, p) => !SalvageCrew.IsSalvageId(p.Id) || gadgets.Of(player) == GadgetKind.Harpoon;

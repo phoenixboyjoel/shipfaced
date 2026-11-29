@@ -14,7 +14,8 @@ namespace Shipfaced.Game
         public const string Crosshair = "+";
         // TODO(joel): placeholder. The gadget key (Carry.GadgetKey) is named in the second line.
         public const string ControlsHint = "Click to play.  WASD move, mouse look, Space jump, Left Shift run\n"
-                                         + "Left mouse grab or drop, right mouse throw, G stow or take out the harpoon, Esc frees the mouse\n"
+                                         // TODO(joel): placeholder words for the punch key (Fists.PunchKey), the agent's.
+                                         + "Left mouse grab or drop, right mouse throw, F punch with empty hands, G stow or take out the harpoon, Esc frees the mouse\n"
                                          + "E use: hold on a hole to fix it with a tool (or to help), press to jam a crate in or pull it out, hook a floater, climb the ladder\n"
                                          + "With a bucket: dip it in the water and press E to scoop, press E held out over the side to tip it out";
         public const string ClimbLadder = "E: climb the ladder";
