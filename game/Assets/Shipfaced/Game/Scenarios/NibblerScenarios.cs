@@ -242,7 +242,7 @@ namespace Shipfaced.Game
             t.Report("thrownOverboardBecameSwimmer", grabbed && s.Phase == NibblerPhase.Overboard && s.Prop.Mode == PropMode.Floating);
             float overStart = s.PhaseSince;
             player.TeleportToDeck(Dinghy.Spawn);
-            yield return AutoTest.Until(() => s.Phase != NibblerPhase.Overboard, NibblerBrain.SwimBackSeconds + 6f);
+            yield return AutoTest.UntilGameTime(() => s.Phase != NibblerPhase.Overboard, NibblerBrain.SwimBackSeconds + 6f);
             Vector3 back = s.transform.position;
             t.Report("returnedAfterSeconds", s.Phase == NibblerPhase.Hiding ? s.PhaseSince - overStart : float.NaN, 29f, 32f);
             t.Report("returnedUpTheLadder", s.Phase == NibblerPhase.Hiding && s.Prop.Mode == PropMode.Free
@@ -261,7 +261,7 @@ namespace Shipfaced.Game
             t.Report("jammedInHole", jammed);
             float jamStart = s.PhaseSince;
             player.TeleportToDeck(Dinghy.Spawn);
-            yield return AutoTest.Until(() => s.Phase != NibblerPhase.Jammed, NibblerBrain.JamSeconds + 4f);
+            yield return AutoTest.UntilGameTime(() => s.Phase != NibblerPhase.Jammed, NibblerBrain.JamSeconds + 4f);
             float jamSeconds = s.Phase == NibblerPhase.Hiding ? s.PhaseSince - jamStart : float.NaN;
             t.Report("jamHeldSeconds", jammed ? jamSeconds : float.NaN, 19f, 21f);
             float peakY = s.transform.position.y;

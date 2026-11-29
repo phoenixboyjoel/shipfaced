@@ -123,6 +123,16 @@ namespace Shipfaced.Game
             while (!condition() && Time.realtimeSinceStartup < end) yield return null;
         }
 
+        // As Until, but the timeout counts game time (Time.time), for waits on something the game counts in its own clock (a
+        // swim back, a jam, a rest, a struggle): on a slow run, where frames pass the maximum delta time and game time falls
+        // behind real time, the wait does not run out while the thing waited for is still on schedule. If game time stalled
+        // altogether, only the scenario's own overall timeout (real time, AutoTest.Timeout) would end it.
+        public static IEnumerator UntilGameTime(Func<bool> condition, float timeoutSeconds)
+        {
+            float end = Time.time + timeoutSeconds;
+            while (!condition() && Time.time < end) yield return null;
+        }
+
         public void Report(string key, bool ok) => Set(key, ok ? "true" : "false");
 
         // With min or max given, also writes <key>_ok, true when the value lies inside [min, max].

@@ -129,7 +129,7 @@ namespace Shipfaced.Game
             float g1 = LastChangeTo(changes, me);
             player.TeleportToDeck(StruggleDeckSpot);
             player.LookAt(StruggleDeckLook);
-            yield return AutoTest.Until(() => s.Prop.Holder == -1, NibblerBrain.StruggleSeconds + 3f);
+            yield return AutoTest.UntilGameTime(() => s.Prop.Holder == -1, NibblerBrain.StruggleSeconds + 3f);
             float f1 = ChangeAfter(changes, -1, g1, out _);
             bool empty1 = carry.Held == null;
             t.Report("hostGrabbed", grabbed);
@@ -161,7 +161,7 @@ namespace Shipfaced.Game
             // 3. The second hold: four seconds again, counted from its own grab.
             player.TeleportToDeck(StruggleDeckSpot);
             player.LookAt(StruggleDeckLook);
-            if (laterHeld) yield return AutoTest.Until(() => s.Prop.Holder == -1, NibblerBrain.StruggleSeconds + 3f);
+            if (laterHeld) yield return AutoTest.UntilGameTime(() => s.Prop.Holder == -1, NibblerBrain.StruggleSeconds + 3f);
             float f2 = laterHeld ? ChangeAfter(changes, -1, g2, out _) : -1f;
             t.Report("secondHoldAlsoFourSeconds", laterHeld && f2 >= 0f && s.BreakFrees == 2 ? f2 - g2 : float.NaN, 3.7f, 4.5f);
 
@@ -173,7 +173,7 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => s.Prop.Holder == joiner, 15f);
             float gJ = LastChangeTo(changes, joiner);
             player.TeleportToDeck(Dinghy.Spawn);
-            yield return AutoTest.Until(() => gJ >= 0f && s.Prop.Holder == -1, NibblerBrain.StruggleSeconds + 3f);
+            yield return AutoTest.UntilGameTime(() => gJ >= 0f && s.Prop.Holder == -1, NibblerBrain.StruggleSeconds + 3f);
             float fJ = ChangeAfter(changes, -1, gJ, out long fJWall);
             Signal(t, "joiner-freed", fJWall.ToString(CultureInfo.InvariantCulture));
             t.Report("joinerHeldBreaksFreeAtS", fJ >= 0f && s.BreakFrees == breaks0 + 1 ? fJ - gJ : float.NaN, 3.7f, 4.6f);
@@ -194,11 +194,11 @@ namespace Shipfaced.Game
             t.Report("joinerDazedForS", dazedEnd >= 0f ? dazedEnd - fJ : float.NaN);
             t.Report("joinerRequestBeforeDazeEndS", asked > 0 && dazedEndWall > 0 ? (dazedEndWall - asked) / (float)TimeSpan.TicksPerSecond : float.NaN);
             t.Report("hostRefusesDazedGrab", fJ >= 0f && dazedEnd >= 0f && asked > 0 && asked < dazedEndWall && stayedFree);
-            yield return AutoTest.Until(() => WalkAfter(walks, fJ) >= 0f, LetGoWatchSeconds);
+            yield return AutoTest.UntilGameTime(() => WalkAfter(walks, fJ) >= 0f, LetGoWatchSeconds);
             float walkJ = fJ >= 0f ? WalkAfter(walks, fJ) : -1f;
             t.Report("restAfterBreakFreeS", walkJ >= 0f ? walkJ - fJ : float.NaN, 4.5f, 9.5f);
 
-            // 5. Let go by the host at 2 s: dazed too, then the voyage's full rest.
+            // 5. Let go by the host at 2 s: dazed too, then the short rest (it follows any release).
             yield return Grab(s.Prop, g => grabbed = g);
             float g3 = LastChangeTo(changes, me);
             player.TeleportToDeck(StruggleDeckSpot);
@@ -215,7 +215,7 @@ namespace Shipfaced.Game
             t.Report("letGoTryRayHit", rayHit3);
             t.Report("letGoIsDazedToo", grabbed && l3 >= 0f && rayHit3 && refused3 && s.BreakFrees == breaks3);
             player.TeleportToDeck(Dinghy.Spawn);
-            yield return AutoTest.Until(() => WalkAfter(walks, l3) >= 0f, LetGoWatchSeconds);
+            yield return AutoTest.UntilGameTime(() => WalkAfter(walks, l3) >= 0f, LetGoWatchSeconds);
             float walk3 = WalkAfter(walks, l3);
             t.Report("letGoRestsShortToo", grabbed && walk3 >= 0f ? walk3 - l3 : float.NaN, 4.5f, 9.5f);
 
@@ -238,7 +238,7 @@ namespace Shipfaced.Game
             if (caught) { yield return null; carry.Drop(); }
             float l7 = caught ? ChangeAfter(changes, -1, g7, out _) : -1f;
             player.TeleportToDeck(Dinghy.Spawn);
-            if (l7 >= 0f) yield return AutoTest.Until(() => WalkAfter(windUps, l7) >= 0f, 32f);
+            if (l7 >= 0f) yield return AutoTest.UntilGameTime(() => WalkAfter(windUps, l7) >= 0f, 32f);
             float w7 = WalkAfter(windUps, l7);
             t.Report("grabOnlyGrabbedIntoWindUpS", caught ? g7 - windStart7 : float.NaN);
             t.Report("grabOnlyDelayS", w7 >= 0f ? w7 - l7 : float.NaN);
@@ -255,7 +255,7 @@ namespace Shipfaced.Game
             bool over = grabbed && s.Phase == NibblerPhase.Overboard && s.Prop.Mode == PropMode.Floating && s.BreakFrees == breaks4;
             float overStart = s.PhaseSince;
             player.TeleportToDeck(Dinghy.Spawn);
-            if (over) yield return AutoTest.Until(() => s.Phase != NibblerPhase.Overboard, NibblerBrain.SwimBackSeconds + 6f);
+            if (over) yield return AutoTest.UntilGameTime(() => s.Phase != NibblerPhase.Overboard, NibblerBrain.SwimBackSeconds + 6f);
             float swim4 = over && s.Phase == NibblerPhase.Hiding ? s.PhaseSince - overStart : float.NaN;
             t.Report("thrownAfterHeldS", g4 >= 0f ? overStart - g4 : float.NaN);
             t.Report("thrownSwimBackS", swim4);
@@ -275,7 +275,7 @@ namespace Shipfaced.Game
             player.TeleportToDeck(Dinghy.Spawn);
             while (jammed && Time.time < jamAt + 6f) yield return null;
             bool stillJammed = jammed && s.Phase == NibblerPhase.Jammed && s.Prop.Mode == PropMode.Jammed;
-            if (jammed) yield return AutoTest.Until(() => s.Phase != NibblerPhase.Jammed, NibblerBrain.JamSeconds + 4f);
+            if (jammed) yield return AutoTest.UntilGameTime(() => s.Phase != NibblerPhase.Jammed, NibblerBrain.JamSeconds + 4f);
             float pop = jammed && s.Phase == NibblerPhase.Hiding ? s.PhaseSince - jamAt : float.NaN;
             t.Report("jammedAfterHeldS", jammed && g5 >= 0f ? jamAt - g5 : float.NaN);
             t.Report("jammedStillAfter6s", stillJammed);
@@ -289,7 +289,7 @@ namespace Shipfaced.Game
             player.TeleportToDeck(StruggleRailSpot);
             player.LookAt(StruggleRailLook);
             int breaks6 = s.BreakFrees;
-            if (grabbed) yield return AutoTest.Until(() => s.Prop.Holder == -1, NibblerBrain.StruggleSeconds + 3f);
+            if (grabbed) yield return AutoTest.UntilGameTime(() => s.Prop.Holder == -1, NibblerBrain.StruggleSeconds + 3f);
             float f6 = grabbed ? ChangeAfter(changes, -1, g6, out _) : -1f;
             Vector3 freedAt = s.transform.position;
             if (f6 >= 0f) yield return AutoTest.Until(() => s.Prop.Mode == PropMode.Floating, 2.5f);
@@ -298,7 +298,7 @@ namespace Shipfaced.Game
             bool sea = f6 >= 0f && floatAt >= 0f && floatAt - f6 <= 2f && s.Phase == NibblerPhase.Overboard && s.BreakFrees == breaks6 + 1;
             float overStart6 = s.PhaseSince;
             player.TeleportToDeck(Dinghy.Spawn);
-            if (sea) yield return AutoTest.Until(() => s.Phase != NibblerPhase.Overboard, NibblerBrain.SwimBackSeconds + 6f);
+            if (sea) yield return AutoTest.UntilGameTime(() => s.Phase != NibblerPhase.Overboard, NibblerBrain.SwimBackSeconds + 6f);
             float swim6 = sea && s.Phase == NibblerPhase.Hiding ? s.PhaseSince - overStart6 : float.NaN;
             Vector3 back = s.transform.position;
             Debug.Log("nibbler-struggle: broke free over the sea at " + freedAt + ", phase " + s.Phase + ", back at " + back);
