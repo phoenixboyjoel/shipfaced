@@ -66,6 +66,7 @@ $AllScenarios = @(
     @{ N = 'net-full'; M = 'pair'; A = @{ HostArgs = '-maxplayers 1' } }
     @{ N = 'net-bad-input'; M = 'pair' }
     @{ N = 'overboard'; M = 'pair'; A = @{ LagMs = 100 } }
+    @{ N = 'knock-back'; M = 'pair'; A = @{ LagMs = 100 } }
     @{ N = 'fixes'; M = 'pair'; A = @{ LagMs = 100 } }
     @{ N = 'fix-abandon'; M = 'pair' }
     @{ N = 'fix-bad-input'; M = 'pair' }

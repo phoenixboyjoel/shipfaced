@@ -57,6 +57,7 @@ namespace Shipfaced.Game
             AutoTest.Register("carry-fling", Scene, t => get().CarryFling(t));
             RegisterBail(get);   // bail and bail-bad-input, in BailScenarios.cs
             RegisterNibbler(get);   // nibbler and nibbler-loop, in NibblerScenarios.cs
+            RegisterFists(get);   // knock-back, in FistScenarios.cs
         }
 
         static SimSync Sim => SimSync.Instance;
