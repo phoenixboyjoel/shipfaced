@@ -116,9 +116,12 @@ namespace Shipfaced.Game
             Signal(t, "two-ready");
             yield return AutoTest.Until(() => player.KnocksApplied >= applied + 2, 5f);
             got = player.KnocksApplied == applied + 2;
+            float arrivalFrame = Time.deltaTime;
             yield return null;
             float stagger = player.StaggerSpeed;
             t.Report("twoKnocksAtOnceStayCapped", got ? stagger : float.NaN, 7f, 8.05f);
+            // The damping in those frames is what the value depends on (one grounded frame at 60 Hz: 8 x 0.936).
+            t.Report("twoKnocksFrameMs", Mathf.Max(arrivalFrame, Time.deltaTime) * 1000f);
             yield return FollowKnock((h, e) => { });
 
             // A bad one straight through the session: NaN dropped, (500, 500, 0) clamped.
