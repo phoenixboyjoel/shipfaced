@@ -9,9 +9,11 @@ namespace Shipfaced.Game
 {
     // art-slice (single window, dinghy scene): the Blender models are drawn, and drawing them changed nothing a rule or
     // the network depends on. Run normally it requires every model of the slice to be loaded; run with -greybox it
-    // requires none to be, and the same body checks to hold. Screenshots: art-wide, art-props, art-bucket, art-nibbler,
-    // art-creature-far (the creature on open deck from a standing player 3 m away), art-creature-scale (the creature beside
-    // this window's own sailor).
+    // requires none to be, and the same body checks to hold. The three cargo props are drawn as barrels with art (fitted
+    // inside their 0.6 m bodies, in their own paint) and stay the grey-box cubes with -greybox; their bodies do not change.
+    // Screenshots: art-wide, art-props, art-cargo-close, art-nibbler-hiding (the Nibbler where it hides beside the cargo),
+    // art-bucket, art-nibbler, art-creature-far (the creature on open deck from a standing player 3 m away),
+    // art-creature-scale (the creature beside this window's own sailor).
     sealed class ArtScenarios
     {
         public const string Scene = DinghyScenarios.Scene;
@@ -21,6 +23,11 @@ namespace Shipfaced.Game
             "sailor_b", "hat_bandana", "hat_tricorn", "hat_cap", "hat_pot", "hat_bucket",
         };
         const float InsideSlackM = 0.02f;
+        // The first three loose props are the cargo: with art drawn as the tavern's barrel A (its one part's name), and the
+        // bodies stay what they were, a 0.6 m cube of 12 kg called Crate0 to Crate2.
+        const int CargoProps = 3;
+        const string BarrelPart = "tavern_barrel_a_body";
+        const float CargoSizeM = 0.6f, CargoMassKg = 12f;
         const float PurpleOverGreen = 0.04f, PurpleFromMagenta = 0.3f;   // creatureReadsPurple
 
         readonly NetSession session;
@@ -84,12 +91,16 @@ namespace Shipfaced.Game
                 drawnOnce &= (model != null) == wantModel && own.enabled == !wantModel;
                 if (model == null) continue;
                 modelled++;
-                realSize &= Approx(model.lossyScale, Vector3.one, 1e-3f);
+                // The cargo barrels are fitted to their bodies at one even scale and keep their own paint; the rest are at
+                // real size in the palette.
+                bool fitted = DinghyBuilder.LooseFits(i);
+                realSize &= Approx(model.lossyScale, Vector3.one * (fitted ? DinghyBuilder.FitScale : 1f), 1e-3f);
                 Bounds body = box.bounds;
                 body.Expand(InsideSlackM * 2f);
+                if (fitted) palette &= DrawsOwnPaint(model, "cargo " + i);
                 foreach (var r in model.GetComponentsInChildren<Renderer>())
                 {
-                    palette &= r.sharedMaterial == ArtLibrary.Palette;
+                    if (!fitted) palette &= r.sharedMaterial == ArtLibrary.Palette;
                     inside &= body.Contains(r.bounds.min) && body.Contains(r.bounds.max);
                 }
             }
@@ -99,6 +110,41 @@ namespace Shipfaced.Game
             t.Report("modelsAtRealSize", realSize);
             t.Report("modelsInsideTheirBodies", inside);
             t.Report("modelsWearThePalette", palette);
+
+            // ---- the three cargo props: drawn as barrels with art, the same 0.6 m, 12 kg bodies either way ----
+            bool barrels = true, fits = true, cargoBodies = true;
+            for (int i = 0; i < CargoProps && i < loose.Count; i++)
+            {
+                Transform root = loose[i].transform;
+                Transform model = root.Find("Model");
+                var own = root.GetComponent<Renderer>();
+                var box = root.GetComponent<BoxCollider>();
+                bool isBarrel = model != null && ArtLibrary.Part(model, BarrelPart) != null;
+                barrels &= art ? isBarrel && !own.enabled : model == null && own.enabled;
+                if (art)
+                {
+                    Bounds body = box.bounds;
+                    body.Expand(InsideSlackM * 2f);
+                    int drawn = 0;
+                    if (model != null)
+                        foreach (var r in model.GetComponentsInChildren<Renderer>())
+                        {
+                            drawn++;
+                            fits &= body.Contains(r.bounds.min) && body.Contains(r.bounds.max);
+                            Debug.Log("art-slice: cargo " + i + " part " + r.name + " draws " + r.bounds.min.ToString("F3") + " to "
+                                + r.bounds.max.ToString("F3") + " (size " + r.bounds.size.ToString("F3") + "), its body " + box.bounds.min.ToString("F3")
+                                + " to " + box.bounds.max.ToString("F3"));
+                        }
+                    fits &= isBarrel && drawn > 0;
+                }
+                Vector3 extent = box != null ? Vector3.Scale(box.size, root.lossyScale) : Vector3.zero;
+                Rigidbody rb = root.GetComponent<Rigidbody>();
+                cargoBodies &= root.name == "Crate" + i && box != null && Approx(extent, Vector3.one * CargoSizeM, 1e-4f)
+                    && rb != null && Mathf.Approximately(rb.mass, CargoMassKg);
+            }
+            t.Report("cargoIsBarrelsUnlessGreybox", barrels);
+            t.Report("barrelFitsItsBody", fits);
+            t.Report("cargoBodiesUnchanged", cargoBodies);
 
             // No part of a prop model arrives turned: the game places models and never has to undo a rotation.
             bool unturned = true;
@@ -136,7 +182,7 @@ namespace Shipfaced.Game
                 t.Report("nibblerFeetBelowCentreM", s.transform.position.y - bottom, Nibbler.Height * 0.5f - 0.04f, Nibbler.Height * 0.5f + 0.02f);
                 t.Report("nibblerHeadAboveCentreM", top - s.transform.position.y, Nibbler.Height * 0.5f - 0.08f, Nibbler.Height * 0.5f + 0.04f);
                 // Art only (true with -greybox): the model draws its own paint, and the looks hold both arms it flails.
-                t.Report("creatureDrawsItsPaint", !art || DrawsOwnPaint(looks != null ? looks.Find("Model") : null));
+                t.Report("creatureDrawsItsPaint", !art || DrawsOwnPaint(looks != null ? looks.Find("Model") : null, "creature"));
                 Transform armL = s.Arm(0), armR = s.Arm(1);
                 t.Report("creatureHasItsArms", !art || (armL != null && armL.name == "ArmL" && armR != null && armR.name == "ArmR"));
                 t.Report("creatureHasJaw", s.Jaw != null ? 1f : 0f);
@@ -165,6 +211,25 @@ namespace Shipfaced.Game
             player.LookAt(crates);
             yield return new WaitForSeconds(0.3f);
             yield return t.Shot("art-props");
+
+            // One cargo prop from close by (with art, a barrel), and the Nibbler where it hides beside the cargo.
+            Vector3 first = loose[0].transform.position;
+            player.TeleportToDeck(new Vector3(first.x + 0.25f, 0.1f, first.z - 0.75f));
+            player.LookAt(first);
+            yield return new WaitForSeconds(0.3f);
+            yield return t.Shot("art-cargo-close");
+            if (s != null)
+            {
+                yield return AutoTest.Until(() => s.Phase == NibblerPhase.Hiding && s.HideClaim.HasValue
+                    && Vector3.Distance(Flat(s.transform.position), Flat(s.HideClaim.Value)) < 0.3f, 6f);
+                Vector3 hid = s.transform.position;
+                Debug.Log("art-slice: the Nibbler is " + s.Phase + " at " + hid.ToString("F2") + ", the nearest cargo prop "
+                    + NearestCargoM(hid).ToString("F2") + " m from it");
+                player.TeleportToDeck(new Vector3(Mathf.Clamp(hid.x * 0.3f, -0.6f, 0.6f), 0.1f, hid.z - 1.5f));
+                player.LookAt(hid);
+                yield return new WaitForSeconds(0.3f);
+                yield return t.Shot("art-nibbler-hiding");
+            }
 
             NetProp bucket = loose.Find(p => p.Bucket != null);
             player.TeleportToDeck(bucket.transform.position + new Vector3(-1.1f, -0.1f, -0.6f));
@@ -310,13 +375,14 @@ namespace Shipfaced.Game
         // from the eye of a player on deck, the sea at its cast-off intensity, for Joel to judge the look; and three checks.
         // topLineFitsPanel: Copy.CrewLine(4, 3, 12) measured in the HUD's own style (Ui.Small) fits the voyage panel's inner
         // width (VoyageHud.PanelWidth less two insets), or the crates part is on its own row and each row fits. The widths are
-        // reported. salvageUnlikeCargoColour: a salvage crate and a cargo crate side by side on deck, read off the rendered
-        // frame (the mean of five points on each front face); their RGB distance (no number if the salvage crate draws nothing).
+        // reported. salvageUnlikeCargoColour: a salvage crate and a cargo prop (a barrel with art) side by side on deck, read
+        // off the rendered frame (the mean of five points on the side of each that faces the camera); their RGB distance (no
+        // number if the salvage crate draws nothing).
         // crateShowsAt30MPixels: under way, a crate
         // 30 m ahead of the bow; the main camera renders the same moment twice, the crate drawn and the crate hidden, and the
         // pixels that differ are counted (near lane and far lane, the key is the smaller). The same count at 15 m and alongside
         // is reported as a plain number. Nibblers are taken off so none wanders into a picture.
-        // Pictures: salvage-deck-colours, salvage-harpoon-deck, salvage-near-30m, salvage-far-30m, salvage-near-15m,
+        // Pictures: salvage-deck-colours, salvage-deck-from-stern, salvage-harpoon-deck, salvage-near-30m, salvage-far-30m, salvage-near-15m,
         // salvage-far-15m, salvage-near-alongside, salvage-far-alongside.
         const float SalvageNearOutM = 1.0f, SalvageFarOutM = 8f;   // inside the near (0.5 to 1.5) and far (4 to 12) lanes
         const float SalvageSettleS = 0.4f, SalvageLookAtAlongside = 0.4f;
@@ -329,6 +395,8 @@ namespace Shipfaced.Game
         static readonly Vector3 SalvageStarboardRail = new(1.08f, 0.1f, -0.9f), SalvagePortRail = new(-1.08f, 0.1f, -0.5f);
         static readonly Vector3 SalvageDeckSpot = new(-0.4f, 0.3f, 0.4f), CargoDeckSpot = new(0.4f, 0.3f, 0.4f);
         static readonly Vector3 ColourStand = new(0f, 0.1f, -1.4f);
+        static readonly Vector3 SternStand = new(-0.2f, 0.1f, -2.5f);
+        const float SternPitch = 24f;
 
         // Builds Ui's styles, which need an OnGUI call, so the scenario can measure text in the HUD's style.
         sealed class UiStyleBuilder : MonoBehaviour
@@ -390,8 +458,8 @@ namespace Shipfaced.Game
                 player.TeleportToDeck(ColourStand);
                 player.LookAt((SalvageDeckSpot + CargoDeckSpot) * 0.5f);
                 yield return new WaitForSeconds(0.3f);
-                var points = new List<Vector3>(FrontFace(onDeck.transform.position, cam));
-                points.AddRange(FrontFace(cargo.transform.position, cam));
+                var points = new List<Vector3>(FrontFace(onDeck, cam));
+                points.AddRange(FrontFace(cargo, cam));
                 var probe = new PixelProbe(cam, points.ToArray());
                 yield return probe.Read();
                 Color salvageColour = Mean(probe.Colours, 0, 5), cargoColour = Mean(probe.Colours, 5, 5);
@@ -403,6 +471,12 @@ namespace Shipfaced.Game
                     + ", distance " + gap.ToString("F4") + ", on screen " + probe.AllOnScreen + ", salvage crate drawn " + drawn);
                 t.Report("salvageUnlikeCargoColour", gap, ColourGapMin, float.PositiveInfinity);
                 yield return t.Shot("salvage-deck-colours");
+                // The deck from the stern: the cargo, the tools and the red salvage crate beside a cargo prop.
+                player.TeleportToDeck(SternStand);
+                player.Yaw = 0f;
+                player.Pitch = SternPitch;
+                yield return new WaitForSeconds(0.3f);
+                yield return t.Shot("salvage-deck-from-stern");
             }
             else t.Report("salvageUnlikeCargoColour", float.NaN, ColourGapMin, float.PositiveInfinity);
 
@@ -530,16 +604,24 @@ namespace Shipfaced.Game
             }
         }
 
-        // Five points on the face of a 0.6 m crate at `centre` that looks toward the camera (axis-aligned): its middle and four
-        // points 0.15 m from it.
-        static Vector3[] FrontFace(Vector3 centre, Camera cam)
+        // Five points on the side of prop p that looks toward the camera (axis-aligned), just in front of what it draws: the
+        // middle of that side and four points round it, 0.15 m up and down and up to 0.15 m to either side (less on a narrow
+        // prop, so all five stay on it: the cargo barrel with art is about 0.41 m across). The drawn size comes from the
+        // renderers that draw.
+        static Vector3[] FrontFace(NetProp p, Camera cam)
         {
+            Vector3 centre = p.transform.position;
+            Bounds drawn = new Bounds(centre, Vector3.zero);
+            foreach (var r in p.GetComponentsInChildren<Renderer>())
+                if (r.enabled) drawn.Encapsulate(r.bounds);
             Vector3 d = cam.transform.position - centre;
             d.y = 0f;
-            Vector3 n = Mathf.Abs(d.x) > Mathf.Abs(d.z) ? new Vector3(Mathf.Sign(d.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(d.z));
+            bool alongX = Mathf.Abs(d.x) > Mathf.Abs(d.z);
+            Vector3 n = alongX ? new Vector3(Mathf.Sign(d.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(d.z));
             Vector3 side = Vector3.Cross(Vector3.up, n);
-            Vector3 mid = centre + n * (SalvageRules.CrateSizeM * 0.5f + 0.005f);
-            return new[] { mid, mid + side * 0.15f, mid - side * 0.15f, mid + Vector3.up * 0.15f, mid - Vector3.up * 0.15f };
+            float depth = alongX ? drawn.extents.x : drawn.extents.z, across = Mathf.Min(0.15f, 0.4f * (alongX ? drawn.extents.z : drawn.extents.x));
+            Vector3 mid = centre + n * (depth + 0.005f);
+            return new[] { mid, mid + side * across, mid - side * across, mid + Vector3.up * 0.15f, mid - Vector3.up * 0.15f };
         }
 
         static Color Mean(Color[] cs, int from, int n)
@@ -553,11 +635,22 @@ namespace Shipfaced.Game
 
         static bool Approx(Vector3 a, Vector3 b, float eps) => (a - b).sqrMagnitude <= eps * eps;
 
-        // Every renderer of the creature's model wears its own material: not Palette or PaletteUnlit, nor a copy of either (a
-        // copy keeps the Palette's shader), a supported shader that is not the error shader, and a texture set in it.
-        static bool DrawsOwnPaint(Transform model)
+        static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
+
+        // Flat distance from p to the centre of the nearest cargo prop.
+        float NearestCargoM(Vector3 p)
         {
-            if (model == null) { Debug.Log("art-slice: the creature has no Model under its Looks"); return false; }
+            float best = float.PositiveInfinity;
+            for (int i = 0; i < CargoProps && i < loose.Count; i++) best = Mathf.Min(best, Vector3.Distance(Flat(p), Flat(loose[i].transform.position)));
+            return best;
+        }
+
+        // Every renderer of the model (what names it in the log) wears its own material: not Palette or PaletteUnlit, nor a
+        // copy of either (a copy keeps the Palette's shader), a supported shader that is not the error shader, and a texture
+        // set in it.
+        static bool DrawsOwnPaint(Transform model, string what)
+        {
+            if (model == null) { Debug.Log("art-slice: the " + what + " has no Model"); return false; }
             Material palette = ArtLibrary.Palette, unlit = ArtLibrary.PaletteUnlit;
             bool ok = true;
             int drawn = 0;
@@ -570,7 +663,7 @@ namespace Shipfaced.Game
                     bool good = m != null && m != palette && m != unlit && m.shader != null && m.shader.isSupported
                         && (palette == null || m.shader != palette.shader) && (unlit == null || m.shader != unlit.shader)
                         && m.shader.name != "Hidden/InternalErrorShader" && textured;
-                    Debug.Log("art-slice: creature part " + r.name + " wears " + (m == null ? "nothing" : m.name + " (" + (m.shader != null ? m.shader.name : "no shader")
+                    Debug.Log("art-slice: " + what + " part " + r.name + " wears " + (m == null ? "nothing" : m.name + " (" + (m.shader != null ? m.shader.name : "no shader")
                         + "), textured " + textured) + (good ? "" : ": not its own paint"));
                     ok &= good;
                 }
