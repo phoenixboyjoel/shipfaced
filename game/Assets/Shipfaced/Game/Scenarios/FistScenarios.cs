@@ -119,7 +119,10 @@ namespace Shipfaced.Game
             float arrivalFrame = Time.deltaTime;
             yield return null;
             float stagger = player.StaggerSpeed;
-            t.Report("twoKnocksAtOnceStayCapped", got ? stagger : float.NaN, 7f, 8.05f);
+            // Lower bound 6, not 7: the read is one frame after both knocks arrive, so the capped 8 has decayed by an amount
+            // that depends on the frame time (7.42 at 60 fps; a 33 ms grounded frame alone gives 7.0). Without the cap the
+            // value is about 10.2, so the bound still catches a missing cap.
+            t.Report("twoKnocksAtOnceStayCapped", got ? stagger : float.NaN, 6f, 8.05f);
             // The damping in those frames is what the value depends on (one grounded frame at 60 Hz: 8 x 0.936).
             t.Report("twoKnocksFrameMs", Mathf.Max(arrivalFrame, Time.deltaTime) * 1000f);
             yield return FollowKnock((h, e) => { });
