@@ -409,7 +409,7 @@ namespace Shipfaced.Game
             if (f == null) { t.Report("droppedArmStillEndsAndLands", false); Signal(t, "v6-joiner-done"); yield break; }
             // A 2.5 s hitch at 3 s: game time steps at most a third of a second over it, and with the snapshots withheld the clock
             // stays about 2.2 s behind; F's end (4 s, the host's word) arrives before this window's clock reaches it.
-            yield return AutoTest.Until(() => Sim.SeaTime >= f.StartedAt + 3f, 5f);
+            yield return AutoTest.UntilGameTime(() => Sim.SeaTime >= f.StartedAt + 3f, 5f);   // at most 3 s of the sea clock away
             System.Threading.Thread.Sleep(2500);
             float shortOfEnd = float.NaN;
             int leftAt = -1;
@@ -486,7 +486,7 @@ namespace Shipfaced.Game
             float doneSeenAt = float.NaN;   // this window's clock for K when the Done message was first seen here
             if (k != null)
             {
-                yield return AutoTest.Until(() => Sim.SeaTime >= k.StartedAt + 20f, 5f);
+                yield return AutoTest.UntilGameTime(() => Sim.SeaTime >= k.StartedAt + 20f, 5f);   // about 1 s of the sea clock away
                 System.Threading.Thread.Sleep(2500);   // with the snapshots withheld, this clock stays about 2.2 s behind
                 // K leaves by this window's own clock, 30.7 s into it and about 10.5 s of game time from here.
                 yield return AutoTest.UntilGameTime(() =>
@@ -547,7 +547,7 @@ namespace Shipfaced.Game
             // so its sea clock falls about 0.67 s behind and eases back at SimSync's rate; its copy of B is still leaving when
             // the host, which has already dropped B, starts C.
             float goneAt = b.EndedAt + ArmTimeline.LeaveSeconds;
-            yield return AutoTest.Until(() => Sim.SeaTime >= goneAt - 1.15f, 3f);
+            yield return AutoTest.UntilGameTime(() => Sim.SeaTime >= goneAt - 1.15f, 3f);   // at most 0.35 s of the sea clock away
             float ageAtHitch = Sim.SeaTime - b.EndedAt;
             System.Threading.Thread.Sleep((int)(HitchSeconds * 1000f));
             yield return null;
