@@ -10,8 +10,9 @@ namespace Shipfaced.Sim.Tests
 
         [Test] public void PointsByCrewSize()
         {
-            Assert.AreEqual(5, ArmRules.PointsFor(1)); Assert.AreEqual(7, ArmRules.PointsFor(2)); Assert.AreEqual(9, ArmRules.PointsFor(3));
-            Assert.AreEqual(11, ArmRules.PointsFor(4)); Assert.AreEqual(12, ArmRules.PointsFor(5)); Assert.AreEqual(12, ArmRules.PointsFor(6)); Assert.AreEqual(5, ArmRules.PointsFor(0));
+            Assert.AreEqual(9, ArmRules.PointsFor(1)); Assert.AreEqual(13, ArmRules.PointsFor(2)); Assert.AreEqual(17, ArmRules.PointsFor(3));
+            Assert.AreEqual(21, ArmRules.PointsFor(4)); Assert.AreEqual(24, ArmRules.PointsFor(5)); Assert.AreEqual(24, ArmRules.PointsFor(6));
+            Assert.AreEqual(9, ArmRules.PointsFor(0)); Assert.AreEqual(9, ArmRules.PointsFor(-3));
         }
         [Test] public void FourPlacesTwoEachSide()
         {

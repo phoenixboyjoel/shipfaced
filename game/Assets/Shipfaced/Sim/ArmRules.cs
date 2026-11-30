@@ -6,7 +6,7 @@ namespace Shipfaced.Sim
     // from the hull spot it squeezes, toward the nearer end of the boat, so the arm lies beside its hole and never on it.
     public static class ArmRules
     {
-        public const int BasePoints = 3, PointsPerPlayer = 2, MaxPoints = 12;
+        public const int BasePoints = 5, PointsPerPlayer = 4, MaxPoints = 24;
         public const float LieInM = 1.5f, AcrossM = 0.8f, SweepReachM = 2.2f;
         public const float SlamScatterM = 0.6f, ScatterSpeed = 3f, ScatterUp = 2f;   // (plan's choice) loose things near the slam
         public const int PlaceCount = 4, PunchPointCount = 4, MaxAtOnce = 2;
