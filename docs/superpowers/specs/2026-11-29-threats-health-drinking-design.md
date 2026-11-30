@@ -258,7 +258,10 @@ twitched half a metre and went on winding up. Cost if wrong: an arm near a Nibbl
   arithmetic was Claude's and it was wrong. The arm can be punched from 4 seconds and a punch takes 0.7, so five
   points are gone by 6.8 seconds: before the first sweep lands at 9 and long before the first squeeze. A crew with
   one person near the arm would never have met a sweep or a squeeze, and "the sweep is the reason not to stand
-  still" would have been false. A check measured exactly that (6.8 seconds). With 9 points a lone player punching
+  still" would have been false. The lone player's 6.8 seconds is arithmetic (five punches from 4.0 seconds, 0.7 apart);
+  what a check measured was two players beating a 7-point arm off at 6.8 seconds, also before the first sweep. (An
+  earlier version of this paragraph said a check had measured the lone-player figure. It had not.) With 9 points a
+  lone player punching
   from the first moment is still at it when the first sweep comes (the ninth punch would land at 9.6 seconds), has
   to step back for it, and can still finish before the first squeeze, by arithmetic at about 10.6 seconds. A bigger
   crew that all piles on still beats it off sooner than that; whether that is right is for play to say. Cost if
