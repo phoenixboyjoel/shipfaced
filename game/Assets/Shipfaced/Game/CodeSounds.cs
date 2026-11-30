@@ -29,6 +29,7 @@ namespace Shipfaced.Game
     //              rise and a decay; peak 0.5.
     // The long ones (the groan, the creak and the whip) play through PlayLongAt, on a ring of their own: a flurry of punches
     // (eight thumps in a few seconds from a crew) would otherwise take the ring's source from under a 3 s groan and cut it off.
+    // Warm builds every clip at once; Boot calls it as the scene is built, so no clip is built during play.
     internal static class CodeSounds
     {
         const int Rate = 44100;
@@ -50,6 +51,9 @@ namespace Shipfaced.Game
         const float OofSeconds = 0.2f, OofPeak = 0.5f, OofFrom = 180f, OofTo = 110f, OofBreathSeconds = 0.03f;
         const int WhipSeed = 2236, SwishSeed = 1732, OofSeed = 2449;
 
+        // Every clip this class makes (Warm builds them all).
+        internal const int ClipCount = 9;
+
         static AudioClip thump, whoosh, groan, slam, creak, squeal, whip, swish, oof;
         static AudioSource[] sources, longSources;
         static int next, nextLong;
@@ -64,6 +68,19 @@ namespace Shipfaced.Game
         internal static AudioClip ArmWhip => whip != null ? whip : whip = MakeWhip();
         internal static AudioClip ArmSwish => swish != null ? swish : swish = MakeSwish();
         internal static AudioClip Oof => oof != null ? oof : oof = MakeOof();
+
+        // Clips built so far in this process, each counted the first time it is built (checks only).
+        internal static int Builds { get; private set; }
+
+        // Builds every clip not yet built (Boot calls it once as the scene is built, so no clip is built during play) and
+        // returns the milliseconds that took.
+        internal static double Warm()
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            AudioClip[] all = { Thump, Whoosh, ArmGroan, ArmSlam, ArmCreak, ArmSqueal, ArmWhip, ArmSwish, Oof };
+            watch.Stop();
+            return all.Length == ClipCount ? watch.Elapsed.TotalMilliseconds : double.NaN;
+        }
 
         // The next of the ring of sources, at `at`, playing `clip` once at `volume`.
         internal static void PlayAt(AudioClip clip, Vector3 at, float volume)
@@ -350,6 +367,7 @@ namespace Shipfaced.Game
                 for (int i = 0; i < data.Length; i++) data[i] *= peak / most;
             var clip = AudioClip.Create(name, data.Length, 1, Rate, false);
             clip.SetData(data, 0);
+            Builds++;
             return clip;
         }
     }

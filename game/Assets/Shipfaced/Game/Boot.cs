@@ -193,6 +193,7 @@ namespace Shipfaced.Game
             players.LocalSwimming = () => player.Swimming;
             players.Knocked += player.Knock;
             player.KnockApplied += OnKnockApplied;   // the thrown player hears it and feels it (nothing for a refused knock)
+            WarmSounds();
             props.LocalHoldPoint = () => carry.HoldPoint;
             AddSailors();
         }
@@ -206,6 +207,14 @@ namespace Shipfaced.Game
         }
 
         const float OofVolume = 1f;
+
+        // Every sound made in code is built here, before play, so none is built on the frame it is first needed (the 3 s groan
+        // was built on the frame the first arm's warning started). The time it took is logged once.
+        static void WarmSounds()
+        {
+            double ms = CodeSounds.Warm();
+            Debug.Log("Boot: " + CodeSounds.Builds + " sounds built in " + ms.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " ms");
+        }
 
         // What draws the players (their sailors), once the Net object and the local body exist.
         void AddSailors()
