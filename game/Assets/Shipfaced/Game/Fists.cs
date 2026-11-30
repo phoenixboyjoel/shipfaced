@@ -90,8 +90,9 @@ namespace Shipfaced.Game
 
         // What a punch thrown now would land on: true for a prop (its id and position) or an arm (its id and the punch point),
         // false for Nothing (id -1, at the end of the reach along the look). The candidates are loose props lying free and the
-        // four punch points of each arm that can be punched now, offered only to a puncher standing inside that arm's sweep
-        // (plan's ruling); reach is along the deck from the body, the cone from the eye, and the nearest wins.
+        // four punch points of each arm that can be punched now, wherever the puncher stands (the plan's rule that offered an
+        // arm only to a puncher inside its sweep was reversed after the whole-branch review); reach is along the deck from the
+        // body, the cone from the eye, and the nearest wins.
         public bool Aim(out PunchTarget kind, out int id, out Vector3 at)
         {
             points.Clear();
@@ -111,12 +112,11 @@ namespace Shipfaced.Game
             }
             if (Arms != null)
             {
-                Vector3 feet = transform.position;
                 var arms = Arms.All;
                 for (int k = 0; k < arms.Count; k++)
                 {
                     ArmCrew.Arm a = arms[k];
-                    if (!Arms.Punchable(a) || !ArmRules.InSweep(a.Place, feet)) continue;
+                    if (!Arms.Punchable(a)) continue;
                     for (int j = 0; j < ArmRules.PunchPointCount; j++)
                     {
                         points.Add(ArmRules.PunchPoint(a.Place, j));
@@ -171,8 +171,7 @@ namespace Shipfaced.Game
             NetProp target = m.Kind == (byte)PunchTarget.Prop ? Props.ById(m.Target) : null;
             ArmCrew.Arm arm = m.Kind == (byte)PunchTarget.Arm && Arms != null ? Arms.ById(m.Target) : null;
             Vector3 armPoint = Vector3.zero;
-            // Along the deck from the sender's body to the prop, or to the nearest of the arm's punch points. The host does not
-            // repeat Aim's sweep test.
+            // Along the deck from the sender's body to the prop, or to the nearest of the arm's punch points.
             float distance = target != null ? PunchRules.FlatDistance(body, target.Body.position)
                 : arm != null ? NearestPunchPoint(arm.Place, body, out armPoint) : 0f;
             bool handsEmpty = Props.HeldBy(sender) == null;
