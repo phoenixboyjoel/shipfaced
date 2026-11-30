@@ -246,7 +246,12 @@ namespace Shipfaced.Game
             var end = (ArmEnd)m.End;
             if (a == null)
             {
-                if (end != ArmEnd.None || arms.Count >= ArmRules.MaxAtOnce) return;
+                if (end != ArmEnd.None) return;
+                // Room for it first: an arm that has ended (or is leaving by this window's own clock, which may lag the
+                // host's) is dropped, so a window never refuses an arm the host started after its own copy of one had gone.
+                for (int i = arms.Count - 1; i >= 0; i--)
+                    if (arms[i].End != ArmEnd.None || PhaseOf(arms[i]) == ArmPhase.Leaving || PhaseOf(arms[i]) == ArmPhase.Gone) arms.RemoveAt(i);
+                if (arms.Count >= ArmRules.MaxAtOnce) return;
                 a = new Arm { Id = m.Id, Place = m.Place, StartedAt = m.StartedAt, Points = m.Points, MaxPoints = m.MaxPoints, End = ArmEnd.None };
                 arms.Add(a);
                 Started?.Invoke(a);
