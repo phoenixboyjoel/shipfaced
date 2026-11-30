@@ -11,15 +11,18 @@ namespace Shipfaced.Game
 {
     // Fists and the arm, stage 1: the arm's logic and net (ArmCrew), in the dinghy scene, paired. Sea calm, under way, bilge kept
     // dry, no Nibblers except where a step spawns one. Times are seconds since HostStartVisit on the host's game clock.
-    //   Visit 1, place 1 (port aft, spot 2), 7 points, nobody punches: the slam throws the host standing in its strip and scatters
+    //   Visit 1, place 1 (port aft, spot 2), 13 points, nobody punches: the slam throws the host standing in its strip and scatters
     //            a bung laid there; the sweeps knock the joiner at 1.8 m and at 2.0 m, not the host at 2.5 m, and not the joiner
     //            swimming within reach; three squeezes take spot 2 from Intact to Large; it lets go.
     //   Visit 2, place 0 (port fore, spot 0): a Nibbler jammed into spot 0 (opened to Small) is knocked out by the first squeeze,
     //            which the jam soaks; the joiner tapes spot 0 between the second sweep and the second squeeze, and that squeeze
-    //            takes the tape; the host and the joiner punch it off (7 points) just before the third squeeze; a punch sent
-    //            after it let go does nothing.
+    //            takes the tape; the host (twelve) and the joiner (one) punch it off (13 points) at about 24 s, 1 s before the
+    //            third sweep and 5 s before the third squeeze; a punch sent after it let go does nothing.
     //   Visit 3, place 3 (starboard aft, spot 1): not punchable in the warning; a second arm at its place refused; a far punch
-    //            refused; offered as a target only inside its sweep; beaten off by both before the first squeeze.
+    //            refused; offered as a target only inside its sweep; beaten off by both (13 points) before the first squeeze.
+    //   Visit 4, place 1, 9 points (ArmScenarios.More.cs): the host alone punches from 4 s and never steps back.
+    //   Visit 5 (ArmScenarios.More.cs): two arms at once; a swept Nibbler in a wind-up is thrown and dazed; a joiner whose
+    //            sea clock lags takes a new arm while its copy of an ended one is still leaving.
     // Before each visit the host lays the loose props out of the slam strip, the sweeps' reach, the knocks' paths and the punch
     // cones (they are host-simulated, so only it can move them), apart from the two bungs visit 1 measures.
     sealed partial class FixScenarios
@@ -29,7 +32,7 @@ namespace Shipfaced.Game
             AutoTest.Register("arm", Scene, t => get().ArmRun(t));
         }
 
-        const int ArmPoints = 7;
+        static int ArmPoints => ArmRules.PointsFor(2);   // 13: two players aboard
         const int BungIndex = 6;   // loose props 6 to 8 are the bungs
         const float PhaseMatchS = 0.3f;
 
@@ -190,8 +193,6 @@ namespace Shipfaced.Game
 
         static bool In(float v, float min, float max) => v >= min && v <= max;
 
-        static void ArmLog(string s) => Debug.Log("arm: " + s);
-
         // ---- host ------------------------------------------------------------------------------
 
         IEnumerator ArmHost(AutoTest t, ArmCrew arms, Fists fists)
@@ -230,6 +231,8 @@ namespace Shipfaced.Game
             if (watchedArm != null) yield return ArmVisit2(t, arms, fists, sim, crew);
             Signal(t, "phases", PhaseText());
             if (watchedArm != null) yield return ArmVisit3(t, arms, fists, joiner);
+            if (watchedArm != null) yield return ArmVisit4(t, arms, fists);
+            if (watchedArm != null) yield return ArmVisit5(t, arms, fists, sim, crew);
 
             arms.Landed -= onLanded;
             sim.SiteChanged -= onSite;
@@ -382,7 +385,7 @@ namespace Shipfaced.Game
             if (arm == null) { watchedArm = null; yield break; }
             yield return WaitSignal(t, "v2-max", 10f);
             t.Report("visit2MaxPoints", arm.MaxPoints);
-            t.Report("pointsForTwoPlayers", arm.MaxPoints == 7 && SignalText(t, "v2-max") == "7");
+            t.Report("pointsForTwoPlayers", arm.MaxPoints == 13 && SignalText(t, "v2-max") == "13");
 
             // The host's first punch takes one, at once here and within half a second in the joiner's window; three more follow.
             Vector3 aimAt = ArmRules.PunchPoint(0, 2);
@@ -408,10 +411,21 @@ namespace Shipfaced.Game
                 player.LookAt(aimAt);
                 PunchNow(fists);
             }
-            int pointsBeforeJoiner = arm.Points;
-            t.Report("pointsAfterHostsFirstFour", pointsBeforeJoiner);
+            t.Report("pointsAfterHostsFirstFour", arm.Points);
             t.Report("hostsFirstFourDoneAtS", ArmT);
             player.TeleportToDeck(V2HostSafe);
+            // Four more once the first sweep has passed, standing back out of reach before the second (17 s).
+            yield return AutoTest.UntilGameTime(() => ArmT >= 9.3f, 6f);
+            player.TeleportToDeck(V2HostPunch);
+            for (int k = 0; k < 4; k++)
+            {
+                yield return AfterGap();
+                player.LookAt(aimAt);
+                PunchNow(fists);
+            }
+            player.TeleportToDeck(V2HostSafe);
+            int pointsBeforeJoiner = arm.Points;
+            t.Report("pointsAfterHostsSecondFour", pointsBeforeJoiner);
 
             // The first squeeze: the jam soaks it, and the Nibbler comes out loose on deck.
             yield return AutoTest.UntilGameTime(() => LandingIndex(ArmEventKind.Squeeze, 0) >= 0, 10f);
@@ -448,18 +462,26 @@ namespace Shipfaced.Game
             t.Report("pointsAfterJoinerPunch", pointsAfterJoiner);
             t.Report("joinerPunchCounts", SignalText(t, "v2-joiner-punch") == "1" && pointsAfterJoiner == pointsBeforeJoiner - 1);
 
-            // Beaten off just before the third squeeze: the seventh punch lets go on the same step.
-            yield return AutoTest.UntilGameTime(() => ArmT >= 27.75f, 10f);
+            // Beaten off at about 24 s: the thirteenth punch lets go on the same step, 1 s before the third sweep (which, under
+            // the break "keep applying landings after End", still lands inside the 1.5 s the arm stays listed) and 5 s before
+            // the third squeeze.
+            yield return AutoTest.UntilGameTime(() => ArmT >= 21.8f, 10f);
             player.TeleportToDeck(V2HostPunch);
-            player.LookAt(aimAt);
-            yield return AfterGap();
-            PunchNow(fists);
-            yield return AfterGap();
-            player.LookAt(aimAt);
-            bool seventh = PunchNow(fists);
-            bool letGoAtOnce = arm.End == ArmEnd.BeatenOff && arm.Points == 0;
+            int finalPunches = 0;
+            bool last = false;
+            while (arm.End == ArmEnd.None && finalPunches < 8 && ArmT < 25f)
+            {
+                yield return AfterGap();
+                player.LookAt(aimAt);
+                int before = arm.Points;
+                last = PunchNow(fists) && before == 1;
+                finalPunches++;
+            }
+            bool letGoAtOnce = last && arm.End == ArmEnd.BeatenOff && arm.Points == 0;
             float beatenAt = ArmT;
-            int msgs0 = armMsgs, judged0 = fists.HostAccepted + fists.HostRefused, errors = 0;
+            t.Report("visit2FinalPunches", finalPunches);
+            t.Report("visit2MarginBeforeThirdSqueezeS", ArmTimeline.Events[6].At - beatenAt);
+            int msgs0 = armMsgs, judged0 = fists.HostAccepted + fists.HostRefused, accepted0 = fists.HostAccepted, errors = 0;
             Application.LogCallback onLog = (message, stack, type) =>
             {
                 if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) errors++;
@@ -471,20 +493,24 @@ namespace Shipfaced.Game
             // A punch sent 0.2 s after it let go does nothing.
             yield return WaitSignal(t, "v2-late-sent", 5f);
             yield return AutoTest.Until(() => fists.HostAccepted + fists.HostRefused > judged0, 2f);
-            bool judged = fists.HostAccepted + fists.HostRefused > judged0;
             yield return AutoTest.UntilGameTime(() => false, 0.5f);
             Application.logMessageReceived -= onLog;
             t.Report("latePunchArmMsgs", armMsgs - msgs0);
-            t.Report("punchAfterItLetGoDoesNothing", HasSignal(t, "v2-late-sent") && judged && arm.Points == 0 && armMsgs == msgs0 && errors == 0);
+            t.Report("latePunchAccepted", fists.HostAccepted - accepted0);
+            // Accepted (it reached HostPunch: in range, the gap up, hands empty), and nothing came of it.
+            t.Report("punchAfterItLetGoDoesNothing", HasSignal(t, "v2-late-sent") && fists.HostAccepted == accepted0 + 1
+                && fists.HostAccepted + fists.HostRefused == judged0 + 1 && arm.Points == 0 && armMsgs == msgs0 && errors == 0);
 
             yield return AutoTest.UntilGameTime(() => ArmT >= beatenAt + 2f, 4f);
             bool hostNone = arms.All.Count == 0;
             yield return WaitSignal(t, "v2-gone", 5f);
-            t.Report("beatenOffLetsGoAtOnce", seventh && letGoAtOnce && hostNone && SignalText(t, "v2-gone") == "1");
+            t.Report("beatenOffLetsGoAtOnce", letGoAtOnce && hostNone && SignalText(t, "v2-gone") == "1");
 
             yield return AutoTest.UntilGameTime(() => ArmT >= 31f, 4f);
             bool unchanged = !armSites.Exists(e => e.site == 0 && e.at >= beatenAt);
-            t.Report("noSqueezeAfterBeatenOff", letGoAtOnce && unchanged && SiteOf(0).State == HoleState.Small);
+            bool nothingLanded = !armLandings.Exists(l => l.At > beatenAt);   // the third sweep (25 s) falls inside its 1.5 s
+            t.Report("landingsAfterBeatenOff", armLandings.FindAll(l => l.At > beatenAt).Count);
+            t.Report("noSqueezeAfterBeatenOff", letGoAtOnce && unchanged && nothingLanded && SiteOf(0).State == HoleState.Small);
         }
 
         IEnumerator ArmVisit3(AutoTest t, ArmCrew arms, Fists fists, int joiner)
@@ -548,6 +574,7 @@ namespace Shipfaced.Game
             {
                 yield return AfterGap();
                 if (arm.End != ArmEnd.None) break;
+                player.TeleportToDeck(V3InSweep);   // back in, if the sweep threw it
                 player.LookAt(tip);
                 if (PunchNow(fists)) hostPunches++;
             }
@@ -581,21 +608,17 @@ namespace Shipfaced.Game
             yield return Settle(V1Joiner);
             Vector3 stood = player.transform.position;
             Signal(t, "v1-standing");
-            ArmLog("joiner standing for visit 1");
             ArmCrew.Arm a = null;
             yield return AutoTest.Until(() => (a = FindArm(arms, 1, -1)) != null, 30f);
             t.Report("joinerSawVisit1", a != null);
-            ArmLog("joiner saw visit 1: " + (a != null));
             if (a == null) { yield return LeaveSession(); yield break; }
             Vector3 rail = ArmRules.RailPoint(1);
             int k0 = player.KnocksApplied;
             yield return AutoTest.Until(() => player.KnocksApplied > k0, 20f);
             long knockWall = DateTime.UtcNow.Ticks;
             bool got = player.KnocksApplied > k0;
-            ArmLog("joiner knocked at the first sweep: " + got);
             Vector3 end = player.transform.position;
             if (got) yield return FollowKnock((h, e) => end = e);
-            ArmLog("joiner followed the knock to " + end);
             yield return WaitSignal(t, "v1-sweep1", 10f);
             string[] f = SignalText(t, "v1-sweep1").Split(' ');
             long sweepWall = f.Length == 2 && long.TryParse(f[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out long w) ? w : 0;
@@ -608,7 +631,6 @@ namespace Shipfaced.Game
             t.Report("joinerSwept", got && In(hostAt, 8.9f, 9.2f) && lag >= 0f && lag <= 0.5f && farther >= 1f);
 
             yield return Settle(V1JoinerAt2);
-            ArmLog("joiner at 2.0 m");
             yield return AutoTest.UntilGameTime(() => arms.TimeOf(a) >= 23.9f, 20f);
             player.TeleportToDeck(V1Swim);
             yield return AutoTest.UntilGameTime(() => player.Swimming, 3f);
@@ -693,6 +715,7 @@ namespace Shipfaced.Game
             {
                 yield return AfterGap();
                 if (c.End != ArmEnd.None) break;
+                player.TeleportToDeck(V3JoinerPunch);   // back in, if the sweep threw it
                 player.LookAt(p3);
                 fists.Aim(out PunchTarget k3, out _, out _);
                 if (k3 == PunchTarget.Arm) aimedArm++;
@@ -700,6 +723,8 @@ namespace Shipfaced.Game
             }
             t.Report("joinerVisit3Punches", punches);
             t.Report("joinerVisit3AimedAtArm", aimedArm);
+            yield return ArmJoinerVisit4(t);
+            yield return ArmJoinerVisit5(t, arms, c.Id);
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
             yield return WaitSignal(t, "host-done", 60f);
             yield return LeaveSession();
