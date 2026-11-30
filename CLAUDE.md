@@ -84,9 +84,22 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   `docs/superpowers/specs/2026-11-28-first-play-tuning-design.md`. Decisions for Joel to confirm or reverse, what to try
   first and what no check covers: `docs/superpowers/plans/2026-11-28-first-play-tuning-rulings.md`. Pictures:
   `docs/art/review/first-play-tuning/`.
+- Fists and the arm, stage 1 of two of the threats design: branch `feature/threats-health-drinking` (cut from
+  `feature/first-play-tuning`, not merged) and NOT played by a person: only automated scenarios have run it. F with empty
+  hands punches (0.7 s apart, 1.8 m measured along the deck, a 20 degree cone): a punched Nibbler is knocked about 2 m,
+  dazed 1 s and takes the short rest; a loose thing is shoved; the shove off a Nibbler's spot now buys only the short
+  rest. From voyage two a kraken arm visits (1, 1, 2, then 3 a voyage): warning, slam, sweeps every 8 s, three squeezes on
+  its hull spot, beaten off by punches (5 points plus 4 a player, 24 at most: raised during the build from the approved
+  3 plus 2, awaiting Joel's yes or no). The slam and sweep knock players back but take no health. The arm is a stand-in
+  (eight capsules, not solid) and its six sounds are made in code; nobody has heard them. Health, bites, the barrels and
+  the wobble are stage 2, not started. Numbers are in `Sim/PunchRules.cs`, `KnockRules.cs`, `ArmRules.cs`,
+  `ArmTimeline.cs`, `ArmPlan.cs`. Design: `docs/superpowers/specs/2026-11-29-threats-health-drinking-design.md` (stage 1 is
+  section 6). Plan: `docs/superpowers/plans/2026-11-29-fists-and-the-arm.md`. Decisions for Joel to confirm or reverse,
+  what to try first, the placeholder words and what no check covers:
+  `docs/superpowers/plans/2026-11-29-fists-and-the-arm-rulings.md`. Pictures: `docs/art/review/fists-and-the-arm/`.
 - Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all [-Greybox]`. Every automated
   launch goes through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or accept an
-  invite. `all` runs the 44 rows of `$AllScenarios` in `tools/unity.ps1` (about 29 minutes); `test` runs 110 EditMode tests.
+  invite. `all` runs the 49 rows of `$AllScenarios` in `tools/unity.ps1` (about 39 minutes); `test` runs 143 EditMode tests.
 - Decisions agents made during the M1 build, for Joel to confirm or reverse: `docs/superpowers/plans/2026-11-23-m1-rulings.md`.
 - Art: a style slice is on branch `art/style-slice` (not merged, awaiting Joel's verdict; the playtest zip is still the grey
   box). Models are Python scripts run in headless Blender: `pwsh tools/art.ps1 build | validate | selftest` (the art selftest
