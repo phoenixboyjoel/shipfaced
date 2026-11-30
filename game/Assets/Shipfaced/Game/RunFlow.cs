@@ -96,6 +96,7 @@ namespace Shipfaced.Game
         internal PlayerSync Players;
         internal SalvageCrew Salvage;
         internal ArmCrew Arms;
+        internal CrewVitals Vitals;
 
         // The board's state as the host last sent it; the host's own state on the host.
         public SignOnState Sign => Session.IsHost ? signOn.State : shownSign;
@@ -245,6 +246,7 @@ namespace Shipfaced.Game
             sim.HostCastOff();
             int voyage = VoyagesDone + 1;   // the voyage this cast-off starts; the first of a session is 1
             Crew.HostSpawn(NibblerBrain.CountFor(crew, voyage), voyage);
+            if (Vitals != null) Vitals.HostBeginVoyage();   // everyone full and awake, every window told
             if (Arms != null) Arms.HostDraw(voyage, crew);   // the arm's visits for this voyage and crew (none on the first)
             signed.Clear();
             signOn.Reset();

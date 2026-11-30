@@ -275,7 +275,9 @@ namespace Shipfaced.Game
             // A hooked salvage crate lands clear of its hooker and of what is already there; the crew's own gear as before.
             floaters.HookLandsClear = p => SalvageCrew.IsSalvageId(p.Id);
             var salvage = DinghyBuilder.AddSalvage(session.gameObject, props, floaters, players, slippery);
+            var vitals = DinghyBuilder.AddVitals(session.gameObject, props, players);   // each player's health, kept by the host
             fists.Arms = DinghyBuilder.AddArms(session.gameObject, props, players);   // a punched arm loses a point
+            fists.Arms.Vitals = vitals;   // the slam and the sweep take health
             var armView = session.gameObject.AddComponent<ArmView>();   // what the arm looks and sounds like, and the slam's shake
             armView.Arms = fists.Arms;
             armView.Rig = rig;
@@ -297,6 +299,7 @@ namespace Shipfaced.Game
             run.Players = players;
             run.Salvage = salvage;   // the crates aboard at the payout, and the HUD's count
             run.Arms = fists.Arms;   // the arm's plan, drawn at each cast-off
+            run.Vitals = vitals;   // everyone full at each cast-off
             run.Lobby = SteamLobby.Instance;
             flow.AddComponent<ScreenFade>();   // the departure's fade to black and back, over everything
             if (run.Active) crew.InitialCount = 0;

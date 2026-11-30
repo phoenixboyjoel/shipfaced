@@ -10,7 +10,8 @@ namespace Shipfaced.Game
     // tells every window (ArmStateMsg) with the start on its sea clock (SimSync.SeaTime), which every window keeps in step with
     // the host's, so each works the phase out for itself (ArmTimeline) and never restarts the clock. Each physics step the host
     // applies the landings an arm still aboard (End None) has reached, in order: the slam knocks every player on deck in its
-    // strip and scatters the loose things there, a sweep knocks every player on deck in its reach and throws the loose things
+    // strip (and takes VitalsRules.SlamDamage health, CrewVitals.HostHurt, after the knock) and scatters the loose things
+    // there, a sweep knocks every player on deck in its reach (and takes SweepDamage) and throws the loose things
     // there (a Nibbler as a punch throws it: Nibbler.HostKnocked), a squeeze hits the arm's hull spot through SimSync.HostHit
     // (a fix soaks it, a jam is knocked out, as for a Nibbler's punch); after the third it is Done. A punch (Fists) takes one
     // point while it can be punched (HostPunch); at none it lets go at once (BeatenOff), so nothing after that lands. Off the boat's Sailing phase, on a hull reset and at session
@@ -48,6 +49,7 @@ namespace Shipfaced.Game
         internal NetSession Session;
         internal PropSync Props;
         internal PlayerSync Players;
+        internal CrewVitals Vitals;   // the slam and the sweep take health (skipped when null)
 
         // Visits from the plan; false in an -autotest run until a scenario sets it.
         public bool Auto;
@@ -288,13 +290,13 @@ namespace Shipfaced.Game
                     {
                         if (!ArmRules.InSlamStrip(place, body)) continue;
                         Players.HostKnock(id, ArmRules.SlamThrow(place, body));
-                        // stage 2: the slam takes 2 health here.
+                        if (Vitals != null) Vitals.HostHurt(id, VitalsRules.SlamDamage);   // after the knock: one put out cold is still thrown
                     }
                     else
                     {
                         if (!ArmRules.InSweep(place, body)) continue;
                         Players.HostKnock(id, ArmRules.SweepThrow(place, body));
-                        // stage 2: the sweep takes 1 health here.
+                        if (Vitals != null) Vitals.HostHurt(id, VitalsRules.SweepDamage);
                     }
                 }
             }

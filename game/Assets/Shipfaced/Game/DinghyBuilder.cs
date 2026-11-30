@@ -220,6 +220,15 @@ namespace Shipfaced.Game
 
         // The arm on the Net object: the host starts its visits and applies its landings; every window keeps its arms from the
         // host's messages and works their phases out from the sea clock (Game/ArmCrew.cs).
+        public static CrewVitals AddVitals(GameObject net, PropSync props, PlayerSync players)
+        {
+            var vitals = net.AddComponent<CrewVitals>();
+            vitals.Session = net.GetComponent<NetSession>();
+            vitals.Props = props;
+            vitals.Players = players;
+            return vitals;
+        }
+
         public static ArmCrew AddArms(GameObject net, PropSync props, PlayerSync players)
         {
             var arms = net.AddComponent<ArmCrew>();
