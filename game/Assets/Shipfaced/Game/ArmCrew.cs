@@ -22,7 +22,8 @@ namespace Shipfaced.Game
     // when it is Removed, when the session ends (Left only), or to make room: a window at its limit (ArmRules.MaxAtOnce arms
     // known) that hears of a new arm drops ONE, first the arm that ended earliest by the host's word, else the one that
     // started earliest among those Leaving or Gone by its own clock, else none and the new arm is ignored. Before any arm
-    // leaves (but at session end), the landings this window had not yet raised for it, up to its end, and its Ended are raised.
+    // leaves (but at session end), the landings this window had not yet raised for it, up to its end, and its Ended are raised;
+    // an arm keeps its first end, and once the host has removed it no window raises another landing for it.
     public sealed class ArmCrew : MonoBehaviour
     {
         public sealed class Arm
@@ -33,6 +34,7 @@ namespace Shipfaced.Game
             public int Landed;                         // how many of ArmTimeline.Events this window has passed for it
             public int Squeezes;                       // host: squeezes landed
             public bool EndRaised;                     // this window has raised Ended for it
+            public bool LeftRaised;                    // this window has raised Left for it
         }
 
         public static ArmCrew Instance { get; private set; }
@@ -125,7 +127,7 @@ namespace Shipfaced.Game
             // works out from the end it is told.
             var sim = SimSync.Instance;
             int due = ArmTimeline.LandingsDue(TimeOf(a));
-            while (sim != null && a.End == ArmEnd.None && a.Landed < due) HostLand(a, ArmTimeline.Events[a.Landed++].Kind, sim);
+            while (sim != null && sim.Sailing && a.End == ArmEnd.None && a.Landed < due) HostLand(a, ArmTimeline.Events[a.Landed++].Kind, sim);
             if (a.End != ArmEnd.None) return false;   // that landing was the third squeeze: it has let go
             int points = a.Points - 1;
             ArmStateMsg m = StateOf(a);
@@ -268,7 +270,7 @@ namespace Shipfaced.Game
                 {
                     int drop = RoomFor();
                     if (drop < 0) return;   // nothing has ended: the new arm is ignored
-                    Leave(drop);
+                    Leave(arms[drop]);
                 }
                 a = new Arm { Id = m.Id, Place = m.Place, StartedAt = m.StartedAt, Points = m.Points, MaxPoints = m.MaxPoints, End = ArmEnd.None };
                 arms.Add(a);
@@ -280,18 +282,14 @@ namespace Shipfaced.Game
             a.StartedAt = m.StartedAt;
             a.Points = m.Points;
             a.MaxPoints = m.MaxPoints;
-            if (end != ArmEnd.None)   // an arm that has let go never comes back
+            if (ended)   // an arm keeps its first end: a later end message can only make it leave
             {
                 a.End = end;
                 a.EndedAt = m.EndedAt;
             }
             if (flinched) Flinched?.Invoke(a);
             if (ended) TryRaiseEnd(a, Session.IsHost);   // a joiner waits for its own clock to reach the end (Update)
-            if (a.End == ArmEnd.Removed)
-            {
-                int i = arms.IndexOf(a);
-                if (i >= 0) Leave(i);
-            }
+            if (end == ArmEnd.Removed) Leave(a);
         }
 
         // The arm to drop to make room, or -1: the one that ended earliest by the host's word, else the one that started
@@ -310,8 +308,14 @@ namespace Shipfaced.Game
             return pick;
         }
 
-        // When it ends, in seconds since its warning: the host's word, else (still None) where it would let go by itself.
-        static float EndTimeOf(Arm a) => a.End != ArmEnd.None ? a.EndedAt - a.StartedAt : ArmTimeline.LetGoAt;
+        // When it ends, in seconds since its warning. Run its course (Done) or not yet ended: exactly LetGoAt, never worked out
+        // by subtraction ((s + 29.2) - s can fall a float step short of the third squeeze's 29.2). Beaten off or removed: the
+        // host's word.
+        static float EndTimeOf(Arm a) => a.End == ArmEnd.BeatenOff || a.End == ArmEnd.Removed ? a.EndedAt - a.StartedAt : ArmTimeline.LetGoAt;
+
+        // Whether a window may still raise landings for it: none once the host has removed it (the host lands nothing more
+        // for it, and did not catch up before removing it).
+        static bool LandsMore(Arm a) => a.End != ArmEnd.Removed;
 
         // A joiner: Landed for each landing its clock has passed up to `upTo` (seconds since the warning) not yet raised.
         void RaiseLandings(Arm a, float upTo)
@@ -325,24 +329,27 @@ namespace Shipfaced.Game
         }
 
         // Ended, once: when the host has said it ended and (in a joiner) its own clock has reached that end; with `force`, now
-        // (before it leaves). A joiner first raises the landings it had not raised, up to the end.
+        // (before it leaves). A joiner first raises the landings it had not raised, up to the end (Done and BeatenOff only).
         void TryRaiseEnd(Arm a, bool force)
         {
             if (a.EndRaised) return;
             float endT = EndTimeOf(a);
             if (!force && (a.End == ArmEnd.None || TimeOf(a) < endT)) return;
-            if (!Session.IsHost) RaiseLandings(a, endT);
+            if (!Session.IsHost && LandsMore(a)) RaiseLandings(a, endT);
             a.EndRaised = true;
             Ended?.Invoke(a);
         }
 
-        // The arm at index i leaves this window's list: every arm that leaves has ended (by the host's word or its own clock),
-        // so its outstanding landings and Ended come first, then Left.
-        void Leave(int i)
+        // The arm leaves this window's list: every arm that leaves has ended (by the host's word or its own clock), so its
+        // outstanding landings and Ended come first, then Left. It is looked up after those listeners have run; one no longer in
+        // the list is not removed again, and Left is raised once per arm.
+        void Leave(Arm a)
         {
-            Arm a = arms[i];
             TryRaiseEnd(a, true);
-            arms.RemoveAt(i);
+            int i = arms.IndexOf(a);
+            if (i >= 0) arms.RemoveAt(i);
+            if (a.LeftRaised) return;
+            a.LeftRaised = true;
             Left?.Invoke(a);
         }
 
@@ -354,6 +361,8 @@ namespace Shipfaced.Game
                 if (i >= arms.Count) continue;
                 Arm a = arms[i];
                 arms.RemoveAt(i);
+                if (a.LeftRaised) continue;
+                a.LeftRaised = true;
                 Left?.Invoke(a);
             }
         }
@@ -369,10 +378,10 @@ namespace Shipfaced.Game
                 // The host raised each as it applied it.
                 if (!host)
                 {
-                    RaiseLandings(a, Mathf.Min(TimeOf(a), EndTimeOf(a)));
+                    if (LandsMore(a)) RaiseLandings(a, Mathf.Min(TimeOf(a), EndTimeOf(a)));
                     TryRaiseEnd(a, false);
                 }
-                if (i < arms.Count && arms[i] == a && PhaseOf(a) == ArmPhase.Gone) Leave(i);
+                if (i < arms.Count && arms[i] == a && PhaseOf(a) == ArmPhase.Gone) Leave(a);
             }
         }
 
