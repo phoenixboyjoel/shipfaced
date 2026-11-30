@@ -12,7 +12,8 @@ namespace Shipfaced.Game
     //   dinghy: the static greybox dinghy at the origin, the moving sea and sky, the player, and the loose props on the floor
     //           (3 crates, the repair tools and 2 buckets, DinghyBuilder.SpawnLoose; scenarios in DinghyScenarios, PlayerScenarios
     //           and FixScenarios), the Nibbler crew (DinghyBuilder.AddNibblers; scenarios in NibblerScenarios) and the salvage
-    //           crates in the sea (DinghyBuilder.AddSalvage; scenarios in SalvageScenarios); with the
+    //           crates in the sea (DinghyBuilder.AddSalvage; scenarios in SalvageScenarios), the arm (DinghyBuilder.AddArms;
+    //           scenario in ArmScenarios); with the
     //           run flow active also the tavern, switched off until a player goes ashore (Tavern, TavernBuilder)
     //   netlab: a flat walled deck with 8 crates and the player (scenarios in NetScenarios)
     //   boot:   the Task 1 cube (scenario "boot")
@@ -254,6 +255,7 @@ namespace Shipfaced.Game
             // A hooked salvage crate lands clear of its hooker and of what is already there; the crew's own gear as before.
             floaters.HookLandsClear = p => SalvageCrew.IsSalvageId(p.Id);
             var salvage = DinghyBuilder.AddSalvage(session.gameObject, props, floaters, players, slippery);
+            fists.Arms = DinghyBuilder.AddArms(session.gameObject, props, players);   // a punched arm loses a point
 
             // The run flow and its screens. Under a scenario that skips straight into a session it stays passive, and the
             // crew is spawned when hosting starts, as before; with the flow, nobody is aboard until cast-off.

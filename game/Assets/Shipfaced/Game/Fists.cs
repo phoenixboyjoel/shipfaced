@@ -10,8 +10,9 @@ namespace Shipfaced.Game
     // it lands on (Aim: the nearest loose prop lying free within PunchRules.ReachM along the deck and PunchRules.ConeDeg of the
     // look; a crew member is never a candidate) and tells the host (PunchMsg). The host refuses only what cannot be true by its
     // own records (PunchRules.HostAccepts: hands, swimming, the gap with its slack, the distance from the puncher's body to the
-    // prop), then applies it: a Nibbler lying free is knocked away and dazed (Nibbler.HostPunched), any other prop lying free is
-    // shoved, and anything held, jammed, stowed, floating or hooking is left alone (a miss). It tells every window
+    // prop or to the arm's nearest punch point), then applies it: a Nibbler lying free is knocked away and dazed
+    // (Nibbler.HostPunched), any other prop lying free is shoved, an arm loses a point (ArmCrew.HostPunch; one that cannot be
+    // punched now is a miss), and anything held, jammed, stowed, floating or hooking is left alone (a miss). It tells every window
     // (PunchedMsg), and each raises Swung once per punch: the puncher's own window at once from its own pick, the others when the
     // host's message arrives. How the punch looks and sounds hangs off Swung (not here).
     [DefaultExecutionOrder(20)]
@@ -27,6 +28,7 @@ namespace Shipfaced.Game
         internal PlayerSync Players;
         internal Carry Carry;
         internal NibblerCrew Nibblers;                 // null in the netlab scene
+        internal ArmCrew Arms;                         // null in the netlab scene
 
         public int Thrown { get; private set; }        // punches this window has thrown
         public int HostAccepted { get; private set; }  // host
@@ -40,7 +42,8 @@ namespace Shipfaced.Game
         float lastPunchAt = float.NegativeInfinity;
         // Aim's candidates, made once and reused.
         readonly List<Vector3> points = new List<Vector3>();
-        readonly List<NetProp> candidates = new List<NetProp>();
+        readonly List<NetProp> candidates = new List<NetProp>();   // the props, first in points
+        readonly List<int> armOf = new List<int>();                // after them, each arm punch point's arm id
         // Host: Time.time of each player's last accepted punch.
         readonly Dictionary<int, float> lastAccepted = new Dictionary<int, float>();
 
@@ -85,21 +88,40 @@ namespace Shipfaced.Game
             return true;
         }
 
-        // What a punch thrown now would land on: true for a prop (its id and position), false for Nothing (id -1, at the end of
-        // the reach along the look). Only loose props lying free are candidates; reach is along the deck from the body, the
-        // cone from the eye.
+        // What a punch thrown now would land on: true for a prop (its id and position) or an arm (its id and the punch point),
+        // false for Nothing (id -1, at the end of the reach along the look). The candidates are loose props lying free and the
+        // four punch points of each arm that can be punched now, offered only to a puncher standing inside that arm's sweep
+        // (plan's ruling); reach is along the deck from the body, the cone from the eye, and the nearest wins.
         public bool Aim(out PunchTarget kind, out int id, out Vector3 at)
         {
             points.Clear();
             candidates.Clear();
+            armOf.Clear();
             if (Props != null)
             {
                 NetProp mine = Props.HeldByLocal;
-                foreach (var p in Props.All)
+                var all = Props.All;
+                for (int k = 0; k < all.Count; k++)
                 {
+                    NetProp p = all[k];
                     if (p == null || p == mine || p.Mode != PropMode.Free || p.Holder != -1) continue;
                     points.Add(p.transform.position);
                     candidates.Add(p);
+                }
+            }
+            if (Arms != null)
+            {
+                Vector3 feet = transform.position;
+                var arms = Arms.All;
+                for (int k = 0; k < arms.Count; k++)
+                {
+                    ArmCrew.Arm a = arms[k];
+                    if (!Arms.Punchable(a) || !ArmRules.InSweep(a.Place, feet)) continue;
+                    for (int j = 0; j < ArmRules.PunchPointCount; j++)
+                    {
+                        points.Add(ArmRules.PunchPoint(a.Place, j));
+                        armOf.Add(a.Id);
+                    }
                 }
             }
             Vector3 eye = player.Eye, look = player.LookDirection;
@@ -111,10 +133,30 @@ namespace Shipfaced.Game
                 at = eye + look * PunchRules.ReachM;
                 return false;
             }
+            at = points[i];
+            if (i >= candidates.Count)
+            {
+                kind = PunchTarget.Arm;
+                id = armOf[i - candidates.Count];
+                return true;
+            }
             kind = PunchTarget.Prop;
             id = candidates[i].Id;
-            at = points[i];
             return true;
+        }
+
+        // The punch point of an arm at `place` nearest `body` along the deck, and that distance.
+        static float NearestPunchPoint(int place, Vector3 body, out Vector3 nearest)
+        {
+            float best = float.MaxValue;
+            nearest = ArmRules.PunchPoint(place, 0);
+            for (int j = 0; j < ArmRules.PunchPointCount; j++)
+            {
+                Vector3 p = ArmRules.PunchPoint(place, j);
+                float d = PunchRules.FlatDistance(body, p);
+                if (d < best) { best = d; nearest = p; }
+            }
+            return best;
         }
 
         // ---- host --------------------------------------------------------------------------------
@@ -126,9 +168,13 @@ namespace Shipfaced.Game
                 HostRefused++;   // no known position: refused
                 return;
             }
-            // Only props for now (an arm id is not a prop id, so it counts as Nothing until the arm exists).
             NetProp target = m.Kind == (byte)PunchTarget.Prop ? Props.ById(m.Target) : null;
-            float distance = target != null ? PunchRules.FlatDistance(body, target.Body.position) : 0f;
+            ArmCrew.Arm arm = m.Kind == (byte)PunchTarget.Arm && Arms != null ? Arms.ById(m.Target) : null;
+            Vector3 armPoint = Vector3.zero;
+            // Along the deck from the sender's body to the prop, or to the nearest of the arm's punch points. The host does not
+            // repeat Aim's sweep test.
+            float distance = target != null ? PunchRules.FlatDistance(body, target.Body.position)
+                : arm != null ? NearestPunchPoint(arm.Place, body, out armPoint) : 0f;
             bool handsEmpty = Props.HeldBy(sender) == null;
             float since = lastAccepted.TryGetValue(sender, out float last) ? Time.time - last : float.PositiveInfinity;
             if (!PunchRules.HostAccepts(handsEmpty, swimming, false /* stage 2: out cold */, since, distance))
@@ -162,8 +208,14 @@ namespace Shipfaced.Game
                     }
                 }
             }
+            else if (arm != null && Arms.HostPunch(arm.Id))
+            {
+                landed = PunchTarget.Arm;
+                at = armPoint;   // the flash sits on the arm (FistView falls back to this point: an arm is no prop)
+            }
             else at = body + Vector3.up * CameraRig.EyeHeight + Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * PunchRules.ReachM;
-            Session.ToAll(new PunchedMsg { Player = sender, Kind = (byte)landed, Target = landed == PunchTarget.Nothing ? -1 : target.Id, At = at }, true);
+            int hit = landed == PunchTarget.Prop ? target.Id : landed == PunchTarget.Arm ? arm.Id : -1;
+            Session.ToAll(new PunchedMsg { Player = sender, Kind = (byte)landed, Target = hit, At = at }, true);
         }
 
         // ---- every window ------------------------------------------------------------------------

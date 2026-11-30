@@ -218,6 +218,17 @@ namespace Shipfaced.Game
             return salvage;
         }
 
+        // The arm on the Net object: the host starts its visits and applies its landings; every window keeps its arms from the
+        // host's messages and works their phases out from the sea clock (Game/ArmCrew.cs).
+        public static ArmCrew AddArms(GameObject net, PropSync props, PlayerSync players)
+        {
+            var arms = net.AddComponent<ArmCrew>();
+            arms.Session = net.GetComponent<NetSession>();
+            arms.Props = props;
+            arms.Players = players;
+            return arms;
+        }
+
         static Material Load(string name) => Resources.Load<Material>("Mats/" + name);
 
         static GameObject Box(string name, Vector3 min, Vector3 max, Material mat, Transform parent, bool collider)
