@@ -35,7 +35,7 @@ namespace Shipfaced.Game
     //                 only then; an arm the host removes is gone at once (Ended and Left in one moment).
     //   sounds        Started: ArmGroan at the patch; Landed(Slam): ArmSlam at the middle of the strip; entering SqueezeTell:
     //                 ArmCreak at the hull spot; Ended with BeatenOff: ArmSqueal at the rail point. Nothing for Done or Removed.
-    //                 The groan and the creak play on CodeSounds' ring for long sounds.
+    //                 The groan and the creak play on CodeSounds' ring for long sounds and are stopped when their arm leaves.
     //   the shake     Landed(Slam), in a window whose player is not swimming and not ashore: Rig.Shake(SlamShake01,
     //                 SlamShakeSeconds), which does nothing with the comfort setting off.
     [DefaultExecutionOrder(60)]   // after OceanRig has placed the sea
@@ -99,6 +99,7 @@ namespace Shipfaced.Game
             public float Flush, Blanch;                                     // the squeeze's flush and the flinch's blanch now on it
             public readonly Transform[] Bubble = new Transform[Bubbles];
             public readonly Transform[] Spray = new Transform[SprayDrops];
+            public AudioSource Groan, Creak;                                // the long sources it started (stopped when it leaves)
             public bool SprayShown = true;
             public ArmPhase Last;
             public float FlinchAt = float.NegativeInfinity;                 // sea time
@@ -228,7 +229,9 @@ namespace Shipfaced.Game
         void OnStarted(ArmCrew.Arm a)
         {
             Make(a);
-            CodeSounds.PlayLongAt(CodeSounds.ArmGroan, PatchCentre(a.Place), GroanVolume);
+            Drawn d = Find(a.Id);
+            AudioSource s = CodeSounds.PlayLongAt(CodeSounds.ArmGroan, PatchCentre(a.Place), GroanVolume);
+            if (d != null) d.Groan = s;
         }
 
         void OnFlinched(ArmCrew.Arm a)
@@ -257,6 +260,14 @@ namespace Shipfaced.Game
             if (d == null) return;
             drawn.Remove(d);
             if (d.Root != null) Destroy(d.Root.gameObject);
+            StopLong(d.Groan, CodeSounds.ArmGroan);   // an arm removed in its warning leaves no groan at an empty patch
+            StopLong(d.Creak, CodeSounds.ArmCreak);
+        }
+
+        // Stops a long source this arm started, if it is still playing that clip (the ring may since have handed it on).
+        static void StopLong(AudioSource s, AudioClip clip)
+        {
+            if (s != null && s.isPlaying && s.clip == clip) s.Stop();
         }
 
         // ---- making --------------------------------------------------------------------------------
@@ -330,7 +341,7 @@ namespace Shipfaced.Game
             if (phase != d.Last)
             {
                 if (phase == ArmPhase.SqueezeTell)
-                    CodeSounds.PlayLongAt(CodeSounds.ArmCreak, Dinghy.HoleSites[ArmRules.SiteOf(a.Place)], CreakVolume);
+                    d.Creak = CodeSounds.PlayLongAt(CodeSounds.ArmCreak, Dinghy.HoleSites[ArmRules.SiteOf(a.Place)], CreakVolume);
                 d.Last = phase;
             }
 
@@ -397,7 +408,8 @@ namespace Shipfaced.Game
             float bottom = c.y - UnderWaterM, top = Dinghy.Gunwale + UpAboveGunwaleM;
             float rise = Mathf.Clamp01(s / RiseSeconds);
             rise = 1f - (1f - rise) * (1f - rise);
-            float over = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((s - (1f - TipOverSeconds)) / TipOverSeconds));
+            float upSeconds = ArmTimeline.SlamAt - ArmTimeline.UpAt;
+            float over = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((s - (upSeconds - TipOverSeconds)) / TipOverSeconds));
             for (int i = 0; i < Joints; i++)
             {
                 float h = i / (float)(Joints - 1);

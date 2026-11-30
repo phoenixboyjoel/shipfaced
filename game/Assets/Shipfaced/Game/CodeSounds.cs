@@ -60,14 +60,26 @@ namespace Shipfaced.Game
             Play(s, clip, at, volume);
         }
 
-        // As PlayAt, on the ring kept for long sounds (the arm's groan and creak), which nothing short plays through.
-        internal static void PlayLongAt(AudioClip clip, Vector3 at, float volume)
+        // As PlayAt, on the ring kept for long sounds (the arm's groan and creak), which nothing short plays through. Returns
+        // the source, so whoever started it can stop it (null for no clip).
+        internal static AudioSource PlayLongAt(AudioClip clip, Vector3 at, float volume)
         {
-            if (clip == null) return;
+            if (clip == null) return null;
             if (longSources == null || longSources[0] == null) { longSources = MakeSources("CodeSoundsLong", LongRing); nextLong = 0; }
             AudioSource s = longSources[nextLong];
             nextLong = (nextLong + 1) % LongRing;
             Play(s, clip, at, volume);
+            return s;
+        }
+
+        // How many of the long sources are playing this clip now (checks only).
+        internal static int LongPlaying(AudioClip clip)
+        {
+            int n = 0;
+            if (longSources != null)
+                for (int i = 0; i < longSources.Length; i++)
+                    if (longSources[i] != null && longSources[i].isPlaying && longSources[i].clip == clip) n++;
+            return n;
         }
 
         static void Play(AudioSource s, AudioClip clip, Vector3 at, float volume)
