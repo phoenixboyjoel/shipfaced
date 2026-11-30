@@ -11,8 +11,9 @@ namespace Shipfaced.Game
     //   Thump   about 0.12 s: a sine falling 140 to 60 Hz under a fast decay, with a 20 ms noise burst at the front; peak 0.6.
     //   Whoosh  about 0.18 s: noise through a low-pass whose cutoff rises and falls with a bell envelope; peak 0.3.
     // The arm's four (ArmView):
-    //   ArmGroan   3.0 s, the warning's length: a sine rising 45 to 90 Hz with a 5 Hz wobble in its pitch and loudness and a
-    //              second harmonic, under a little low rumble of filtered noise, swelling to the end and closing in 0.25 s;
+    //   ArmGroan   3.0 s, the warning's length: a sine rising 45 to 90 Hz with a 5 Hz wobble in its pitch and loudness, a
+    //              second harmonic, and a quieter layer two octaves up (180 to 360 Hz, following the same rise) that small
+    //              speakers carry, under a little low rumble of filtered noise, swelling to the end and closing in 0.25 s;
     //              peak 0.5.
     //   ArmSlam    0.4 s: a 55 Hz sine dying away (falling a little in pitch) under a 60 ms noise burst; peak 0.8.
     //   ArmCreak   1.2 s, the squeeze's warning: stick-slip pulses quickening from 12 to 30 a second, each a short ring at a
@@ -31,6 +32,7 @@ namespace Shipfaced.Game
         const int ThumpSeed = 1729, WhooshSeed = 4104;
 
         const float GroanSeconds = 3.0f, GroanPeak = 0.5f, GroanFrom = 45f, GroanTo = 90f, GroanWobbleHz = 5f, GroanCloseSeconds = 0.25f;
+        const float GroanHighLayer = 0.6f;   // the layer two octaves up, against the fundamental's 1
         const float SlamSeconds = 0.4f, SlamPeak = 0.8f, SlamHz = 55f, SlamNoiseSeconds = 0.06f;
         const float CreakSeconds = 1.2f, CreakPeak = 0.45f, CreakFromPerS = 12f, CreakToPerS = 30f, CreakLowHz = 300f, CreakHighHz = 500f;
         const float SquealSeconds = 0.5f, SquealPeak = 0.5f, SquealFrom = 1400f, SquealTo = 500f, SquealWobbleHz = 25f;
@@ -165,7 +167,8 @@ namespace Shipfaced.Game
                 float wobble = Mathf.Sin(2f * Mathf.PI * GroanWobbleHz * t);
                 float f = GroanFrom * Mathf.Pow(GroanTo / GroanFrom, u) * (1f + 0.04f * wobble);   // rises an octave, wavering
                 phase += 2.0 * Math.PI * f / Rate;
-                float tone = (float)Math.Sin(phase) + 0.5f * (float)Math.Sin(2.0 * phase);
+                float tone = (float)Math.Sin(phase) + 0.5f * (float)Math.Sin(2.0 * phase)
+                    + GroanHighLayer * (float)Math.Sin(4.0 * phase);   // two octaves up (180 to 360 Hz): small speakers carry it
                 float n = (float)(rng.NextDouble() * 2.0 - 1.0);
                 rumble += 0.01f * (n - rumble);   // a one-pole low-pass at about 70 Hz: a low breath under the tone
                 float swell = Mathf.SmoothStep(0.15f, 1f, Mathf.Min(1f, t / (GroanSeconds - GroanCloseSeconds)));

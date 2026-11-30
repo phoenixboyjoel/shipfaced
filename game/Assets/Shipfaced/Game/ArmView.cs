@@ -18,7 +18,9 @@ namespace Shipfaced.Game
     //                 with a pale sucker (Mats/Cloud) on its underside. In grey box: plain capsules in Mats/Avatar, no suckers.
     //   Warning       segments hidden; a dark disc PatchAcrossM across (an instance of Mats/Hole) on the sea PatchOutM outside
     //                 the rail at the place, at the water's height and tilted with the sea as the bilge is, with six pale
-    //                 bubbles bobbing on it. It grows to full size over its first PatchGrowSeconds.
+    //                 bubbles bobbing on it. It grows to full size over its first PatchGrowSeconds. Pale spray leaps from it
+    //                 to about SprayHighM and falls back, a few drops at a time, so the warning shows over the near rail from
+    //                 anywhere on deck; the spray stops when the arm rears up.
     //   Up            it rises out of the patch to stand UpAboveGunwaleM above the gunwale, sways, and tips inboard over the
     //                 last TipOverSeconds onto its grip pose. The patch stays until the slam.
     //   Grip          as above. SweepTell: the last three segments lift TellLiftM at the tip and curl back toward the rail
@@ -58,6 +60,12 @@ namespace Shipfaced.Game
         const float FlinchRecoilM = 0.2f, FlinchBlanch = 0.6f;
         static readonly Color BlanchColour = new(1f, 0.85f, 0.88f);
         const float SinkBelowM = 0.6f;                         // how far past the root joint the tip goes as it leaves
+        // The warning's spray (so the warning is plain from the far side of the deck, over the near rail): SprayDrops pale
+        // drops leap from the patch and fall back, each on its own period and phase, so some are always in the air; their
+        // peaks are 0.9 to 1.1 times SprayHighM above the water.
+        internal const int SprayDrops = 8;
+        const float SprayHighM = 1.2f, SprayFromSeconds = 0.8f, SprayStepSeconds = 0.07f, SprayPhaseStep = 0.618034f;
+        const float SprayRingFromM = 0.15f, SprayRingToM = 0.6f, SprayDriftM = 0.15f, SprayDropM = 0.16f;
         const float SuckerAcross = 0.4f, SuckerOut = 0.36f, SuckerTilt = 0.6f;
         const float GroanVolume = 1f, SlamVolume = 1f, CreakVolume = 0.9f, SquealVolume = 0.9f;
         static readonly Color DarkFlesh = new(0.45f, 0.12f, 0.30f), LightFlesh = new(0.55f, 0.18f, 0.36f);
@@ -90,6 +98,8 @@ namespace Shipfaced.Game
             public readonly Transform[] Sucker = new Transform[Segments];   // null in grey box
             public float Flush, Blanch;                                     // the squeeze's flush and the flinch's blanch now on it
             public readonly Transform[] Bubble = new Transform[Bubbles];
+            public readonly Transform[] Spray = new Transform[SprayDrops];
+            public bool SprayShown = true;
             public ArmPhase Last;
             public float FlinchAt = float.NegativeInfinity;                 // sea time
             public bool Shown = true, PatchShown = true;
@@ -183,6 +193,13 @@ namespace Shipfaced.Game
             return d != null && i >= 0 && i < Segments ? d.Sucker[i] : null;
         }
 
+        // Spray drop i of the warning; null when the arm is not drawn.
+        internal Transform SprayOf(int armId, int i)
+        {
+            Drawn d = Find(armId);
+            return d != null && i >= 0 && i < SprayDrops ? d.Spray[i] : null;
+        }
+
         // How many objects made for that arm still exist (checks only).
         internal int ObjectsLeft(int armId)
         {
@@ -271,6 +288,11 @@ namespace Shipfaced.Game
                 d.Bubble[j] = Keep(a.Id, Nibbler.Part(PrimitiveType.Sphere, "ArmBubble" + j, pale, d.Patch, Vector3.zero, Vector3.one * 0.08f));
                 NoShadow(d.Bubble[j]);
             }
+            for (int j = 0; j < SprayDrops; j++)
+            {
+                d.Spray[j] = Keep(a.Id, Nibbler.Part(PrimitiveType.Sphere, "ArmSpray" + j, pale, d.Root, Vector3.zero, Vector3.one * SprayDropM));
+                NoShadow(d.Spray[j]);
+            }
             drawn.Add(d);
             Draw(d, a);
         }
@@ -316,6 +338,9 @@ namespace Shipfaced.Game
             bool shown = phase != ArmPhase.Warning && phase != ArmPhase.Gone;
             ShowPatch(d, patch);
             if (patch) PlacePatch(d, t);
+            bool spray = phase == ArmPhase.Warning;   // it stops when the arm rears up
+            ShowSpray(d, spray);
+            if (spray) PlaceSpray(d, t);
             ShowSegments(d, shown);
             if (!shown) return;
 
@@ -538,6 +563,34 @@ namespace Shipfaced.Game
                 block.SetColor(BaseColourId, c);
                 r.SetPropertyBlock(block);
             }
+        }
+
+        // t: seconds since the warning began. Each drop runs a parabola from the water to its peak and back on its own period,
+        // the drops' phases spread evenly, drifting outward a little as each rises and falls.
+        static void PlaceSpray(Drawn d, float t)
+        {
+            Vector3 c = PatchCentre(d.Place);
+            for (int j = 0; j < SprayDrops; j++)
+            {
+                float period = SprayFromSeconds + SprayStepSeconds * j;
+                // Phases by the golden ratio: spread evenly by j / SprayDrops, they lined up with the stepped periods and every
+                // drop met the water at once near 1.5 s. With these, at least three drops are over 0.75 m at every moment.
+                float u = Mathf.Repeat(Mathf.Max(0f, t) / period + Mathf.Repeat(j * SprayPhaseStep, 1f), 1f);
+                float high = SprayHighM * (0.9f + 0.2f * ((j * 5) % SprayDrops) / (SprayDrops - 1f));
+                float ang = j * (2f * Mathf.PI / SprayDrops) + 0.7f * j;
+                float r = Mathf.Lerp(SprayRingFromM, SprayRingToM, ((j * 3) % SprayDrops) / (SprayDrops - 1f)) + SprayDriftM * u;
+                Vector3 p = c + new Vector3(Mathf.Cos(ang) * r, 0f, Mathf.Sin(ang) * r);
+                p.y = WaterAt(p.x, p.z) + high * 4f * u * (1f - u);
+                d.Spray[j].position = p;
+                d.Spray[j].localScale = Vector3.one * (SprayDropM * (1f - 0.35f * u));   // a drop thins as it falls
+            }
+        }
+
+        static void ShowSpray(Drawn d, bool show)
+        {
+            if (d.SprayShown == show) return;
+            d.SprayShown = show;
+            for (int j = 0; j < SprayDrops; j++) d.Spray[j].gameObject.SetActive(show);
         }
 
         static void ShowPatch(Drawn d, bool show)
