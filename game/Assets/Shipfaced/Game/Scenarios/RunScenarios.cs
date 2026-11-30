@@ -740,7 +740,7 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => run.HasSigned(joiner), 15f);
             yield return SignAtBoard();
             yield return AutoTest.Until(() => run.Departing, 5f);
-            yield return FixScenarios.WaitSignal(t, "joiner-departing", 1f);
+            yield return FixScenarios.WaitSignal(t, "joiner-departing", 0.3f);
             Debug.Log("session-end-clean: host ends the session, departing " + run.Departing + ", phase " + Phase);
             run.Leave();
             yield return AutoTest.Until(() => !session.InSession && GameObject.Find("NetworkManager") == null, 3f);

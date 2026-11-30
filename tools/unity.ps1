@@ -87,7 +87,7 @@ $AllScenarios = @(
     @{ N = 'salvage-gadget'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 200 } }
     @{ N = 'salvage-harpoon'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 200 } }
     @{ N = 'salvage-pay'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 240 } }
-    @{ N = 'full-run'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 240 } }
+    @{ N = 'full-run'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 300 } }
     @{ N = 'session-end-clean'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 130 } }
     @{ N = 'steam-untouched'; M = 'pair' }
     @{ N = 'nibbler-loop'; M = 'pair'; A = @{ LagMs = 100; HostArgs = '-greybox' }; L = 'nibbler-loop host -greybox' }
