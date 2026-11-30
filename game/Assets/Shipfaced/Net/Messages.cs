@@ -43,6 +43,12 @@ namespace Shipfaced.Net
     // (SimSync.SeaTime); every window works the phase out from its own copy of that clock. End is an ArmEnd.
     public struct ArmStateMsg : IBroadcast { public int Id; public byte Place; public float StartedAt; public byte Points, MaxPoints; public byte End; public float EndedAt; }
 
+    // ---- health (Game/CrewVitals.cs) ----
+
+    // Host to all, reliable, whenever a player's health, out-cold state or wobble level changes, and for every player at cast-off.
+    // WakeIn: seconds until an out-cold player wakes by itself (0 when awake). Wobble is 0 until the barrels are built.
+    public struct VitalsMsg : IBroadcast { public int Player; public byte Health; public bool OutCold; public float WakeIn; public byte Wobble; }
+
     // ---- looks (LookSync) ----
 
     // Client to host, reliable: the look this player asks for. Colour 255 (or any value past Looks.Colours) means "give me the
