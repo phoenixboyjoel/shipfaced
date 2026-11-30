@@ -711,6 +711,12 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 8f);
             t.Report("sailing", Phase == VoyagePhase.Sailing);
             GameSettings.SloshExaggeration = 0f;
+            // The cast-off's Nibblers go over the side at once, before the first rest (4 s at least) lets any pick a spot: one
+            // swims back only after 30 s under way, longer than this setup takes, so none can punch the jam out of site 0 before
+            // setupBeforeQuit reads it. They stay in the session, so the joiner's noNibblers still sees them cleared.
+            for (int i = 0; i < crew.All.Count; i++)
+                if (crew.All[i] != null) carry.Floaters.HostPutInSea(crew.All[i].Prop, new Vector3(-(Dinghy.HalfBeam + 2f + i), 0f, -1f));
+            float setupFrom = Time.time;
 
             // A bung used up on site 2.
             sim.HostHit(2);
@@ -754,6 +760,7 @@ namespace Shipfaced.Game
             NetProp tape = fix.Tool(ToolKind.TapeRoll, 0);
             bool ready = bungGone && sim.Hull.Sites[0].Fix == FixKind.Jam && crate0.Mode == PropMode.Jammed && crate1.Floating
                 && bucket.Bucket.Litres > 0f && bucket.Holder == NetSession.HostId && tape.Holder == joiner && Phase == VoyagePhase.Sailing;
+            Debug.Log("session-end-clean: setup read " + F(Time.time - setupFrom) + " s (game time) after the Nibblers went over the side");
             t.Report("setupBeforeQuit", ready);
             yield return t.Shot("before-quit");
             FixScenarios.Signal(t, "host-quitting");
