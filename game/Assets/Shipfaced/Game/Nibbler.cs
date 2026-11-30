@@ -52,6 +52,7 @@ namespace Shipfaced.Game
         public bool Dazed => rng != null && Phase == NibblerPhase.Held && Prop != null && Prop.Holder == -1 && Prop.Mode == PropMode.Free && stun > 0f;
         public int BreakFrees { get; private set; }            // host: how many times it has struggled free
         public int TimesPunched { get; private set; }          // host: punches it has taken (HostPunched)
+        public int TimesKnocked { get; private set; }          // host: every throw it has taken (HostKnocked: punches and the arm)
         // Host: the spot it is hiding at or heading for while Hiding (claimed: no other Nibbler picks it), else null.
         public Vector3? HideClaim => rng != null && Phase == NibblerPhase.Hiding ? hideAt : (Vector3?)null;
         // Host: the site it has claimed (walking to it or winding up on it), else -1. Claims end with the punch, an
@@ -458,12 +459,23 @@ namespace Shipfaced.Game
         // grab it); the Held case of HostStep then runs the daze out and takes the short rest.
         internal void HostPunched(Vector3 velocity)
         {
-            if (rng == null || Prop == null || Prop.Mode != PropMode.Free || Prop.Holder != -1) return;
+            if (!LiesFree) return;
+            HostKnocked(velocity);
+            TimesPunched++;
+        }
+
+        bool LiesFree => rng != null && Prop != null && Prop.Mode == PropMode.Free && Prop.Holder == -1;
+
+        // Host: thrown while it lay free, by a punch (HostPunched) or the arm's slam or sweep (ArmCrew): knocked away at this
+        // velocity, a wind-up lost, dazed as a punch dazes it, then the short rest. Nothing unless it lies free.
+        internal void HostKnocked(Vector3 velocity)
+        {
+            if (!LiesFree) return;
             if (Phase != NibblerPhase.Held) Enter(NibblerPhase.Held, -1);
             stun = PunchRules.NibblerDazeSeconds;
             heldFor = 0f;
             if (!body.isKinematic) body.linearVelocity = velocity;
-            TimesPunched++;
+            TimesKnocked++;
             // stage 2: a lunge and anger end here.
         }
 

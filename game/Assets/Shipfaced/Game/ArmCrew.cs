@@ -11,8 +11,8 @@ namespace Shipfaced.Game
     // the host's, so each works the phase out for itself (ArmTimeline) and never restarts the clock. Each physics step the host
     // applies the landings an arm still aboard (End None) has reached, in order: the slam knocks every player on deck in its
     // strip and scatters the loose things there, a sweep knocks every player on deck in its reach and throws the loose things
-    // there, a squeeze hits the arm's hull spot through SimSync.HostHit (a fix soaks it, a jam is knocked out, as for a
-    // Nibbler's punch); after the third it is Done. A punch (Fists) takes one point while it can be punched (HostPunch); at none
+    // there (a Nibbler as a punch throws it: Nibbler.HostKnocked), a squeeze hits the arm's hull spot through SimSync.HostHit
+    // (a fix soaks it, a jam is knocked out, as for a Nibbler's punch); after the third it is Done. A punch (Fists) takes one point while it can be punched (HostPunch); at none
     // it lets go at once (BeatenOff), so nothing after that lands. Off the boat's Sailing phase, on a hull reset and at session
     // end every arm goes. Every window raises Landed as its own clock passes each landing of an arm still aboard (the host's when
     // it applies it), and drops an arm whose phase is Gone. Auto (the plan of visits) is Task 7's; nothing reads it yet.
@@ -205,10 +205,15 @@ namespace Shipfaced.Game
             for (int i = 0; i < all.Count; i++)
             {
                 NetProp p = all[i];
-                if (p == null || p.Mode != PropMode.Free || p.Holder != -1 || p.Body == null || p.Body.isKinematic) continue;
+                if (p == null || p.Mode != PropMode.Free || p.Holder != -1 || p.Body == null) continue;
+                Nibbler n = NibblerCrew.IsNibblerId(p.Id) && NibblerCrew.Instance != null ? NibblerCrew.Instance.ById(p.Id) : null;
+                if (n == null && p.Body.isKinematic) continue;
                 Vector3 at = p.Body.position;
-                if (slam) { if (ArmRules.InSlamScatter(place, at)) p.Body.linearVelocity = ArmRules.SlamScatter(place, at); }
-                else if (ArmRules.InSweep(place, at)) p.Body.linearVelocity = ArmRules.SweepThrow(place, at);
+                bool caught = slam ? ArmRules.InSlamScatter(place, at) : ArmRules.InSweep(place, at);
+                if (!caught) continue;
+                Vector3 v = slam ? ArmRules.SlamScatter(place, at) : ArmRules.SweepThrow(place, at);
+                // A Nibbler is thrown the way a punch throws it (dazed, a wind-up lost); its legs would cancel a bare velocity.
+                if (n != null) n.HostKnocked(v); else p.Body.linearVelocity = v;
             }
         }
 
