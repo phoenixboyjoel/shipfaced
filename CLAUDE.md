@@ -91,7 +91,8 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   rest. From voyage two a kraken arm visits (1, 1, 2, then 3 a voyage): warning, slam, sweeps every 8 s, three squeezes on
   its hull spot, beaten off by punches (5 points plus 4 a player, 24 at most: raised during the build from the approved
   3 plus 2, awaiting Joel's yes or no). The slam and sweep knock players back but take no health. The arm is a stand-in
-  (eight capsules, not solid) and its six sounds are made in code; nobody has heard them. Health, bites, the barrels and
+  (eight capsules, not solid). Its four sounds (groan, slam, creak, squeal) and the punch's two (thump, whoosh) are made
+  in code; nobody has heard them. Health, bites, the barrels and
   the wobble are stage 2, not started. Numbers are in `Sim/PunchRules.cs`, `KnockRules.cs`, `ArmRules.cs`,
   `ArmTimeline.cs`, `ArmPlan.cs`. Design: `docs/superpowers/specs/2026-11-29-threats-health-drinking-design.md` (stage 1 is
   section 6). Plan: `docs/superpowers/plans/2026-11-29-fists-and-the-arm.md`. Decisions for Joel to confirm or reverse,
