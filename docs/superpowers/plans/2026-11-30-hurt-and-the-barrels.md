@@ -216,7 +216,7 @@ Decisions this plan makes that the design leaves open or that depart from its wo
 [Test] public void TheNumbers()                      // BarrelReachM 2f; SailorReachM 2f; ConeDeg 30f; HostReachM 3f
 [Test] public void InViewNeedsReachAndCone()
 // body (0, 0, 0), eye (0, 1.6f, 0).  Point (0, 0.3f, 1.9f), look straight at it, reach 2, cone 30: true.  Point (0, 0.3f, 2.1f), look
-// straight at it: false (2.12 m from the feet).  Point (0, 1.6f, 1.5f): look turned 29 degrees from it true, 31 degrees false.
+// straight at it: false (2.12 m from the feet).  Point (0, 0.3f, 1.5f) (1.53 m from the feet): look turned 29 degrees from it true, 31 degrees false.
 // The eye itself: false
 [Test] public void NearestTheMiddleWins()
 // eye (0, 1.6f, 0), look (0, 0, 1): three points 2 m away at 5, 2 and 12 degrees off -> 1; an empty list -> -1; two at the same angle -> the first
