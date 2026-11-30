@@ -8,11 +8,13 @@ using UnityEngine;
 namespace Shipfaced.Game
 {
     // arm-look (one window hosting a session of one, dinghy scene; run with art and with -greybox; registered from RegisterArm in
-    // ArmScenarios.cs): what the arm looks and sounds like (ArmView, the four CodeSounds clips, CameraRig.Shake). Sea intensity
-    // 0, under way, the bilge kept dry, no Nibblers. Arm times are seconds since the visit's warning began (ArmCrew.TimeOf).
+    // ArmScenarios.cs): what the arm looks and sounds like (ArmView, the six arm clips and the Oof in CodeSounds, all built
+    // before the row starts, CameraRig.Shake). Sea intensity 0, under way, the bilge kept dry, no Nibblers. Arm times are
+    // seconds since the visit's warning began (ArmCrew.TimeOf).
     //   Visit A, place 1, ArmRules.PointsFor(1) points, left alone, the shake setting on: readings at 1.5 s (the patch), 3.5 s
     //            (reared), 6 s (the grip), 8.7 s (the sweep's tell), 12.8 s (the squeeze's tell), 29.4 to 30.5 s (leaving) and
-    //            31.5 s (gone); the slam's shake and the crosshair through it; every sound it plays; the frame time over its grip.
+    //            31.5 s (gone); the slam's shake and the crosshair through it; every sound it plays (the sweep's whip and swish
+    //            among them); the frame time over its grip.
     //   Visit B, place 2, the same points, the shake setting off through the slam (put back after, never saved), punched off
     //            every 0.7 s from 4 s (the third punch from the picture spot, sent straight to ArmCrew so no fist is drawn).
     //   Two arms, places 1 and ArmRules.Opposite(1), the second started 0.25 s after the first so its slam lands inside the
@@ -161,11 +163,12 @@ namespace Shipfaced.Game
             return lookFrames > 0 ? (float)(lookFrameSum / lookFrames) : float.NaN;
         }
 
-        // Every play of the four arm clips, with the watched arm's time; and the frame time while timing (not over pictures).
+        // Every play of the six arm clips (0 groan, 1 slam, 2 creak, 3 squeal, 4 whip, 5 swish), with the watched arm's time; and
+        // the frame time while timing (not over pictures).
         IEnumerator LookMonitor(ArmCrew arms)
         {
             var eof = new WaitForEndOfFrame();
-            AudioClip[] clips = { CodeSounds.ArmGroan, CodeSounds.ArmSlam, CodeSounds.ArmCreak, CodeSounds.ArmSqueal };
+            AudioClip[] clips = { CodeSounds.ArmGroan, CodeSounds.ArmSlam, CodeSounds.ArmCreak, CodeSounds.ArmSqueal, CodeSounds.ArmWhip, CodeSounds.ArmSwish };
             var last = new int[clips.Length];
             for (int i = 0; i < clips.Length; i++) last[i] = CodeSounds.Played(clips[i]);
             while (lookMonitoring)
@@ -202,6 +205,7 @@ namespace Shipfaced.Game
 
         IEnumerator ArmLook(AutoTest t)
         {
+            int buildsAtStart = CodeSounds.Builds;   // before this row touches any clip: Boot's Warm has built them all
             bool hosted = session.HostLan();
             yield return AutoTest.Until(() => session.InSession, 5f);
             t.Report("hosting", hosted && session.InSession && session.IsHost);
@@ -245,8 +249,22 @@ namespace Shipfaced.Game
             t.Report("squealSeconds", squealS);
             float groanHigh = HighShare(CodeSounds.ArmGroan, 150f);
             t.Report("groanAbove150HzShare", groanHigh);
+            float whipPeak = CodeSounds.Peak(CodeSounds.ArmWhip), swishPeak = CodeSounds.Peak(CodeSounds.ArmSwish), oofPeak = CodeSounds.Peak(CodeSounds.Oof);
+            float whipS = CodeSounds.ArmWhip != null ? CodeSounds.ArmWhip.length : float.NaN;
+            float swishS = CodeSounds.ArmSwish != null ? CodeSounds.ArmSwish.length : float.NaN;
+            float oofS = CodeSounds.Oof != null ? CodeSounds.Oof.length : float.NaN;
+            float whipHigh = HighShare(CodeSounds.ArmWhip, 150f);
+            t.Report("whipPeak", whipPeak);
+            t.Report("swishPeak", swishPeak);
+            t.Report("oofPeak", oofPeak);
+            t.Report("whipSeconds", whipS);
+            t.Report("swishSeconds", swishS);
+            t.Report("oofSeconds", oofS);
+            t.Report("whipAbove150HzShare", whipHigh);
             t.Report("armClipsAreAudible", In(groanPeak, 0.2f, 1f) && In(slamPeak, 0.2f, 1f) && In(creakPeak, 0.2f, 1f) && In(squealPeak, 0.2f, 1f)
-                && In(groanS, 2.5f, 3.5f) && In(creakS, 1.0f, 1.4f) && groanHigh >= 0.1f);
+                && In(groanS, 2.5f, 3.5f) && In(creakS, 1.0f, 1.4f) && groanHigh >= 0.1f
+                && In(whipPeak, 0.2f, 1f) && In(swishPeak, 0.2f, 1f) && In(oofPeak, 0.2f, 1f)
+                && In(whipS, 0.8f, 1.2f) && In(swishS, 0.2f, 0.4f) && In(oofS, 0.1f, 0.3f) && whipHigh >= 0.1f);
 
             var landings = new List<(int id, ArmEventKind kind, float gameT)>();
             Action<ArmCrew.Arm, ArmEventKind> onLanded = (a, k) => landings.Add((a.Id, k, Time.time));
@@ -266,6 +284,7 @@ namespace Shipfaced.Game
             float msBefore = StopTiming();
 
             // ---- visit A ----
+            int buildsBeforeA = CodeSounds.Builds;
             var a1 = arms.HostStartVisit(1, ArmRules.PointsFor(1));
             lookArm = a1;
             t.Report("visitAStarted", a1 != null);
@@ -479,6 +498,32 @@ namespace Shipfaced.Game
             for (int i = 0; i < 3 && creaks; i++) creaks &= In(creakA[i].ArmT, ArmTimeline.FirstSqueezeTellAt + i * ArmTimeline.CycleSeconds, ArmTimeline.FirstSqueezeTellAt + i * ArmTimeline.CycleSeconds + 0.2f);
             t.Report("creaks", creakA.Count);
             t.Report("creakBeforeEachSqueeze", creaks);
+            // The sweep's two sounds: the whip as each sweep's tell begins (8, 16, 24 s), the swish as each lands (9, 17, 25 s).
+            var whipA = lookSounds.FindAll(s => s.Clip == 4 && s.Arm == idA);
+            var swishA = lookSounds.FindAll(s => s.Clip == 5 && s.Arm == idA);
+            bool whips = whipA.Count == ArmTimeline.Squeezes, swishes = swishA.Count == ArmTimeline.Squeezes;
+            for (int i = 0; i < whipA.Count && i < 3; i++) t.Report("whip" + (i + 1) + "AtS", whipA[i].ArmT);
+            for (int i = 0; i < swishA.Count && i < 3; i++) t.Report("swish" + (i + 1) + "AtS", swishA[i].ArmT);
+            for (int i = 0; i < 3 && whips; i++)
+            {
+                float tell = ArmTimeline.FirstSweepTellAt + i * ArmTimeline.CycleSeconds;
+                whips &= In(whipA[i].ArmT, tell - 0.2f, tell + 0.2f);
+            }
+            for (int i = 0; i < 3 && swishes; i++)
+            {
+                float land = ArmTimeline.FirstSweepTellAt + ArmTimeline.SweepTellSeconds + i * ArmTimeline.CycleSeconds;
+                swishes &= In(swishA[i].ArmT, land - 0.1f, land + 0.3f);
+            }
+            t.Report("whips", whipA.Count);
+            t.Report("swishes", swishA.Count);
+            t.Report("sweepTellSound", whips);
+            t.Report("sweepLandSound", swishes);
+            int buildsAfterA = CodeSounds.Builds;
+            t.Report("soundBuildsAtStart", buildsAtStart);
+            t.Report("soundBuildsBeforeVisitA", buildsBeforeA);
+            t.Report("soundBuildsAfterVisitA", buildsAfterA);
+            t.Report("clipsBuiltBeforeTheFirstWarning", buildsAtStart == CodeSounds.ClipCount && buildsBeforeA == CodeSounds.ClipCount
+                && buildsAfterA == CodeSounds.ClipCount);
             int squealA = SoundsFor(3, idA);
             t.Report("frameMsBeforeTheArm", msBefore);
             t.Report("frameMsWithTheArm", msGrip);
@@ -508,7 +553,7 @@ namespace Shipfaced.Game
             t.Report("settingOffCameraLiftM", offLift);
             t.Report("noShakeWithTheSettingOff", !float.IsNaN(slamB) && offRoll < 0.01f && offLift < 0.001f);
 
-            // Punched from inside its sweep (Fists offers an arm only to a puncher there), stepping back out for the first sweep.
+            // Punched from inside its sweep, stepping back out for the first sweep.
             int punchesB = 0, flinchesSeen = 0, flinchesMeasured = 0;
             float leastFlinchLift = float.PositiveInfinity, lastPunchGame = float.NaN;
             while (b.End == ArmEnd.None && arms.TimeOf(b) < 14f)

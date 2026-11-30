@@ -41,7 +41,8 @@ namespace Shipfaced.Game
     //                               so the countdown leaves time for the picture), the voyage HUD and the payout after a short
     //                               fast voyage with one taped and one open hole.
     // Windows hand over through small files in the selftest folder (FixScenarios.Signal), as the other paired scenarios do.
-    sealed class RunScenarios
+    //   arm-voyage (single window):  one full-length voyage two with the arm's plan on (RunScenarios.ArmVoyage.cs).
+    sealed partial class RunScenarios
     {
         public const string Scene = DinghyScenarios.Scene;
         const float SpawnToleranceM = 0.12f;
@@ -84,6 +85,7 @@ namespace Shipfaced.Game
             AutoTest.Register("full-run", Scene, t => get().FullRun(t), runFlow: true);
             AutoTest.Register("session-end-clean", Scene, t => get().SessionEndClean(t), runFlow: true);
             AutoTest.Register("menu-look", Scene, t => get().MenuLook(t), runFlow: true);
+            RegisterArmVoyage(get);   // in RunScenarios.ArmVoyage.cs
         }
 
         static SimSync Sim => SimSync.Instance;

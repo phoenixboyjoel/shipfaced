@@ -19,7 +19,8 @@ namespace Shipfaced.Game
     //            takes the tape; the host (twelve) and the joiner (one) punch it off (13 points) at about 24 s, 1 s before the
     //            third sweep and 5 s before the third squeeze; a punch sent after it let go does nothing.
     //   Visit 3, place 3 (starboard aft, spot 1): not punchable in the warning; a second arm at its place refused; a far punch
-    //            refused; offered as a target only inside its sweep; beaten off by both (13 points) before the first squeeze.
+    //            refused; offered as a target from the far rail (beyond its sweep) as from inside it, and a punch from the far
+    //            rail takes a point; beaten off by both (13 points, the host from the far rail) before the first squeeze.
     //   Visit 4, place 1, 9 points (ArmScenarios.More.cs): the host alone punches from 4 s and never steps back.
     //   Visit 5 (ArmScenarios.More.cs): two arms at once; a swept Nibbler in a wind-up is thrown and dazed; a joiner whose
     //            sea clock lags takes a new arm while its copy of an ended one is still leaving.
@@ -363,10 +364,16 @@ namespace Shipfaced.Game
             t.Report("slamLandsAtS", LandingAt(si), 3.9f, 4.2f);
             int slamKnocks = KnocksBy(si);
             float slamSeen = Time.time, scatterNear = float.NaN, scatterFar = float.NaN;
+            // The host is both under the slam's shake (every window on deck) and knocked (its own cue's shake): what is left
+            // rolled after both have run out (the slam's 0.5 s, the knock's 0.3 s).
+            float rollPeakBoth = 0f, rollLateBoth = 0f;
             Vector3 last = player.transform.position, end = last;
             bool stopped = false;
             yield return AutoTest.UntilGameTime(() =>
             {
+                float rollNow = player.Rig != null ? Mathf.Abs(player.Rig.ShakeRollDeg) : float.NaN;
+                if (Time.time - slamSeen <= 0.3f) rollPeakBoth = Mathf.Max(rollPeakBoth, rollNow);
+                else if (Time.time - slamSeen >= 0.6f && Time.time - slamSeen <= 1f) rollLateBoth = Mathf.Max(rollLateBoth, rollNow);
                 if (float.IsNaN(scatterNear) && Time.time - slamSeen >= 1f)
                 {
                     scatterNear = Vector3.Distance(near.Body.position, nearFrom);
@@ -383,6 +390,8 @@ namespace Shipfaced.Game
             t.Report("slamKnocksSent", slamKnocks);
             t.Report("slamThrowFromStripM", along);
             t.Report("slamThrowsThePlayerUnderIt", player.KnocksApplied == applied0 + 1 && slamKnocks == 1 && along >= 1f);
+            t.Report("slamAndKnockRollPeakDeg", rollPeakBoth);
+            t.Report("slamAndKnockRollAfter0p6sDeg", rollLateBoth);
             t.Report("slamScatterNearM", scatterNear);
             t.Report("slamScatterFarM", scatterFar);
             t.Report("slamScattersLooseThings", scatterNear >= 0.5f && scatterFar < 0.05f);
@@ -622,24 +631,33 @@ namespace Shipfaced.Game
             t.Report("warningAimKind", (float)kind);
             t.Report("cannotBePunchedInTheWarning", kind != PunchTarget.Arm && unchanged && arm.Points == p0 && p0 == ArmPoints);
 
-            // In the grip: from the far rail it is not offered; from inside its sweep it is.
+            // In the grip: offered from the far rail (beyond its sweep) and from inside its sweep alike, and a punch from the far
+            // rail takes a point on the host.
             yield return AutoTest.UntilGameTime(() => ArmT >= 3.5f, 3f);
             player.TeleportToDeck(V3FarRail);
             yield return AutoTest.UntilGameTime(() => ArmT >= 4.05f, 2f);
             player.LookAt(tip);
-            fists.Aim(out PunchTarget farKind, out _, out _);
+            fists.Aim(out PunchTarget farKind, out int farId, out _);
             float farTip = PunchRules.FlatDistance(player.transform.position, tip);
             float farRail = PunchRules.FlatDistance(player.transform.position, ArmRules.RailPoint(3));
             player.TeleportToDeck(V3InSweep);
             player.LookAt(tip);
             fists.Aim(out PunchTarget inKind, out int inId, out _);
             float inRail = PunchRules.FlatDistance(player.transform.position, ArmRules.RailPoint(3));
+            player.TeleportToDeck(V3FarRail);
+            player.LookAt(tip);
+            yield return AfterGap();
+            int farBefore = arm.Points;
+            bool farThrown = PunchNow(fists);
+            int farTaken = farBefore - arm.Points;
             t.Report("farRailToTipM", farTip);
             t.Report("farRailFromRailPointM", farRail);
             t.Report("insideFromRailPointM", inRail);
             t.Report("farRailAimKind", (float)farKind);
             t.Report("insideAimKind", (float)inKind);
-            t.Report("armPunchedOnlyFromInsideItsSweep", farKind != PunchTarget.Arm && inKind == PunchTarget.Arm && inId == arm.Id);
+            t.Report("farRailPunchPointsTaken", farTaken);
+            t.Report("armInReachIsATargetBeyondItsSweep", farKind == PunchTarget.Arm && farId == arm.Id && inKind == PunchTarget.Arm
+                && inId == arm.Id && farThrown && farTaken == 1);
 
             // The joiner's punch from 4.5 m along the deck: refused.
             int pts = arm.Points, judged0 = fists.HostAccepted + fists.HostRefused, refused0 = fists.HostRefused;
@@ -654,16 +672,21 @@ namespace Shipfaced.Game
             t.Report("farArmPunchFromM", from);
             t.Report("hostRefusesFarArmPunch", HasSignal(t, "v3-far-sent") && fists.HostRefused == refused0 + 1 && arm.Points == pts);
 
-            // Both punch until it lets go: before 12 s, no squeeze.
-            int hostPunches = 0;
+            // Both punch until it lets go: before 12 s, no squeeze. The host punches the tip from the far rail, beyond the sweep's
+            // 2.2 m, so the first sweep (9 s) measures what the reversed ruling costs: is a puncher there swept?
+            int hostPunches = 0, hostKnocks0 = player.KnocksApplied;
             while (arm.End == ArmEnd.None && ArmT < 11.9f && hostPunches < 20)
             {
                 yield return AfterGap();
                 if (arm.End != ArmEnd.None) break;
-                player.TeleportToDeck(V3InSweep);   // back in, if the sweep threw it
+                player.TeleportToDeck(V3FarRail);   // back to the far rail, should anything have moved it
                 player.LookAt(tip);
                 if (PunchNow(fists)) hostPunches++;
             }
+            int sweep1 = LandingIndex(ArmEventKind.Sweep, 0);
+            if (sweep1 >= 0) yield return AutoTest.UntilGameTime(() => ArmT >= LandingAt(sweep1) + 0.5f, 2f);   // a knock has arrived
+            t.Report("farRailFirstSweepAtS", LandingAt(sweep1));
+            t.Report("farRailPuncherKnocksTaken", sweep1 >= 0 ? player.KnocksApplied - hostKnocks0 : float.NaN);
             yield return AutoTest.UntilGameTime(() => ArmT >= 15f, 12f);
             float endedAt = arm.End == ArmEnd.BeatenOff ? arm.EndedAt - arm.StartedAt : float.NaN;
             t.Report("visit3HostPunches", hostPunches);

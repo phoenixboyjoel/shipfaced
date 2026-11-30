@@ -10,6 +10,8 @@ namespace Shipfaced.Game
     //   knock-back: the host tells one player's window to move (PlayerSync.HostKnock) and that window applies it to its own
     //               movement. Along the deck from the stern, pinned against the far rail with a tape roll in hand, two at
     //               once, a bad one sent straight through the session, and one at a swimmer; the host knocks itself too.
+    //               The knocked window's cue (the Oof and a shake): on the first knock with the shake setting on, on the pinned
+    //               one with it off (sound, no roll), never in the host's window for the joiner's knock, never for the swimmer.
     // The host clears the loose props out of the knocks' paths first (they are host-simulated, so only it can move them).
     sealed partial class FixScenarios
     {
@@ -25,18 +27,48 @@ namespace Shipfaced.Game
         const float PinnedX = 1.1f;
 
         int knocksHeard;   // Knocked events this window raised
+        // For each knock this window's player took (PlayerController.KnockApplied), the most the camera rolled in the 0.3 s
+        // after it.
+        readonly System.Collections.Generic.List<float> knockRolls = new System.Collections.Generic.List<float>();
+        float lastKnockAt = float.NegativeInfinity;
+        bool watchingKnockRolls;
 
         IEnumerator KnockBack(AutoTest t)
         {
             float slosh = GameSettings.SloshExaggeration;   // put back afterwards, never saved
+            bool shake = GameSettings.CameraShake;          // likewise
             GameSettings.SloshExaggeration = 0f;
+            GameSettings.CameraShake = true;
             knocksHeard = 0;
+            knockRolls.Clear();
+            lastKnockAt = float.NegativeInfinity;
             Action<Vector3> heard = _ => knocksHeard++;
+            Action<Vector3> applied = _ => { lastKnockAt = Time.time; knockRolls.Add(0f); };
             players.Knocked += heard;
+            player.KnockApplied += applied;
+            watchingKnockRolls = true;
+            t.StartCoroutine(WatchKnockRolls());
             if (t.IsHost) yield return KnockBackHost(t); else yield return KnockBackJoiner(t);
+            watchingKnockRolls = false;
+            player.KnockApplied -= applied;
             players.Knocked -= heard;
             GameSettings.SloshExaggeration = slosh;
+            GameSettings.CameraShake = shake;
         }
+
+        IEnumerator WatchKnockRolls()
+        {
+            var eof = new WaitForEndOfFrame();
+            while (watchingKnockRolls)
+            {
+                yield return eof;
+                int last = knockRolls.Count - 1;
+                if (last >= 0 && Time.time - lastKnockAt <= 0.3f && player.Rig != null)
+                    knockRolls[last] = Mathf.Max(knockRolls[last], Mathf.Abs(player.Rig.ShakeRollDeg));
+            }
+        }
+
+        float RollAfterKnock(int index) => index >= 0 && index < knockRolls.Count ? knockRolls[index] : float.NaN;
 
         // On deck at p, facing +z, standing still, for half a second.
         IEnumerator Settle(Vector3 p)
@@ -76,6 +108,7 @@ namespace Shipfaced.Game
             yield return Settle(AlongStart);
             Vector3 from = player.transform.position;
             int applied = player.KnocksApplied;
+            int oof0 = CodeSounds.Played(CodeSounds.Oof), knockIndex = knockRolls.Count;
             Signal(t, "along-ready");
             yield return AutoTest.Until(() => player.KnocksApplied > applied, 5f);
             bool got = player.KnocksApplied == applied + 1;
@@ -84,6 +117,10 @@ namespace Shipfaced.Game
             yield return FollowKnock((h, e) => { peak = h; end = e; });
             t.Report("knockAlongTheDeckM", got ? end.z - from.z : float.NaN, 2.3f, 3.8f);
             t.Report("knockLiftM", got ? peak - from.y : float.NaN, 0.15f, 0.30f);
+            int oofAlong = CodeSounds.Played(CodeSounds.Oof) - oof0;
+            float rollAlong = RollAfterKnock(knockIndex);
+            t.Report("knockOofPlays", oofAlong);
+            t.Report("knockShakeRollPeakDeg", rollAlong);
 
             // The host knocks itself: nothing here moves.
             applied = player.KnocksApplied;
@@ -98,10 +135,20 @@ namespace Shipfaced.Game
             yield return Grab(tape, g => grabbed = g);
             yield return Settle(PinStart);
             applied = player.KnocksApplied;
+            // With the shake setting off: the grunt still plays, the camera does not roll.
+            GameSettings.CameraShake = false;
+            oof0 = CodeSounds.Played(CodeSounds.Oof);
+            knockIndex = knockRolls.Count;
             Signal(t, "pin-ready");
             yield return AutoTest.Until(() => player.KnocksApplied > applied, 5f);
             got = player.KnocksApplied == applied + 1;
             yield return AutoTest.UntilGameTime(() => false, 1.5f);
+            int oofOff = CodeSounds.Played(CodeSounds.Oof) - oof0;
+            float rollOff = RollAfterKnock(knockIndex);
+            GameSettings.CameraShake = true;
+            t.Report("knockOofPlaysShakeOff", oofOff);
+            t.Report("knockShakeRollPeakShakeOffDeg", rollOff);
+            t.Report("knockedPlayerHearsAndFeelsIt", oofAlong == 1 && rollAlong > 0.2f && got && oofOff == 1 && rollOff < 0.01f);
             Vector3 p = player.transform.position;
             t.Report("joinerPinnedX", p.x);
             t.Report("joinerPinnedAtTheFarRail", got && Mathf.Abs(p.x - PinnedX) <= 0.15f && Dinghy.InFootprint(p) && !player.Swimming
@@ -150,6 +197,7 @@ namespace Shipfaced.Game
             from = player.transform.position;
             applied = player.KnocksApplied;
             int heardBefore = knocksHeard;
+            int oofSwim0 = CodeSounds.Played(CodeSounds.Oof);
             Signal(t, "swim-ready");
             yield return AutoTest.Until(() => knocksHeard > heardBefore, 5f);
             bool arrived = knocksHeard > heardBefore;
@@ -157,6 +205,9 @@ namespace Shipfaced.Game
             float moved = Horizontal(player.transform.position - from);
             t.Report("swimmerMovedM", moved);
             t.Report("swimmerIsNotKnocked", arrived && player.Swimming && player.KnocksApplied == applied && moved < 0.2f);
+            int oofSwim = CodeSounds.Played(CodeSounds.Oof) - oofSwim0;
+            t.Report("swimmerOofPlays", oofSwim);
+            t.Report("swimmerHearsNothing", arrived && player.Swimming && oofSwim == 0);
 
             player.TeleportToDeck(Dinghy.Spawn);
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
@@ -181,14 +232,21 @@ namespace Shipfaced.Game
             int mine = player.KnocksApplied;
             Transform av = players.AvatarOf(joiner);
             Vector3 avFrom = av != null ? av.position : Vector3.zero;
+            int hostOof0 = CodeSounds.Played(CodeSounds.Oof);
             players.HostKnock(joiner, KnockAlong);
-            float seen = 0f;
+            float seen = 0f, hostRoll = 0f;
             for (float end = Time.realtimeSinceStartup + 2f; Time.realtimeSinceStartup < end;)
             {
                 if (av != null) seen = Mathf.Max(seen, Horizontal(av.position - avFrom));
+                if (player.Rig != null) hostRoll = Mathf.Max(hostRoll, Mathf.Abs(player.Rig.ShakeRollDeg));
                 yield return null;
             }
             t.Report("joinerKnockSeenOnHostM", av != null ? seen : float.NaN, 1.5f, float.PositiveInfinity);
+            // The host, not knocked, neither hears the grunt nor shakes.
+            int hostOof = CodeSounds.Played(CodeSounds.Oof) - hostOof0;
+            t.Report("hostOofPlaysWhenJoinerKnocked", hostOof);
+            t.Report("hostRollWhenJoinerKnockedDeg", hostRoll);
+            t.Report("knockedPlayerHearsAndFeelsIt", hostOof == 0 && hostRoll < 0.01f && player.KnocksApplied == mine);
             yield return WaitSignal(t, "along-done", 15f);
             bool hostStill = player.KnocksApplied == mine;
 
