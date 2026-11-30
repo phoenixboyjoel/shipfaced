@@ -100,6 +100,9 @@ namespace Shipfaced.Game
         // Every arm event this window raised in the row, in order: S Started, F Flinched, D Landed, E Ended, L Left (the arm's
         // phase by this window's clock when it was raised).
         readonly List<(char kind, int id, ArmPhase phase)> armEvents = new List<(char, int, ArmPhase)>();
+        readonly List<(int id, ArmEventKind kind)> armLandingKinds = new List<(int, ArmEventKind)>();   // each Landed, in order
+        readonly Dictionary<int, ArmEnd> armEndAtLeft = new Dictionary<int, ArmEnd>();                // End when Left was raised
+        ArmCrew.Arm joinerVisit1Arm;
 
         IEnumerator ArmRun(AutoTest t)
         {
@@ -117,11 +120,13 @@ namespace Shipfaced.Game
             recordingPhases = true;
             t.StartCoroutine(RecordPhases(arms));
             armEvents.Clear();
+            armLandingKinds.Clear();
+            armEndAtLeft.Clear();
             Action<ArmCrew.Arm> onStarted = a => armEvents.Add(('S', a.Id, arms.PhaseOf(a)));
             Action<ArmCrew.Arm> onFlinched = a => armEvents.Add(('F', a.Id, arms.PhaseOf(a)));
             Action<ArmCrew.Arm> onEnded = a => armEvents.Add(('E', a.Id, arms.PhaseOf(a)));
-            Action<ArmCrew.Arm> onLeft = a => armEvents.Add(('L', a.Id, arms.PhaseOf(a)));
-            Action<ArmCrew.Arm, ArmEventKind> onLanding = (a, k) => armEvents.Add(('D', a.Id, arms.PhaseOf(a)));
+            Action<ArmCrew.Arm> onLeft = a => { armEvents.Add(('L', a.Id, arms.PhaseOf(a))); armEndAtLeft[a.Id] = a.End; };
+            Action<ArmCrew.Arm, ArmEventKind> onLanding = (a, k) => { armEvents.Add(('D', a.Id, arms.PhaseOf(a))); armLandingKinds.Add((a.Id, k)); };
             arms.Started += onStarted;
             arms.Flinched += onFlinched;
             arms.Ended += onEnded;
@@ -151,7 +156,15 @@ namespace Shipfaced.Game
             return n;
         }
 
-        // Every window, at the end of the row: one Left for every Started, and Ended (when raised) before Left.
+        // The kind of the last Landed raised for arm `id`, or null.
+        ArmEventKind? LastLandingKind(int id)
+        {
+            for (int i = armLandingKinds.Count - 1; i >= 0; i--) if (armLandingKinds[i].id == id) return armLandingKinds[i].kind;
+            return null;
+        }
+
+        // Every window, at the end of the row: one Left for every Started, Ended (when raised) before Left, and no Landed or
+        // Flinched after Ended.
         void ReportAnnounced(AutoTest t)
         {
             var ids = new List<int>();
@@ -167,6 +180,8 @@ namespace Shipfaced.Game
                 int s0 = ArmEventIndex('S', id), l0 = ArmEventIndex('L', id), e0 = ArmEventIndex('E', id);
                 if (ArmEventCount('S', id) != 1 || ArmEventCount('L', id) != 1 || ArmEventCount('E', id) > 1 || l0 < s0) ok = false;
                 if (e0 >= 0 && (e0 > l0 || e0 < s0)) ok = false;
+                for (int i = e0 + 1; i < armEvents.Count && e0 >= 0; i++)
+                    if (armEvents[i].id == id && (armEvents[i].kind == 'D' || armEvents[i].kind == 'F')) ok = false;   // nothing lands after its end
                 for (int i = l0 + 1; i < armEvents.Count && l0 >= 0; i++) if (armEvents[i].id == id) ok = false;   // nothing after Left
             }
             t.Report("armsStarted", started);
@@ -290,6 +305,7 @@ namespace Shipfaced.Game
             if (watchedArm != null) yield return ArmVisit4(t, arms, fists);
             if (watchedArm != null) yield return ArmVisit5(t, arms, fists, sim, crew);
             if (watchedArm != null) yield return ArmVisit6(t, arms, fists);
+            if (watchedArm != null) yield return ArmVisit7(t, arms);
             yield return AutoTest.UntilGameTime(() => arms.All.Count == 0, 3f);
             ReportAnnounced(t);
 
@@ -411,6 +427,7 @@ namespace Shipfaced.Game
             t.Report("leftAloneEndsLarge", spot2From == HoleState.Intact && states.Count == 3 && states[0] == HoleState.Cracked
                 && states[1] == HoleState.Small && states[2] == HoleState.Large && !others);
             yield return WaitSignal(t, "v1-gone", 10f);
+            Signal(t, "v1-landed", arm.Landed.ToString(CultureInfo.InvariantCulture));
             t.Report("visit1End", (float)arm.End);
             t.Report("letsGoAfterTheThird", arm.End == ArmEnd.Done && hostNone && SignalText(t, "v1-gone") == "1");
         }
@@ -671,6 +688,7 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => (a = FindArm(arms, 1, -1)) != null, 30f);
             t.Report("joinerSawVisit1", a != null);
             if (a == null) { yield return LeaveSession(); yield break; }
+            joinerVisit1Arm = a;
             Vector3 rail = ArmRules.RailPoint(1);
             int k0 = player.KnocksApplied;
             yield return AutoTest.Until(() => player.KnocksApplied > k0, 20f);
@@ -785,6 +803,7 @@ namespace Shipfaced.Game
             yield return ArmJoinerVisit4(t, arms);
             yield return ArmJoinerVisit5(t, arms, c.Id);
             yield return ArmJoinerVisit6(t, arms);
+            yield return ArmJoinerVisit7(t, arms);
             yield return AutoTest.Until(() => arms.All.Count == 0, 5f);
             ReportAnnounced(t);
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
