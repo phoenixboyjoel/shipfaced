@@ -685,6 +685,7 @@ namespace Shipfaced.Game
             ReportFlash(t, seen.HitArrived, seen.FlashFromThing, seen.FlashFrom, seen.FlashFor, seen.MissFlash);
             t.Report("swingHandAheadM", seen.HandAhead, SwingAheadLeastM, float.PositiveInfinity);
             t.Report("swingHandSideM", seen.HandSide, 0f, SwingSideMostM);
+            t.Report("swingGreyFistShown", seen.GreyShown ? 1f : 0f);   // otherSeesTheSwing's grey-box half (0 with a model)
             t.Report("swingHandShown", seen.HandShown ? 1f : 0f);
             t.Report("swingGoesForward", seen.HandShown && seen.HandAhead >= SwingAheadLeastM && seen.HandSide <= SwingSideMostM);
 
