@@ -59,5 +59,25 @@ namespace Shipfaced.Sim.Tests
             for (int seed = 0; seed < 50; seed++) Assert.AreEqual(1, NibblerBrain.PickSite(s, new System.Random(seed), claimed));
             claimed.Add(1);
             for (int seed = 0; seed < 50; seed++) Assert.AreEqual(2, NibblerBrain.PickSite(s, new System.Random(seed), claimed)); }
+
+        [Test] public void TheLungeNumbers() { Assert.AreEqual(3f, NibblerBrain.LungeSpeed); Assert.AreEqual(1f, NibblerBrain.LungeStopM); Assert.AreEqual(1f, NibblerBrain.GrowlSeconds);
+            Assert.AreEqual(1.5f, NibblerBrain.BiteReachM); Assert.AreEqual(4f, NibblerBrain.LungeGiveUpSeconds); Assert.AreEqual(1f, NibblerBrain.MissDazeSeconds); }
+        [Test] public void ThePhasesKeepTheirNumbers() { Assert.AreEqual(0, (byte)NibblerPhase.Hiding); Assert.AreEqual(1, (byte)NibblerPhase.Walking); Assert.AreEqual(2, (byte)NibblerPhase.WindUp);
+            Assert.AreEqual(3, (byte)NibblerPhase.Held); Assert.AreEqual(4, (byte)NibblerPhase.Overboard); Assert.AreEqual(5, (byte)NibblerPhase.Jammed);
+            Assert.AreEqual(6, (byte)NibblerPhase.Lunging); Assert.AreEqual(7, (byte)NibblerPhase.Growling); }
+        [Test] public void LungesOnlyFromVoyageFour() { Assert.AreEqual(0, NibblerBrain.LungeOneIn(0)); Assert.AreEqual(0, NibblerBrain.LungeOneIn(1)); Assert.AreEqual(0, NibblerBrain.LungeOneIn(2));
+            Assert.AreEqual(0, NibblerBrain.LungeOneIn(3)); Assert.AreEqual(5, NibblerBrain.LungeOneIn(4)); Assert.AreEqual(3, NibblerBrain.LungeOneIn(5)); Assert.AreEqual(3, NibblerBrain.LungeOneIn(9)); }
+        [Test] public void NoDrawBeforeVoyageFour() { var a = new System.Random(7); var b = new System.Random(7);
+            for (int i = 0; i < 10; i++) Assert.IsFalse(NibblerBrain.PicksPlayer(a, 3));
+            Assert.AreEqual(b.Next(), a.Next()); }
+        [Test] public void OneInFiveThenOneInThree() { var rng = new System.Random(1); int four = 0, five = 0;
+            for (int i = 0; i < 10000; i++) if (NibblerBrain.PicksPlayer(rng, 4)) four++;
+            for (int i = 0; i < 10000; i++) if (NibblerBrain.PicksPlayer(rng, 5)) five++;
+            Assert.GreaterOrEqual(four / 10000f, 0.18f); Assert.LessOrEqual(four / 10000f, 0.22f);
+            Assert.GreaterOrEqual(five / 10000f, 0.31f); Assert.LessOrEqual(five / 10000f, 0.36f); }
+        [Test] public void ABiteLandsWithinOnePointFive() { Assert.IsTrue(NibblerBrain.BiteLands(0f)); Assert.IsTrue(NibblerBrain.BiteLands(1.5f)); Assert.IsFalse(NibblerBrain.BiteLands(1.51f)); }
+        [Test] public void NearestPlayerAlongTheDeck() { var from = new UnityEngine.Vector3(0, 0.25f, 0);
+            Assert.AreEqual(1, NibblerBrain.NearestPlayer(from, new List<UnityEngine.Vector3> { new UnityEngine.Vector3(2, 0, 0), new UnityEngine.Vector3(0, 5, 1), new UnityEngine.Vector3(-3, 0, 0) }));
+            Assert.AreEqual(-1, NibblerBrain.NearestPlayer(from, new List<UnityEngine.Vector3>())); }
     }
 }

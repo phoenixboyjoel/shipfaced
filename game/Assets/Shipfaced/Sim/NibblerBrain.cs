@@ -4,7 +4,8 @@ namespace Shipfaced.Sim
 {
     // Hiding: resting by a crate. Walking: on its way to a site. WindUp: the tell (giggle and shake) before the punch.
     // Held: in a player's hands. Overboard: in the sea, swimming back. Jammed: plugging a hole.
-    public enum NibblerPhase : byte { Hiding, Walking, WindUp, Held, Overboard, Jammed }
+    // Lunging: running at a player. Growling: stopped by them, the tell before the snap.
+    public enum NibblerPhase : byte { Hiding, Walking, WindUp, Held, Overboard, Jammed, Lunging, Growling }
 
     // The Nibbler's rules that need no scene: its timings, which hole site it goes for, and how many come aboard.
     public static class NibblerBrain
@@ -97,6 +98,34 @@ namespace Shipfaced.Sim
             n = System.Math.Min(n, players + 1);
             n = System.Math.Min(n, MaxCount);
             return System.Math.Max(1, n);
+        }
+
+        // The lunge (threats design, stage 2): runs at a player, stops within about a metre, growls, then bites if still in reach.
+        public const float LungeSpeed = 3f, LungeStopM = 1f, GrowlSeconds = 1f, BiteReachM = 1.5f, LungeGiveUpSeconds = 4f, MissDazeSeconds = 1f;
+        public const int LungesFromVoyage = 4, LungeOneInOnFour = 5, LungeOneInLater = 3;
+
+        // Of its own accord a Nibbler lunges one rest in this many: 0 (never) below voyage 4, 5 on voyage 4, 3 from voyage 5.
+        public static int LungeOneIn(int voyage) => voyage < LungesFromVoyage ? 0 : voyage == LungesFromVoyage ? LungeOneInOnFour : LungeOneInLater;
+
+        // Draws nothing when LungeOneIn(voyage) is 0.
+        public static bool PicksPlayer(System.Random rng, int voyage)
+        {
+            int oneIn = LungeOneIn(voyage);
+            return oneIn != 0 && rng.Next(oneIn) == 0;
+        }
+
+        public static bool BiteLands(float flatDistanceM) => flatDistanceM <= BiteReachM;
+
+        // Index of the nearest point by distance along the deck (x and z), -1 for none.
+        public static int NearestPlayer(UnityEngine.Vector3 from, IReadOnlyList<UnityEngine.Vector3> onDeck)
+        {
+            int best = -1; float bd = float.MaxValue;
+            for (int i = 0; i < onDeck.Count; i++)
+            {
+                float dx = onDeck[i].x - from.x, dz = onDeck[i].z - from.z, d = dx * dx + dz * dz;
+                if (d < bd) { bd = d; best = i; }
+            }
+            return best;
         }
 
         static int PickWhere(IReadOnlyList<HoleSite> sites, System.Random rng, System.Func<HoleSite, bool> ok)
