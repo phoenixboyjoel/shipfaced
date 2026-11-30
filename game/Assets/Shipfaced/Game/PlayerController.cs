@@ -106,6 +106,11 @@ namespace Shipfaced.Game
         // Knock-backs this player has taken.
         public int KnocksApplied { get; private set; }
 
+        // Raised once for each knock-back Knock applies (never for one it refuses: swimming or ashore). Boot hangs the cue on
+        // it: CodeSounds.Oof at the camera and a CameraRig.Shake(KnockShake01, KnockShakeSeconds).
+        public event Action<Vector3> KnockApplied;
+        public const float KnockShake01 = 0.5f, KnockShakeSeconds = 0.3f;
+
         // The flat length of the stagger velocity right now.
         public float StaggerSpeed => new Vector2(stagger.x, stagger.z).magnitude;
 
@@ -125,6 +130,7 @@ namespace Shipfaced.Game
             }
             knockUp = Mathf.Max(knockUp, velocity.y);
             KnocksApplied++;
+            KnockApplied?.Invoke(velocity);
         }
 
         // Turns the view so the crosshair points at a world position.

@@ -10,7 +10,7 @@ namespace Shipfaced.Game
     // eight are going at once.
     //   Thump   about 0.12 s: a sine falling 140 to 60 Hz under a fast decay, with a 20 ms noise burst at the front; peak 0.6.
     //   Whoosh  about 0.18 s: noise through a low-pass whose cutoff rises and falls with a bell envelope; peak 0.3.
-    // The arm's four (ArmView):
+    // The arm's six (ArmView):
     //   ArmGroan   3.0 s, the warning's length: a sine rising 45 to 90 Hz with a 5 Hz wobble in its pitch and loudness, a
     //              second harmonic, and a quieter layer two octaves up (180 to 360 Hz, following the same rise) that small
     //              speakers carry, under a little low rumble of filtered noise, swelling to the end and closing in 0.25 s;
@@ -19,8 +19,16 @@ namespace Shipfaced.Game
     //   ArmCreak   1.2 s, the squeeze's warning: stick-slip pulses quickening from 12 to 30 a second, each a short ring at a
     //              pitch drawn between 300 and 500 Hz, over a faint groan of wood; peak 0.45.
     //   ArmSqueal  0.5 s: a chirp falling 1400 to 500 Hz with a 25 Hz wobble, a quick rise and a fade; peak 0.5.
-    // The two long ones (the groan and the creak) play through PlayLongAt, on a ring of their own: a flurry of punches (eight
-    // thumps in a few seconds from a crew) would otherwise take the ring's source from under a 3 s groan and cut it off.
+    //   ArmWhip    1.0 s, the sweep's warning: something drawing back, rising. Noise through a low-pass whose cutoff climbs
+    //              300 to 2500 Hz, under a sine rising 60 to 160 Hz, both swelling (the square of the time) to the end and
+    //              closing in 50 ms; peak 0.45.
+    //   ArmSwish   0.3 s, the sweep landing: noise through a low-pass falling 5000 to 700 Hz with its lowest part taken off
+    //              (a one-pole high-pass at 200 Hz), a 5 ms rise and a fast decay; peak 0.6.
+    // The knock (Boot, when this window's player is knocked):
+    //   Oof        0.2 s: a grunt, four harmonics of a pitch falling 180 to 110 Hz with a breath of noise at its front, a 10 ms
+    //              rise and a decay; peak 0.5.
+    // The long ones (the groan, the creak and the whip) play through PlayLongAt, on a ring of their own: a flurry of punches
+    // (eight thumps in a few seconds from a crew) would otherwise take the ring's source from under a 3 s groan and cut it off.
     internal static class CodeSounds
     {
         const int Rate = 44100;
@@ -37,8 +45,12 @@ namespace Shipfaced.Game
         const float CreakSeconds = 1.2f, CreakPeak = 0.45f, CreakFromPerS = 12f, CreakToPerS = 30f, CreakLowHz = 300f, CreakHighHz = 500f;
         const float SquealSeconds = 0.5f, SquealPeak = 0.5f, SquealFrom = 1400f, SquealTo = 500f, SquealWobbleHz = 25f;
         const int GroanSeed = 2718, SlamSeed = 3141, CreakSeed = 1618, SquealSeed = 1414;
+        const float WhipSeconds = 1.0f, WhipPeak = 0.45f, WhipLowHz = 300f, WhipHighHz = 2500f, WhipFrom = 60f, WhipTo = 160f, WhipCloseSeconds = 0.05f;
+        const float SwishSeconds = 0.3f, SwishPeak = 0.6f, SwishFromHz = 5000f, SwishToHz = 700f, SwishCutHz = 200f;
+        const float OofSeconds = 0.2f, OofPeak = 0.5f, OofFrom = 180f, OofTo = 110f, OofBreathSeconds = 0.03f;
+        const int WhipSeed = 2236, SwishSeed = 1732, OofSeed = 2449;
 
-        static AudioClip thump, whoosh, groan, slam, creak, squeal;
+        static AudioClip thump, whoosh, groan, slam, creak, squeal, whip, swish, oof;
         static AudioSource[] sources, longSources;
         static int next, nextLong;
         static readonly Dictionary<AudioClip, int> played = new Dictionary<AudioClip, int>();
@@ -49,6 +61,9 @@ namespace Shipfaced.Game
         internal static AudioClip ArmSlam => slam != null ? slam : slam = MakeSlam();
         internal static AudioClip ArmCreak => creak != null ? creak : creak = MakeCreak();
         internal static AudioClip ArmSqueal => squeal != null ? squeal : squeal = MakeSqueal();
+        internal static AudioClip ArmWhip => whip != null ? whip : whip = MakeWhip();
+        internal static AudioClip ArmSwish => swish != null ? swish : swish = MakeSwish();
+        internal static AudioClip Oof => oof != null ? oof : oof = MakeOof();
 
         // The next of the ring of sources, at `at`, playing `clip` once at `volume`.
         internal static void PlayAt(AudioClip clip, Vector3 at, float volume)
@@ -257,6 +272,73 @@ namespace Shipfaced.Game
                 data[i] = v * Mathf.Min(1f, t / 0.02f) * (1f - u) * (1f - u);
             }
             return Make("ArmSqueal", data, SquealPeak);
+        }
+
+        static AudioClip MakeWhip()
+        {
+            var rng = new System.Random(WhipSeed);
+            var data = new float[(int)(Rate * WhipSeconds)];
+            double phase = 0;
+            float y = 0f;
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)Rate, u = i / (float)data.Length;
+                float cutoff = WhipLowHz * Mathf.Pow(WhipHighHz / WhipLowHz, u);   // the air drawn in, climbing
+                float a = 1f - Mathf.Exp(-2f * Mathf.PI * cutoff / Rate);
+                float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+                y += a * (n - y);
+                float f = WhipFrom * Mathf.Pow(WhipTo / WhipFrom, u);               // the limb straining, rising
+                phase += 2.0 * Math.PI * f / Rate;
+                float swell = 0.1f + 0.9f * u * u;
+                float close = Mathf.Clamp01((WhipSeconds - t) / WhipCloseSeconds);
+                data[i] = swell * close * Mathf.Min(1f, t / 0.02f) * (2.5f * y + 0.35f * (float)Math.Sin(phase));
+            }
+            return Make("ArmWhip", data, WhipPeak);
+        }
+
+        static AudioClip MakeSwish()
+        {
+            var rng = new System.Random(SwishSeed);
+            var data = new float[(int)(Rate * SwishSeconds)];
+            float low = 0f, lowOfLow = 0f;
+            float cutA = 1f - Mathf.Exp(-2f * Mathf.PI * SwishCutHz / Rate);
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)Rate, u = i / (float)data.Length;
+                float cutoff = SwishFromHz * Mathf.Pow(SwishToHz / SwishFromHz, u);   // bright at the front, dulling as it passes
+                float a = 1f - Mathf.Exp(-2f * Mathf.PI * cutoff / Rate);
+                float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+                low += a * (n - low);
+                lowOfLow += cutA * (low - lowOfLow);                                    // what is under 200 Hz, taken off
+                float env = Mathf.Min(1f, t / 0.005f) * Mathf.Exp(-t / 0.07f);
+                data[i] = env * (low - lowOfLow) * (1f - u * u * u);
+            }
+            return Make("ArmSwish", data, SwishPeak);
+        }
+
+        static AudioClip MakeOof()
+        {
+            var rng = new System.Random(OofSeed);
+            var data = new float[(int)(Rate * OofSeconds)];
+            int breath = (int)(Rate * OofBreathSeconds);
+            double phase = 0;
+            float hiss = 0f;
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)Rate, u = i / (float)data.Length;
+                float f = OofFrom * Mathf.Pow(OofTo / OofFrom, u);   // the voice dropping as the wind goes out
+                phase += 2.0 * Math.PI * f / Rate;
+                float voice = (float)(Math.Sin(phase) + 0.5 * Math.Sin(2.0 * phase) + 0.3 * Math.Sin(3.0 * phase) + 0.15 * Math.Sin(4.0 * phase));
+                float v = Mathf.Min(1f, t / 0.01f) * Mathf.Exp(-t / 0.09f) * voice;
+                if (i < breath)
+                {
+                    float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+                    hiss += 0.3f * (n - hiss);
+                    v += 0.8f * (1f - i / (float)breath) * hiss;   // the breath knocked out at the front
+                }
+                data[i] = v * (1f - u * u * u);
+            }
+            return Make("Oof", data, OofPeak);
         }
 
         // Scaled so its largest sample is exactly `peak`.

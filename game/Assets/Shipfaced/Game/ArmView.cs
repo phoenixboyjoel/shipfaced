@@ -7,7 +7,7 @@ using UnityEngine.Rendering;
 namespace Shipfaced.Game
 {
     // What the arm (design 5.5) looks and sounds like, in every window: a stand-in of Segments tapering capsules posed by code
-    // for each phase, a dark bubbling patch on the sea as the warning, four sounds made in code, and a camera shake on the slam.
+    // for each phase, a dark bubbling patch on the sea as the warning, six sounds made in code, and a camera shake on the slam.
     // Nothing here decides anything or has a collider: ArmCrew holds the arms, and every pose comes from its phase and time
     // (PhaseOf, TimeOf), which every window works out alike; the view keeps no clock of its own for an arm.
     //   the stand-in  Segments capsules end to end along nine joints computed each frame into arrays made once, 0.60 m across
@@ -33,9 +33,10 @@ namespace Shipfaced.Game
     //   Leaving       it slides back out along its own length (the joints run back along the grip pose and on down into the
     //                 sea) over ArmTimeline.LeaveSeconds. Its objects are destroyed when it leaves ArmCrew's list (Left), and
     //                 only then; an arm the host removes is gone at once (Ended and Left in one moment).
-    //   sounds        Started: ArmGroan at the patch; Landed(Slam): ArmSlam at the middle of the strip; entering SqueezeTell:
-    //                 ArmCreak at the hull spot; Ended with BeatenOff: ArmSqueal at the rail point. Nothing for Done or Removed.
-    //                 The groan and the creak play on CodeSounds' ring for long sounds and are stopped when their arm leaves.
+    //   sounds        Started: ArmGroan at the patch; Landed(Slam): ArmSlam at the middle of the strip; entering SweepTell:
+    //                 ArmWhip at the tip; Landed(Sweep): ArmSwish at the rail point; entering SqueezeTell: ArmCreak at the hull
+    //                 spot; Ended with BeatenOff: ArmSqueal at the rail point. Nothing for Done or Removed. The groan, the whip
+    //                 and the creak play on CodeSounds' ring for long sounds and are stopped when their arm leaves.
     //   the shake     Landed(Slam), in a window whose player is not swimming and not ashore: Rig.Shake(SlamShake01,
     //                 SlamShakeSeconds), which does nothing with the comfort setting off.
     [DefaultExecutionOrder(60)]   // after OceanRig has placed the sea
@@ -67,7 +68,7 @@ namespace Shipfaced.Game
         const float SprayHighM = 1.2f, SprayFromSeconds = 0.8f, SprayStepSeconds = 0.07f, SprayPhaseStep = 0.618034f;
         const float SprayRingFromM = 0.15f, SprayRingToM = 0.6f, SprayDriftM = 0.15f, SprayDropM = 0.16f;
         const float SuckerAcross = 0.4f, SuckerOut = 0.36f, SuckerTilt = 0.6f;
-        const float GroanVolume = 1f, SlamVolume = 1f, CreakVolume = 0.9f, SquealVolume = 0.9f;
+        const float GroanVolume = 1f, SlamVolume = 1f, CreakVolume = 0.9f, SquealVolume = 0.9f, WhipVolume = 0.9f, SwishVolume = 1f;
         static readonly Color DarkFlesh = new(0.45f, 0.12f, 0.30f), LightFlesh = new(0.55f, 0.18f, 0.36f);
         static readonly Color PatchColour = new(0.03f, 0.05f, 0.07f);
 
@@ -99,7 +100,7 @@ namespace Shipfaced.Game
             public float Flush, Blanch;                                     // the squeeze's flush and the flinch's blanch now on it
             public readonly Transform[] Bubble = new Transform[Bubbles];
             public readonly Transform[] Spray = new Transform[SprayDrops];
-            public AudioSource Groan, Creak;                                // the long sources it started (stopped when it leaves)
+            public AudioSource Groan, Creak, Whip;                          // the long sources it started (stopped when it leaves)
             public bool SprayShown = true;
             public ArmPhase Last;
             public float FlinchAt = float.NegativeInfinity;                 // sea time
@@ -242,6 +243,7 @@ namespace Shipfaced.Game
 
         void OnLanded(ArmCrew.Arm a, ArmEventKind kind)
         {
+            if (kind == ArmEventKind.Sweep) CodeSounds.PlayAt(CodeSounds.ArmSwish, ArmRules.RailPoint(a.Place), SwishVolume);
             if (kind != ArmEventKind.Slam) return;
             Vector3 strip = ArmRules.RailPoint(a.Place) + In(a.Place) * (ArmRules.LieInM * 0.5f);
             strip.y = 0.2f;
@@ -262,6 +264,7 @@ namespace Shipfaced.Game
             if (d.Root != null) Destroy(d.Root.gameObject);
             StopLong(d.Groan, CodeSounds.ArmGroan);   // an arm removed in its warning leaves no groan at an empty patch
             StopLong(d.Creak, CodeSounds.ArmCreak);
+            StopLong(d.Whip, CodeSounds.ArmWhip);
         }
 
         // Stops a long source this arm started, if it is still playing that clip (the ring may since have handed it on).
@@ -342,6 +345,8 @@ namespace Shipfaced.Game
             {
                 if (phase == ArmPhase.SqueezeTell)
                     d.Creak = CodeSounds.PlayLongAt(CodeSounds.ArmCreak, Dinghy.HoleSites[ArmRules.SiteOf(a.Place)], CreakVolume);
+                if (phase == ArmPhase.SweepTell)
+                    d.Whip = CodeSounds.PlayLongAt(CodeSounds.ArmWhip, At(a.Place, GripJoints[Joints - 1]), WhipVolume);
                 d.Last = phase;
             }
 

@@ -192,9 +192,20 @@ namespace Shipfaced.Game
             players.LocalHand = () => carry.HoldPoint;
             players.LocalSwimming = () => player.Swimming;
             players.Knocked += player.Knock;
+            player.KnockApplied += OnKnockApplied;   // the thrown player hears it and feels it (nothing for a refused knock)
             props.LocalHoldPoint = () => carry.HoldPoint;
             AddSailors();
         }
+
+        // A knock this window's player has taken: a grunt at its own head and a short shake (none with the comfort setting off;
+        // a stronger shake already running, the slam's, is kept, as CameraRig.Shake drops a weaker one).
+        void OnKnockApplied(Vector3 velocity)
+        {
+            CodeSounds.PlayAt(CodeSounds.Oof, rig.transform.position, OofVolume);
+            rig.Shake(PlayerController.KnockShake01, PlayerController.KnockShakeSeconds);
+        }
+
+        const float OofVolume = 1f;
 
         // What draws the players (their sailors), once the Net object and the local body exist.
         void AddSailors()
