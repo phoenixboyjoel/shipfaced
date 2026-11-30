@@ -244,9 +244,25 @@ section 10.
 
 If its spot has a Nibbler jammed in it, the squeeze knocks the Nibbler out, angry (5.2).
 
-- **Punching it off.** The arm has **3 points plus 2 for each player** aboard at cast-off, 12 at most: 5 alone, 7 for
-  two, 11 for four. Each punch takes one and makes it flinch. At none it lets go at once with a squeal. Beaten off
-  before 12 seconds, it never squeezes.
+A Nibbler caught by the slam or a sweep is thrown like any other loose thing. **Added during the build [Call]:** it
+is thrown the way a punch throws it: knocked away, a wind-up lost, dazed for a second, then the short rest. The
+first build only set its speed, which a Nibbler's own legs cancelled in a tenth of a second, so a swept Nibbler
+twitched half a metre and went on winding up. Cost if wrong: an arm near a Nibbler does the crew a small favour.
+
+- **Punching it off.** The arm has **5 points plus 4 for each player** aboard at cast-off, 24 at most: 9 alone, 13
+  for two, 21 for four. Each punch takes one and makes it flinch. At none it lets go at once with a squeal. Beaten
+  off before a squeeze lands (the first lands at 13.2 seconds), it never squeezes.
+
+  **Changed during the build [Call]:** as approved this read "3 points plus 2 for each player, 12 at most: 5 alone,
+  7 for two, 11 for four", and section 10 said a lone player would need "about ten seconds at the arm". That
+  arithmetic was Claude's and it was wrong. The arm can be punched from 4 seconds and a punch takes 0.7, so five
+  points are gone by 6.8 seconds: before the first sweep lands at 9 and long before the first squeeze. A crew with
+  one person near the arm would never have met a sweep or a squeeze, and "the sweep is the reason not to stand
+  still" would have been false. A check measured exactly that (6.8 seconds). With 9 points a lone player punching
+  from the first moment is still at it when the first sweep comes (the ninth punch would land at 9.6 seconds), has
+  to step back for it, and can still finish before the first squeeze, by arithmetic at about 10.6 seconds. A bigger
+  crew that all piles on still beats it off sooner than that; whether that is right is for play to say. Cost if
+  wrong: the arm is too much for one player with a leak to mind; it is two numbers to put back.
 - **Left alone** it squeezes three times and goes. A sound spot ends as a large hole. A fix on the spot soaks up the
   squeezes first, exactly as it soaks up a Nibbler's punches.
 - **The sweep is the reason not to stand still.** Punch, step back when the tip lifts, step in again.
@@ -366,8 +382,9 @@ player's window to move; that window applies it.
 - **The punch may feel like nothing.** There is no body, no weight and, today, no sound but a giggle. Stage 1 carries
   the fist, the thump and the flinch; if those are not enough, hit-stop (a few frozen frames on contact) is the next
   lever.
-- **Voyage two alone.** One Nibbler and one arm visit with one pair of hands. By arithmetic a lone player needs five
-  punches, about ten seconds at the arm. Nobody knows if that is too much on top of a leak.
+- **Voyage two alone.** One Nibbler and one arm visit with one pair of hands. By arithmetic a lone player needs nine
+  punches and one step back from a sweep, about seven seconds at the arm if they start the moment it lands. Nobody
+  knows if that is too much on top of a leak. (As approved this said five punches and about ten seconds; see 5.5.)
 - **Being knocked over the side.** The sweep can do it. That is the joke until it happens three times in a row.
 - **Lag.** A punch is judged on the puncher's screen, and a knock-back arrives late on a poor connection.
 - **The stand-in arm may look poor.** It is rigid segments, and players and things pass through it. The style allows
@@ -409,7 +426,9 @@ The ones that change the most, first.
 13. **A stand-in arm that things pass through**, and no spending on a model until you say so.
 14. **E takes whatever is nearest the middle of your view** when a hole, a barrel and an out-cold sailor are all in
     reach. Today a hole always wins.
-15. **Every number.**
+15. **The arm's points were raised during the build**, from 5 alone to 9 alone (5.5), because at 5 it could be
+    beaten off before it did anything. And a Nibbler caught by the arm is thrown and dazed like a punched one.
+16. **Every number.**
 
 ## 13. A builder's reading, and how it was settled
 
