@@ -37,6 +37,12 @@ namespace Shipfaced.Net
     // miss), and where.
     public struct PunchedMsg : IBroadcast { public int Player; public byte Kind; public int Target; public Vector3 At; }
 
+    // ---- the arm (Game/ArmCrew.cs) ----
+
+    // Host to all, reliable, whenever an arm starts, loses a point or lets go. StartedAt and EndedAt are the host's sea time
+    // (SimSync.SeaTime); every window works the phase out from its own copy of that clock. End is an ArmEnd.
+    public struct ArmStateMsg : IBroadcast { public int Id; public byte Place; public float StartedAt; public byte Points, MaxPoints; public byte End; public float EndedAt; }
+
     // ---- looks (LookSync) ----
 
     // Client to host, reliable: the look this player asks for. Colour 255 (or any value past Looks.Colours) means "give me the
