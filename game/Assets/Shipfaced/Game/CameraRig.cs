@@ -25,6 +25,36 @@ namespace Shipfaced.Game
 
         public Camera Camera { get; private set; }
 
+        // The shake (the arm's slam): the view rolls about its own forward axis by up to ShakeRollMaxDeg and lifts by up to
+        // ShakeLiftMaxM, flipping side ShakeFlipHz times a second and dying away linearly over its seconds. It never turns the
+        // view, so the crosshair goes on pointing at exactly what a punch or a grab takes. A new shake as strong as what is left
+        // of the running one starts over; a weaker one is dropped. Off at once whenever GameSettings.CameraShake is false. The
+        // first-person fist hangs under this transform (FistView sets it in camera space after this runs), so it rolls with the
+        // view and is never left behind or moved twice.
+        public const float ShakeRollMaxDeg = 3f, ShakeLiftMaxM = 0.04f, ShakeFlipHz = 25f;
+        float shakeStrength, shakeSeconds, shakeStartedAt = float.NegativeInfinity;
+
+        // The roll the shake adds this frame (0 at rest).
+        public float ShakeRollDeg { get; private set; }
+
+        // Does nothing while GameSettings.CameraShake is false.
+        public void Shake(float strength01, float seconds)
+        {
+            if (!GameSettings.CameraShake || !(seconds > 0f)) return;
+            strength01 = Mathf.Clamp01(strength01);
+            if (strength01 < ShakeLeft(Time.time)) return;
+            shakeStrength = strength01;
+            shakeSeconds = seconds;
+            shakeStartedAt = Time.time;
+        }
+
+        // What is left of the running shake's strength (0 when none).
+        float ShakeLeft(float now)
+        {
+            float since = now - shakeStartedAt;
+            return since >= 0f && since < shakeSeconds ? shakeStrength * (1f - since / shakeSeconds) : 0f;
+        }
+
         void Awake()
         {
             Camera = gameObject.AddComponent<Camera>();
@@ -51,8 +81,15 @@ namespace Shipfaced.Game
         void LateUpdate()
         {
             Camera.fieldOfView = GameSettings.Fov;
+            if (!GameSettings.CameraShake) shakeStrength = 0f;   // switched off: the shake stops at once and does not resume
+            float left = ShakeLeft(Time.time);
+            if (left <= 0f) shakeStrength = 0f;
+            float flip = left > 0f && Mathf.FloorToInt((Time.time - shakeStartedAt) * ShakeFlipHz * 2f) % 2 != 0 ? -1f : 1f;
+            ShakeRollDeg = left > 0f ? ShakeRollMaxDeg * left * flip : 0f;
+            float lift = left > 0f && flip > 0f ? ShakeLiftMaxM * left : 0f;
             if (OrbitTarget.HasValue)
             {
+                ShakeRollDeg = 0f;
                 Vector3 target = OrbitTarget.Value, dir = Quaternion.Euler(0f, Yaw, 0f) * Vector3.forward;
                 float d = LooksChest.PullBackM;
                 if (Ashore) d = Mathf.Clamp(RoomAhead(target, dir), 0f, d);
@@ -60,8 +97,8 @@ namespace Shipfaced.Game
                 transform.rotation = Quaternion.LookRotation(-dir, Vector3.up);
                 return;
             }
-            transform.rotation = HorizonRotation * Quaternion.Euler(Pitch, Yaw, 0f);
-            if (Body != null) transform.position = Body.position + Vector3.up * EyeHeight;
+            transform.rotation = HorizonRotation * Quaternion.Euler(Pitch, Yaw, 0f) * Quaternion.AngleAxis(ShakeRollDeg, Vector3.forward);
+            if (Body != null) transform.position = Body.position + Vector3.up * (EyeHeight + lift);
         }
 
         // How far from p along the level direction dir before leaving the room's interior less OrbitWallSpareM.

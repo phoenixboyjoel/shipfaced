@@ -9,7 +9,7 @@ namespace Shipfaced.Game
         public static float HorizonLock01 = 1f;      // 1: the view stays level with the horizon; 0: locked to the deck
         public static float SloshExaggeration = 2f;
         public static float Fov = 75f;
-        public static bool CameraShake = true;       // no shake source exists yet (jolts come with later tasks)
+        public static bool CameraShake = true;       // CameraRig.Shake (the arm's slam) does nothing while false
         public static int LookColour = -1, LookHat = 0;   // the look this window asks for; -1: no saved colour, take the first free one
 
         const string Prefix = "shipfaced.";
