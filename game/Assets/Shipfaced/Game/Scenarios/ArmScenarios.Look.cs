@@ -27,10 +27,10 @@ namespace Shipfaced.Game
         static readonly Vector3 LookPunchB = new(0.4f, 0.1f, 0f);        // in place 2's sweep (1.86 m from its rail point), off its strip
         static readonly Vector3 LookSafeB = new(-0.4f, 0.1f, 0f);        // out of place 2's sweep (2.42 m)
         static readonly Vector3 LookStandTwo = new(0.6f, 0.1f, -2.4f);   // out of both strips and both sweeps
-        // The tools off the port quarter (place 1's strip) and the third cargo crate off place 2's strip.
+        // The tools off the port quarter (place 1's strip) and the third cargo crate off place 2's strip and the far-rail stand.
         static readonly Vector3?[] LookLayout =
         {
-            null, null, new Vector3(0.9f, 0.3f, -1.4f),
+            null, null, new Vector3(-0.1f, 0.3f, -2.1f),   // clear of the far-rail stand (1.2, -1.2) and the two-arm stand
             new Vector3(-1.15f, 0.07f, 2.6f), new Vector3(-1.15f, 0.07f, 2.3f), new Vector3(-1.15f, 0.12f, 2.0f),
             new Vector3(-0.3f, 0.09f, 2.75f), new Vector3(0f, 0.09f, 2.75f), new Vector3(0.0f, 0.09f, -1.0f),
         };
@@ -63,6 +63,65 @@ namespace Shipfaced.Game
             double ax = a.x, ay = a.y, az = a.z, bx = b.x, by = b.y, bz = b.z;
             double cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx;
             return (float)(Math.Atan2(Math.Sqrt(cx * cx + cy * cy + cz * cz), ax * bx + ay * by + az * bz) * 180.0 / Math.PI);
+        }
+
+        // The share of a clip's energy that survives a fourth-order Butterworth high-pass (two second-order sections) at hz.
+        static float HighShare(AudioClip clip, float hz)
+        {
+            if (clip == null) return float.NaN;
+            var data = new float[clip.samples * clip.channels];
+            clip.GetData(data, 0);
+            double w = 2.0 * Math.PI * hz / clip.frequency, alpha = Math.Sin(w) / (2.0 * Math.Sqrt(0.5)), c = Math.Cos(w), a0 = 1.0 + alpha;
+            double b0 = (1.0 + c) / 2.0 / a0, b1 = -(1.0 + c) / a0, b2 = b0, a1 = -2.0 * c / a0, a2 = (1.0 - alpha) / a0;
+            double all = 0, high = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0, w1 = 0, w2 = 0;
+            foreach (float v in data)
+            {
+                double y = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+                x2 = x1; x1 = v; y2 = y1; y1 = y;
+                double z = b0 * y + b1 * z1 + b2 * z2 - a1 * w1 - a2 * w2;
+                z2 = z1; z1 = y; w2 = w1; w1 = z;
+                all += (double)v * v;
+                high += z * z;
+            }
+            return all > 0 ? (float)(high / all) : float.NaN;
+        }
+
+        // Where a player stands at the far rail, opposite place p (at the place's z), and the eye there.
+        static Vector3 LookFarStand(int place) => new Vector3(ArmRules.Starboard(place) ? -1.2f : 1.2f, 0.1f, ArmRules.RailPoint(place).z);
+
+        // How many spray drops of arm `id` are more than 0.6 m above the water, over the patch, with the straight line from the
+        // far-rail eye to them passing above the near gunwale's top (both its inner and its outer edge); the best margin (m).
+        // Worked out from positions alone: no raycast, so the hull's colliders cannot decide it.
+        int SprayInSight(ArmView view, int id, int place, out float bestMargin)
+        {
+            var sim = Sim;
+            Vector3 eye = LookFarStand(place) + Vector3.up * CameraRig.EyeHeight;
+            Vector3 centre = LookPatchAt(place);
+            float outer = ArmRules.RailPoint(place).x, inner = outer + (ArmRules.Starboard(place) ? -Dinghy.WallThickness : Dinghy.WallThickness);
+            int seen = 0;
+            bestMargin = float.NegativeInfinity;
+            for (int j = 0; j < ArmView.SprayDrops; j++)
+            {
+                Transform s = view.SprayOf(id, j);
+                if (s == null || !s.gameObject.activeInHierarchy) continue;
+                Vector3 p = s.position;
+                if (p.y - sim.Pose.WaterHeightAt(p.x, p.z) <= 0.6f || PunchRules.FlatDistance(p, centre) > 0.9f) continue;
+                float margin = float.PositiveInfinity;
+                foreach (float edge in new[] { inner, outer })
+                {
+                    float k = (eye.x - edge) / (eye.x - p.x);   // how far along the line the rail is
+                    margin = Mathf.Min(margin, eye.y + (p.y - eye.y) * k - Dinghy.Gunwale);
+                }
+                bestMargin = Mathf.Max(bestMargin, margin);
+                if (margin > 0f) seen++;
+            }
+            return seen;
+        }
+
+        static bool AnySprayShown(ArmView view, int id)
+        {
+            for (int j = 0; j < ArmView.SprayDrops; j++) { Transform s = view.SprayOf(id, j); if (s != null && s.gameObject.activeInHierarchy) return true; }
+            return false;
         }
 
         IEnumerator UntilArmT(ArmCrew arms, ArmCrew.Arm a, float at)
@@ -184,8 +243,10 @@ namespace Shipfaced.Game
             t.Report("creakSeconds", creakS);
             t.Report("slamSeconds", slamS);
             t.Report("squealSeconds", squealS);
+            float groanHigh = HighShare(CodeSounds.ArmGroan, 150f);
+            t.Report("groanAbove150HzShare", groanHigh);
             t.Report("armClipsAreAudible", In(groanPeak, 0.2f, 1f) && In(slamPeak, 0.2f, 1f) && In(creakPeak, 0.2f, 1f) && In(squealPeak, 0.2f, 1f)
-                && In(groanS, 2.5f, 3.5f) && In(creakS, 1.0f, 1.4f));
+                && In(groanS, 2.5f, 3.5f) && In(creakS, 1.0f, 1.4f) && groanHigh >= 0.1f);
 
             var landings = new List<(int id, ArmEventKind kind, float gameT)>();
             Action<ArmCrew.Arm, ArmEventKind> onLanded = (a, k) => landings.Add((a.Id, k, Time.time));
@@ -213,7 +274,15 @@ namespace Shipfaced.Game
             yield return new WaitForEndOfFrame();
             noCollider &= !view.AnyCollider();
 
-            yield return UntilArmT(arms, a1, 1.5f);
+            // The spray, seen from the far rail over the near gunwale, at three moments of the warning.
+            var sprayAt = new[] { 0.75f, 1.5f, 2.25f };
+            var sprayCounts = new int[sprayAt.Length];
+            var sprayMargins = new float[sprayAt.Length];
+            yield return UntilArmT(arms, a1, sprayAt[0]);
+            sprayCounts[0] = SprayInSight(view, idA, 1, out sprayMargins[0]);
+
+            yield return UntilArmT(arms, a1, sprayAt[1]);
+            sprayCounts[1] = SprayInSight(view, idA, 1, out sprayMargins[1]);
             Transform patch = view.PatchOf(idA);
             Vector3 pp = patch != null ? patch.position : Vector3.positiveInfinity;
             float patchFlat = patch != null ? PunchRules.FlatDistance(pp, LookPatchAt(1)) : float.NaN;
@@ -226,6 +295,23 @@ namespace Shipfaced.Game
             noCollider &= !view.AnyCollider();
             player.LookAt(LookPatchAt(1) + Vector3.up * 0.3f);
             yield return LookShot(t, "arm-warning");
+            // From the far rail, opposite the place, at standing eye height, mid-warning.
+            player.TeleportToDeck(LookFarStand(1));
+            player.LookAt(LookPatchAt(1) + Vector3.up * 0.5f);
+            yield return AutoTest.UntilGameTime(() => arms.TimeOf(a1) >= 1.9f, 1f);
+            yield return LookShot(t, "arm-warning-far");
+            player.TeleportToDeck(LookStandA);
+
+            yield return UntilArmT(arms, a1, sprayAt[2]);
+            sprayCounts[2] = SprayInSight(view, idA, 1, out sprayMargins[2]);
+            bool sprayAll = true;
+            for (int i = 0; i < sprayAt.Length; i++)
+            {
+                string at = sprayAt[i].ToString("0.##", System.Globalization.CultureInfo.InvariantCulture).Replace('.', 'p');
+                t.Report("sprayInSightAt" + at, sprayCounts[i]);
+                t.Report("sprayBestMarginOverRailAt" + at + "M", sprayMargins[i]);
+                sprayAll &= sprayCounts[i] >= 1;
+            }
 
             yield return UntilArmT(arms, a1, 3.5f);
             Transform tip = view.SegmentOf(idA, 7);
@@ -319,6 +405,9 @@ namespace Shipfaced.Game
             t.Report("punchShapesOnTheDrawnArm", all8 && worstPunch <= 0.5f);
             noCollider &= !view.AnyCollider();
             float tipY6 = tip != null ? TipEnd(tip).y : float.NaN;
+            bool sprayInGrip = AnySprayShown(view, idA);
+            t.Report("sprayShownInGrip", sprayInGrip ? 1f : 0f);   // 0 is right; judged in the key
+            t.Report("spraySeenOverTheRail", sprayAll && !sprayInGrip && view.SprayOf(idA, 0) != null);
             player.LookAt(LookArmMiddle(1));
             yield return LookShot(t, "arm-grip");
 
@@ -550,7 +639,24 @@ namespace Shipfaced.Game
             yield return null;
             bool removedClean = view.SegmentOf(idD, 0) == null && view.PatchOf(idD) == null && view.ObjectsLeft(idD) == 0;
             t.Report("objectsLeftAfterRemoval", view.ObjectsLeft(idD));
-            t.Report("removedArmLeavesNothing", inGrip && removedClean && CodeSounds.Played(CodeSounds.ArmSqueal) == squeal0);
+
+            // An arm removed in its warning: its groan stops with it (within two frames), and its objects go.
+            var e = arms.HostStartVisit(0, ArmRules.PointsFor(1));
+            bool groaning = false, warnClean = false;
+            if (e != null)
+            {
+                int idE = e.Id;
+                yield return UntilArmT(arms, e, 1f);
+                groaning = arms.PhaseOf(e) == ArmPhase.Warning && CodeSounds.LongPlaying(CodeSounds.ArmGroan) >= 1;
+                arms.HostRemoveAll();
+                yield return null;
+                yield return null;
+                int still = CodeSounds.LongPlaying(CodeSounds.ArmGroan);
+                t.Report("groansPlayingBeforeRemoval", groaning ? 1f : 0f);
+                t.Report("groansPlayingAfterRemoval", still);
+                warnClean = still == 0 && view.ObjectsLeft(idE) == 0 && view.PatchOf(idE) == null;
+            }
+            t.Report("removedArmLeavesNothing", inGrip && removedClean && CodeSounds.Played(CodeSounds.ArmSqueal) == squeal0 && groaning && warnClean);
             t.Report("armHasNoCollider", noCollider);
 
             lookMonitoring = false;
