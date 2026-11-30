@@ -94,6 +94,7 @@ $AllScenarios = @(
     @{ N = 'art-slice'; M = 'selftest'; A = @{ ExtraArgs = '-greybox' }; L = 'art-slice -greybox' }
     @{ N = 'art-salvage'; M = 'selftest'; A = @{ TimeoutSec = 150 } }
     @{ N = 'art-salvage'; M = 'selftest'; A = @{ TimeoutSec = 150; ExtraArgs = '-greybox' }; L = 'art-salvage -greybox' }
+    @{ N = 'arm-look'; M = 'selftest'; A = @{ TimeoutSec = 150 } }
     @{ N = 'looks'; M = 'pair' }
     @{ N = 'tavern-room'; M = 'selftest'; A = @{ TimeoutSec = 150 } }
     @{ N = 'tavern-signon'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 150 } }

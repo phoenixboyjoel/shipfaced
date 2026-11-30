@@ -32,6 +32,7 @@ namespace Shipfaced.Game
         static void RegisterArm(Func<FixScenarios> get)
         {
             AutoTest.Register("arm", Scene, t => get().ArmRun(t));
+            AutoTest.Register("arm-look", Scene, t => get().ArmLook(t));   // in ArmScenarios.Look.cs
         }
 
         static int ArmPoints => ArmRules.PointsFor(2);   // 13: two players aboard
