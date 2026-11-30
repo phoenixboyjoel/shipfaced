@@ -18,7 +18,8 @@ namespace Shipfaced.Game
     //            when there is a lobby, else "invites unavailable"; and always the host's Steam ID with a Copy button.
     //   voyage   a corner panel: a voyage progress bar from Clock.Progress01, the flood percent (a large red warning once
     //            past the line, and when the boat has gone under), the purse, the crew and the Nibblers aboard, and on its own row
-    //            the salvage crates aboard (Copy.CrewLine, SalvageCrew.AboardCount).
+    //            the salvage crates aboard (Copy.CrewLine, SalvageCrew.AboardCount), and at the bottom the health row
+    //            (Copy.HealthLabel and five pips, the first CrewVitals.HealthOf(this player) filled; PipsShown).
     // In any view in a session, RunFlow.NoticeText (an invite answered while already in a session) shows under the panel.
     // DisplayedProgress, ProgressShown, CrewLineShown, DockLine, HintShown, ClockLineShown, AddressShown and the Steam fields are what this
     // window shows, for scenarios.
@@ -43,10 +44,15 @@ namespace Shipfaced.Game
         public bool InvitesUnavailableShown { get; private set; }
         // The crew line the voyage panel shows (Copy.CrewLine); "" outside the voyage.
         public string CrewLineShown { get; private set; } = "";
+        // The filled pips the voyage panel drew this frame; -1 when it drew none (none drawn last frame).
+        public int PipsShown { get; private set; } = -1;
+        internal CrewVitals Vitals;
 
         // The voyage panel's width and the inset of its text on each side, before Ui.S scaling (art-salvage measures the top
         // line against these).
         internal const float PanelWidth = 330f, PanelInset = 16f;
+        const float PipsLabelWidth = 84f, PipSize = 18f, PipGap = 6f;
+        int pipsDrawnFrame = -1;
 
         string lanAddress;
         const string CrewRowSeparator = "   ";   // between the parts of Copy.CrewLine
@@ -77,6 +83,7 @@ namespace Shipfaced.Game
         // Taken in Update, so the shown values are this frame's; OnGUI draws them.
         void Update()
         {
+            if (pipsDrawnFrame < Time.frameCount - 1) PipsShown = -1;   // the row was not drawn last frame
             var v = Run.Active ? Run.Current : RunFlow.View.Menu;
             ProgressShown = v == RunFlow.View.Sailing || v == RunFlow.View.Sinking;
             if (ProgressShown)
@@ -212,7 +219,7 @@ namespace Shipfaced.Game
         void DrawVoyage(bool sunk)
         {
             var sim = Sim;
-            float w = Ui.S(PanelWidth), h = Ui.S(196f), x = Ui.S(16f), y = Ui.S(16f);
+            float w = Ui.S(PanelWidth), h = Ui.S(226f), x = Ui.S(16f), y = Ui.S(16f);
             GUI.Box(new Rect(x, y, w, h), GUIContent.none, Ui.Panel);
             float ix = x + Ui.S(PanelInset), iw = w - Ui.S(2f * PanelInset);
             GUI.Label(new Rect(ix, y + Ui.S(10f), iw, Ui.S(28f)), Copy.VoyageLabel, Ui.Body);
@@ -222,8 +229,21 @@ namespace Shipfaced.Game
             GUI.Label(new Rect(ix, y + Ui.S(94f), iw, Ui.S(26f)), Copy.PurseLine(Run.Purse), Ui.Small);
             GUI.Label(new Rect(ix, y + Ui.S(120f), iw, Ui.S(26f)), crewRow, Ui.Small);
             GUI.Label(new Rect(ix, y + Ui.S(146f), iw, Ui.S(26f)), cratesRow, Ui.Small);
+            DrawPips(ix, y + Ui.S(176f), iw);
             if (past || sunk)
                 GUI.Label(new Rect(0f, Ui.S(110f), Screen.width, Ui.S(48f)), sunk ? Copy.Sinking : Copy.PastTheLine, Ui.BigWarning);
+        }
+
+        // The health row: the label and VitalsRules.MaxHealth small squares, the first HealthOf(this player) filled.
+        void DrawPips(float ix, float rowY, float iw)
+        {
+            if (Vitals == null) return;
+            int filled = Mathf.Clamp(Vitals.HealthOf(Session.LocalId), 0, VitalsRules.MaxHealth);
+            GUI.Label(new Rect(ix, rowY - Ui.S(4f), Ui.S(PipsLabelWidth), Ui.S(26f)), Copy.HealthLabel, Ui.Small);
+            float size = Ui.S(PipSize), gap = Ui.S(PipGap), px = ix + Ui.S(PipsLabelWidth);
+            for (int i = 0; i < VitalsRules.MaxHealth; i++) Ui.Pip(new Rect(px + i * (size + gap), rowY, size, size), i < filled);
+            PipsShown = filled;
+            pipsDrawnFrame = Time.frameCount;
         }
     }
 }

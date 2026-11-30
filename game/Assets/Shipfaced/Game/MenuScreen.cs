@@ -217,5 +217,14 @@ namespace Shipfaced.Game
             float inset = S(3f);
             GUI.DrawTexture(new Rect(r.x + inset, r.y + inset, (r.width - 2f * inset) * f, r.height - 2f * inset), warn ? barWarn : barFill);
         }
+
+        // One small square: the bar's back, and when filled the bar's fill inset as Bar insets it.
+        public static void Pip(Rect r, bool filled)
+        {
+            GUI.DrawTexture(r, barBack);
+            if (!filled) return;
+            float inset = S(3f);
+            GUI.DrawTexture(new Rect(r.x + inset, r.y + inset, r.width - 2f * inset, r.height - 2f * inset), barFill);
+        }
     }
 }

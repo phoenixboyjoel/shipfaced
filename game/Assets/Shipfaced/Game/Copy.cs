@@ -149,6 +149,8 @@ namespace Shipfaced.Game
 
         public static string SettingsKeyHint(string key) => key + ": settings";
         public const string VoyageLabel = "Voyage";
+        // TODO(joel): placeholder word, the agent's.
+        public const string HealthLabel = "Health";
         public static string Flood(int pct) => "Flooded: " + pct + "%";
         public const string PastTheLine = "PAST THE LINE - she's going down!";
         public const string Sinking = "She's gone under. Swim!";
