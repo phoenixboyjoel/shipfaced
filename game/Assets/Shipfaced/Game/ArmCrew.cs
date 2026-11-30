@@ -14,7 +14,13 @@ namespace Shipfaced.Game
     // there (a Nibbler as a punch throws it: Nibbler.HostKnocked), a squeeze hits the arm's hull spot through SimSync.HostHit
     // (a fix soaks it, a jam is knocked out, as for a Nibbler's punch); after the third it is Done. A punch (Fists) takes one
     // point while it can be punched (HostPunch); at none it lets go at once (BeatenOff), so nothing after that lands. Off the boat's Sailing phase, on a hull reset and at session
-    // end every arm goes. Auto (the plan of visits) is Task 7's; nothing reads it yet.
+    // end every arm goes.
+    // The plan of visits (host): RunFlow's cast-off draws it (HostDraw: ArmPlan from the pinned seed or a fresh one, logged as
+    // "Arm seed n (k visits, voyage v, p players)"). Each physics step under way the host counts real seconds (SailedSeconds)
+    // and uses up, in order, every visit whose time has passed, whether or not it starts; it starts one (both places for a Two
+    // visit, in the same step) only with Auto on and no arm aboard that has not ended. (plan's ruling) A visit that comes due
+    // while an arm is aboard is dropped: on a shortened voyage the gaps shrink but a visit still takes its 31 s. When the boat
+    // stops sailing the arms go and the plan stays as it is; the plan is emptied only on a hull reset and at session end.
     // Events, in every window and for each arm in this order: Started; any Flinched and Landed; Ended (once, if it ended);
     // Left (once, whenever it leaves this window's list by any road). The host raises Landed as it applies each landing and
     // Ended when it sets the end. A joiner raises Landed as its own clock passes each landing up to the arm's end, and Ended
@@ -43,8 +49,21 @@ namespace Shipfaced.Game
         internal PropSync Props;
         internal PlayerSync Players;
 
-        // Visits from the plan (Task 7); false in an -autotest run until a scenario sets it.
+        // Visits from the plan; false in an -autotest run until a scenario sets it.
         public bool Auto;
+        // A pinned seed every voyage uses (-seed n, or a scenario); null draws a fresh one.
+        public int? Seed;
+        // The seed the last plan used (as logged); null before the first.
+        public int? SeedInUse { get; private set; }
+        // Host: this voyage's plan (empty before HostDraw).
+        public IReadOnlyList<ArmVisit> Plan => plan;
+        // Host: the voyage and crew size the plan was drawn for; 0 before the first HostDraw of a session and after a reset.
+        public int PlanVoyage { get; private set; }
+        public int PlanPlayers { get; private set; }
+        // Host: real seconds under way this voyage.
+        public float SailedSeconds { get; private set; }
+        // Host: arms the plan has started this voyage (two for a Two visit).
+        public int VisitsStarted { get; private set; }
 
         // Every arm this window knows, until it leaves (Left).
         public IReadOnlyList<Arm> All => arms;
@@ -54,7 +73,8 @@ namespace Shipfaced.Game
         public event Action<Arm, ArmEventKind> Landed;            // every window, as its own clock passes each landing of an arm still aboard
 
         readonly List<Arm> arms = new List<Arm>();
-        int nextId = 1;
+        readonly List<ArmVisit> plan = new List<ArmVisit>();
+        int nextId = 1, nextVisit;
 
         bool Hosting => Session != null && Session.IsHost && Session.InSession;
 
@@ -62,14 +82,16 @@ namespace Shipfaced.Game
         {
             Instance = this;
             Auto = AutoTest.Arg("-autotest") == null;
+            string seed = AutoTest.Arg("-seed");
+            if (seed != null && int.TryParse(seed, out int s)) Seed = s;
         }
 
         void Start()
         {
             Session.OnClient<ArmStateMsg>(OnState);
-            Session.SessionEnded += _ => ClearAll();
+            Session.SessionEnded += _ => { ClearAll(); ClearPlan(); };
             var sim = SimSync.Instance;
-            if (sim != null) sim.HostWasReset += () => { if (Hosting) HostRemoveAll(); };
+            if (sim != null) sim.HostWasReset += () => { if (Hosting) { HostRemoveAll(); ClearPlan(); } };
         }
 
         void OnDestroy()
@@ -96,6 +118,55 @@ namespace Shipfaced.Game
         public bool Punchable(Arm a) => a != null && a.End == ArmEnd.None && ArmTimeline.Punchable(TimeOf(a));
 
         // ---- host --------------------------------------------------------------------------------
+
+        // Host: replaces the plan with this voyage's (RunFlow calls it at cast-off; it may be called at the dock or just after),
+        // drawn for the voyage clock's scale at this moment, and starts the count of seconds under way again.
+        public void HostDraw(int voyage, int players)
+        {
+            var sim = SimSync.Instance;
+            if (!Hosting || sim == null) return;
+            int seed = Seed ?? (Guid.NewGuid().GetHashCode() & int.MaxValue);   // unpinned: a fresh one every voyage
+            SeedInUse = seed;
+            plan.Clear();
+            plan.AddRange(ArmPlan.Draw(seed, voyage, players, VoyageClock.Seconds / sim.ClockScale));
+            PlanVoyage = voyage;
+            PlanPlayers = players;
+            SailedSeconds = 0f;
+            VisitsStarted = 0;
+            nextVisit = 0;
+            Debug.Log("Arm seed " + seed + " (" + plan.Count + " visits, voyage " + voyage + ", " + players + " players)");
+        }
+
+        void ClearPlan()
+        {
+            plan.Clear();
+            PlanVoyage = 0;
+            PlanPlayers = 0;
+            SailedSeconds = 0f;
+            VisitsStarted = 0;
+            nextVisit = 0;
+        }
+
+        // One physics step under way: the seconds counted, and every visit now due used up in order.
+        void HostStepPlan()
+        {
+            SailedSeconds += Time.fixedDeltaTime;
+            while (nextVisit < plan.Count && plan[nextVisit].AtSeconds <= SailedSeconds)
+            {
+                ArmVisit v = plan[nextVisit++];
+                if (!Auto || AnyAboard()) continue;   // (plan's ruling) due while an arm is aboard: dropped
+                int points = ArmRules.PointsFor(PlanPlayers);
+                if (HostStartVisit(v.Place, points) != null) VisitsStarted++;
+                if (v.Two && HostStartVisit(ArmRules.Opposite(v.Place), points) != null) VisitsStarted++;
+            }
+        }
+
+        // An arm in this window's list that has not ended.
+        bool AnyAboard()
+        {
+            for (int i = 0; i < arms.Count; i++) if (arms[i].End == ArmEnd.None) return true;
+            return false;
+        }
 
         // Null unless hosting, sailing, place in 0..3 and free, and fewer than ArmRules.MaxAtOnce arms known (one leaving
         // counts), so the host itself never has to make room. A joiner whose own clock still holds an arm the host has
@@ -160,10 +231,14 @@ namespace Shipfaced.Game
 
         void FixedUpdate()
         {
-            if (!Hosting || arms.Count == 0) return;
+            if (!Hosting) return;
             var sim = SimSync.Instance;
             if (sim == null) return;
-            if (!sim.Sailing) { HostRemoveAll(); return; }   // arrived, sunk or at the dock: no squeeze under the pay screen
+            if (!sim.Sailing)   // arrived, sunk or at the dock: no squeeze under the pay screen
+            {
+                if (arms.Count > 0) HostRemoveAll();
+                return;
+            }
             for (int i = 0; i < arms.Count; i++)
             {
                 Arm a = arms[i];
@@ -171,6 +246,7 @@ namespace Shipfaced.Game
                 int due = ArmTimeline.LandingsDue(TimeOf(a));
                 while (a.End == ArmEnd.None && a.Landed < due) HostLand(a, ArmTimeline.Events[a.Landed++].Kind, sim);
             }
+            HostStepPlan();   // after the landings: an arm whose third squeeze landed this step has ended
         }
 
         void HostLand(Arm a, ArmEventKind kind, SimSync sim)

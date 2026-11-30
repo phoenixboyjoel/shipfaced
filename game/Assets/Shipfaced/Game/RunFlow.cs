@@ -20,7 +20,8 @@ namespace Shipfaced.Game
     //             the dock. The host casts off FadeOutSeconds + BlackSeconds after sending; HostCastOff does nothing else.
     //   sailing   SimSync.HostCastOff; joins closed; the sea ramps linearly from CastOffIntensity at cast-off to
     //             ArrivalIntensity at arrival; NibblerBrain.CountFor(players at cast-off, VoyagesDone + 1) Nibblers aboard,
-    //             spawned for that voyage (their rests shorten with it). The host's clock
+    //             spawned for that voyage (their rests shorten with it); the arm's plan of visits drawn for the same voyage
+    //             and crew (ArmCrew.HostDraw). The host's clock
     //             runs at VoyageClock.Seconds / FastVoyageSeconds with FastVoyage (-fast), else at real time.
     //   end       the clock reaches Arrived, or the hull sinks and the clock goes to Sunk (the boat goes under as SinkExtra
     //             rises and the crew ends up swimming; the payout appears SunkPayoutDelaySeconds later). At that moment the
@@ -94,6 +95,7 @@ namespace Shipfaced.Game
         internal SteamLobby Lobby;
         internal PlayerSync Players;
         internal SalvageCrew Salvage;
+        internal ArmCrew Arms;
 
         // The board's state as the host last sent it; the host's own state on the host.
         public SignOnState Sign => Session.IsHost ? signOn.State : shownSign;
@@ -243,6 +245,7 @@ namespace Shipfaced.Game
             sim.HostCastOff();
             int voyage = VoyagesDone + 1;   // the voyage this cast-off starts; the first of a session is 1
             Crew.HostSpawn(NibblerBrain.CountFor(crew, voyage), voyage);
+            if (Arms != null) Arms.HostDraw(voyage, crew);   // the arm's visits for this voyage and crew (none on the first)
             signed.Clear();
             signOn.Reset();
             Departing = false;

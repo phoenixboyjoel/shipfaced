@@ -276,6 +276,7 @@ namespace Shipfaced.Game
             run.Carry = carry;
             run.Players = players;
             run.Salvage = salvage;   // the crates aboard at the payout, and the HUD's count
+            run.Arms = fists.Arms;   // the arm's plan, drawn at each cast-off
             run.Lobby = SteamLobby.Instance;
             flow.AddComponent<ScreenFade>();   // the departure's fade to black and back, over everything
             if (run.Active) crew.InitialCount = 0;
