@@ -97,6 +97,9 @@ namespace Shipfaced.Game
         float armT0;
         int armKnocksAtStart, armJoiner = -1, armMsgs;
         bool armMsgHooked, recordingPhases;
+        // Every arm event this window raised in the row, in order: S Started, F Flinched, D Landed, E Ended, L Left (the arm's
+        // phase by this window's clock when it was raised).
+        readonly List<(char kind, int id, ArmPhase phase)> armEvents = new List<(char, int, ArmPhase)>();
 
         IEnumerator ArmRun(AutoTest t)
         {
@@ -113,9 +116,62 @@ namespace Shipfaced.Game
             phaseMarks.Clear();
             recordingPhases = true;
             t.StartCoroutine(RecordPhases(arms));
+            armEvents.Clear();
+            Action<ArmCrew.Arm> onStarted = a => armEvents.Add(('S', a.Id, arms.PhaseOf(a)));
+            Action<ArmCrew.Arm> onFlinched = a => armEvents.Add(('F', a.Id, arms.PhaseOf(a)));
+            Action<ArmCrew.Arm> onEnded = a => armEvents.Add(('E', a.Id, arms.PhaseOf(a)));
+            Action<ArmCrew.Arm> onLeft = a => armEvents.Add(('L', a.Id, arms.PhaseOf(a)));
+            Action<ArmCrew.Arm, ArmEventKind> onLanding = (a, k) => armEvents.Add(('D', a.Id, arms.PhaseOf(a)));
+            arms.Started += onStarted;
+            arms.Flinched += onFlinched;
+            arms.Ended += onEnded;
+            arms.Left += onLeft;
+            arms.Landed += onLanding;
             if (t.IsHost) yield return ArmHost(t, arms, fists); else yield return ArmJoiner(t, arms, fists);
+            arms.Started -= onStarted;
+            arms.Flinched -= onFlinched;
+            arms.Ended -= onEnded;
+            arms.Left -= onLeft;
+            arms.Landed -= onLanding;
             recordingPhases = false;
             watchedArm = null;
+        }
+
+        // The index in armEvents of the first event of `kind` for arm `id`, or -1.
+        int ArmEventIndex(char kind, int id)
+        {
+            for (int i = 0; i < armEvents.Count; i++) if (armEvents[i].kind == kind && armEvents[i].id == id) return i;
+            return -1;
+        }
+
+        int ArmEventCount(char kind, int id)
+        {
+            int n = 0;
+            foreach (var e in armEvents) if (e.kind == kind && e.id == id) n++;
+            return n;
+        }
+
+        // Every window, at the end of the row: one Left for every Started, and Ended (when raised) before Left.
+        void ReportAnnounced(AutoTest t)
+        {
+            var ids = new List<int>();
+            int started = 0, left = 0;
+            foreach (var e in armEvents)
+            {
+                if (e.kind == 'S') { started++; if (!ids.Contains(e.id)) ids.Add(e.id); }
+                if (e.kind == 'L') left++;
+            }
+            bool ok = started > 0 && started == left;
+            foreach (int id in ids)
+            {
+                int s0 = ArmEventIndex('S', id), l0 = ArmEventIndex('L', id), e0 = ArmEventIndex('E', id);
+                if (ArmEventCount('S', id) != 1 || ArmEventCount('L', id) != 1 || ArmEventCount('E', id) > 1 || l0 < s0) ok = false;
+                if (e0 >= 0 && (e0 > l0 || e0 < s0)) ok = false;
+                for (int i = l0 + 1; i < armEvents.Count && l0 >= 0; i++) if (armEvents[i].id == id) ok = false;   // nothing after Left
+            }
+            t.Report("armsStarted", started);
+            t.Report("armsLeft", left);
+            t.Report("everyArmThatLeftWasAnnounced", ok);
         }
 
         // Every window: each change of PhaseOf for each arm it knows, with the wall time, and Gone when an arm leaves All.
@@ -233,6 +289,9 @@ namespace Shipfaced.Game
             if (watchedArm != null) yield return ArmVisit3(t, arms, fists, joiner);
             if (watchedArm != null) yield return ArmVisit4(t, arms, fists);
             if (watchedArm != null) yield return ArmVisit5(t, arms, fists, sim, crew);
+            if (watchedArm != null) yield return ArmVisit6(t, arms, fists);
+            yield return AutoTest.UntilGameTime(() => arms.All.Count == 0, 3f);
+            ReportAnnounced(t);
 
             arms.Landed -= onLanded;
             sim.SiteChanged -= onSite;
@@ -723,8 +782,11 @@ namespace Shipfaced.Game
             }
             t.Report("joinerVisit3Punches", punches);
             t.Report("joinerVisit3AimedAtArm", aimedArm);
-            yield return ArmJoinerVisit4(t);
+            yield return ArmJoinerVisit4(t, arms);
             yield return ArmJoinerVisit5(t, arms, c.Id);
+            yield return ArmJoinerVisit6(t, arms);
+            yield return AutoTest.Until(() => arms.All.Count == 0, 5f);
+            ReportAnnounced(t);
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
             yield return WaitSignal(t, "host-done", 60f);
             yield return LeaveSession();

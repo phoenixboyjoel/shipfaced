@@ -18,6 +18,12 @@ namespace Shipfaced.Game
     //            starts arm C at place 0; the joiner, whose sea clock was put behind by a one-second hitch just before (game time
     //            steps at most a third of a second over it) and is kept there by withholding the host's snapshots until it has
     //            judged, still holds B leaving with A, and must take C (joinerTakesANewArmWhileOneLeaves).
+    //   Also, at the end of visit 4: the host starts an arm X at place 3 while the lone arm is leaving and the only arm
+    //            known; in both windows the leaving arm stays until its own phase is Gone (leavingArmStaysWhenThereIsRoom).
+    //   Visit 6: arms E (place 0) and F (place 2, 1 point) at once, the host's snapshots withheld from the start; the joiner
+    //            has a 2.5 s hitch at 3 s, so its clock is about 2.2 s behind when the host beats F off (4 s) and, when F
+    //            leaves the host's list (5.5 s), starts G at place 3. The joiner, at its limit, drops F, whose end its own
+    //            clock has not reached: F's slam and Ended must still be raised there (droppedArmStillEndsAndLands).
     sealed partial class FixScenarios
     {
         // Visit 4: place 1, rail point (-1.5, 0.8, -1.2). The host stands outside the slam strip, 1.5 m from the rail point
@@ -113,7 +119,55 @@ namespace Shipfaced.Game
             t.Report("lonePuncherSweptByTheFirstSweep", knockedAt >= 8.9f && knockedAt <= 9.3f ? 1f : 0f);
             t.Report("lonePuncherEnd", (float)arm.End);
             t.Report("lonePuncherMeetsASweep", letGo);   // when it let go (BeatenOff) or was done; a measurement, no bound
-            yield return AutoTest.UntilGameTime(() => arms.All.Count == 0, 3f);
+
+            // A new arm while this one leaves and it is the only arm known: there is room, so it stays until it is Gone.
+            if (arm.End != ArmEnd.None) yield return AutoTest.UntilGameTime(() => arms.TimeOf(arm) - (arm.EndedAt - arm.StartedAt) >= 0.3f, 1f);
+            bool leavingAlone = arms.All.Count == 1 && Knows(arms, arm) && arms.PhaseOf(arm) == ArmPhase.Leaving;
+            var x = arms.HostStartVisit(3, 1);
+            float xAt = Time.time;
+            yield return AutoTest.UntilGameTime(() => Time.time >= xAt + 0.5f, 1f);
+            bool stays = Knows(arms, arm);
+            yield return AutoTest.UntilGameTime(() => !Knows(arms, arm), 2.5f);
+            int li = ArmEventIndex('L', arm.Id);
+            t.Report("leavingArmStillThereAfterHalfASecond", stays);
+            t.Report("leavingArmLeftInPhase", li >= 0 ? (float)armEvents[li].phase : -1f);
+            t.Report("leavingArmStaysWhenThereIsRoom", x != null && leavingAlone && stays && li >= 0 && armEvents[li].phase == ArmPhase.Gone);
+            arms.HostRemoveAll();
+            yield return AutoTest.UntilGameTime(() => arms.All.Count == 0, 2f);
+            Signal(t, "v4-done");
+        }
+
+        IEnumerator ArmVisit6(AutoTest t, ArmCrew arms, Fists fists)
+        {
+            Lay(V5Layout);
+            player.MoveInput = Vector3.zero;
+            player.TeleportToDeck(V5HostB);
+            yield return UntilLooseStill(2f);
+            SimSync.ScenarioWithholdSnapshots = true;   // the joiner's clock stays where its hitch leaves it
+            var e = StartWatched(arms, 0, ArmPoints);
+            var f = arms.HostStartVisit(2, 1);
+            Signal(t, "v6-started");
+            t.Report("visit6TwoArms", e != null && f != null && arms.All.Count == 2);
+            if (e == null || f == null) { SimSync.ScenarioWithholdSnapshots = false; arms.HostRemoveAll(); Signal(t, "v6-done"); yield break; }
+            Vector3 fPoint = ArmRules.PunchPoint(2, 2);
+            yield return AutoTest.UntilGameTime(() => arms.Punchable(f), 6f);
+            yield return AutoTest.UntilGameTime(() =>
+            {
+                if (f.End == ArmEnd.None && Time.time - lastOwnPunch >= PunchRules.GapSeconds) { player.LookAt(fPoint); PunchNow(fists); }
+                return f.End != ArmEnd.None;
+            }, 3f);
+            t.Report("visit6FBeatenOffAtS", f.End == ArmEnd.BeatenOff ? f.EndedAt - f.StartedAt : float.NaN);
+            t.Report("visit6FLandingsOnHost", f.Landed);
+            Signal(t, "v6-f-landed", f.Landed.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            player.TeleportToDeck(V5HostSafe);
+            yield return AutoTest.UntilGameTime(() => !Knows(arms, f), 4f);
+            var g = arms.HostStartVisit(3, 1);
+            t.Report("visit6ThirdArmStarted", g != null);
+            Signal(t, "v6-g");
+            yield return WaitSignal(t, "v6-joiner-done", 15f);
+            SimSync.ScenarioWithholdSnapshots = false;
+            arms.HostRemoveAll();
+            Signal(t, "v6-done");
         }
 
         IEnumerator ArmVisit5(AutoTest t, ArmCrew arms, Fists fists, SimSync sim, NibblerCrew crew)
@@ -224,11 +278,73 @@ namespace Shipfaced.Game
 
         // ---- joiner ----------------------------------------------------------------------------
 
-        IEnumerator ArmJoinerVisit4(AutoTest t)
+        IEnumerator ArmJoinerVisit4(AutoTest t, ArmCrew arms)
         {
             yield return WaitSignal(t, "v4-stand", 90f);
             yield return StandStill(V4Joiner, null);
             Signal(t, "v4-standing");
+            ArmCrew.Arm a4 = null, x = null;
+            yield return AutoTest.Until(() => (a4 = FindArm(arms, 1, -1)) != null, 30f);
+            if (a4 != null) yield return AutoTest.Until(() => a4.End != ArmEnd.None, 40f);
+            bool alone = false;
+            if (a4 != null)
+                yield return AutoTest.Until(() =>
+                {
+                    x = FindArm(arms, 3, -1);
+                    if (x == null) alone = arms.All.Count == 1 && Knows(arms, a4) && arms.PhaseOf(a4) == ArmPhase.Leaving;
+                    return x != null;
+                }, 5f);
+            bool stays = false;
+            int li = -1;
+            if (x != null)
+            {
+                float seen = Time.time;
+                yield return AutoTest.UntilGameTime(() => Time.time >= seen + 0.5f, 1f);
+                stays = Knows(arms, a4);
+                yield return AutoTest.UntilGameTime(() => !Knows(arms, a4), 2.5f);
+                li = ArmEventIndex('L', a4.Id);
+            }
+            t.Report("joinerLeavingArmStillThereAfterHalfASecond", stays);
+            t.Report("joinerLeavingArmLeftInPhase", li >= 0 ? (float)armEvents[li].phase : -1f);
+            t.Report("leavingArmStaysWhenThereIsRoom", x != null && alone && stays && li >= 0 && armEvents[li].phase == ArmPhase.Gone);
+            yield return WaitSignal(t, "v4-done", 20f);
+        }
+
+        IEnumerator ArmJoinerVisit6(AutoTest t, ArmCrew arms)
+        {
+            yield return WaitSignal(t, "v6-started", 90f);
+            ArmCrew.Arm f = null, g = null;
+            yield return AutoTest.Until(() => (f = FindArm(arms, 2, -1)) != null, 5f);
+            if (f == null) { t.Report("droppedArmStillEndsAndLands", false); Signal(t, "v6-joiner-done"); yield break; }
+            // A 2.5 s hitch at 3 s: game time steps at most a third of a second over it, and with the snapshots withheld the clock
+            // stays about 2.2 s behind; F's end (4 s, the host's word) arrives before this window's clock reaches it.
+            yield return AutoTest.Until(() => Sim.SeaTime >= f.StartedAt + 3f, 5f);
+            System.Threading.Thread.Sleep(2500);
+            float shortOfEnd = float.NaN;
+            int leftAt = -1;
+            ArmCrew.Arm fRef = f;
+            Action<ArmCrew.Arm> onLeft = a =>
+            {
+                if (a != fRef) return;
+                float endT = a.End != ArmEnd.None ? a.EndedAt - a.StartedAt : ArmTimeline.LetGoAt;
+                shortOfEnd = endT - arms.TimeOf(a);
+            };
+            arms.Left += onLeft;
+            yield return AutoTest.Until(() => (g = FindArm(arms, 3, -1)) != null, 6f);
+            arms.Left -= onLeft;
+            leftAt = ArmEventIndex('L', f.Id);
+            bool droppedForG = g != null && leftAt >= 0 && leftAt + 1 < armEvents.Count && armEvents[leftAt + 1].kind == 'S' && armEvents[leftAt + 1].id == g.Id;
+            yield return WaitSignal(t, "v6-f-landed", 5f);
+            int hostLanded = int.TryParse(SignalText(t, "v6-f-landed"), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int hl) ? hl : -1;
+            int ended = ArmEventIndex('E', f.Id);
+            int landed = ArmEventCount('D', f.Id);
+            t.Report("joinerDroppedArmForTheNewOne", droppedForG);
+            t.Report("joinerDroppedArmClockShortOfItsEndS", shortOfEnd);
+            t.Report("joinerDroppedArmLandings", landed);
+            t.Report("hostDroppedArmLandings", hostLanded);
+            t.Report("droppedArmStillEndsAndLands", droppedForG && shortOfEnd > 0f && ended >= 0 && ended < leftAt && landed == hostLanded && hostLanded >= 0);
+            Signal(t, "v6-joiner-done");
+            yield return WaitSignal(t, "v6-done", 30f);
         }
 
         IEnumerator ArmJoinerVisit5(AutoTest t, ArmCrew arms, int afterId)
