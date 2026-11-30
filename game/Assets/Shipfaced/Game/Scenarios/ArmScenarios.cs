@@ -23,6 +23,8 @@ namespace Shipfaced.Game
     //   Visit 4, place 1, 9 points (ArmScenarios.More.cs): the host alone punches from 4 s and never steps back.
     //   Visit 5 (ArmScenarios.More.cs): two arms at once; a swept Nibbler in a wind-up is thrown and dazed; a joiner whose
     //            sea clock lags takes a new arm while its copy of an ended one is still leaving.
+    //   Visits 6 to 8 (ArmScenarios.More.cs): a lagging joiner's dropped, removed and left-alone arms; last, the voyage ends
+    //            with an arm in its grip and a punch in that frame is refused.
     // Before each visit the host lays the loose props out of the slam strip, the sweeps' reach, the knocks' paths and the punch
     // cones (they are host-simulated, so only it can move them), apart from the two bungs visit 1 measures.
     sealed partial class FixScenarios
@@ -95,7 +97,7 @@ namespace Shipfaced.Game
         readonly List<PhaseMark> phaseMarks = new List<PhaseMark>();
         ArmCrew.Arm watchedArm;
         float armT0;
-        int armKnocksAtStart, armJoiner = -1, armMsgs;
+        int armKnocksAtStart, armJoiner = -1, armMsgs, armBeatenOffMsgs;
         bool armMsgHooked, recordingPhases;
         // Every arm event this window raised in the row, in order: S Started, F Flinched, D Landed, E Ended, L Left (the arm's
         // phase by this window's clock when it was raised).
@@ -113,7 +115,8 @@ namespace Shipfaced.Game
             if (!armMsgHooked)
             {
                 armMsgHooked = true;
-                session.OnClient<ArmStateMsg>(_ => armMsgs++);   // every ArmStateMsg this window hears (the host's own included)
+                // Every ArmStateMsg this window hears (the host's own included), and those of them that say BeatenOff.
+                session.OnClient<ArmStateMsg>(m => { armMsgs++; if (m.End == (byte)ArmEnd.BeatenOff) armBeatenOffMsgs++; });
             }
             lastOwnPunch = float.NegativeInfinity;
             phaseMarks.Clear();
@@ -163,12 +166,13 @@ namespace Shipfaced.Game
             return null;
         }
 
-        // Every window, at the end of the row: one Left for every Started, Ended (when raised) before Left, and no Landed or
-        // Flinched after Ended.
+        // Every window, at the end of the row: one Left for every Started, one Ended for every arm and before its Left, and no
+        // Landed or Flinched after Ended. (Only a session ending raises Left with no Ended, and no step of this row ends the
+        // session before this is judged, so an arm that left with no Ended fails it.)
         void ReportAnnounced(AutoTest t)
         {
             var ids = new List<int>();
-            int started = 0, left = 0;
+            int started = 0, left = 0, noEnded = 0;
             foreach (var e in armEvents)
             {
                 if (e.kind == 'S') { started++; if (!ids.Contains(e.id)) ids.Add(e.id); }
@@ -178,14 +182,16 @@ namespace Shipfaced.Game
             foreach (int id in ids)
             {
                 int s0 = ArmEventIndex('S', id), l0 = ArmEventIndex('L', id), e0 = ArmEventIndex('E', id);
-                if (ArmEventCount('S', id) != 1 || ArmEventCount('L', id) != 1 || ArmEventCount('E', id) > 1 || l0 < s0) ok = false;
-                if (e0 >= 0 && (e0 > l0 || e0 < s0)) ok = false;
+                if (ArmEventCount('S', id) != 1 || ArmEventCount('L', id) != 1 || ArmEventCount('E', id) != 1 || l0 < s0) ok = false;
+                if (e0 < 0) noEnded++;
+                if (e0 > l0 || e0 < s0) ok = false;   // Ended after Started and before Left; none at all (-1) fails here too
                 for (int i = e0 + 1; i < armEvents.Count && e0 >= 0; i++)
                     if (armEvents[i].id == id && (armEvents[i].kind == 'D' || armEvents[i].kind == 'F')) ok = false;   // nothing lands after its end
                 for (int i = l0 + 1; i < armEvents.Count && l0 >= 0; i++) if (armEvents[i].id == id) ok = false;   // nothing after Left
             }
             t.Report("armsStarted", started);
             t.Report("armsLeft", left);
+            t.Report("armsWithNoEnded", noEnded);
             t.Report("everyArmThatLeftWasAnnounced", ok);
         }
 
@@ -306,6 +312,8 @@ namespace Shipfaced.Game
             if (watchedArm != null) yield return ArmVisit5(t, arms, fists, sim, crew);
             if (watchedArm != null) yield return ArmVisit6(t, arms, fists);
             if (watchedArm != null) yield return ArmVisit7(t, arms);
+            if (watchedArm != null) yield return ArmVisit8(t, arms, sim);   // last: it ends the voyage
+            Signal(t, "v8-done");
             yield return AutoTest.UntilGameTime(() => arms.All.Count == 0, 3f);
             ReportAnnounced(t);
 
@@ -804,6 +812,7 @@ namespace Shipfaced.Game
             yield return ArmJoinerVisit5(t, arms, c.Id);
             yield return ArmJoinerVisit6(t, arms);
             yield return ArmJoinerVisit7(t, arms);
+            yield return WaitSignal(t, "v8-done", 40f);   // visit 8 is the host's alone; its arm comes and goes here too
             yield return AutoTest.Until(() => arms.All.Count == 0, 5f);
             ReportAnnounced(t);
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);

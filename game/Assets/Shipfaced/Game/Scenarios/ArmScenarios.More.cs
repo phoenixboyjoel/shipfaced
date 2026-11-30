@@ -28,8 +28,13 @@ namespace Shipfaced.Game
     //            moment later: E keeps its first end and its landings are flushed to it (anArmKeepsItsFirstEnd); G, whose first
     //            end is Removed, has nothing more landed in the joiner's window (removedArmLandsNothingMore).
     //   Visit 7: arm K at place 2, left alone to Done, the snapshots withheld from 19 s and a 2.5 s joiner hitch at 20 s, so
-    //            the Done message reaches the joiner before its clock reaches 29.2 s; with visit 1 (unstaged) it must still
-    //            raise all seven landings, the last a squeeze (joinerLandsAllSevenForAnArmLeftAlone).
+    //            the Done message reaches the joiner before its clock reaches 29.2 s (checked: the key fails if it did not);
+    //            with visit 1 (unstaged) it must still raise all seven landings, the last a squeeze
+    //            (joinerLandsAllSevenForAnArmLeftAlone).
+    //   Visit 8, the last step of the row because it ends the voyage: arm M at place 2 with one point, in its grip after its
+    //            slam. The host puts its voyage clock at its end (the tick SimSync's own step gives it on arrival, here given
+    //            between two steps) and in the same frame calls HostPunch on M: refused, the point kept, no BeatenOff sent;
+    //            the next physics step removes M (noPunchOnceTheBoatStopsSailing).
     sealed partial class FixScenarios
     {
         // Visit 4: place 1, rail point (-1.5, 0.8, -1.2). The host stands outside the slam strip, 1.5 m from the rail point
@@ -217,6 +222,43 @@ namespace Shipfaced.Game
             Signal(t, "v7-k-landed", k.Landed.ToString(System.Globalization.CultureInfo.InvariantCulture));
             yield return WaitSignal(t, "v7-joiner-done", 20f);
             SimSync.ScenarioWithholdSnapshots = false;
+        }
+
+        // The voyage ends with an arm in its grip, and a punch at that arm in the same frame (before the physics step that
+        // removes it) is refused. With its one point, a punch let through would beat it off.
+        IEnumerator ArmVisit8(AutoTest t, ArmCrew arms, SimSync sim)
+        {
+            player.MoveInput = Vector3.zero;
+            player.TeleportToDeck(V7Host);
+            yield return UntilLooseStill(2f);
+            var m = StartWatched(arms, 2, 1);
+            t.Report("visit8Started", m != null);
+            if (m == null) { t.Report("noPunchOnceTheBoatStopsSailing", false); yield break; }
+            yield return AutoTest.UntilGameTime(() => LandingIndex(ArmEventKind.Slam, 0) >= 0 && arms.Punchable(m), 6f);
+            bool inGrip = LandingIndex(ArmEventKind.Slam, 0) >= 0 && arms.Punchable(m) && arms.PhaseOf(m) == ArmPhase.Grip && sim.Sailing && m.Points == 1;
+            int msgs0 = armMsgs, beaten0 = armBeatenOffMsgs;
+            float endedAtS = ArmT;
+            sim.Clock.Tick(VoyageClock.Seconds, false);   // arrived, now; no yield from here to the punch
+            bool stopped = !sim.Sailing && sim.Clock.Phase == VoyagePhase.Arrived;
+            bool punched = arms.HostPunch(m.Id);
+            int pointsAfterPunch = m.Points;
+            ArmEnd endAfterPunch = m.End;
+            bool knownAfterPunch = Knows(arms, m);
+            yield return new WaitForFixedUpdate();        // the next physics step: off Sailing, every arm is removed
+            ArmEnd endAfterStep = m.End;
+            bool goneAfterStep = !Knows(arms, m);
+            yield return AutoTest.Until(() => armMsgs > msgs0, 2f);   // the host hears its own Removed (any BeatenOff came before it)
+            yield return AutoTest.UntilGameTime(() => false, 0.3f);
+            t.Report("visit8InItsGrip", inGrip);
+            t.Report("visit8VoyageEndedAtS", endedAtS);
+            t.Report("visit8PunchLetThrough", punched ? 1f : 0f);
+            t.Report("visit8PointsAfterPunch", pointsAfterPunch);
+            t.Report("visit8EndAfterPunch", (float)endAfterPunch);
+            t.Report("visit8EndAfterNextStep", (float)endAfterStep);
+            t.Report("visit8ArmMsgs", armMsgs - msgs0);
+            t.Report("visit8BeatenOffMsgs", armBeatenOffMsgs - beaten0);
+            t.Report("noPunchOnceTheBoatStopsSailing", inGrip && stopped && !punched && pointsAfterPunch == 1 && endAfterPunch == ArmEnd.None
+                && knownAfterPunch && endAfterStep == ArmEnd.Removed && goneAfterStep && m.Points == 1 && armBeatenOffMsgs == beaten0);
         }
 
         IEnumerator ArmVisit5(AutoTest t, ArmCrew arms, Fists fists, SimSync sim, NibblerCrew crew)
@@ -441,18 +483,22 @@ namespace Shipfaced.Game
             ArmCrew.Arm k = null;
             yield return AutoTest.Until(() => (k = FindArm(arms, 2, -1)) != null, 30f);
             yield return WaitSignal(t, "v7-withheld", 40f);
+            float doneSeenAt = float.NaN;   // this window's clock for K when the Done message was first seen here
             if (k != null)
             {
                 yield return AutoTest.Until(() => Sim.SeaTime >= k.StartedAt + 20f, 5f);
                 System.Threading.Thread.Sleep(2500);   // with the snapshots withheld, this clock stays about 2.2 s behind
-                float doneSeenAt = float.NaN;
-                yield return AutoTest.Until(() =>
+                // K leaves by this window's own clock, 30.7 s into it and about 10.5 s of game time from here.
+                yield return AutoTest.UntilGameTime(() =>
                 {
                     if (float.IsNaN(doneSeenAt) && k.End == ArmEnd.Done) doneSeenAt = arms.TimeOf(k);
                     return !Knows(arms, k);
-                }, 20f);
+                }, 15f);
                 t.Report("joinerClockWhenDoneArrivedS", doneSeenAt);   // under 29.2: the end was known before the last squeeze's time
             }
+            // The staging took: the end was known here before this clock reached the last squeeze. Without that, visit 7 goes
+            // the way visit 1 does and proves nothing more.
+            bool staged = !float.IsNaN(doneSeenAt) && doneSeenAt < ArmTimeline.LetGoAt;
             yield return WaitSignal(t, "v7-k-landed", 10f);
             int hostK = int.TryParse(SignalText(t, "v7-k-landed"), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int hk) ? hk : -1;
             int hostV1 = int.TryParse(SignalText(t, "v1-landed"), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int h1) ? h1 : -1;
@@ -479,7 +525,7 @@ namespace Shipfaced.Game
                 t.Report("visit7StartedAt", k.StartedAt);
                 t.Report("visit7SubtractionFallsShort", len7 < ArmTimeline.LetGoAt ? 1f : 0f);
             }
-            t.Report("joinerLandsAllSevenForAnArmLeftAlone", v1Ok && v7Ok);
+            t.Report("joinerLandsAllSevenForAnArmLeftAlone", v1Ok && v7Ok && staged);
             Signal(t, "v7-joiner-done");
         }
 
