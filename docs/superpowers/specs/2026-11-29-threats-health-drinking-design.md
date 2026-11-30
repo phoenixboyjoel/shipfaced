@@ -1,7 +1,9 @@
 # Fists, the arm, health and the barrels: design
 
-Date: 2026-11-29. Status: **approved by Joel on 2026-11-29 ("Approve and build"), as written. Nothing here is built
-yet.** Stage 1 is planned in `docs/superpowers/plans/2026-11-29-fists-and-the-arm.md`.
+Date: 2026-11-29. Status: **approved by Joel on 2026-11-29 ("Approve and build"). Stage 1 (section 6) is built on this
+branch, not merged and not played by a person; stage 2 is not built.** Three calls were made during the build and are
+marked in section 5.5. Stage 1 is planned in `docs/superpowers/plans/2026-11-29-fists-and-the-arm.md`; what was built,
+decided and measured is in `docs/superpowers/plans/2026-11-29-fists-and-the-arm-rulings.md`.
 Branch `feature/threats-health-drinking`, cut from `feature/first-play-tuning` at `9bb0131`.
 
 Joel asked for this design on 2026-11-28 and went to bed before it was written, so there was no conversation: every
@@ -248,6 +250,9 @@ A Nibbler caught by the slam or a sweep is thrown like any other loose thing. **
 is thrown the way a punch throws it: knocked away, a wind-up lost, dazed for a second, then the short rest. The
 first build only set its speed, which a Nibbler's own legs cancelled in a tenth of a second, so a swept Nibbler
 twitched half a metre and went on winding up. Cost if wrong: an arm near a Nibbler does the crew a small favour.
+**Added after the whole-branch review:** that favour is only half the truth (by reading, not run): a Nibbler in its
+wind-up loses its punch, but one that is resting when it is swept (or punched) has the rest it had left (as much as 22 seconds on
+voyage two) replaced by the dazed second and the short rest (4 to 8 seconds), so it usually comes back sooner.
 
 - **Punching it off.** The arm has **5 points plus 4 for each player** aboard at cast-off, 24 at most: 9 alone, 13
   for two, 21 for four. Each punch takes one and makes it flinch. At none it lets go at once with a squeal. Beaten

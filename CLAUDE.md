@@ -91,8 +91,10 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   rest. From voyage two a kraken arm visits (1, 1, 2, then 3 a voyage): warning, slam, sweeps every 8 s, three squeezes on
   its hull spot, beaten off by punches (5 points plus 4 a player, 24 at most: raised during the build from the approved
   3 plus 2, awaiting Joel's yes or no). The slam and sweep knock players back but take no health. The arm is a stand-in
-  (eight capsules, not solid). Its four sounds (groan, slam, creak, squeal) and the punch's two (thump, whoosh) are made
-  in code; nobody has heard them. Health, bites, the barrels and
+  (eight capsules, not solid) and can be punched from anywhere within reach (the inside-the-sweep rule was reversed after
+  the whole-branch review). A thrown player hears a grunt and gets a short shake. Its six sounds (groan, slam, creak,
+  squeal, whip, swish), the punch's two (thump, whoosh) and the knock's one (oof) are made in code and built when the
+  scene starts; nobody has heard them. Health, bites, the barrels and
   the wobble are stage 2, not started. Numbers are in `Sim/PunchRules.cs`, `KnockRules.cs`, `ArmRules.cs`,
   `ArmTimeline.cs`, `ArmPlan.cs`. Design: `docs/superpowers/specs/2026-11-29-threats-health-drinking-design.md` (stage 1 is
   section 6). Plan: `docs/superpowers/plans/2026-11-29-fists-and-the-arm.md`. Decisions for Joel to confirm or reverse,
@@ -100,7 +102,7 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   `docs/superpowers/plans/2026-11-29-fists-and-the-arm-rulings.md`. Pictures: `docs/art/review/fists-and-the-arm/`.
 - Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all [-Greybox]`. Every automated
   launch goes through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or accept an
-  invite. `all` runs the 49 rows of `$AllScenarios` in `tools/unity.ps1` (about 39 minutes); `test` runs 143 EditMode tests.
+  invite. `all` runs the 50 rows of `$AllScenarios` in `tools/unity.ps1` (about 44 minutes); `test` runs 143 EditMode tests.
 - Decisions agents made during the M1 build, for Joel to confirm or reverse: `docs/superpowers/plans/2026-11-23-m1-rulings.md`.
 - Art: a style slice is on branch `art/style-slice` (not merged, awaiting Joel's verdict; the playtest zip is still the grey
   box). Models are Python scripts run in headless Blender: `pwsh tools/art.ps1 build | validate | selftest` (the art selftest
