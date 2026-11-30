@@ -90,7 +90,7 @@ namespace Shipfaced.Game
         public ArmPhase PhaseOf(Arm a)
         {
             if (a.End == ArmEnd.Removed) return ArmPhase.Gone;
-            return ArmTimeline.PhaseAt(TimeOf(a), a.End != ArmEnd.None ? a.EndedAt - a.StartedAt : -1f);
+            return ArmTimeline.PhaseAt(TimeOf(a), a.End != ArmEnd.None ? EndTimeOf(a) : -1f);   // the length the landings use
         }
 
         public bool Punchable(Arm a) => a != null && a.End == ArmEnd.None && ArmTimeline.Punchable(TimeOf(a));
@@ -117,15 +117,18 @@ namespace Shipfaced.Game
             return ById(m.Id);
         }
 
-        // One point off; at none it lets go at once (BeatenOff). False if it cannot be punched now.
+        // One point off; at none it lets go at once (BeatenOff). False if it cannot be punched now, and always once the boat
+        // has stopped sailing: the next physics step removes every arm, and a punch let through first could beat it off with a
+        // due landing not applied, which a joiner would then raise from the end it is told.
         public bool HostPunch(int armId)
         {
+            var sim = SimSync.Instance;
+            if (!Hosting || sim == null || !sim.Sailing) return false;
             Arm a = ById(armId);
-            if (!Hosting || a == null || a.End != ArmEnd.None || !ArmTimeline.Punchable(TimeOf(a))) return false;
+            if (a == null || a.End != ArmEnd.None || !ArmTimeline.Punchable(TimeOf(a))) return false;
             // What is already due lands first (the sea clock moves in Update, landings in FixedUpdate, so a punch can arrive in
             // the frame a landing came due): then an arm beaten off at t has landed exactly LandingsDue(t), the count a joiner
             // works out from the end it is told.
-            var sim = SimSync.Instance;
             int due = ArmTimeline.LandingsDue(TimeOf(a));
             while (sim != null && sim.Sailing && a.End == ArmEnd.None && a.Landed < due) HostLand(a, ArmTimeline.Events[a.Landed++].Kind, sim);
             if (a.End != ArmEnd.None) return false;   // that landing was the third squeeze: it has let go
