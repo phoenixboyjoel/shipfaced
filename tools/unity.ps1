@@ -80,6 +80,7 @@ $AllScenarios = @(
     @{ N = 'nibbler-opening'; M = 'pair'; A = @{ TimeoutSec = 200 } }
     @{ N = 'nibbler-struggle'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 200 } }
     @{ N = 'punch'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 200 } }
+    @{ N = 'arm'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 240 } }
     @{ N = 'salvage-drift'; M = 'pair'; A = @{ TimeoutSec = 200 } }
     @{ N = 'salvage-hands'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 150 } }
     @{ N = 'salvage-gadget'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 200 } }
