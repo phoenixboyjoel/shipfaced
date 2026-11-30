@@ -10,31 +10,66 @@ namespace Shipfaced.Game
     // eight are going at once.
     //   Thump   about 0.12 s: a sine falling 140 to 60 Hz under a fast decay, with a 20 ms noise burst at the front; peak 0.6.
     //   Whoosh  about 0.18 s: noise through a low-pass whose cutoff rises and falls with a bell envelope; peak 0.3.
+    // The arm's four (ArmView):
+    //   ArmGroan   3.0 s, the warning's length: a sine rising 45 to 90 Hz with a 5 Hz wobble in its pitch and loudness and a
+    //              second harmonic, under a little low rumble of filtered noise, swelling to the end and closing in 0.25 s;
+    //              peak 0.5.
+    //   ArmSlam    0.4 s: a 55 Hz sine dying away (falling a little in pitch) under a 60 ms noise burst; peak 0.8.
+    //   ArmCreak   1.2 s, the squeeze's warning: stick-slip pulses quickening from 12 to 30 a second, each a short ring at a
+    //              pitch drawn between 300 and 500 Hz, over a faint groan of wood; peak 0.45.
+    //   ArmSqueal  0.5 s: a chirp falling 1400 to 500 Hz with a 25 Hz wobble, a quick rise and a fade; peak 0.5.
+    // The two long ones (the groan and the creak) play through PlayLongAt, on a ring of their own: a flurry of punches (eight
+    // thumps in a few seconds from a crew) would otherwise take the ring's source from under a 3 s groan and cut it off.
     internal static class CodeSounds
     {
         const int Rate = 44100;
-        const int Ring = 8;
+        const int Ring = 8, LongRing = 4;   // LongRing: two arms, each with at most one long sound at a time, and room to spare
         const float MinDistance = 1.5f, MaxDistance = 30f;   // Nibbler's giggle: linear roll-off
 
         const float ThumpSeconds = 0.12f, ThumpPeak = 0.6f, ThumpFrom = 140f, ThumpTo = 60f, ThumpNoiseSeconds = 0.02f;
         const float WhooshSeconds = 0.18f, WhooshPeak = 0.3f, WhooshLowHz = 500f, WhooshHighHz = 2200f;
         const int ThumpSeed = 1729, WhooshSeed = 4104;
 
-        static AudioClip thump, whoosh;
-        static AudioSource[] sources;
-        static int next;
+        const float GroanSeconds = 3.0f, GroanPeak = 0.5f, GroanFrom = 45f, GroanTo = 90f, GroanWobbleHz = 5f, GroanCloseSeconds = 0.25f;
+        const float SlamSeconds = 0.4f, SlamPeak = 0.8f, SlamHz = 55f, SlamNoiseSeconds = 0.06f;
+        const float CreakSeconds = 1.2f, CreakPeak = 0.45f, CreakFromPerS = 12f, CreakToPerS = 30f, CreakLowHz = 300f, CreakHighHz = 500f;
+        const float SquealSeconds = 0.5f, SquealPeak = 0.5f, SquealFrom = 1400f, SquealTo = 500f, SquealWobbleHz = 25f;
+        const int GroanSeed = 2718, SlamSeed = 3141, CreakSeed = 1618, SquealSeed = 1414;
+
+        static AudioClip thump, whoosh, groan, slam, creak, squeal;
+        static AudioSource[] sources, longSources;
+        static int next, nextLong;
         static readonly Dictionary<AudioClip, int> played = new Dictionary<AudioClip, int>();
 
         internal static AudioClip Thump => thump != null ? thump : thump = MakeThump();
         internal static AudioClip Whoosh => whoosh != null ? whoosh : whoosh = MakeWhoosh();
+        internal static AudioClip ArmGroan => groan != null ? groan : groan = MakeGroan();
+        internal static AudioClip ArmSlam => slam != null ? slam : slam = MakeSlam();
+        internal static AudioClip ArmCreak => creak != null ? creak : creak = MakeCreak();
+        internal static AudioClip ArmSqueal => squeal != null ? squeal : squeal = MakeSqueal();
 
         // The next of the ring of sources, at `at`, playing `clip` once at `volume`.
         internal static void PlayAt(AudioClip clip, Vector3 at, float volume)
         {
             if (clip == null) return;
-            if (sources == null || sources[0] == null) MakeSources();
+            if (sources == null || sources[0] == null) { sources = MakeSources("CodeSounds", Ring); next = 0; }
             AudioSource s = sources[next];
             next = (next + 1) % Ring;
+            Play(s, clip, at, volume);
+        }
+
+        // As PlayAt, on the ring kept for long sounds (the arm's groan and creak), which nothing short plays through.
+        internal static void PlayLongAt(AudioClip clip, Vector3 at, float volume)
+        {
+            if (clip == null) return;
+            if (longSources == null || longSources[0] == null) { longSources = MakeSources("CodeSoundsLong", LongRing); nextLong = 0; }
+            AudioSource s = longSources[nextLong];
+            nextLong = (nextLong + 1) % LongRing;
+            Play(s, clip, at, volume);
+        }
+
+        static void Play(AudioSource s, AudioClip clip, Vector3 at, float volume)
+        {
             s.transform.position = at;
             s.clip = clip;
             s.volume = volume;
@@ -56,11 +91,11 @@ namespace Shipfaced.Game
             return most;
         }
 
-        static void MakeSources()
+        static AudioSource[] MakeSources(string name, int count)
         {
-            var root = new GameObject("CodeSounds");
-            sources = new AudioSource[Ring];
-            for (int i = 0; i < Ring; i++)
+            var root = new GameObject(name);
+            var made = new AudioSource[count];
+            for (int i = 0; i < count; i++)
             {
                 var g = new GameObject("Source" + i);
                 g.transform.SetParent(root.transform, false);
@@ -71,9 +106,9 @@ namespace Shipfaced.Game
                 s.minDistance = MinDistance;
                 s.maxDistance = MaxDistance;
                 s.dopplerLevel = 0f;
-                sources[i] = s;
+                made[i] = s;
             }
-            next = 0;
+            return made;
         }
 
         static AudioClip MakeThump()
@@ -116,6 +151,97 @@ namespace Shipfaced.Game
                 data[i] = bell * y;
             }
             return Make("PunchWhoosh", data, WhooshPeak);
+        }
+
+        static AudioClip MakeGroan()
+        {
+            var rng = new System.Random(GroanSeed);
+            var data = new float[(int)(Rate * GroanSeconds)];
+            double phase = 0;
+            float rumble = 0f;
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)Rate, u = i / (float)data.Length;
+                float wobble = Mathf.Sin(2f * Mathf.PI * GroanWobbleHz * t);
+                float f = GroanFrom * Mathf.Pow(GroanTo / GroanFrom, u) * (1f + 0.04f * wobble);   // rises an octave, wavering
+                phase += 2.0 * Math.PI * f / Rate;
+                float tone = (float)Math.Sin(phase) + 0.5f * (float)Math.Sin(2.0 * phase);
+                float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+                rumble += 0.01f * (n - rumble);   // a one-pole low-pass at about 70 Hz: a low breath under the tone
+                float swell = Mathf.SmoothStep(0.15f, 1f, Mathf.Min(1f, t / (GroanSeconds - GroanCloseSeconds)));
+                float close = Mathf.Clamp01((GroanSeconds - t) / GroanCloseSeconds);
+                data[i] = swell * close * (1f + 0.25f * wobble) * (tone + 6f * rumble);
+            }
+            return Make("ArmGroan", data, GroanPeak);
+        }
+
+        static AudioClip MakeSlam()
+        {
+            var rng = new System.Random(SlamSeed);
+            var data = new float[(int)(Rate * SlamSeconds)];
+            int noise = (int)(Rate * SlamNoiseSeconds);
+            double phase = 0;
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)Rate, u = i / (float)data.Length;
+                phase += 2.0 * Math.PI * SlamHz * (1f - 0.2f * u) / Rate;   // sags a little as it dies
+                float v = Mathf.Min(1f, t / 0.003f) * Mathf.Exp(-t / 0.11f) * (float)Math.Sin(phase);
+                if (i < noise)
+                {
+                    float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+                    v += 0.9f * (1f - i / (float)noise) * n;   // the wet smack on the boards
+                }
+                data[i] = v * (1f - u * u * u);
+            }
+            return Make("ArmSlam", data, SlamPeak);
+        }
+
+        static AudioClip MakeCreak()
+        {
+            var rng = new System.Random(CreakSeed);
+            var data = new float[(int)(Rate * CreakSeconds)];
+            double pulse = 0;
+            float ringAt = -1f, ringHz = CreakLowHz, ringAmp = 0f;
+            double groanPhase = 0;
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)Rate, u = i / (float)data.Length;
+                pulse += Mathf.Lerp(CreakFromPerS, CreakToPerS, u) / Rate;   // stick-slip, quickening
+                if (pulse >= 1.0)
+                {
+                    pulse -= 1.0 + (rng.NextDouble() - 0.5) * 0.3;            // a little uneven, as wood is
+                    ringAt = t;
+                    ringHz = Mathf.Lerp(CreakLowHz, CreakHighHz, (float)rng.NextDouble());
+                    ringAmp = 0.7f + 0.3f * (float)rng.NextDouble();
+                }
+                float v = 0f;
+                if (ringAt >= 0f)
+                {
+                    float s = t - ringAt;
+                    v = ringAmp * Mathf.Exp(-s / 0.008f) * Mathf.Sin(2f * Mathf.PI * ringHz * s);
+                }
+                groanPhase += 2.0 * Math.PI * 140.0 / Rate;
+                v += 0.12f * (float)Math.Sin(groanPhase) * Mathf.Sin(Mathf.PI * u);   // the hull straining under it
+                data[i] = v * Mathf.Min(1f, t / 0.02f) * Mathf.Clamp01((CreakSeconds - t) / 0.05f);
+            }
+            return Make("ArmCreak", data, CreakPeak);
+        }
+
+        static AudioClip MakeSqueal()
+        {
+            var rng = new System.Random(SquealSeed);
+            var data = new float[(int)(Rate * SquealSeconds)];
+            double phase = 0;
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)Rate, u = i / (float)data.Length;
+                float f = SquealFrom * Mathf.Pow(SquealTo / SquealFrom, u) * (1f + 0.06f * Mathf.Sin(2f * Mathf.PI * SquealWobbleHz * t));
+                phase += 2.0 * Math.PI * f / Rate;
+                float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float v = (float)Math.Sin(phase) + 0.25f * (float)Math.Sin(3.0 * phase) + 0.05f * n;   // a little reedy
+                data[i] = v * Mathf.Min(1f, t / 0.02f) * (1f - u) * (1f - u);
+            }
+            return Make("ArmSqueal", data, SquealPeak);
         }
 
         // Scaled so its largest sample is exactly `peak`.

@@ -256,6 +256,10 @@ namespace Shipfaced.Game
             floaters.HookLandsClear = p => SalvageCrew.IsSalvageId(p.Id);
             var salvage = DinghyBuilder.AddSalvage(session.gameObject, props, floaters, players, slippery);
             fists.Arms = DinghyBuilder.AddArms(session.gameObject, props, players);   // a punched arm loses a point
+            var armView = session.gameObject.AddComponent<ArmView>();   // what the arm looks and sounds like, and the slam's shake
+            armView.Arms = fists.Arms;
+            armView.Rig = rig;
+            armView.Player = player;
 
             // The run flow and its screens. Under a scenario that skips straight into a session it stays passive, and the
             // crew is spawned when hosting starts, as before; with the flow, nobody is aboard until cast-off.
