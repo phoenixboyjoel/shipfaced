@@ -283,6 +283,8 @@ namespace Shipfaced.Game
             RunFlow.FastSignOn = false;   // the payout must stay up for the checks below
             t.Report("sailing", Phase == VoyagePhase.Sailing);
             t.Report("nibblersSpawnedForCrew", crew.All.Count, 1f, 1f);
+            var arms = run.Arms;
+            t.Report("armPlanVoyageOneEmpty", arms != null && arms.PlanVoyage == 1 && arms.PlanPlayers == 2 && arms.Plan.Count == 0);
             t.Report("joinsClosedWhileSailing", !session.AcceptingJoins);
             // Come to at sea (Tavern.GoToSea once the departure's fade is black): the tavern's light is gone.
             yield return AutoTest.Until(() => Tavern.Instance != null && !Tavern.Instance.Ashore, 5f);
@@ -402,6 +404,11 @@ namespace Shipfaced.Game
             t.Report("usedUpToolDestroyedDuringVoyage", bungUsedUp && goneBeforeReset);
             bool rebuilt1 = RebuiltAtSpawn(bungId, out string whyNot);
             if (!rebuilt1) Debug.Log("full-run: bung not rebuilt after Sail Again: " + whyNot);
+            // The arm's plan after this Sail Again, and every arm that appears from here to the end (Auto is off: none may).
+            bool planCleared1 = arms != null && arms.Plan.Count == 0 && arms.PlanVoyage == 0 && arms.All.Count == 0;
+            int armsAppeared = 0;
+            Action<ArmCrew.Arm> onArm = _ => armsAppeared++;
+            if (arms != null) arms.Started += onArm;
 
             // Voyage two, with the joiner back.
             yield return AutoTest.Until(() => session.PlayerIds.Count >= 2, 60f);
@@ -415,6 +422,9 @@ namespace Shipfaced.Game
             RunFlow.FastSignOn = false;   // the sunk payout must stay up until this scenario's own Sail Again
             t.Report("sailingAgain", Phase == VoyagePhase.Sailing);
             t.Report("voyagePassedToCrew", Phase == VoyagePhase.Sailing && crew.Voyage == 2);   // the second voyage of the session
+            float plan2At = arms != null && arms.Plan.Count > 0 ? arms.Plan[0].AtSeconds : float.NaN;
+            t.Report("armPlanVoyageTwoAtS", plan2At);
+            bool plan2 = arms != null && arms.PlanVoyage == 2 && arms.Plan.Count == 1 && plan2At >= 8f && plan2At <= 36f;
             int purseBefore = run.Purse;
             sim.HostHit(2);   // for the joiner to bung with the rebuilt bung
             sim.HostHit(2);
@@ -443,6 +453,7 @@ namespace Shipfaced.Game
             // A last Sail Again, which the joiner checks from its side, with the messages forced into the bad order: the reset
             // goes out while the host withholds its hull snapshots for a second, and meanwhile the joiner is sent stale
             // snapshots of the sunk hull from before the reset, after the reset message. The joiner must stay on deck.
+            int planAtPay2 = arms != null ? arms.Plan.Count : -1;   // the plan stays until Sail Again
             SimSnapshot stale = StaleSnapshot(sim);
             SimSync.ScenarioWithholdSnapshots = true;
             run.HostSailAgain();
@@ -456,9 +467,73 @@ namespace Shipfaced.Game
             bool rebuilt2 = RebuiltAtSpawn(bungId, out whyNot);
             if (!rebuilt2) Debug.Log("full-run: bung not rebuilt after the last Sail Again: " + whyNot);
             t.Report("usedUpToolRebuiltOnHost", rebuilt1 && rebuilt2);
+            bool planCleared2 = arms != null && arms.Plan.Count == 0 && arms.PlanVoyage == 0 && arms.All.Count == 0;
+            if (arms != null) arms.Started -= onArm;
+            t.Report("armsAppearedInVoyageTwo", armsAppeared);
+            t.Report("armPlanAtSecondPayout", planAtPay2);
+            t.Report("armPlanVoyageTwoHasOne", plan2 && armsAppeared == 0);
+            t.Report("armPlanClearedBySailAgain", planCleared1 && planAtPay2 == 1 && planCleared2 && armsAppeared == 0);
             yield return FixScenarios.WaitSignal(t, "joiner-done", 25f);
             t.Report("rebuiltToolFixesAHole", fixedWithRebuilt && FixScenarios.HasSignal(t, "joiner-bunged"));
             t.Report("joinerFinished", FixScenarios.HasSignal(t, "joiner-done"));
+            yield return AutoTest.Until(() => session.PlayerIds.Count < 2, 15f);   // the joiner's report is written before this session ends
+            yield return ArmInARealVoyageTwo(t);
+        }
+
+        // A measurement, after every other step: a new session of the host alone (so the next voyages are 1 and 2), voyage one
+        // as it comes, then voyage two with the plan on (Auto), in the real run flow on the 40 s voyage. When the arm appears
+        // against its planned time is logged; the key holds when it appeared, the voyage ended (arrived or sunk) and the pay
+        // screen came up, with no error logged on the way.
+        IEnumerator ArmInARealVoyageTwo(AutoTest t)
+        {
+            var arms = run.Arms;
+            var sim = Sim;
+            run.Leave();
+            yield return AutoTest.Until(() => !session.InSession && GameObject.Find("NetworkManager") == null, 5f);
+            yield return new WaitForSeconds(0.5f);
+            menu.Host();
+            yield return AutoTest.Until(() => session.InSession && session.IsHost, 5f);
+            RunFlow.FastSignOn = true;   // the board's clocks and the payout's return, 10 times as fast
+            yield return AutoTest.Until(() => AtTavernSpot(player), 3f);
+            yield return SignAtBoard();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 8f);
+            bool one = Phase == VoyagePhase.Sailing && run.VoyagesDone == 0;
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Dock && run.VoyagesDone == 1, 70f);   // ends, pays, comes back
+            int errors = 0;
+            Application.LogCallback onLog = (message, stack, type) =>
+            {
+                if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) errors++;
+            };
+            Application.logMessageReceived += onLog;
+            float appeared = float.NaN;
+            Action<ArmCrew.Arm> onArm = _ => { if (float.IsNaN(appeared)) appeared = arms.SailedSeconds; };
+            if (arms != null)
+            {
+                arms.Auto = true;
+                arms.Started += onArm;
+            }
+            yield return AutoTest.Until(() => AtTavernSpot(player), 3f);
+            yield return SignAtBoard();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 8f);
+            float planned = arms != null && arms.Plan.Count > 0 ? arms.Plan[0].AtSeconds : float.NaN;
+            bool two = arms != null && arms.PlanVoyage == 2 && arms.Plan.Count == 1;
+            RunFlow.FastSignOn = false;   // the payout stays up to be read
+            yield return AutoTest.UntilGameTime(() => Phase == VoyagePhase.Arrived || Phase == VoyagePhase.Sunk, 50f);
+            VoyagePhase end = Phase;
+            yield return AutoTest.Until(() => payout.Visible && run.Payout.HasValue, RunFlow.SunkPayoutDelaySeconds + 3f);
+            bool paid = payout.Visible && run.Payout.HasValue && run.Payout.Value.Voyage == 2;
+            Application.logMessageReceived -= onLog;
+            if (arms != null)
+            {
+                arms.Started -= onArm;
+                arms.Auto = false;
+            }
+            Debug.Log("full-run: arm in a real voyage two: voyage one " + one + ", plan voyage two " + two + ", planned " + F(planned)
+                + " s, appeared " + F(appeared) + " s under way, voyage ended " + end + ", paid " + paid
+                + (run.Payout.HasValue ? " (pay " + run.Payout.Value.Pay + ", sunk " + run.Payout.Value.Sunk + ")" : "") + ", errors " + errors);
+            t.Report("armMeetsARealVoyageTwo", one && two && !float.IsNaN(appeared) && (end == VoyagePhase.Arrived || end == VoyagePhase.Sunk)
+                && paid && errors == 0);
+            yield return t.Shot("payout-after-arm");
         }
 
         static IEnumerator Watch(Func<bool> keepGoing, Action each)
@@ -763,6 +838,11 @@ namespace Shipfaced.Game
             Debug.Log("session-end-clean: setup read " + F(Time.time - setupFrom) + " s (game time) after the Nibblers went over the side");
             t.Report("setupBeforeQuit", ready);
             yield return t.Shot("before-quit");
+            // An arm, started 2 s or less before the quit, still in its warning when the session ends (it touches nothing).
+            var arm = run.Arms != null ? run.Arms.HostStartVisit(3, ArmRules.PointsFor(2)) : null;
+            float armFrom = Time.time;
+            if (arm != null) yield return FixScenarios.WaitSignal(t, "joiner-saw-arm", 1.5f);
+            Debug.Log("session-end-clean: host quits " + F(Time.time - armFrom) + " s after starting an arm (" + (arm != null) + ")");
             FixScenarios.Signal(t, "host-quitting");
             // Finish writes the report, then quits the application with the session still up.
         }
@@ -846,9 +926,20 @@ namespace Shipfaced.Game
             bool sawDirty = sim.Hull.Sites[0].Fix == FixKind.Jam && fix.Crate(1).Floating && sim.Hull.Flood01 > 0f && run.Purse > 0;
             yield return AutoTest.Until(() => ToolGone(bungId) || !session.InSession, 10f);
             bool sawBungGone = ToolGone(bungId) && session.InSession;
-            yield return AutoTest.Until(() => !session.InSession, 40f);
+            var arms = run.Arms;
+            int armsBefore = -1;
+            bool toldArm = false;
+            yield return AutoTest.Until(() =>
+            {
+                if (!session.InSession) return true;
+                armsBefore = arms != null ? arms.All.Count : -1;
+                if (!toldArm && armsBefore > 0) { toldArm = true; FixScenarios.Signal(t, "joiner-saw-arm"); }
+                return false;
+            }, 40f);
             yield return null;
             yield return new WaitForSeconds(0.5f);
+            t.Report("armsBeforeSessionEnd", armsBefore);
+            t.Report("noArmAfterSessionEnd", armsBefore == 1 && arms != null && arms.All.Count == 0);
 
             t.Report("backAtMenuWithReason", menu.Visible && !session.InSession && run.EndReasonText == Copy.EndReason(NetSession.EndKind.Disconnected));
             yield return t.Shot("menu-after-host-quit");
@@ -878,6 +969,10 @@ namespace Shipfaced.Game
             t.Report("canHostAgainAndCastOff", session.IsHost && Phase == VoyagePhase.Sailing && crew.All.Count == 1 && sim.Clock.Progress01 >= 0f);
             // This window's last session had a voyage done; the new session's first cast-off is voyage one again.
             t.Report("voyageBackToOneInANewSession", session.IsHost && Phase == VoyagePhase.Sailing && crew.Voyage == 1);
+            // Its own plan: voyage one, no visits (this window never held a plan before; the values are reported).
+            t.Report("newSessionPlanVoyage", arms != null ? arms.PlanVoyage : -1);
+            t.Report("newSessionPlanCount", arms != null ? arms.Plan.Count : -1);
+            t.Report("newSessionVoyageOneHasNoPlan", arms != null && arms.PlanVoyage == 1 && arms.Plan.Count == 0);
             yield return new WaitForSeconds(1f);
             run.Leave();
             yield return null;
