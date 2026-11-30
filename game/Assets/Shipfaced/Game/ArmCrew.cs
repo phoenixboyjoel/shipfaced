@@ -120,6 +120,13 @@ namespace Shipfaced.Game
         {
             Arm a = ById(armId);
             if (!Hosting || a == null || a.End != ArmEnd.None || !ArmTimeline.Punchable(TimeOf(a))) return false;
+            // What is already due lands first (the sea clock moves in Update, landings in FixedUpdate, so a punch can arrive in
+            // the frame a landing came due): then an arm beaten off at t has landed exactly LandingsDue(t), the count a joiner
+            // works out from the end it is told.
+            var sim = SimSync.Instance;
+            int due = ArmTimeline.LandingsDue(TimeOf(a));
+            while (sim != null && a.End == ArmEnd.None && a.Landed < due) HostLand(a, ArmTimeline.Events[a.Landed++].Kind, sim);
+            if (a.End != ArmEnd.None) return false;   // that landing was the third squeeze: it has let go
             int points = a.Points - 1;
             ArmStateMsg m = StateOf(a);
             m.Points = (byte)Mathf.Max(0, points);
