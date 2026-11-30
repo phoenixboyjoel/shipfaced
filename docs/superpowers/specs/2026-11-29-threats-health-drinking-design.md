@@ -1,9 +1,10 @@
 # Fists, the arm, health and the barrels: design
 
 Date: 2026-11-29. Status: **approved by Joel on 2026-11-29 ("Approve and build"). Stage 1 (section 6) is built on this
-branch, not merged and not played by a person; stage 2 is not built.** Three calls were made during the build and are
-marked in section 5.5. Stage 1 is planned in `docs/superpowers/plans/2026-11-29-fists-and-the-arm.md`; what was built,
-decided and measured is in `docs/superpowers/plans/2026-11-29-fists-and-the-arm-rulings.md`.
+branch, not merged and not played by a person; stage 2 is not built.** The calls made during the build and after the
+whole-branch review are marked "[Call]" in section 5.5. Stage 1 is planned in
+`docs/superpowers/plans/2026-11-29-fists-and-the-arm.md`; what was built, decided and measured is in
+`docs/superpowers/plans/2026-11-29-fists-and-the-arm-rulings.md`.
 Branch `feature/threats-health-drinking`, cut from `feature/first-play-tuning` at `9bb0131`.
 
 Joel asked for this design on 2026-11-28 and went to bed before it was written, so there was no conversation: every
@@ -274,6 +275,10 @@ voyage two) replaced by the dazed second and the short rest (4 to 8 seconds), so
 - **Left alone** it squeezes three times and goes. A sound spot ends as a large hole. A fix on the spot soaks up the
   squeezes first, exactly as it soaks up a Nibbler's punches.
 - **The sweep is the reason not to stand still.** Punch, step back when the tip lifts, step in again.
+  **Changed after the whole-branch review [Call]:** an arm in reach can be punched from anywhere, so from against the
+  far rail (measured 1.17 m from the tip, 2.52 m from where the arm crosses the rail) the tip can be punched without
+  being swept; as first built, a punch from under a metre in front of the tip could miss. Cost if wrong: the sweep is no
+  reason to move for a player standing there; stage 2 can widen the sweep or protect the tip.
 - **Repairs go on.** The spot under the arm can be fixed while it grips.
 - **What it looks like for now.** A stand-in, like the harpoon and the red crate: about eight tapering rigid segments
   moved by code, which is how the style sheet says creatures are built. In grey box, capsules. A finished model means

@@ -273,19 +273,20 @@ check runs in.
 | A player thrown by a sweep (in the second window) | | moved 2.09 m (art), 2.08 m (grey box) | `arm`, `joinerSwept` |
 | A scheduled visit, planned against appeared | | planned 19.986 s, appeared 19.999 s (art), 19.997 s (grey box) | `arm-plan`, `scheduledVisitStartsAtS` |
 | A visit on a voyage two in the game's own run flow, on the 40 s shortened voyage | | planned 29.79 s, appeared 29.80 s under way; the voyage arrived and paid. That voyage was the 40 s shortened one, sailed alone, with nothing near or punching the arm, and its planned time (29.79 s) is itself shorter than the full voyage's first 60 s of quiet. It was not the voyage you will play | `full-run`, `armMeetsARealVoyageTwo`, grey box only (the art run passed the same key but its times were not saved) |
-| A full-length voyage two (300 s) in the run flow, added after the whole-branch review | one visit between 60 and 270 s; landings at 4, 9, 13.2, 17, 21.2, 25, 29.2 s after it appears; arrival at 300 s | with art, first run: planned 68.44 s at place 3 (starboard aft), appeared 68.44 s under way with 9 points; groan played and patch and spray shown in its warning; landings at 4.00, 9.00, 13.22, 17.02, 21.22, 25.00, 29.22 s after it appeared; three squeezes, each moving its hull spot one step; it let go after the third; arrived at 300.03 s, paid 200, no arm left and no error logged. The Nibbler punched 14 times and was never thrown by the arm. In the full run with art the same, except that the Nibbler (whose moves are not pinned) had already made that hull spot a large hole before the arm came, so the three squeezes landed on a hole that could get no bigger: that run shows they landed, not that they would have opened it. Grey box: section 9 | `arm-voyage`, one run with art before the full runs and once in each full run, on seed 14 (the seed's one visit was found by replaying the plan's draw outside the game) |
+| A full-length voyage two (300 s) in the run flow, added after the whole-branch review | one visit between 60 and 270 s; landings at 4, 9, 13.2, 17, 21.2, 25, 29.2 s after it appears; arrival at 300 s | with art, first run: planned 68.44 s at place 3 (starboard aft), appeared 68.44 s under way with 9 points; groan played and patch and spray shown in its warning; landings at 4.00, 9.00, 13.22, 17.02, 21.22, 25.00, 29.22 s after it appeared; three squeezes, each moving its hull spot one step; it let go after the third; arrived at 300.03 s, paid 200, no arm left and no error logged. The Nibbler punched 14 times and was never thrown by the arm. In the full run with art the same, except that the Nibbler (whose moves are not pinned) had already made that hull spot a large hole before the arm came, so the three squeezes landed on a hole that could get no bigger: that run shows they landed, not that they damage the hull. The key `leftAloneItSqueezesThreeTimes` asserts the three squeezes and the seven landings at their times, and counts how the spot took them (ruling 34). Grey box: section 9 | `arm-voyage`, one run with art before the full runs and once in each full run, on seed 14 (the seed's one visit was found by replaying the plan's draw outside the game) |
 | An arm gone after arrival / after sinking | at once | 0.025 s / 0.020 s (host, art) | `arm-plan` |
 | Frame time | | 1.82 ms before the arm, 1.74 ms with one arm, 2.40 ms with two (art; vsync off); grey box 1.59, 1.46, 1.49 | `arm-look`, `frameMsWithTheArm`, this PC only; the two-arm figure is from a different viewpoint, and across three art runs it read 2.02, 2.40 and 2.40 |
 | The shake | up to 3 degrees of roll | peak 2.98 degrees within 0.3 s, none at 1 s; the crosshair stayed true to 0.000006 degrees | `arm-look`, `shakeOnTheSlam`, `crosshairStaysTrue` |
 | A thrown player's cue (added after the whole-branch review) | a grunt; a shake of half the slam's for 0.3 s | one grunt and a roll peaking at 1.5 degrees with the setting on; one grunt and no roll with it off; the host, not thrown, neither; a swimmer, nothing | `knock-back`, `knockedPlayerHearsAndFeelsIt`, `swimmerHearsNothing`, one run with art |
-| The slam's shake and a thrown player's together | the stronger and longer of the two | the host thrown by the slam: roll peaked at 2.91 degrees, and nothing was left from 0.6 s on (a weaker shake never replaces a stronger one that is running) | `arm`, `slamAndKnockRollPeakDeg`, `slamAndKnockRollAfter0p6sDeg`, one run with art |
+| The slam's shake and a thrown player's together | the stronger and longer of the two | the host thrown by the slam: roll peaked at 2.92 degrees with art and 2.93 in grey box (the full runs' recorded values; a first run with art before them read 2.91), and nothing was left from 0.6 s on in either look (a weaker shake never replaces a stronger one that is running, so the thrown player gets only the slam's shake) | `arm`, `slamAndKnockRollPeakDeg`, `slamAndKnockRollAfter0p6sDeg`, the full run in each look |
 | The spray, seen from the far rail | | 5, 5 and 4 drops in sight at 0.75, 1.5 and 2.25 s, clearing the near gunwale by 0.73 to 0.78 m (worked from positions, not by looking) | `arm-look`, `spraySeenOverTheRail`, one place only |
 | The groan's energy above 150 Hz | | 23.3% with the new layer, 6.8% without (pass mark 10%) | `arm-look`, `armClipsAreAudible` |
 | The flash's distance from what was hit | | bung 0.087 m from its centre, Nibbler 0.209 m, barrel 0.384 m (all toward the eye) | `punch`, one run each look |
 | How long each full run took (the rows' own times added up) | 29.0 min with art and 28.8 in grey box, 44 rows, on the last branch | 38.7 min with art and 38.1 in grey box, 49 rows, every row passing (start to finish, including starting each window: 38 min 39 s and 38 min 6 s). After the whole-branch review, 50 rows: 44.0 min with art and 43.9 in grey box (43 min 59 s and 43 min 50 s start to finish), every row passing | section 9; one run each |
 
 The sounds were measured for length and loudness only (and the groan and the whip for the one energy share). Nobody has
-heard them. The last three rows were added after the whole-branch review.
+heard them. In the table below, the last three rows (the whip, the swish and the grunt) were added after the
+whole-branch review.
 
 | Sound | When | Length | Peak | What it is made of |
 |---|---|---|---|---|
@@ -344,6 +345,10 @@ loads.
   doing anything at all (the player stands still, clear of the arm, and the check keeps the bilge dry); any seed but
   the one it pins; voyages three to five; more than one player.
 - **Two arms whose sweeps overlap** (section 8, item 70). Never run.
+- **A player thrown by the slam gets the grunt but only the slam's shake**, not the knock's on top (by reading; item
+  76).
+- **In a second window the whip can sound for an arm already beaten off, or over the squeal for up to a second** (by
+  reading; item 75).
 - **The flash on a punch that lands on the arm.** No check looks at it.
 - **A knock-back on the frame a player goes over the side, and a knock-back with the boat under way.** The knock-back
   check runs moored.
@@ -363,8 +368,9 @@ loads.
 
 ### The controller's and plan's rulings
 
-These are the decisions recorded as rulings while the build ran, in the order they were made, and then the six the
-controller made after the whole-branch review (26 to 31). One was revised: where the flash sits (13), replaced by the
+These are the decisions recorded as rulings while the build ran, in the order they were made, then the six the
+controller made after the whole-branch review (26 to 31), and last the four it made after the re-review of the fix
+wave (32 to 35): 35 in all. One was revised: where the flash sits (13), replaced by the
 ruling that puts it where a line from the eye meets the thing (14). One was reversed: the arm as a target only from
 inside its sweep (9), reversed by 27.
 
@@ -447,7 +453,7 @@ inside its sweep (9), reversed by 27.
 After the whole-branch review (the controller's rulings for the last fix wave):
 
 26. **The sweep gets a sound when its warning starts and when it lands, and a player who is thrown hears and feels
-    it** (a grunt at their own head and a short shake that the comfort setting turns off). The design says every threat
+    it** (a grunt at their own head and a short shake that the "Camera shake" setting turns off). The design says every threat
     has an audio tell and that this was "kept"; the arm's own hull spot is 0.7 to 1.06 m from where it crosses the rail,
     so a player fixing that spot is inside the sweep, looking at the hole, and was being thrown every 8 s with no sound,
     which would look broken on a first play. Cost if wrong: more sounds nobody has heard, and a shake some players will
@@ -483,6 +489,36 @@ built when the scene starts, not the first time each plays (the 3 s groan had be
 started: a possible hitch, inferred, not measured); the design's status line no longer says "Nothing here is built";
 this document gained the two-arm spot where both sweeps cancel, that the creak can replay, that F with full hands gives
 no feedback, and plainer words where the last re-review asked.
+
+After the re-review of the fix wave. An independent reviewer read the fix wave's changes (reading only; it ran
+nothing) and found nothing serious: no critical or important finding and nine minor ones. Five are items 74 to 78; the
+others were corrections to this document, made in its last commit. The last commit on the branch, a document-only correction to this document and the
+design, was read by nobody but the controller.
+
+32. **No second code wave; one document-only correction follows the fix wave** (this document gains the re-review's
+    deferred items and three small corrections; the design gains one marked sentence and a truthful status line). The
+    fix-wave rule allows one wave, every finding was minor, and the same exception was made on the last two branches
+    because these notes are the only thing you read. Cost if wrong: the last commit on the branch is documents no
+    reviewer has read; the controller checks them by searching and by reading the change.
+33. **The fix wave's builder's departures from the brief are accepted:** the full-voyage check lives in its own file
+    (`RunScenarios.ArmVoyage.cs`); in the `arm` check's third visit the host punches from the far rail throughout; when
+    the arm "appeared" is timed from the frame the window first reads that the boat is sailing; the far-rail position
+    measured 1.17 m and 2.52 m, not the brief's about 1.25 and 2.6. Each keeps the check's purpose and is reported.
+    Cost if wrong: a puncher thrown by a sweep while punching, who then carries on, is now covered only in the `arm`
+    check's fourth visit, and there it is measured, not asserted: two values with no pass mark
+    (`lonePuncherSweptByTheFirstSweep`, `lonePuncherMeetsASweep`). A throw by a sweep is still asserted, in the first
+    visit (`joinerSwept`, `sweepReachIsTwoPointTwo`).
+34. **The full-voyage key `leftAloneItSqueezesThreeTimes` stands**, described as what it is: it asserts three squeezes
+    and the seven landings at their times, and it counts how the arm's hull spot took the squeezes, where a squeeze on a
+    hole already large and unfixed counts (a hit there changes nothing that can be seen). In the full run with art all
+    three squeezes landed on a hole the Nibbler had already made large, so that run does not show a squeeze damaging the
+    hull; the first run with art (3 of 3 moved the spot a step) and the full grey-box run (2 of 3) do. Keeping the Nibbler
+    off that spot would be "doing something" in a check meant to leave the voyage alone. Cost if wrong: in a run where
+    the Nibbler opens the spot first the check does not show a squeeze damages the hull; the `arm` check's own squeeze
+    keys do.
+35. **About 53 ms of building sounds while the scene is built is accepted** (the brief said to report anything over
+    about 50). It happens once, before play. Cost if wrong: a slightly longer black moment at the scene's start; not
+    measured as a hitch.
 
 The design's stage 1 sentences left for stage 2, with nothing built for them: "an angry one stops being angry" (5.1);
 the host refusing a puncher who is out cold (the argument exists and is always false); the squeeze knocking a jammed
@@ -627,8 +663,9 @@ New in stage 1:
 ## 8. Smaller faults left
 
 Every finding the reviews judged minor and left (items 1 to 65), grouped by what it is about, then the fragile spots a
-fresh builder found reading the whole of the arm's code (items 66 to 69), and last the minor findings of the whole-branch
-review (items 70 to 73). "Since dealt with" means a later change covered it; it is listed so the record is whole.
+fresh builder found reading the whole of the arm's code (items 66 to 69), the minor findings of the whole-branch review
+(items 70 to 73), and last those of the re-review of the fix wave (items 74 to 78): 78 in all. "Since dealt with"
+means a later change covered it; it is listed so the record is whole.
 
 **Checks that prove less than their names say, or may fail for no reason in the game**
 1. A unit test of the sweep's 2.2 m reach cannot tell flat from three-dimensional distance (every test point is at
@@ -783,6 +820,17 @@ none seen in a run; left as they are)
     arm that a full window ignores (item 68); cap the upward knock at 3.5 m/s so no message can lift a player over the
     rail (item 45); watch in play for loose things the sweep throws into the punch line (item 53).
 
+**From the re-review of the fix wave** (by reading or arithmetic; left as they are)
+74. The full-voyage check counts a squeeze on an already-large hole with no fix as a hit on its spot (ruling 34).
+75. In a second window the sweep's whip can play for an arm that was beaten off within one lag of 8, 16 or 24 s, and
+    can play again if that window's clock steps back (the creak has both roads already); the whip is stopped when the
+    arm leaves the window, not when it ends, so it can sound over the squeal for up to a second. By reading.
+76. A player thrown by the slam gets the grunt but only the slam's shake: the weaker shake of the knock is dropped while
+    the stronger one runs. By arithmetic, a knock 0.2 to 0.25 s after a slam loses a tail of shake strength under 0.07.
+77. The count of sounds the scene builds (`CodeSounds.ClipCount`) is a number kept by hand; a tenth sound added
+    without being built up front would be caught only if the `arm-look` check plays it.
+78. Being thrown while punching and then carrying on is measured, not asserted (ruling 33).
+
 ## 9. The final run
 
 **Which commit each result covers.**
@@ -790,8 +838,9 @@ none seen in a run; left as they are)
 - After the whole-branch review, the last fix wave made four commits with code: `4c94e9c` (the sweep's sounds and the
   thrown player's cue), `ac119ed` (the arm a target wherever you stand), `21b0066` (the sounds built when the scene
   starts) and `63846e7` (the checks for all of that and the new `arm-voyage` row).
-- The new full run (50 rows each way) ran on `63846e7`. Only documents changed after it (this document, the design's
-  status line and one sentence in its section 5.5, and `CLAUDE.md`).
+- The new full run (50 rows each way) ran on `63846e7`. Only documents changed after it: this document, the design's
+  status line and two marked sentences in its section 5.5, and `CLAUDE.md` (in two document-only commits, the second
+  after the re-review of the fix wave).
 
 **The new full run, on `63846e7`**, on this PC, one after the other, by the agent of the last fix wave:
 - EditMode tests: `passed=143 failed=0 total=143`.
