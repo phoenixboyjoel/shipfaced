@@ -60,6 +60,7 @@ namespace Shipfaced.Game
             RegisterFists(get);   // knock-back, in FistScenarios.cs
             RegisterArm(get);   // arm, in ArmScenarios.cs
             RegisterVitals(get);   // health, in VitalsScenarios.cs
+            RegisterBarrels(get);   // barrels, in BarrelScenarios.cs
         }
 
         static SimSync Sim => SimSync.Instance;
