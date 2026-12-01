@@ -271,7 +271,8 @@ the builder's report beyond their lengths.
   against the arm with health on.
 - **Voyages three, four and five in the game's own run flow**, with health and bites on. Lunges of its own accord were
   checked only by giving the Nibbler crew a voyage number in the `lunge` check.
-- **A player who moves on the full voyage.** `arm-voyage` stands still in a corner the arm does not reach.
+- **A player who moves on the full voyage.** `arm-voyage` stands still in one corner, where it took no hurt in any run
+  (measured: 0 hurts); that the arm's sweep does not reach that corner is by reading only.
 - **The player's own hook and a real throw with bites on.** The `bites` check uses the host's quick roads; a player's
   hook lands the Nibbler 1.2 m in front of the hooker, who is then likely the one it lunges at.
 - **"Pushed out by a new jam"** (a jam into a hole that still holds a Nibbler): by reading only.
@@ -280,7 +281,8 @@ the builder's report beyond their lengths.
 - **A rough sea, a real network, Steam, any PC but this one.** Paired checks are two windows on one PC with staged lag.
 - **The settings panel with the "Leave the session" button** in it (photographed only out of a session).
 - **That every commit builds on its own.** Two commits were made by trimming a finished file and never built alone
-  (`5b90262` in Task 2, `b2e5e72` in Task 4); the commits after each were built and run. History only.
+  (`5b90262` in Task 2, `b2e5e72` in Task 4); the commits after each were built and run. A third, `d342b92` (Task 9's
+  fix round), does not build at all (a clash of names); `cee45d6` mends it and was built and run. History only.
 - **Whether the build log would show compiler warnings at all.** It has no `warning CS` line; as on earlier branches,
   nobody has confirmed it would print one.
 - **Whether the barrels are still where the checks expect** after a hull reset without Sail Again (a check found that a
@@ -344,7 +346,8 @@ In the order they were made (from the controller's record).
 29. **The controls hint was fixed to be as tall as its words need** (its own commit in Task 6): at 1280 pixels wide the
     bucket line was being lost. Cost: the box grows over the top of the view while the mouse is free.
 30. **`standingStillDoesNotDrift`'s break was recorded as a wider one** (drift at walking speed with no input): under
-    the plan's break the drift is zero times zero. Cost: none.
+    the plan's break the drift is zero times zero. What the controller's record gives as the reason: "my plan named a
+    break that could not fail". Cost: none to play; the key was never shown failing under the break the plan named.
 31. **`crosshairStaysTrue` runs with horizon lock 0 for its 3 s**: with lock on, the look follows the sea's 1.5 degree
     roll every frame, nothing to do with the wobble. Cost: the key does not show the crosshair true with the horizon
     lock most players use (100%).
@@ -390,9 +393,15 @@ In the order they were made (from the controller's record).
 50. **(Task 9, after a diagnosis) The crosshair check allows the standing eye to move up to 0.00001 m.** The `wobble`
     check's `crosshairStaysTrue` failed with art; logging showed the standing body's resting height changing by a few
     float steps (section 10). The controller ruled that the failure be diagnosed before anything changed, and that the key
-    take a tolerance only if nothing in the game moves a standing player beyond rounding. The look must still be exactly
-    still and the aim on the bung every frame; the key that said "exactly still" was renamed
-    `crosshairLookStillAndEyeWithinRounding`. Cost: a real drift of the eye under 0.00001 m in 3 s would pass.
+    take a tolerance "only if nothing in the game moves a standing player". That condition was not met to the letter:
+    the diagnosis found that the player's own controller does move the standing body, by about 0.00000006 m, in each
+    frame's press into the deck. The controller then ruled again that the tolerance stands, in its words: "the only
+    thing found moving the standing body is its own controller's resting contact, by 6e-8 m, which the wobble does not
+    cause and the key was never about". The look must still be exactly still and the aim on the bung every frame; the
+    key that said "exactly still" was renamed `crosshairLookStillAndEyeWithinRounding`, and its eye half was shown
+    failing under a break that lifts the body 0.0001 m (section 11). Cost, as the controller's record gives it: "a real
+    drift of the eye under 0.00001 m in 3 s would pass, and whatever makes the start-up order change the resting height
+    (first seen at 1546dcf) is unexplained".
 
 Added in Task 9's fix round, so that every ruling in the controller's record is here:
 
@@ -400,9 +409,11 @@ Added in Task 9's fix round, so that every ruling in the controller's record is 
     anyone a prop (`PropSync.GrabAllowed`) out of the Nibbler set-up into `Game/Boot.cs`, in one place, once the Nibbler
     crew and the health keeper both exist; Task 7 extended it there (not while angry). Cost if wrong: none to play; one
     place to read instead of two.
-52. **(Replaced by 18)** First, `awakeWhenTheVoyageEnds` was to stay as built although its named break could not fail it
-    (a Sail Again already wakes everyone), and Task 9 was to add a key for a player put out cold just before arrival.
-    Ruling 18 replaced it: the out-cold check itself gained that step. Cost: as 18.
+52. **(Replaced by 18)** First, `awakeWhenTheVoyageEnds` was to stay as built although its named break could not fail it,
+    because a hull reset already resets everyone (through the reset's own event), and Task 9 was to add a key for a
+    player put out cold a few seconds before arrival. Cost, as the record gives it: "a few lines more in the arm-voyage
+    row". Ruling 18 replaced it: the out-cold check itself gained that step (and `arm-voyage` kept
+    `awakeAtThePayScreen`).
 53. **(Task 9) Health and bites are on for the whole full-voyage check, voyage one included** ("on for the row"). Cost if
     wrong: none seen; nothing was hurt on voyage one.
 54. **(Task 9) `awakeAtThePayScreen` allows the pay screen's first game second** for the player to be up, the view level
@@ -630,9 +641,12 @@ crosshair stayed on the bung every frame and the camera matched the look to 0.00
 arithmetic). Rerun alone on the same build with art, it failed the same way; in grey box it passed.
 
 **What was then found** (the controller ordered a diagnosis before any change; detail in the task 9 report):
-- At Task 6's last commit (`d5bcad2`) it passed twice with art. Built commit by commit, it first shows at `1546dcf`
-  (Task 7, the lunge). That commit writes no player's position; it changes the order the game builds its parts at start
-  (the health keeper before the Nibblers) and builds two more sounds. Why that makes the step show is not known.
+- At Task 6's last commit (`d5bcad2`) it passed twice with art. Of the ten commits between that and `346a6c2`, three
+  were built and run once each with art: `dbc4562` failed, `1546dcf` (Task 7, the lunge) failed, and `29812e0`, the
+  commit directly before `1546dcf`, passed. So it was first seen at `1546dcf`; the commit before it passed once; one run
+  a commit; and at the head it failed in 2 of 9 runs, so a single pass is weak evidence. `1546dcf` writes no player's
+  position; it changes the order the game builds its parts at start (the health keeper before the Nibblers) and builds
+  two more sounds. Whether that is why the step shows is not known.
 - Logged frame by frame on the current code, the standing player's body (no input, slosh off) rests about 0.08 m above
   the deck and, now and then, settles by a few float steps: in one run from a height of 0.07999984 m to 0.07999978 m,
   with no sideways move; different runs of the same build started at 0.0799999 or 0.07999984. What moves it is the
@@ -672,7 +686,7 @@ went from 143 to 176.
 | `arm-voyage` | health and bites on for the whole check (the only older check that turns them on), as the first voyage a person will play | off (stage 1 had none) | on |
 | `arm-voyage` | new keys `healthNeverEndsTheVoyage`, `longestOutColdS`, `awakeAtThePayScreen`; the measurement `outColdsOnTheIdleVoyage` with the health after it; the check itself puts the player out cold at 266 s and 295 s | | true; 9.99 s; true; 0 out cold, health 5 (art, the run before the full runs) |
 | `arm-voyage` | fix round 1 (`d342b92` and `cee45d6`): all three keys need both knock-outs to have put an awake player out cold (`checkKnockedOutAtFirst` and `checkKnockedOutBeforeArrival` now mean exactly that, and read 0 if the player was already out cold); `longestOutColdS` must be 9.5 to 10.6 s (was 0 to 10.6); `awakeAtThePayScreen` also needs the player lying when the boat arrived | 0 to 10.6 s; knock-outs not required | 10.00 s art, 9.98 s grey box; all true |
-| `arm-voyage` | existing values that moved in that run (no key's result changed): how the arm's spot took its squeezes, and the Nibbler's punches | 3 moved the spot, 0 on a large hole; 14 punches | 1 and 2 (art), 2 and 1 (grey box); 15 (art), 14 (grey box) |
+| `arm-voyage` | existing values that moved in Task 9's own runs of the check (before the full runs; no key's result changed): how the arm's spot took its squeezes, and the Nibbler's punches. In the full runs (section 10) they read 3 and 0, 14 (art) and 1 and 2, 15 (grey box): they vary run to run | 3 moved the spot, 0 on a large hole; 14 punches | 1 and 2 (art), 2 and 1 (grey box); 15 (art), 14 (grey box) |
 | `full-run` | new keys `pipsShownFive`, `pipsFollowAHurt`, `noPipsAtTheDock`, `fullAgainOnVoyageTwo` (Task 2); a swig from barrel 0 on voyage one and the key `barrelsFullOnVoyageTwo` (Task 9) | | true |
 | `wobble` (new this branch) | after a diagnosis (ruling 50): the eye may move at most 0.00001 m over the crosshair's 3 s; the look exact as before; `crosshairLookAndEyeExactlyStill` renamed `crosshairLookStillAndEyeWithinRounding` | eye exactly still | eye within 0.00001 m (shown failing again under Task 6's break) |
 
@@ -687,7 +701,7 @@ not stop the clock, because the game refuses a clock speed of 0 and resets it ev
 screen the player was still out cold and lying, false); `barrelsFullOnVoyageTwo` (the cast-off leaves the barrels as
 they are: barrel 0 read 3 in both windows, false). `outColdsOnTheIdleVoyage` is a measurement with no pass mark. Those
 four breaks were run on `346a6c2`, before fix round 1. On `cee45d6`, two more breaks (art): the check's own hurt made
-to do nothing, so neither knock-out happens: all three keys false (`longestOutColdS` null); out cold lasting 0.1 s: `longestOutColdS` 0.10 s, false (and `awakeAtThePayScreen` false, as the player had already woken before arrival).
+to do nothing, so neither knock-out happens: all three keys false (`longestOutColdS` null); out cold lasting 0.1 s: `longestOutColdS` 0.10 s, false (and `awakeAtThePayScreen` false, as the player had already woken before arrival). And for `wobble`'s changed key (ruling 50): under Task 6's break it failed on the look (4.8 degrees); its eye half was shown failing in fix round 2 under a break that lifted the standing body 0.0001 m on every other frame without turning the look: eye moved 0.0001 m, look 0 degrees, `crosshairLookStillAndEyeWithinRounding` and `crosshairStaysTrue` false (art, one run).
 
 **Keys never shown failing under a break of their own** (each builder's report has the detail):
 - `fullAgainOnVoyageTwo` (`full-run`): the off-voyage reset already fills everyone at the dock, so skipping the cast-off

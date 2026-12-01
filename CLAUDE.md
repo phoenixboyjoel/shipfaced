@@ -119,8 +119,10 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   Pictures: `docs/art/review/hurt-and-the-barrels/`. Full run on `346a6c2`: grey box 57 of 57; with art 56 of 57, as
   `wobble`'s `crosshairStaysTrue` failed on the eye moving 0.00000012 m. Logging showed the standing body's resting height
   changing by a few float steps with no input (the player's own controller presses it into the deck each frame,
-  `PlayerController.cs:278`); it first shows at `1546dcf`, and why that commit brings it out is not known. The key now
-  allows the eye 0.00001 m (`8dd499a`, only `wobble` re-run since). No full run on `8dd499a` or later.
+  `PlayerController.cs:278`); first seen at `1546dcf` (one run per commit, three commits built; the commit before it
+  passed once; intermittent: at the head it failed in 2 of 9 runs). The key now allows the eye 0.00001 m (`8dd499a`).
+  Since `346a6c2` only `wobble` (art and grey box, with breaks) and `arm-voyage` (art and grey box on `cee45d6`, with two
+  breaks) have been run; no full run on any later commit.
 - Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all [-Greybox]`. Every automated
   launch goes through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or accept an
   invite. `all` runs the 57 rows of `$AllScenarios` in `tools/unity.ps1` (about 55 minutes); `test` runs 176 EditMode tests.
