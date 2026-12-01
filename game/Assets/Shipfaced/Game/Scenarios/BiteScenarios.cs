@@ -28,8 +28,8 @@ namespace Shipfaced.Game
     //   I  a lunge at the host, who goes over the side mid-lunge (targetOverboardEndsTheLunge).
     //   J  a lunge at the host, who hops every 0.4 s to the spot of a fixed set the Nibbler reaches last (outrunGivesUpS); then its
     //      next walk with real rests (runFromALungeBackAtTheHullS).
-    //   K  the joiner swimming, the host 4.5 m away along the deck standing still: the run's speed (lungeRunsAtThreeMps), where it
-    //      stops (stopsAboutAMetreShort), the growl's length (growlLastsOneSecondS).
+    //   K  the joiner swimming, the host 4.5 m away along the deck standing still: the run's flat speed while it is in Lunging,
+    //      from 0.3 s after the start to the step it starts to growl (lungeRunsAtThreeMps), where it stops (stopsAboutAMetreShort), the growl's length (growlLastsOneSecondS).
     //   L  the host swimming and the joiner out cold: no lunge (noLungeAtASwimmerOrASleeper's first half).
     //   M  voyage three, fast rests: none of its own accord in ten rests (noneOfItsOwnAccordOnVoyageThree).
     //   N  voyage five, fast rests, seed 11: one of its own accord, and a walk to the hull, within twelve rests (ofItsOwnAccordOnVoyageFive).
@@ -466,8 +466,7 @@ namespace Shipfaced.Game
             BiteMark? growlK = BiteFirst(NibblerPhase.Growling, startK);
             BiteMark? leftK = BiteFirst(NibblerPhase.Growling, startK, leaving: true);
             t.Report("runHostFromM", hostFromK);
-            t.Report("runWhileLungingMps", BiteSpeed(samples, startK + 0.3f, float.MaxValue, true));
-            t.Report("lungeRunsAtThreeMps", atHostK ? BiteSpeed(samples, startK + 1f, startK + 2f, false) : float.NaN, 2.5f, 3.3f);
+            t.Report("lungeRunsAtThreeMps", atHostK ? BiteSpeed(samples, startK + 0.3f, float.MaxValue, true) : float.NaN, 2.5f, 3.3f);
             t.Report("stopsAboutAMetreShort", atHostK && growlK.HasValue ? growlK.Value.TargetM : float.NaN, 0.7f, 1.3f);
             t.Report("growlLastsOneSecondS", growlK.HasValue && leftK.HasValue ? leftK.Value.At - growlK.Value.At : float.NaN, 0.9f, 1.2f);
             yield return AutoTest.UntilGameTime(() => false, 0.3f);
