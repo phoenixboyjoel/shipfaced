@@ -38,6 +38,7 @@ namespace Shipfaced.Game
         static void RegisterBites(Func<FixScenarios> get)
         {
             AutoTest.Register("lunge", Scene, t => get().LungeRow(t));
+            AutoTest.Register("bites", Scene, t => get().BitesRow(t));   // in BiteScenarios.Roads.cs
         }
 
         const int BiteSeed = 11;
