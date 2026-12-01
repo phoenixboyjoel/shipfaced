@@ -34,6 +34,8 @@ namespace Shipfaced.Game
     //              the Held phase with no holder, then the short rest
     //   A grab ends an ordinary lunge or growl (Held); an angry Nibbler (Angry) cannot be grabbed (NibblerCrew.IsAngry,
     //   PropSync.GrabAllowed). A punch or the arm (HostKnocked) ends either, and every way out of them spends the anger.
+    //   Of its own accord: when a rest runs out, NibblerBrain.PicksPlayer for the crew's voyage (never with Biting off, when no
+    //   number is drawn) starts an ordinary lunge if there is anyone to lunge at; otherwise it goes for the hull.
     // Every window shows the tell from the synced phase (NibblerStateMsg): the body shakes, a red "!" stands over it, a red
     // and white bullseye marks the target site (HoleView), and it giggles (a procedural clip, 3D sound from the Nibbler).
     // The lunge shows the same way: the "!" through Lunging and Growling (doubled while Angry), the looks facing the target's
@@ -510,7 +512,13 @@ namespace Shipfaced.Game
                     if (Flat(hideAt - body.position) > 0.15f && sinceProgress < BlockedSeconds) TrackProgress(hideAt, dt);
                     else Steer(body.position, 0f);
                     rest -= dt;
-                    if (rest <= 0f) StartWalking();
+                    if (rest <= 0f)
+                    {
+                        // Of its own accord, now and then from voyage four (no number drawn with Biting off); with nobody to
+                        // lunge at, the hull.
+                        if (NibblerCrew.Biting && NibblerBrain.PicksPlayer(rng, crew.Voyage) && HostStartLunge(false)) break;
+                        StartWalking();
+                    }
                     break;
                 case NibblerPhase.Lunging:
                 {
