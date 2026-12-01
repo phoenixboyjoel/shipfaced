@@ -267,14 +267,14 @@ namespace Shipfaced.Game
             float payShownAt = Time.time;
             yield return AutoTest.UntilGameTime(() => !player.OutCold && rig.Lying01 <= 0f && hud.PipsShown == -1, 1f);
             bool awake = payout.Visible && !player.OutCold && rig.Lying01 <= 0f && hud.PipsShown == -1;
-            bool knocked = knock1 && knock2;   // the health keys mean something only if the check's two knock-outs happened
+            bool bothKnockedOut = knock1 && knock2;   // the health keys mean something only if the check's two knock-outs happened
             t.Report("outColdWhenItArrived", coldAtArrival ? 1 : 0);
             t.Report("healthAtArrival", healthAtArrival);
             t.Report("payScreenOutCold", player.OutCold ? 1 : 0);
             t.Report("payScreenLying01", rig.Lying01);
             t.Report("payScreenPipsShown", hud.PipsShown);
             t.Report("payScreenUpAfterS", awake ? Time.time - payShownAt : float.NaN);
-            t.Report("awakeAtThePayScreen", knocked && coldAtArrival && awake);
+            t.Report("awakeAtThePayScreen", bothKnockedOut && coldAtArrival && awake);
             Application.logMessageReceived -= onLog;
             t.Report("arrivedAfterS", sailedToArrival);
             t.Report("voyagePay", run.Payout.HasValue ? run.Payout.Value.Pay : -1);
@@ -284,11 +284,11 @@ namespace Shipfaced.Game
                 && arms.All.Count == 0 && errors == 0);
             // Health never ends the voyage: it arrives on time and pays what it paid with nobody hurt (stage 1).
             t.Report("stageOnePay", ArmVoyageStageOnePay);
-            t.Report("healthNeverEndsTheVoyage", knocked && end == VoyagePhase.Arrived && sailedToArrival >= 299f && sailedToArrival <= 302f
+            t.Report("healthNeverEndsTheVoyage", bothKnockedOut && end == VoyagePhase.Arrived && sailedToArrival >= 299f && sailedToArrival <= 302f
                 && paid && run.Payout.Value.Pay == ArmVoyageStageOnePay);
             t.Report("outColdsOverTheVoyage", vitals.HostOutColds - outColds0);
             // The first knock-out's whole count: 9.5 to 10.6 s (null, so failing, if the knock-outs did not happen).
-            t.Report("longestOutColdS", knocked ? longestCold : float.NaN, 9.5f, 10.6f);
+            t.Report("longestOutColdS", bothKnockedOut ? longestCold : float.NaN, 9.5f, 10.6f);
             // A measurement, judged by nothing: how often the Nibbler punched, and how often it was thrown (nobody punches in
             // this row, so every throw it took was the arm's slam or a sweep).
             t.Report("nibblerPunchesInVoyageTwo", punches - punches0);
