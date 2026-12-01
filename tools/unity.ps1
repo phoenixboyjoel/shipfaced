@@ -84,6 +84,7 @@ $AllScenarios = @(
     @{ N = 'arm-plan'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 240 } }
     @{ N = 'arm-voyage'; M = 'selftest'; A = @{ TimeoutSec = 480 } }
     @{ N = 'health'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 200 } }
+    @{ N = 'out-cold'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 240 } }
     @{ N = 'salvage-drift'; M = 'pair'; A = @{ TimeoutSec = 200 } }
     @{ N = 'salvage-hands'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 150 } }
     @{ N = 'salvage-gadget'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 200 } }

@@ -23,6 +23,7 @@ namespace Shipfaced.Game
         static void RegisterVitals(Func<FixScenarios> get)
         {
             AutoTest.Register("health", Scene, t => get().Health(t));
+            AutoTest.Register("out-cold", Scene, t => get().OutCold(t));
         }
 
         static readonly Vector3 HealthHostFar = new(0.5f, 0.1f, 2.4f);      // about 4.1 m from place 1's rail point: out of every reach
@@ -336,6 +337,482 @@ namespace Shipfaced.Game
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
             Signal(t, "joiner-done");
             yield return LeaveSession();
+        }
+    }
+
+    // Hurt and the barrels, stage 2, task 3: out cold (CrewVitals, VitalsView, PlayerController.OutCold, CameraRig.Lying,
+    // Sailors.SetLying, and what the host refuses), in the dinghy scene, paired. As health: sea calm, under way, slosh off in
+    // both windows, bilge kept dry, no Nibblers, CrewVitals.Hurting on; CrewVitals.OutColdSeconds is 10 for the first sleep and
+    // 4 for the rest (put back). Every "out cold" is HostHurt(player, 5). In order:
+    //   A  the joiner, holding a tape roll beside bung 2 and site 0 (a crate jammed in it by the host), goes out cold for 10 s:
+    //      it lets go (dropsWhatItHolds), its view lies down (viewLiesDown), it cannot move (cannotMoveOutCold) or act
+    //      (cannotActOutCold), nothing hurts it (nothingHurtsASleeper), the host refuses a punch, a grab and a pull-out sent
+    //      straight from it (hostRefuses...), and the host sees its sailor lying (sailorLiesInTheOtherWindow, out-cold-seen);
+    //      it wakes after 10 s (outColdLastsS) with 2 (wakesWithTwo), stands, walks, and is safe for 3 s (noHurtInTheSafeSeconds).
+    //   C  out cold at the stern (its line counts down: outColdLineShown) and knocked along the deck: it moves and stays out
+    //      cold (aKnockStillMovesASleeper).
+    //   D  out cold at the port rail and knocked over the side: awake in the sea with 1, swimming (intoTheSeaWakesWithOne).
+    //   E  the host out cold (the joiner, awake, shows no line), then the joiner too: both wake with 2 (wholeCrewOutColdWakes).
+    //   F  the joiner out cold, then a hull reset: awake with 5, standing, walking (awakeWhenTheVoyageEnds).
+    //   G  the joiner out cold when the host stops the session: its window wakes (sessionEndWakesTheWindow).
+    sealed partial class FixScenarios
+    {
+        static readonly Vector3 ColdActSpot = new(-0.5f, 0.1f, 0.2f);     // 0.76 m from bung 2, 1.0 m from site 0
+        static readonly Vector3 ColdHostWatch = new(0.8f, 0.1f, -1.5f);   // looking across at the joiner
+        static readonly Vector3 ColdRail = new(-1.05f, 0.1f, -0.5f);      // against the port rail, clear of the loose props
+        static readonly Vector3 OverTheRail = new(-8f, 5f, 0f);           // the most a window applies (KnockRules), outboard
+        const int ColdSite = 0;
+
+        IEnumerator OutCold(AutoTest t)
+        {
+            var vitals = CrewVitals.Instance;
+            if (vitalsView == null && player.Rig != null) vitalsView = player.Rig.GetComponent<VitalsView>();
+            t.Report("hasVitals", vitals != null && vitalsView != null && Sailors.Instance != null && Fists.Local != null);
+            if (vitals == null || vitalsView == null || Sailors.Instance == null || Fists.Local == null) yield break;
+            float slosh = GameSettings.SloshExaggeration;   // put back afterwards, never saved
+            bool hurting = CrewVitals.Hurting;
+            float coldSeconds = CrewVitals.OutColdSeconds;
+            GameSettings.SloshExaggeration = 0f;
+            CrewVitals.Hurting = true;
+            CrewVitals.OutColdSeconds = 4f;
+            if (t.IsHost) yield return OutColdHost(t, vitals); else yield return OutColdJoiner(t, vitals);
+            player.MoveInput = Vector3.zero;
+            CrewVitals.OutColdSeconds = coldSeconds;
+            CrewVitals.Hurting = hurting;
+            GameSettings.SloshExaggeration = slosh;
+        }
+
+        static string IntText(int v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        // ---- host ------------------------------------------------------------------------------
+
+        IEnumerator OutColdHost(AutoTest t, CrewVitals vitals)
+        {
+            yield return AutoTest.Until(() => session.PlayerIds.Count >= 2, 30f);
+            int joiner = OtherPlayer();
+            t.Report("clientJoined", joiner > 0);
+            if (joiner <= 0) yield break;
+            const int host = NetSession.HostId;
+            var sim = Sim;
+            var crew = NibblerCrew.Instance;
+            var fists = Fists.Local;
+            var sailors = Sailors.Instance;
+            sim.HostSetSeaIntensity(0f);
+            NibblerCrew.FastRest = false;
+            sim.HostReset();
+            if (crew != null) crew.HostSpawn(0);
+            t.StartCoroutine(KeepDry());
+            sim.HostHit(ColdSite);
+            sim.HostHit(ColdSite);
+            sim.HostCastOff();
+
+            // Every wake the host sees, with its game time and the health it woke with.
+            float jWokeAt = -1f, hWokeAt = -1f;
+            int jWakeHealth = -1;
+            Action<int, bool> onCold = (p, cold) =>
+            {
+                if (cold) return;
+                if (p == joiner) { jWokeAt = Time.time; jWakeHealth = vitals.HealthOf(joiner); }
+                else if (p == host) hWokeAt = Time.time;
+            };
+            vitals.OutColdChanged += onCold;
+
+            // A crate jammed into the leaking hole beside the joiner's spot.
+            NetProp crate = Crate(0), tape = Tool(ToolKind.TapeRoll, 0), bung = Tool(ToolKind.Bung, 2);
+            bool grabbed = false;
+            yield return Grab(crate, g => grabbed = g);
+            yield return StandAt(ColdSite, WorkSpot[ColdSite]);
+            yield return null;
+            carry.PressUse();
+            yield return AutoTest.Until(() => SiteOf(ColdSite).Fix == FixKind.Jam, 2f);
+            t.Report("crateJammed", grabbed && crate != null && SiteOf(ColdSite).Fix == FixKind.Jam && carry.Fixes.JammedPropAt(ColdSite) == crate.Id);
+            player.TeleportToDeck(ColdHostWatch);
+            Signal(t, "ready");
+
+            // ---- A: ten seconds out cold beside the bung --------------------------------------------
+            yield return WaitSignal(t, "a-ready", 60f);
+            yield return new WaitForSeconds(0.4f);   // the host's record of where the joiner stands catches up
+            bool tapeHeld = tape != null && tape.Holder == joiner;
+            int colds0 = vitals.HostOutColds;
+            CrewVitals.OutColdSeconds = 10f;
+            bool coldA = vitals.HostHurt(joiner, 5);
+            CrewVitals.OutColdSeconds = 4f;
+            float coldAt = Time.time;
+            Signal(t, "a-cold");
+            yield return AutoTest.Until(() => tape == null || (tape.Holder == -1 && tape.Mode == PropMode.Free && !tape.Body.isKinematic), 0.5f);
+            bool freed = tape != null && tape.Holder == -1 && tape.Mode == PropMode.Free && !tape.Body.isKinematic;
+            t.Report("tapeHeldBeforeCold", tapeHeld);
+            t.Report("hostOutColdsCounted", vitals.HostOutColds - colds0);
+            t.Report("dropsWhatItHolds", coldA && tapeHeld && freed && vitals.HostOutColds == colds0 + 1);
+            bool hurtSleeper = vitals.HostHurt(joiner, 1);
+            t.Report("nothingHurtsASleeper", coldA && !hurtSleeper && vitals.HealthOf(joiner) == 0 && vitals.IsOutCold(joiner));
+
+            // The joiner's sailor, seen from here.
+            yield return AutoTest.UntilGameTime(() => false, 0.4f);
+            Transform av = players.AvatarOf(joiner);
+            if (av != null) player.LookAt(av.position + Vector3.down * 0.6f);
+            yield return null;
+            bool lyingCold = sailors.LyingOf(joiner);
+            float tiltCold = sailors.TiltFromUprightDeg(joiner);
+            t.Report("sailorTiltOutColdDeg", tiltCold);
+            yield return t.Shot("out-cold-seen");
+
+            // What the sleeper sends straight here is refused: a punch, a grab, a pull-out.
+            yield return WaitSignal(t, "a-acted", 10f);
+            int refused0 = fists.HostRefused;
+            Vector3 bungAt = bung != null ? bung.Body.position : Vector3.zero;
+            Signal(t, "a-punch");
+            yield return WaitSignal(t, "a-punch-sent", 5f);
+            yield return AutoTest.Until(() => false, 0.5f);
+            float bungMoved = bung != null ? Vector3.Distance(bung.Body.position, bungAt) : float.NaN;
+            t.Report("refusedPunchCount", fists.HostRefused - refused0);
+            t.Report("refusedPunchBungMovedM", bungMoved);
+            t.Report("hostRefusesAnOutColdPunch", bung != null && fists.HostRefused == refused0 + 1 && bungMoved < 0.05f);
+
+            // Watched every frame: a wrongly granted bung goes straight back, as the joiner's window lets go of a hold it never
+            // asked for (PropSync's ghost release), well inside the half second.
+            Signal(t, "a-grab");
+            bool givenToSleeper = false;
+            yield return WaitSignal(t, "a-grab-sent", 5f);
+            yield return AutoTest.Until(() => { givenToSleeper |= bung != null && bung.Holder == joiner; return false; }, 0.5f);
+            t.Report("refusedGrabHolder", bung != null ? bung.Holder : -99);
+            t.Report("refusedGrabEverGiven", givenToSleeper ? 1f : 0f);
+            t.Report("hostRefusesAnOutColdGrab", bung != null && bung.Holder == -1 && !givenToSleeper);
+
+            Signal(t, "a-pull");
+            yield return WaitSignal(t, "a-pull-sent", 5f);
+            yield return AutoTest.Until(() => false, 0.5f);
+            t.Report("hostRefusesAnOutColdPullOut", crate != null && SiteOf(ColdSite).Fix == FixKind.Jam && carry.Fixes.JammedPropAt(ColdSite) == crate.Id);
+
+            // It wakes by itself, with two; it stands; for three seconds nothing hurts it.
+            jWokeAt = -1f;
+            yield return AutoTest.UntilGameTime(() => jWokeAt > 0f, 25f);   // long enough to measure a wrong count
+            t.Report("hostSawSleepS", jWokeAt > 0f ? jWokeAt - coldAt : float.NaN);
+            t.Report("hostWakeHealth", jWakeHealth);
+            t.Report("wakesWithTwo", jWokeAt > 0f && jWakeHealth == 2 && vitals.HealthOf(joiner) == 2);
+            yield return AutoTest.UntilGameTime(() => Time.time >= jWokeAt + 1f, 2f);
+            float tiltAwake = sailors.TiltFromUprightDeg(joiner);
+            bool hurtEarly = vitals.HostHurt(joiner, 1);
+            t.Report("sailorTiltAwakeDeg", tiltAwake);
+            t.Report("sailorLiesInTheOtherWindow", lyingCold && tiltCold >= 60f && tiltCold <= 120f && !sailors.LyingOf(joiner) && tiltAwake < 15f);
+            yield return AutoTest.UntilGameTime(() => Time.time >= jWokeAt + 3.3f, 3f);
+            bool hurtLate = vitals.HostHurt(joiner, 1);
+            Signal(t, "a-hurt-late");
+            yield return WaitSignal(t, "a-read", 5f);
+            t.Report("safeHurtEarlyTaken", hurtEarly ? 1f : 0f);   // numbers: the early one is meant to be refused
+            t.Report("safeHurtLateTaken", hurtLate ? 1f : 0f);
+            t.Report("noHurtInTheSafeSeconds", jWokeAt > 0f && !hurtEarly && hurtLate && SignalText(t, "a-read") == "1");
+
+            // ---- C: out cold at the stern, knocked along the deck -----------------------------------
+            yield return WaitSignal(t, "c-ready", 20f);
+            yield return new WaitForSeconds(0.4f);
+            bool coldC = vitals.HostHurt(joiner, 5);
+            t.Report("knockColdTaken", coldC);
+            Signal(t, "c-cold");
+            yield return WaitSignal(t, "c-cold-seen", 5f);
+            players.HostKnock(joiner, KnockAlong);
+            jWokeAt = -1f;
+            yield return AutoTest.UntilGameTime(() => jWokeAt > 0f, 8f);
+
+            // ---- D: out cold at the rail, knocked over the side -------------------------------------
+            yield return AutoTest.UntilGameTime(() => Time.time >= jWokeAt + 3.3f, 5f);   // past the safe time
+            Signal(t, "d-stand");
+            yield return WaitSignal(t, "d-ready", 20f);
+            yield return new WaitForSeconds(0.4f);
+            bool coldD = vitals.HostHurt(joiner, 5);
+            jWokeAt = -1f;
+            Signal(t, "d-cold");
+            yield return WaitSignal(t, "d-cold-seen", 5f);
+            players.HostKnock(joiner, OverTheRail);
+            float swamAt = -1f;
+            yield return AutoTest.UntilGameTime(() =>
+            {
+                if (swamAt < 0f && players.TryGetLastState(joiner, out _, out _, out bool sw) && sw) swamAt = Time.time;
+                return swamAt >= 0f;
+            }, 5f);
+            yield return AutoTest.UntilGameTime(() => jWokeAt > 0f, 2f);
+            float wakeAfterSwim = jWokeAt > 0f && swamAt >= 0f ? jWokeAt - swamAt : float.NaN;
+            t.Report("seaWakeAfterSwimS", wakeAfterSwim);
+            t.Report("seaWakeHealth", jWakeHealth);
+            t.Report("intoTheSeaWakesWithOne", coldD && swamAt >= 0f && wakeAfterSwim <= 1.5f && jWakeHealth == 1 && vitals.HealthOf(joiner) == 1
+                && !vitals.IsOutCold(joiner));
+            yield return WaitSignal(t, "d-done", 15f);
+
+            // ---- E: the host out cold, then the joiner too ------------------------------------------
+            yield return AutoTest.UntilGameTime(() => Time.time >= jWokeAt + 3.3f, 5f);
+            int coldsE = vitals.HostOutColds;
+            hWokeAt = jWokeAt = -1f;
+            bool hostCold = vitals.HostHurt(host, 5);
+            Signal(t, "e-host-cold");
+            yield return WaitSignal(t, "e-line-read", 10f);
+            bool joinerCold = vitals.HostHurt(joiner, 5);
+            bool bothAtOnce = vitals.IsOutCold(host) && vitals.IsOutCold(joiner);
+            int rose = vitals.HostOutColds - coldsE;
+            Signal(t, "e-both");
+            yield return AutoTest.UntilGameTime(() => hWokeAt > 0f && jWokeAt > 0f, 8f);
+            t.Report("crewOutColdsRose", rose);
+            t.Report("wholeCrewOutColdWakes", hostCold && joinerCold && bothAtOnce && rose == 2 && !vitals.IsOutCold(host) && !vitals.IsOutCold(joiner)
+                && vitals.HealthOf(host) == 2 && vitals.HealthOf(joiner) == 2);
+
+            // ---- F: out cold, then a hull reset -----------------------------------------------------
+            yield return AutoTest.UntilGameTime(() => Time.time >= Mathf.Max(hWokeAt, jWokeAt) + 3.3f, 5f);
+            player.TeleportToDeck(ColdHostWatch);
+            Signal(t, "f-stand");
+            yield return WaitSignal(t, "f-ready", 20f);
+            bool coldF = vitals.HostHurt(joiner, 5);
+            Signal(t, "f-cold");
+            yield return WaitSignal(t, "f-cold-seen", 5f);
+            string sentAt = Ticks();
+            sim.HostReset();
+            if (crew != null) crew.HostSpawn(0);
+            Signal(t, "f-reset", sentAt);
+            yield return AutoTest.Until(() => !vitals.IsOutCold(joiner) && vitals.HealthOf(joiner) == 5, 0.5f);
+            t.Report("awakeWhenTheVoyageEnds", coldF && !vitals.IsOutCold(joiner) && vitals.HealthOf(joiner) == 5 && vitals.HealthOf(host) == 5);
+            yield return WaitSignal(t, "f-done", 15f);
+
+            // ---- G: out cold when the host stops the session (the row's last step) ------------------
+            sim.HostCastOff();
+            Signal(t, "g-stand");
+            yield return WaitSignal(t, "g-ready", 20f);
+            bool coldG = vitals.HostHurt(joiner, 5);
+            Signal(t, "g-cold");
+            yield return WaitSignal(t, "g-cold-seen", 5f);
+            t.Report("lastStepColdTaken", coldG);
+            t.Report("hostOutColds", vitals.HostOutColds);
+            t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
+            vitals.OutColdChanged -= onCold;
+            session.Leave();
+            yield return AutoTest.Until(() => !session.InSession, 3f);
+        }
+
+        // ---- joiner ----------------------------------------------------------------------------
+
+        IEnumerator OutColdJoiner(AutoTest t, CrewVitals vitals)
+        {
+            yield return AutoTest.Until(() => session.InSession, 25f);
+            t.Report("connected", session.InSession);
+            if (!session.InSession) yield break;
+            int me = session.LocalId;
+            const int host = NetSession.HostId;
+            var rig = player.Rig;
+            var fists = Fists.Local;
+            float coldAt = -1f, wokeAt = -1f;
+            int wakeHealth = -1;
+            Action<int, bool> onCold = (p, cold) =>
+            {
+                if (p != me) return;
+                if (cold) coldAt = Time.time;
+                else { wokeAt = Time.time; wakeHealth = vitals.HealthOf(me); }
+            };
+            vitals.OutColdChanged += onCold;
+            yield return WaitSignal(t, "ready", 60f);
+
+            // ---- A: ten seconds out cold beside the bung --------------------------------------------
+            NetProp tape = Tool(ToolKind.TapeRoll, 0), bung = Tool(ToolKind.Bung, 2);
+            bool grabbed = false;
+            yield return Grab(tape, g => grabbed = g);
+            player.MoveInput = Vector3.zero;
+            player.TeleportToDeck(ColdActSpot);
+            player.Yaw = 90f;    // the tape held out to starboard, low, clear of the bungs
+            player.Pitch = 50f;
+            yield return new WaitForSeconds(0.5f);
+            t.Report("heldTapeBeforeCold", grabbed && carry.Held == tape);
+            coldAt = wokeAt = -1f;
+            Signal(t, "a-ready");
+            yield return WaitSignal(t, "a-cold", 20f);
+            yield return AutoTest.Until(() => coldAt > 0f, 2f);
+            float t0 = Time.time;
+            yield return AutoTest.Until(() => carry.Held == null, 0.5f);
+            t.Report("dropsWhatItHolds", grabbed && coldAt > 0f && carry.Held == null && vitals.IsOutCold(me));
+
+            // The view lies down (looking level along the deck toward the bow, for the picture).
+            player.Yaw = 0f;
+            player.Pitch = 0f;
+            yield return AutoTest.UntilGameTime(() => Time.time >= t0 + 1f, 2f);
+            float lyingCold = rig.Lying01, camCold = rig.transform.position.y;
+            t.Report("lying01OutCold", lyingCold);
+            t.Report("cameraAboveDeckOutColdM", camCold);
+            yield return t.Shot("out-cold-view");
+
+            // Walking and jumping for a second does nothing.
+            Vector3 from = player.transform.position;
+            float top = from.y, moveFrom = Time.time;
+            player.MoveInput = Vector3.forward;
+            yield return AutoTest.UntilGameTime(() =>
+            {
+                player.Jump();
+                top = Mathf.Max(top, player.transform.position.y);
+                return Time.time >= moveFrom + 1f;
+            }, 2f);
+            player.MoveInput = Vector3.zero;
+            float movedCold = Horizontal(player.transform.position - from), roseCold = top - from.y;
+            t.Report("outColdMovedM", movedCold);
+            t.Report("outColdRoseM", roseCold);
+
+            // Nothing in reach can be used: the jammed hole, a punch, the bung.
+            player.LookAt(bung.Body.position);
+            yield return null;
+            bool pressed = carry.PressUse();
+            bool punched = fists.TryPunch();
+            bool grabbedCold = carry.TryGrab();
+            t.Report("outColdPressUseTrue", pressed ? 1f : 0f);   // numbers: these are meant to be false
+            t.Report("outColdTryPunchTrue", punched ? 1f : 0f);
+            t.Report("outColdTryGrabTrue", grabbedCold ? 1f : 0f);
+            t.Report("cannotActOutCold", vitals.IsOutCold(me) && !pressed && !punched && !grabbedCold);
+            Signal(t, "a-acted");
+
+            // Straight to the host: a punch at the bung, a grab of it, a pull-out of the jammed crate.
+            yield return WaitSignal(t, "a-punch", 10f);
+            session.ToHost(new PunchMsg { Kind = (byte)PunchTarget.Prop, Target = bung.Id }, true);
+            Signal(t, "a-punch-sent");
+            yield return WaitSignal(t, "a-grab", 10f);
+            session.ToHost(new GrabRequestMsg { Prop = bung.Id }, true);
+            Signal(t, "a-grab-sent");
+            yield return WaitSignal(t, "a-pull", 10f);
+            session.ToHost(new SiteUseMsg { Site = ColdSite }, true);
+            Signal(t, "a-pull-sent");
+
+            // It wakes after ten seconds, with two; the view comes up; the same input moves it.
+            yield return AutoTest.UntilGameTime(() => wokeAt > 0f, 25f);   // long enough to measure a wrong count
+            t.Report("outColdLastsS", wokeAt > 0f && coldAt > 0f ? wokeAt - coldAt : float.NaN, 9.6f, 10.6f);
+            t.Report("wakeHealth", wakeHealth);
+            t.Report("wakesWithTwo", wokeAt > 0f && wakeHealth == 2 && vitals.HealthOf(me) == 2);
+            yield return AutoTest.UntilGameTime(() => Time.time >= wokeAt + 1f, 2f);
+            float lyingAwake = rig.Lying01, camAwake = rig.transform.position.y;
+            t.Report("lying01Awake", lyingAwake);
+            t.Report("cameraAboveDeckAwakeM", camAwake);
+            t.Report("viewLiesDown", lyingCold >= 0.95f && camCold < 0.6f && camAwake > 1.4f && lyingAwake <= 0.05f);
+            player.Yaw = 180f;   // toward the stern, along open deck
+            player.Pitch = 0f;
+            from = player.transform.position;
+            moveFrom = Time.time;
+            player.MoveInput = Vector3.forward;
+            yield return AutoTest.UntilGameTime(() => { player.Jump(); return Time.time >= moveFrom + 1f; }, 2f);
+            player.MoveInput = Vector3.zero;
+            float movedAwake = Horizontal(player.transform.position - from);
+            t.Report("awakeMovedM", movedAwake);
+            t.Report("cannotMoveOutCold", movedCold < 0.1f && roseCold < 0.05f && movedAwake > 1f);
+            yield return WaitSignal(t, "a-hurt-late", 10f);
+            yield return AutoTest.Until(() => vitals.HealthOf(me) == 1, 2f);
+            Signal(t, "a-read", IntText(vitals.HealthOf(me)));
+
+            // ---- C: out cold at the stern, knocked along the deck -----------------------------------
+            yield return Settle(AlongStart);
+            Vector3 cFrom = player.transform.position;
+            int applied = player.KnocksApplied;
+            coldAt = wokeAt = -1f;
+            Signal(t, "c-ready");
+            yield return WaitSignal(t, "c-cold", 20f);
+            yield return AutoTest.Until(() => coldAt > 0f, 2f);
+            yield return null;   // VitalsView has drawn the line
+            string coldLine = vitalsView.OutColdLineShown;
+            bool lineCold = false;
+            for (int n = 1; n <= 4; n++) lineCold |= coldAt > 0f && coldLine == Copy.OutColdLine(n);
+            t.Report("outColdLineWhileColdOk", lineCold);
+            Signal(t, "c-cold-seen");
+            yield return AutoTest.Until(() => player.KnocksApplied > applied, 5f);
+            bool got = player.KnocksApplied == applied + 1;
+            Vector3 end = cFrom;
+            yield return FollowKnock((h, e) => end = e);
+            float knocked = end.z - cFrom.z;
+            t.Report("sleeperKnockedM", got ? knocked : float.NaN);
+            t.Report("aKnockStillMovesASleeper", got && knocked >= 2.3f && knocked <= 3.8f && vitals.IsOutCold(me) && player.OutCold);
+            yield return AutoTest.UntilGameTime(() => wokeAt > 0f, 6f);
+
+            // ---- D: out cold at the rail, knocked over the side -------------------------------------
+            yield return WaitSignal(t, "d-stand", 20f);
+            yield return Settle(ColdRail);
+            coldAt = wokeAt = -1f;
+            Signal(t, "d-ready");
+            yield return WaitSignal(t, "d-cold", 20f);
+            yield return AutoTest.Until(() => coldAt > 0f, 2f);
+            Signal(t, "d-cold-seen");
+            yield return AutoTest.UntilGameTime(() => player.Swimming, 5f);
+            float swamAt = player.Swimming ? Time.time : -1f;
+            yield return AutoTest.UntilGameTime(() => wokeAt > 0f, 2f);
+            float wakeAfterSwim = wokeAt > 0f && swamAt >= 0f ? wokeAt - swamAt : float.NaN;
+            bool seaAwake = swamAt >= 0f && wakeAfterSwim <= 1.5f && wakeHealth == 1 && vitals.HealthOf(me) == 1 && !player.OutCold;
+            t.Report("seaWakeAfterSwimS", wakeAfterSwim);
+            t.Report("seaWakeHealth", wakeHealth);
+            player.Yaw = 0f;
+            player.Pitch = 0f;
+            Vector3 swimFrom = player.transform.position;
+            float swimStart = Time.time;
+            player.MoveInput = new Vector3(-1f, 0f, 0f);   // straight out from the port side
+            yield return AutoTest.UntilGameTime(() => Time.time >= swimStart + 1f, 2f);
+            player.MoveInput = Vector3.zero;
+            float swamX = player.transform.position.x - swimFrom.x;
+            t.Report("seaSwimMovedXM", swamX);
+            t.Report("intoTheSeaWakesWithOne", seaAwake && player.Swimming && swamX < -1f);
+            player.TeleportToDeck(Dinghy.Spawn);
+            Signal(t, "d-done");
+
+            // ---- E: the host out cold (no line here), then this player too --------------------------
+            yield return WaitSignal(t, "e-host-cold", 30f);
+            yield return AutoTest.Until(() => vitals.IsOutCold(host), 2f);
+            yield return null;   // VitalsView has had a frame to draw (or not draw) the line
+            string awakeLine = vitalsView.OutColdLineShown;
+            t.Report("outColdLineWhileAwake", awakeLine.Length);
+            t.Report("outColdLineShown", lineCold && vitals.IsOutCold(host) && !vitals.IsOutCold(me) && awakeLine == "");
+            coldAt = wokeAt = -1f;
+            Signal(t, "e-line-read");
+            yield return WaitSignal(t, "e-both", 10f);
+            yield return AutoTest.Until(() => vitals.IsOutCold(me), 2f);
+            bool bothSeen = vitals.IsOutCold(me) && vitals.IsOutCold(host);
+            yield return AutoTest.UntilGameTime(() => !vitals.IsOutCold(me) && !vitals.IsOutCold(host), 8f);
+            t.Report("wholeCrewOutColdWakes", bothSeen && !vitals.IsOutCold(me) && !vitals.IsOutCold(host) && vitals.HealthOf(me) == 2
+                && vitals.HealthOf(host) == 2);
+
+            // ---- F: out cold, then a hull reset -----------------------------------------------------
+            yield return WaitSignal(t, "f-stand", 20f);
+            yield return Settle(Dinghy.Spawn);
+            coldAt = wokeAt = -1f;
+            Signal(t, "f-ready");
+            yield return WaitSignal(t, "f-cold", 20f);
+            yield return AutoTest.Until(() => coldAt > 0f, 2f);
+            yield return AutoTest.UntilGameTime(() => rig.Lying01 >= 1f, 1f);
+            float lyingBeforeReset = rig.Lying01;
+            Signal(t, "f-cold-seen");
+            yield return WaitSignal(t, "f-reset", 10f);
+            long resetSent = SignalTicks(t, "f-reset");
+            yield return AutoTest.Until(() => !vitals.IsOutCold(me) && vitals.HealthOf(me) == 5 && vitals.HealthOf(host) == 5, 2f);
+            float resetLag = SecondsSince(resetSent, WallNow);
+            bool upAgain = !vitals.IsOutCold(me) && vitals.HealthOf(me) == 5 && vitals.HealthOf(host) == 5 && !player.OutCold;
+            float upAt = Time.time;
+            yield return AutoTest.UntilGameTime(() => rig.Lying01 <= 0f, 1f);
+            float lyingAfterReset = rig.Lying01;
+            yield return AutoTest.UntilGameTime(() => Time.time >= upAt + 0.3f, 1f);   // anything the reset moves has moved
+            player.Yaw = 0f;
+            from = player.transform.position;
+            moveFrom = Time.time;
+            player.MoveInput = Vector3.forward;
+            yield return AutoTest.UntilGameTime(() => Time.time >= moveFrom + 0.5f, 1.5f);
+            player.MoveInput = Vector3.zero;
+            float movedAfterReset = Horizontal(player.transform.position - from);
+            t.Report("resetAwakeSeenAfterS", resetLag);
+            t.Report("lying01BeforeReset", lyingBeforeReset);
+            t.Report("lying01AfterReset", lyingAfterReset);
+            t.Report("resetMovedM", movedAfterReset);
+            t.Report("awakeWhenTheVoyageEnds", lyingBeforeReset >= 0.95f && upAgain && resetLag <= 0.5f && lyingAfterReset <= 0f && movedAfterReset > 1f);
+            Signal(t, "f-done");
+
+            // ---- G: out cold when the host stops the session ----------------------------------------
+            yield return WaitSignal(t, "g-stand", 20f);
+            player.TeleportToDeck(Dinghy.Spawn);
+            bool ended = false;
+            Action<string> onEnded = _ => ended = true;
+            session.SessionEnded += onEnded;
+            coldAt = -1f;
+            Signal(t, "g-ready");
+            yield return WaitSignal(t, "g-cold", 20f);
+            yield return AutoTest.Until(() => coldAt > 0f && player.OutCold, 2f);
+            bool coldG = player.OutCold;
+            Signal(t, "g-cold-seen");
+            yield return AutoTest.Until(() => ended, 15f);
+            yield return AutoTest.Until(() => !player.OutCold, 0.5f);
+            t.Report("sessionEndWakesTheWindow", coldG && ended && !player.OutCold);
+            session.SessionEnded -= onEnded;
+            vitals.OutColdChanged -= onCold;
         }
     }
 }
