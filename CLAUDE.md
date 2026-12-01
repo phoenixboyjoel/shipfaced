@@ -95,7 +95,7 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   the whole-branch review). A thrown player hears a grunt and gets a short shake. Its six sounds (groan, slam, creak,
   squeal, whip, swish), the punch's two (thump, whoosh) and the knock's one (oof) are made in code and built when the
   scene starts; nobody has heard them. Health, bites, the barrels and
-  the wobble are stage 2, not started. Numbers are in `Sim/PunchRules.cs`, `KnockRules.cs`, `ArmRules.cs`,
+  the wobble are stage 2, built on `feature/hurt-and-barrels` (see below). Numbers are in `Sim/PunchRules.cs`, `KnockRules.cs`, `ArmRules.cs`,
   `ArmTimeline.cs`, `ArmPlan.cs`. Design: `docs/superpowers/specs/2026-11-29-threats-health-drinking-design.md` (stage 1 is
   section 6). Plan: `docs/superpowers/plans/2026-11-29-fists-and-the-arm.md`. Decisions for Joel to confirm or reverse,
   what to try first, the placeholder words and what no check covers:
@@ -117,10 +117,10 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   `docs/superpowers/plans/2026-11-30-hurt-and-the-barrels.md`. Decisions for Joel to confirm or reverse, what to try
   first, the placeholder words and what no check covers: `docs/superpowers/plans/2026-11-30-hurt-and-the-barrels-rulings.md`.
   Pictures: `docs/art/review/hurt-and-the-barrels/`. Full run on `346a6c2`: grey box 57 of 57; with art 56 of 57, as
-  `wobble`'s `crosshairStaysTrue` failed on the eye moving 0.00000012 m. A diagnosis found the standing body's resting
-  height settling by a few float steps (moved by the player's own controller, `PlayerController.cs:278`; first seen at
-  `1546dcf`, why not known); the key now allows the eye 0.00001 m (`8dd499a`, only `wobble` re-run since). No full run on
-  `8dd499a` or later.
+  `wobble`'s `crosshairStaysTrue` failed on the eye moving 0.00000012 m. Logging showed the standing body's resting height
+  changing by a few float steps with no input (the player's own controller presses it into the deck each frame,
+  `PlayerController.cs:278`); it first shows at `1546dcf`, and why that commit brings it out is not known. The key now
+  allows the eye 0.00001 m (`8dd499a`, only `wobble` re-run since). No full run on `8dd499a` or later.
 - Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all [-Greybox]`. Every automated
   launch goes through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or accept an
   invite. `all` runs the 57 rows of `$AllScenarios` in `tools/unity.ps1` (about 55 minutes); `test` runs 176 EditMode tests.

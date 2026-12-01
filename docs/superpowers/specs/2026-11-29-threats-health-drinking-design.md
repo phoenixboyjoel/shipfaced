@@ -322,6 +322,9 @@ a second visit, then a third visit and more lunges.
 **When E could mean two things [Call]:** the thing nearest the middle of the view wins, among a hole, a barrel and an
 out-cold sailor. Today a hole within reach always wins and, with empty hands, uses up the press even when nothing
 comes of it; that has to change, or a player could not drink beside a leak. Nothing else about using a hole changes.
+**[Stage 2 ruling]** As built, a hole is one of the things E can be aimed at only when E has something to do there (it
+leaks, or it holds a jam and the hands are empty), so an intact hole nearer the middle of the view does not hide a
+sleeper or a barrel.
 
 On-screen prompts follow the existing prompt line. Every word is a placeholder in `Game/Copy.cs` for Joel to write.
 

@@ -225,13 +225,18 @@ otherwise. "Art" and "grey box" are the two looks every check runs in.
 arm's plan on (seed 14: one visit at 68.44 s at the starboard stern), the Nibbler aboard as the game spawns it, the
 player standing still at the far corner from the arm, and the check keeping the bilge dry. Stage 2 turned health and
 bites on for it. With art (the run before the full runs): **standing there, the player was never hurt** (no hurt, no
-out cold, health 5 at 265 s). The arm's sweeps did not reach that corner and the Nibbler never came back angry (it
-was never thrown or knocked out of a hole). So on that spot the voyage looks exactly as it did in stage 1. Its
+out cold, health 5 at 265 s: measured). Why, by reading only (not measured): the spot is chosen far from the arm,
+beyond its sweep by the arm's numbers, and the Nibbler was never thrown by the arm (`nibblerAndArmShareTheVoyage` 0,
+measured) and nobody throws or jams it in that check, so it had no road back to the deck that makes it angry. So on
+that spot the voyage looks as it did in stage 1. Its
 existing values: the arm appeared at 68.44 s with 9 points; landings 4.02 to 29.22 s after; arrived at 300.02 s; paid
 200, the same as stage 1. To make the voyage's health keys able to fail, the check itself then puts the player out
 cold twice (at 266 s, and at 295 s so that it is still lying when the boat arrives): the first lie lasted 9.99 s; at
 the second the boat arrived with the player lying, and on the pay screen the player was up, the view level and no
-pips shown, 0.25 s after the pay screen came up. Grey box and the full runs: section 10.
+pips shown, 0.25 s after the pay screen came up. Since fix round 1 (commits `d342b92`, which did not compile, and `cee45d6`, which fixed a clash of names) the three health keys also need
+both knock-outs to have put an awake player out cold, the first lie must last 9.5 to 10.6 s, and the player must still
+have been lying when the boat arrived (first lie 10.00 s with art and 9.98 s in grey box on `cee45d6`). Grey box and the full runs:
+section 10.
 
 The sounds' lengths and recipes below are from the builders' reports, which built each one to a recipe; only that
 each is built, and that some played once where expected, was checked. Nobody has heard them.
@@ -378,14 +383,45 @@ In the order they were made (from the controller's record).
     `healthNeverEndsTheVoyage` fails and has to be read.
 48. **(Task 9) The full voyage's check puts the player out cold itself, twice** (at 266 s and 295 s), because standing
     in its corner the player is never hurt, so no health key could otherwise fail. Its measurement of the voyage as a
-    person would meet it is taken before that, at 265 s. Cost: the last 35 s of that voyage are not idle.
+    person would meet it is taken before that, at 265 s. Cost: the full voyage does not show health lost to the arm or to
+    a bite inside the game's own run flow; that rests on the `health`, `lunge` and `bites` checks.
 49. **(Task 9) The pictures keep the names the earlier tasks gave them** (`<name>-art.png`, `<name>-greybox.png`), not
     the plan's `art-<name>` form. Cost: none; a naming difference from stage 1's folder.
 50. **(Task 9, after a diagnosis) The crosshair check allows the standing eye to move up to 0.00001 m.** The `wobble`
-    check's `crosshairStaysTrue` failed with art because the standing body's resting height settles by a few float
-    steps (section 10). The look must still be exactly still and the aim on the bung every frame; the key that said
-    "exactly still" was renamed `crosshairLookStillAndEyeWithinRounding`. Cost: a real drift of the eye under 0.00001 m
-    in 3 s would pass.
+    check's `crosshairStaysTrue` failed with art; logging showed the standing body's resting height changing by a few
+    float steps (section 10). The controller ruled that the failure be diagnosed before anything changed, and that the key
+    take a tolerance only if nothing in the game moves a standing player beyond rounding. The look must still be exactly
+    still and the aim on the bung every frame; the key that said "exactly still" was renamed
+    `crosshairLookStillAndEyeWithinRounding`. Cost: a real drift of the eye under 0.00001 m in 3 s would pass.
+
+Added in Task 9's fix round, so that every ruling in the controller's record is here:
+
+51. **Where the "may this be grabbed" rule lives (Tasks 3 and 7).** Task 3 moved the rule the host uses before it gives
+    anyone a prop (`PropSync.GrabAllowed`) out of the Nibbler set-up into `Game/Boot.cs`, in one place, once the Nibbler
+    crew and the health keeper both exist; Task 7 extended it there (not while angry). Cost if wrong: none to play; one
+    place to read instead of two.
+52. **(Replaced by 18)** First, `awakeWhenTheVoyageEnds` was to stay as built although its named break could not fail it
+    (a Sail Again already wakes everyone), and Task 9 was to add a key for a player put out cold just before arrival.
+    Ruling 18 replaced it: the out-cold check itself gained that step. Cost: as 18.
+53. **(Task 9) Health and bites are on for the whole full-voyage check, voyage one included** ("on for the row"). Cost if
+    wrong: none seen; nothing was hurt on voyage one.
+54. **(Task 9) `awakeAtThePayScreen` allows the pay screen's first game second** for the player to be up, the view level
+    and no pips (the view eases upright at four times a second; measured 0.25 s in both looks). Cost if wrong: a pay
+    screen drawn for a quarter of a second over a view still rising passes.
+55. **(Task 9) In `full-run` the second window reads the barrels 0.6 s after `fullAgainOnVoyageTwo`** rather than
+    waiting until they read 4, because that window refilled its own copy when it left in voyage one, so a wait would
+    pass on its memory. Cost if wrong: a message slower than 0.6 s would read the window's memory (under the break it
+    read 3, so the message had arrived in that run).
+56. **(Task 9) The design you approved gained marked sentences and a status line**, as crate salvage's design did: six
+    marked "[Stage 2 ruling]" in sections 5.3 and 5.4 in the first pass, and a seventh in 5.7 (E on a hole only when E has
+    something to do there) added in the fix round, so every section this build changed now says so. Cost if wrong: the
+    design you approved now carries agent decisions, each marked.
+57. **(Task 9) Five small corrections the reviewer found were made in the fix round, not left for later**: a misquoted
+    0.000005 degrees (it was 0.000007), the measurements table not saying `crosshairStaysTrue` failed in the final art
+    run, the claim in the introduction that every changed section of the design is marked (it was not, until ruling
+    56's seventh sentence), the stage 1 line in `CLAUDE.md` still saying stage 2 was not started, and "the sweeps did not
+    reach that corner" stated as measured (it is a reading). They are statements without evidence in documents you read.
+    Cost if wrong: a slightly larger fix round.
 
 ### The plan's choices (what the design left to the builder)
 
@@ -563,6 +599,17 @@ player can do in a way a reviewer judged serious.
 48. Task 8's breaks were run with art only; "pushed out by a new jam" is by reading; the second window's view of four
     of the angry returns is not checked.
 
+**Added in Task 9's fix round** (one missed from Task 3, and Task 9's own):
+49. (Task 3) Its 15 regression checks were run with art only, not in grey box, though the sailors, the camera and the
+    panel draw differently there (the full runs in section 10 covered both looks on `346a6c2`).
+50. (Task 9) `arm-voyage` does not put health and bites back off on its two early exits, or when a check is stopped on a
+    time limit. Harmless today: each check runs in its own game process.
+51. (Task 9) The second window's half of `barrelsFullOnVoyageTwo` cannot tell a lost cast-off barrels message from one
+    that arrived, because it already remembers 4 (ruling 55).
+52. (Task 9) The barrels check mixes the named number for swigs a barrel with a written 4.
+53. (Task 9) The swig on voyage one of `full-run` leaves the host at wobble 1 for the rest of that voyage (a 1 degree
+    roll, drift while walking); nothing failed, and no picture was rechecked.
+
 ## 10. The final run
 
 **Which commit it covers.** `346a6c2` (Task 9's change to `arm-voyage` and `full-run`), the last commit with code. Only
@@ -597,7 +644,8 @@ arithmetic). Rerun alone on the same build with art, it failed the same way; in 
   wobble never writes the eye or the look, by reading). The key was changed (ruling 50): the look must still be exactly
   still and the aim on the bung every frame; the eye may move at most 0.00001 m over the 3 s.
 
-**`arm-voyage` in the full runs** (the first voyage you will play): with art, the arm appeared at 68.44 s, the voyage
+**`arm-voyage` in the full runs** (the first voyage you will play; values read from the two full runs' console output,
+quoted line by line in the task 9 report's fix round): with art, the arm appeared at 68.44 s, the voyage
 arrived at 300.03 s and paid 200; standing in its corner the player was never hurt (0 out cold, health 5 at 265 s); the
 check's two knock-outs gave a longest lie of 10.00 s, and on the pay screen the player was up 0.23 s after it came up.
 The Nibbler punched 14 times; all three squeezes moved the arm's spot a step. In grey box: 300.03 s, 200, never hurt,
@@ -623,6 +671,7 @@ went from 143 to 176.
 |---|---|---|---|
 | `arm-voyage` | health and bites on for the whole check (the only older check that turns them on), as the first voyage a person will play | off (stage 1 had none) | on |
 | `arm-voyage` | new keys `healthNeverEndsTheVoyage`, `longestOutColdS`, `awakeAtThePayScreen`; the measurement `outColdsOnTheIdleVoyage` with the health after it; the check itself puts the player out cold at 266 s and 295 s | | true; 9.99 s; true; 0 out cold, health 5 (art, the run before the full runs) |
+| `arm-voyage` | fix round 1 (`d342b92` and `cee45d6`): all three keys need both knock-outs to have put an awake player out cold (`checkKnockedOutAtFirst` and `checkKnockedOutBeforeArrival` now mean exactly that, and read 0 if the player was already out cold); `longestOutColdS` must be 9.5 to 10.6 s (was 0 to 10.6); `awakeAtThePayScreen` also needs the player lying when the boat arrived | 0 to 10.6 s; knock-outs not required | 10.00 s art, 9.98 s grey box; all true |
 | `arm-voyage` | existing values that moved in that run (no key's result changed): how the arm's spot took its squeezes, and the Nibbler's punches | 3 moved the spot, 0 on a large hole; 14 punches | 1 and 2 (art), 2 and 1 (grey box); 15 (art), 14 (grey box) |
 | `full-run` | new keys `pipsShownFive`, `pipsFollowAHurt`, `noPipsAtTheDock`, `fullAgainOnVoyageTwo` (Task 2); a swig from barrel 0 on voyage one and the key `barrelsFullOnVoyageTwo` (Task 9) | | true |
 | `wobble` (new this branch) | after a diagnosis (ruling 50): the eye may move at most 0.00001 m over the crosshair's 3 s; the look exact as before; `crosshairLookAndEyeExactlyStill` renamed `crosshairLookStillAndEyeWithinRounding` | eye exactly still | eye within 0.00001 m (shown failing again under Task 6's break) |
@@ -635,8 +684,10 @@ runs of this check already differed in the same two values (its notes, section 9
 `healthNeverEndsTheVoyage` (out cold holds the voyage clock: arrived at 320.0 s, false; a first try at this break did
 not stop the clock, because the game refuses a clock speed of 0 and resets it every frame, and was replaced);
 `longestOutColdS` (out cold lasts 30 s: 30.0 s, false); `awakeAtThePayScreen` (the off-voyage reset skipped: on the pay
-screen the player was still out cold and lying, false); `barrelsFullOnVoyageTwo` (the cast-off leaves the barrels as they are: barrel 0 read 3 in both windows,
-false). `outColdsOnTheIdleVoyage` is a measurement with no pass mark.
+screen the player was still out cold and lying, false); `barrelsFullOnVoyageTwo` (the cast-off leaves the barrels as
+they are: barrel 0 read 3 in both windows, false). `outColdsOnTheIdleVoyage` is a measurement with no pass mark. Those
+four breaks were run on `346a6c2`, before fix round 1. On `cee45d6`, two more breaks (art): the check's own hurt made
+to do nothing, so neither knock-out happens: all three keys false (`longestOutColdS` null); out cold lasting 0.1 s: `longestOutColdS` 0.10 s, false (and `awakeAtThePayScreen` false, as the player had already woken before arrival).
 
 **Keys never shown failing under a break of their own** (each builder's report has the detail):
 - `fullAgainOnVoyageTwo` (`full-run`): the off-voyage reset already fills everyone at the dock, so skipping the cast-off
