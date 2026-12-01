@@ -43,6 +43,7 @@ namespace Shipfaced.Game
         public const string BringRound = "Hold E: bring them round";
         // TODO(joel): placeholder words, the agent's. The drink has no name.
         public const string Swig = "E: take a swig";
+        // TODO(joel): placeholder word, the agent's: the prompt on an empty barrel.
         public const string BarrelEmpty = "Empty";
         public static string FixIt(ToolKind tool) => "Hold E: fix it (" + tool + ")";
         // TODO(joel): placeholder
