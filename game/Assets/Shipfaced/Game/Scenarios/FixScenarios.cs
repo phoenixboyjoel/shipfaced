@@ -59,6 +59,7 @@ namespace Shipfaced.Game
             RegisterNibbler(get);   // nibbler and nibbler-loop, in NibblerScenarios.cs
             RegisterFists(get);   // knock-back, in FistScenarios.cs
             RegisterArm(get);   // arm, in ArmScenarios.cs
+            RegisterVitals(get);   // health, in VitalsScenarios.cs
         }
 
         static SimSync Sim => SimSync.Instance;

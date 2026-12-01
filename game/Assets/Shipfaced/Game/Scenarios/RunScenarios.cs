@@ -292,6 +292,18 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => Tavern.Instance != null && !Tavern.Instance.Ashore, 5f);
             t.Report("seaLookRestored", Tavern.Instance != null && !Tavern.Instance.Ashore && SeaLookRestored("at sea after departing"));
 
+            // Health: five pips; a hurt to the joiner follows on its pips (Hurting on only for each hurt), and a second one for
+            // the joiner's picture of three.
+            var vitals = run.Vitals;
+            yield return AutoTest.Until(() => hud.PipsShown == 5, 3f);
+            t.Report("pipsShownFive", hud.PipsShown == 5);
+            yield return FixScenarios.WaitSignal(t, "pips-ready", 10f);
+            string pipsHurtAt = Now.ToString(CultureInfo.InvariantCulture);
+            HurtForAStep(vitals, joiner);
+            FixScenarios.Signal(t, "pips-hurt", pipsHurtAt);
+            yield return FixScenarios.WaitSignal(t, "pips-four", 5f);
+            HurtForAStep(vitals, joiner);
+
             // Background: the intensity at 25% and 75%, progress samples for the HUD comparison, and a cap on the flood.
             float i25 = float.NaN, i75 = float.NaN;
             var samples = new List<KeyValuePair<long, float>>();
@@ -397,6 +409,7 @@ namespace Shipfaced.Game
             run.HostSailAgain();
             yield return new WaitForSeconds(0.6f);
             t.Report("sailAgainResetHull", Phase == VoyagePhase.Dock && HullFresh() && !payout.Visible);
+            t.Report("noPipsAtTheDock", Phase == VoyagePhase.Dock && hud.PipsShown == -1);
             bool atSpawn = PropsAtSpawn(out string why);
             if (!atSpawn) Debug.Log("full-run: props not at spawn after Sail Again: " + why);
             t.Report("propsBackAtSpawn", atSpawn);
@@ -424,6 +437,8 @@ namespace Shipfaced.Game
             RunFlow.FastSignOn = false;   // the sunk payout must stay up until this scenario's own Sail Again
             t.Report("sailingAgain", Phase == VoyagePhase.Sailing);
             t.Report("voyagePassedToCrew", Phase == VoyagePhase.Sailing && crew.Voyage == 2);   // the second voyage of the session
+            yield return AutoTest.Until(() => FullWithPips(vitals, joiner), 3f);
+            t.Report("fullAgainOnVoyageTwo", FullWithPips(vitals, joiner));
             float plan2At = arms != null && arms.Plan.Count > 0 ? arms.Plan[0].AtSeconds : float.NaN;
             t.Report("armPlanVoyageTwoAtS", plan2At);
             bool plan2 = arms != null && arms.PlanVoyage == 2 && arms.Plan.Count == 1 && plan2At >= 8f && plan2At <= 36f;
@@ -538,6 +553,19 @@ namespace Shipfaced.Game
             yield return t.Shot("payout-after-arm");
         }
 
+        // Host: one point off the player, with CrewVitals.Hurting on for that call only.
+        static void HurtForAStep(CrewVitals vitals, int player)
+        {
+            if (vitals == null) return;
+            CrewVitals.Hurting = true;
+            vitals.HostHurt(player, 1);
+            CrewVitals.Hurting = false;
+        }
+
+        // Both players full by this window's word, and its voyage panel drawing five pips.
+        bool FullWithPips(CrewVitals vitals, int other) =>
+            vitals != null && vitals.HealthOf(session.LocalId) == 5 && vitals.HealthOf(other) == 5 && hud.PipsShown == 5;
+
         static IEnumerator Watch(Func<bool> keepGoing, Action each)
         {
             while (keepGoing()) { each(); yield return null; }
@@ -600,6 +628,23 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => crew.All.Count == 1, 3f);
             t.Report("nibblersOnJoiner", crew.All.Count, 1f, 1f);
 
+            // Health: five pips; the host's hurt shows here as four within half a second; a second one, pictured at three.
+            yield return AutoTest.Until(() => hud.PipsShown == 5, 3f);
+            t.Report("pipsShownFive", hud.PipsShown == 5);
+            FixScenarios.Signal(t, "pips-ready");
+            yield return AutoTest.Until(() => hud.PipsShown == 4, 5f);
+            long fourAt = hud.PipsShown == 4 ? Now : 0L;
+            yield return FixScenarios.WaitSignal(t, "pips-hurt", 5f);
+            long hurtAt = FixScenarios.HasSignal(t, "pips-hurt")
+                && long.TryParse(File.ReadAllText(FixScenarios.SignalPath(t, "pips-hurt")), NumberStyles.Integer, CultureInfo.InvariantCulture, out long h) ? h : 0L;
+            float pipsLag = fourAt > 0 && hurtAt > 0 ? (fourAt - hurtAt) / (float)TimeSpan.TicksPerSecond : float.NaN;
+            t.Report("pipsFourAfterS", pipsLag);
+            t.Report("pipsFollowAHurt", fourAt > 0 && pipsLag >= 0f && pipsLag <= 0.5f);
+            FixScenarios.Signal(t, "pips-four");
+            yield return AutoTest.Until(() => hud.PipsShown == 3, 5f);
+            yield return AutoTest.UntilGameTime(() => false, VitalsView.FlashSeconds + 0.1f);   // the picture without the flash
+            yield return t.Shot("health-pips");
+
             // The HUD progress at a known wall-clock moment, 4 s into the voyage.
             yield return new WaitForSeconds(4f);
             yield return null;
@@ -634,11 +679,15 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => session.InSession && Phase == VoyagePhase.Dock && HullFresh(), 3f);
             t.Report("rejoinAllowedAtDock", session.InSession && Phase == VoyagePhase.Dock && HullFresh());
             if (!session.InSession) yield break;
+            yield return null;
+            t.Report("noPipsAtTheDock", Phase == VoyagePhase.Dock && hud.PipsShown == -1);
             yield return SignAtBoard();
 
             // Voyage two: bung site 2 with the rebuilt bung (same id) while the boat floods and sinks.
             GameSettings.SloshExaggeration = 0f;
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 30f);
+            yield return AutoTest.Until(() => FullWithPips(run.Vitals, NetSession.HostId), 3f);
+            t.Report("fullAgainOnVoyageTwo", FullWithPips(run.Vitals, NetSession.HostId));
             yield return AutoTest.Until(() => sim.Hull.Sites[2].Leaking, 5f);
             NetProp rebuiltBung = fix.Tool(ToolKind.Bung, 0);
             bool sameId = rebuiltBung != null && rebuiltBung.Id == bungId && rebuiltBung.Tool.UsesLeft == 1;
