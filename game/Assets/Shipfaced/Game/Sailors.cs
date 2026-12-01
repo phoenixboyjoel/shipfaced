@@ -20,6 +20,7 @@ namespace Shipfaced.Game
     //   punch   Swing (FistView, on another player's punch): for SwingSeconds the sailor's own right arm (ArmL, ForearmL: the
     //           model's names are the viewer's side) jabs straight ahead and back, over the pendulum; the hold keeps ArmR. In
     //           grey box a sphere shows at chest height ahead.
+    //   lying   SetLying (VitalsView, while out cold): the sailor lies flat on the deck where its body stands (see "lying").
     // This window's own sailor is built the same way under the local body and stays hidden until ShowLocal(true).
     public sealed class Sailors : MonoBehaviour
     {
@@ -141,9 +142,16 @@ namespace Shipfaced.Game
             public MeshFilter HandFilter;
             public Renderer HandRenderer;
             public Vector3 HandInMesh;
+            // Lying flat (out cold, SetLying): the model turned onto its back, or in grey box the stand-in capsule drawn lying.
+            public bool Lying;
+            public Vector3 ModelScale;     // the model's local scale standing (ArtLibrary's real size)
+            public float BackM;            // how far the model's back lies behind its origin, metres
+            public Transform Lain;         // grey box: the lying stand-in, made when first needed
         }
 
         readonly Dictionary<int, Sailor> sailors = new Dictionary<int, Sailor>();
+        readonly HashSet<int> lying = new HashSet<int>();   // players told to lie, kept for a sailor not yet built
+        int localLyingAs = -1;                              // the id the local sailor was told to lie under
         Sailor local;
         Material avatarMat;
 
@@ -233,6 +241,115 @@ namespace Shipfaced.Game
             local.Root.gameObject.SetActive(show);
         }
 
+        // ---- lying (out cold) ------------------------------------------------------------------
+        // Out cold, a sailor lies flat on the deck where its body stands (VitalsView, in every window). With a model the model is
+        // turned LyingTurnDeg about the sailor's own left-right axis (onto its back, face up, head toward its heels' old facing)
+        // and lowered so its back rests on the deck; its local scale is swapped so the turn draws it undistorted under the
+        // capsule's non-uniform scale, and the walk bob, arms, feet, holding pose and pupils rest while it lies. In grey box a
+        // stand-in capsule of the same size lies on the deck in the drawn capsule's place, which is switched off meanwhile (and
+        // the grey hat hidden). The body transform PlayerSync owns is never turned, moved or scaled.
+        const float LyingTurnDeg = -90f;
+        const float GreyRadiusM = 0.3f, GreyHalfHeightM = CentreAboveFeet;
+
+        internal void SetLying(int id, bool on)
+        {
+            if (on) lying.Add(id); else lying.Remove(id);
+            Sailor s = Find(id);
+            // At session end the session gives up its local id before the wake arrives: match the id the local sailor lay under.
+            if (s == null && !on && local != null && local.Lying && id == localLyingAs) s = local;
+            if (s == local && on) localLyingAs = id;
+            if (s == null || s.Lying == on) return;
+            s.Lying = on;
+            ShowLying(s);
+        }
+
+        internal bool LyingOf(int id)
+        {
+            Sailor s = Find(id);
+            return s != null ? s.Lying : lying.Contains(id);
+        }
+
+        // What is drawn: the angle between the drawn sailor's own up (the model's, the lying stand-in's, or the capsule's) and
+        // the world's up. NaN for an unknown player.
+        internal float TiltFromUprightDeg(int id)
+        {
+            Sailor s = Find(id);
+            if (s == null) return float.NaN;
+            Transform drawn = s.Model != null ? s.Model : s.Lying && s.Lain != null ? s.Lain : s.Capsule != null ? s.Capsule.transform : s.Root;
+            return Vector3.Angle(drawn.up, Vector3.up);
+        }
+
+        // The look that does not change frame to frame; Move keeps the model's lowered position while it lies.
+        void ShowLying(Sailor s)
+        {
+            Vector3 k = s.Root.lossyScale;
+            if (s.Model != null)
+            {
+                // Under the root's scale S, a turn R about x with local scale M draws S R M; with M = (1/Sx, 1/Sz, 1/Sy) that is
+                // exactly R (the turn swaps which of S's axes lies along y and z).
+                s.Model.localRotation = s.Lying ? Quaternion.Euler(LyingTurnDeg, 0f, 0f) : Quaternion.identity;
+                s.Model.localScale = s.Lying ? new Vector3(1f / k.x, 1f / k.z, 1f / k.y) : s.ModelScale;
+                if (!s.Lying) s.Model.localPosition = Vector3.zero;
+                RestLimbs(s);
+                return;
+            }
+            if (s.Lying && s.Lain == null) BuildLain(s, k);
+            if (s.Lain != null) s.Lain.gameObject.SetActive(s.Lying);
+            if (s.Capsule != null) s.Capsule.enabled = !s.Lying;
+            if (s.Hat != null) s.Hat.gameObject.SetActive(!s.Lying);
+        }
+
+        // Grey box: a capsule the drawn one's size (0.6 m across, 1.7 m long), lying along the sailor's facing with its side on
+        // the deck, under the root, in metres whatever the root's scale; the capsule's material and tint.
+        void BuildLain(Sailor s, Vector3 k)
+        {
+            var g = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            g.name = "Lying";
+            DestroyImmediate(g.GetComponent<Collider>());
+            Transform t = g.transform;
+            t.SetParent(s.Root, false);
+            t.localRotation = Quaternion.Euler(LyingTurnDeg, 0f, 0f);
+            float d = 2f * GreyRadiusM;
+            t.localScale = new Vector3(d / k.x, GreyHalfHeightM / k.z, d / k.y);   // see ShowLying: the turn swaps y and z
+            t.localPosition = new Vector3(0f, (GreyRadiusM - CentreAboveFeet) / k.y, 0f);
+            var r = g.GetComponent<Renderer>();
+            r.sharedMaterial = s.Capsule != null ? s.Capsule.sharedMaterial : avatarMat;
+            r.SetPropertyBlock(s.Tint);
+            s.Lain = t;
+        }
+
+        // Arms, forearms and feet back at their rest poses (a lying sailor is posed lying, not walking).
+        static void RestLimbs(Sailor s)
+        {
+            s.ArmL.localRotation = s.ArmLRest;
+            s.ArmR.localRotation = s.ArmRRest;
+            s.ForearmL.localRotation = s.ForeLRest;
+            s.ForearmR.localRotation = s.ForeRRest;
+            s.FootL.localRotation = s.FootLRest;
+            s.FootR.localRotation = s.FootRRest;
+            s.FootL.localPosition = s.FootLPos;
+            s.FootR.localPosition = s.FootRPos;
+            for (int i = 0; i < 2; i++) { s.Swing[i] = s.SwingVel[i] = Vector2.zero; s.Pupils[i].localPosition = s.PupilRest[i]; }
+            s.Point = 0f;
+        }
+
+        // How far the model's back lies behind its origin (metres): the furthest -z of its meshes' bounds, read once as built.
+        static float BackOf(Transform model)
+        {
+            float minZ = 0f;
+            foreach (var f in model.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (f.sharedMesh == null) continue;
+                Bounds b = f.sharedMesh.bounds;
+                for (int c = 0; c < 8; c++)
+                {
+                    Vector3 corner = b.center + Vector3.Scale(b.extents, new Vector3((c & 1) == 0 ? -1f : 1f, (c & 2) == 0 ? -1f : 1f, (c & 4) == 0 ? -1f : 1f));
+                    minZ = Mathf.Min(minZ, model.InverseTransformPoint(f.transform.TransformPoint(corner)).z);
+                }
+            }
+            return -minZ;
+        }
+
         // ---- the punch ------------------------------------------------------------------------
 
         // Starts this player's punch (its own right arm) in this window (FistView, on Swung). A swing already going starts again.
@@ -302,6 +419,7 @@ namespace Shipfaced.Game
             }
             sailors[id] = s;
             ApplyLook(s, Looks != null ? Looks.LookOf(id) : default);
+            if (lying.Contains(id)) { s.Lying = true; ShowLying(s); }
         }
 
         void OnAvatarRemoved(int id) => sailors.Remove(id);
@@ -333,6 +451,7 @@ namespace Shipfaced.Game
                 if (avatarMat != null) local.Capsule.sharedMaterial = avatarMat;
             }
             ApplyLook(local, Looks != null && Session != null ? Looks.LookOf(Session.LocalId) : default);
+            if (Session != null && lying.Contains(Session.LocalId)) { local.Lying = true; ShowLying(local); }
             anchor.gameObject.SetActive(false);
         }
 
@@ -371,6 +490,8 @@ namespace Shipfaced.Game
                 return;
             }
             s.Model = m;
+            s.ModelScale = m.localScale;
+            s.BackM = BackOf(m);
             s.ArmLRest = s.ArmL.localRotation;
             s.ArmRRest = s.ArmR.localRotation;
             s.ForeLRest = s.ForearmL.localRotation;
@@ -473,6 +594,7 @@ namespace Shipfaced.Game
                 s.Tint.SetColor(BaseColor, c);
                 s.Capsule.SetPropertyBlock(s.Tint);
             }
+            if (s.Lain != null) s.Lain.GetComponent<Renderer>().SetPropertyBlock(s.Tint);
             if (s.Hat != null)
             {
                 var block = new MaterialPropertyBlock();
@@ -521,6 +643,7 @@ namespace Shipfaced.Game
             t.localPosition = new Vector3(0f, (CentreAboveFeet + size.y * 0.4f) / scale.y, 0f);
             t.localScale = new Vector3(size.x / scale.x, (GreyHatShape[hat] == PrimitiveType.Cylinder ? size.y * 0.5f : size.y) / scale.y, size.z / scale.z);
             s.Hat = t;
+            if (s.Lying) g.SetActive(false);   // a lying grey sailor shows no hat
         }
 
         // ---- motion (every window, cosmetic) ----------------------------------------------------
@@ -546,6 +669,12 @@ namespace Shipfaced.Game
             bool swinging = swingU >= 0f && swingU < 1f;
             if (s.GreyFist != null && s.GreyFist.gameObject.activeSelf != swinging) s.GreyFist.gameObject.SetActive(swinging);
             if (s.Model == null) return;
+            if (s.Lying)
+            {
+                // On its back on the deck, still: no bob, swing, hold, jab or pupil drift (ShowLying turned it and rested the limbs).
+                s.Model.localPosition = new Vector3(0f, (s.BackM - CentreAboveFeet) * s.InvScaleY, 0f);
+                return;
+            }
 
             Quaternion yaw = Quaternion.Euler(0f, s.Root.eulerAngles.y, 0f), unyaw = Quaternion.Inverse(yaw);
             Vector3 acc = Vector3.ClampMagnitude((s.Vel - s.PrevVel) / dt, MaxAcceleration);

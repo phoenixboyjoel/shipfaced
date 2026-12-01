@@ -37,6 +37,14 @@ namespace Shipfaced.Game
         // The roll the shake adds this frame (0 at rest).
         public float ShakeRollDeg { get; private set; }
 
+        // Lying on the deck (out cold; VitalsView sets Lying): Lying01 moves toward 1 while Lying, 0 otherwise, at LyingRate a
+        // second; the eye stands at Lerp(EyeHeight, LyingEyeM, Lying01) above the body and the view rolls a further
+        // LyingRollDeg * Lying01 about its own forward axis (on top of the shake's roll). Not while OrbitTarget is set.
+        // PlayerController.Eye, which aims, is not moved by it. (plan's choice for the three numbers)
+        public const float LyingEyeM = 0.35f, LyingRollDeg = 80f, LyingRate = 4f;
+        public bool Lying;
+        public float Lying01 { get; private set; }
+
         // Does nothing while GameSettings.CameraShake is false.
         public void Shake(float strength01, float seconds)
         {
@@ -87,6 +95,7 @@ namespace Shipfaced.Game
             float flip = left > 0f && Mathf.FloorToInt((Time.time - shakeStartedAt) * ShakeFlipHz * 2f) % 2 != 0 ? -1f : 1f;
             ShakeRollDeg = left > 0f ? ShakeRollMaxDeg * left * flip : 0f;
             float lift = left > 0f && flip > 0f ? ShakeLiftMaxM * left : 0f;
+            Lying01 = Mathf.MoveTowards(Lying01, Lying ? 1f : 0f, LyingRate * Time.deltaTime);
             if (OrbitTarget.HasValue)
             {
                 ShakeRollDeg = 0f;
@@ -97,8 +106,9 @@ namespace Shipfaced.Game
                 transform.rotation = Quaternion.LookRotation(-dir, Vector3.up);
                 return;
             }
-            transform.rotation = HorizonRotation * Quaternion.Euler(Pitch, Yaw, 0f) * Quaternion.AngleAxis(ShakeRollDeg, Vector3.forward);
-            if (Body != null) transform.position = Body.position + Vector3.up * (EyeHeight + lift);
+            float roll = ShakeRollDeg + LyingRollDeg * Lying01;
+            transform.rotation = HorizonRotation * Quaternion.Euler(Pitch, Yaw, 0f) * Quaternion.AngleAxis(roll, Vector3.forward);
+            if (Body != null) transform.position = Body.position + Vector3.up * (Mathf.Lerp(EyeHeight, LyingEyeM, Lying01) + lift);
         }
 
         // How far from p along the level direction dir before leaving the room's interior less OrbitWallSpareM.
