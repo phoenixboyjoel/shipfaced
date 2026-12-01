@@ -24,6 +24,7 @@ namespace Shipfaced.Game
         {
             AutoTest.Register("health", Scene, t => get().Health(t));
             AutoTest.Register("out-cold", Scene, t => get().OutCold(t));
+            AutoTest.Register("revive", Scene, t => get().ReviveRow(t));   // in VitalsScenarios.Revive.cs
         }
 
         static readonly Vector3 HealthHostFar = new(0.5f, 0.1f, 2.4f);      // about 4.1 m from place 1's rail point: out of every reach
