@@ -796,7 +796,8 @@ namespace Shipfaced.Game
             for (float end = Time.time + 3f; Time.time < end && !held;)
             {
                 player.LookAt(s.transform.position);
-                if (Time.time >= lastTry + 0.6f && carry.Held == null && BiteRayHits(s) && PunchRules.FlatDistance(player.transform.position, s.transform.position) <= 2.4f)
+                bool running = s.Phase == NibblerPhase.Lunging || s.Phase == NibblerPhase.Growling;   // as it passes, not before
+                if (running && Time.time >= lastTry + 0.6f && carry.Held == null && BiteRayHits(s) && PunchRules.FlatDistance(player.transform.position, s.transform.position) <= 2.4f)
                 {
                     lastTry = Time.time;
                     carry.TryGrab();
