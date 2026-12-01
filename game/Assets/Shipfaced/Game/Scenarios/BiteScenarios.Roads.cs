@@ -28,6 +28,8 @@ namespace Shipfaced.Game
     //   NB    both in the sea as it lands from a hook-back: hiding, not angry, next walk 3.9 to 8.6 s later (nobodyToLungeAtTakesTheShortRest).
     //   LOOP  thrown over, hooked back, the lunge punched, three times with real rests: the seconds between its hull punches and
     //         the health lost (throwLoopNowCostsS, a measurement).
+    //   RT    thrown over by hand, swum back, the angry lunge punched, grabbed in the short rest and thrown again, twice round
+    //         (the reThrow measurements, BiteScenarios.ReThrow.cs).
     sealed partial class FixScenarios
     {
         const int BrJamSite = 1, BrSqueezeSite = 0, BrArmPlace = 0;
@@ -431,6 +433,9 @@ namespace Shipfaced.Game
             t.Report("throwLoopHealthLost", healthLost);
             t.Report("throwLoopNowCostsS", loops > 0 ? gapSum / loops : -1f);
 
+            // ---- RT: the throw-it-back loop as a player would run it (BiteScenarios.ReThrow.cs) ---------------------------
+            yield return BrReThrow(t, vitals, s, fists);
+
             fixes.JamPulled -= onPulled;
             BiteWatchHost(null);
             NibblerCrew.FastRest = false;
@@ -583,6 +588,7 @@ namespace Shipfaced.Game
             // ---- NB: over the side; LOOP: out of the way -------------------------------------------------------------------------
             yield return BiteGoWhenTold(t, "nb-sea", 60f);
             yield return BiteGoWhenTold(t, "lp-stand", 60f);
+            yield return BiteGoWhenTold(t, "rt-stand", 200f);   // RT: far up the deck
 
             yield return WaitSignal(t, "host-done", 200f);
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
