@@ -20,7 +20,10 @@ namespace Shipfaced.Game
     //   A   level 5: the roll over 3 s with comfort full and the camera's own roll on the frame of the peak (viewRollsWithTheLevel); with
     //       comfort reduced (reducedIsHalf); with comfort off, everything 0 and no hiccup (offLeavesMyViewAlone) while the joiner reads
     //       the host's sway and takes wobble-seen at a peak (othersStillSeeTheSway); the crosshair over 3 s with horizon lock 0, so the
-    //       sea's own roll does not move it (crosshairStaysTrue); 3 s with no input (standingStillDoesNotDrift); the walk
+    //       sea's own roll does not move it (crosshairStaysTrue: the look exactly still, the aim on the bung every frame, the eye
+    //       within WobEyeRoundingM; the standing body rests a skin's width above the deck and the controller's press into it
+    //       each frame can settle it a few float steps up or down, which crosses the eye's rounding now and then); 3 s with no
+    //       input (standingStillDoesNotDrift); the walk
     //       (walkDriftsOffLine).
     //   B   level 5 for 12 s: two or three hiccups (hiccupsCome).
     //   D   level 5: five jumps, the first and the last 0.45 s after a hiccup began, two punches 0.75 s apart, a grab of a bung in front
@@ -40,6 +43,7 @@ namespace Shipfaced.Game
         static readonly Vector3 WobJoinerWatch = new(0f, 0.1f, 1.3f);     // 2.1 m in front of WobHostSeen, clear of the barrels
         const float WobWalkInput = 0.5f;   // half the walking speed: 4 m in the 2 s, so the walk ends short of the bow and the barrels
         static readonly WaitForEndOfFrame WobEof = new WaitForEndOfFrame();
+        const float WobEyeRoundingM = 1e-5f;   // the most the standing eye may move over the crosshair's 3 s (float rounding)
 
         WobbleView wobView;
 
@@ -262,7 +266,7 @@ namespace Shipfaced.Game
             {
                 yield return WobEof;
                 framesX++;
-                still &= SameExactly(player.LookDirection, look0) && SameExactly(player.Eye, eye0);
+                still &= SameExactly(player.LookDirection, look0);
                 lookMovedDeg = Math.Max(lookMovedDeg, AngleBetweenDeg(player.LookDirection, look0));
                 eyeMoved = Mathf.Max(eyeMoved, Vector3.Distance(player.Eye, eye0));
                 worstDeg = Math.Max(worstDeg, AngleBetweenDeg(rig.transform.forward, player.LookDirection));
@@ -276,7 +280,8 @@ namespace Shipfaced.Game
             GameSettings.HorizonLock01 = horizon0;
             t.Report("crosshairWorstDeg", (float)worstDeg);
             t.Report("crosshairFrames", framesX);
-            t.Report("crosshairLookAndEyeExactlyStill", still);
+            still &= eyeMoved <= WobEyeRoundingM;
+            t.Report("crosshairLookStillAndEyeWithinRounding", still);
             t.Report("crosshairLookMovedDeg", (float)lookMovedDeg);
             t.Report("crosshairEyeMovedM", eyeMoved);
             t.Report("crosshairFramesNotOnBung", missed);
