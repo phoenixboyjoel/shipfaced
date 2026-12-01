@@ -16,7 +16,7 @@ namespace Shipfaced.Game
     //       the revive-prompt picture); from 2.4 m it is not a target, from 1.8 m it is (tooFarIsNotATarget).
     //   P2  the host holds E on it: awake with 2 after about two seconds (holdTwoSecondsWakes); the same look then aims at
     //       nothing (awakeSailorNotATarget).
-    //   P3  out cold again: held 1 s, let go 1.5 s, still out cold; a fresh hold takes two seconds again (letGoEarlyDoesNotWake).
+    //   P3  out cold again: held 1.5 s, let go 1.5 s, still out cold; a fresh hold takes two seconds again (letGoEarlyDoesNotWake).
     //   P4  out cold again: held, then turned 90 degrees away with E still held: the hold ends (lookingAwayEndsTheHold).
     //   P5  still out cold: the host, holding a bucket with water in it, brings it round; the litres do not change
     //       (fullHandsCanRevive).
@@ -207,7 +207,9 @@ namespace Shipfaced.Game
             yield return RevFace(RevAt15, joiner);
             carry.PressUse();
             carry.UseHeld = true;
-            yield return AutoTest.UntilGameTime(() => false, 1f);
+            // 1.5 s, not 1: a hold left counting after a let-go would still be under the silence timeout (1 s after the last
+            // request) at 2 s, so an ignored let-go wakes the sleeper and fails the key.
+            yield return AutoTest.UntilGameTime(() => false, 1.5f);
             carry.UseHeld = false;
             yield return AutoTest.UntilGameTime(() => false, 1.5f);
             bool stillCold3 = vitals.IsOutCold(joiner);
