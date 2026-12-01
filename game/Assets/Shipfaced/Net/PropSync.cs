@@ -363,12 +363,17 @@ namespace Shipfaced.Net
             SetHolder(p, -1);
         }
 
-        void FreeHeldBy(int id)
+        void FreeHeldBy(int id) => HostDropHeldBy(id);
+
+        // Host: what that player holds is let go where it is, not kinematic, at rest (the player left, or went out cold). The
+        // holder's window lets go when host state says it no longer holds it; the host's own hands are emptied here at once.
+        public void HostDropHeldBy(int player)
         {
             if (!session.IsHost) return;
             foreach (var p in props)
             {
-                if (p.Holder != id) continue;
+                if (p.Holder != player) continue;
+                if (player == session.LocalId && HeldByLocal == p) HeldByLocal = null;
                 SetKinematic(p, false);
                 p.Body.linearVelocity = Vector3.zero;
                 SetHolder(p, -1);

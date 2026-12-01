@@ -116,9 +116,14 @@ namespace Shipfaced.Net
             return false;
         }
 
-        // On deck and within HostReachM of the site, by the sender's last known position.
+        // Host: may this player fix, help, jam or pull out? The scene sets it (an out-cold player: no). Null means yes.
+        public Func<int, bool> CanAct;
+
+        // A player who may act (CanAct), on deck and within HostReachM of the site, by the sender's last known position. Every
+        // fix hold, help, jam and pull-out passes through here.
         bool InReach(int id, int site)
         {
+            if (CanAct != null && !CanAct(id)) return false;
             if (Players == null || !Players.TryGetLastState(id, out Vector3 body, out _, out bool swimming) || swimming) return false;
             return PeerInput.Within(body, Dinghy.HoleSites[site], HostReachM);
         }
