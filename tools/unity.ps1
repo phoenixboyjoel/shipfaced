@@ -87,6 +87,7 @@ $AllScenarios = @(
     @{ N = 'out-cold'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 240 } }
     @{ N = 'revive'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 200 } }
     @{ N = 'barrels'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 240 } }
+    @{ N = 'wobble'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 200 } }
     @{ N = 'salvage-drift'; M = 'pair'; A = @{ TimeoutSec = 200 } }
     @{ N = 'salvage-hands'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 150 } }
     @{ N = 'salvage-gadget'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 200 } }
