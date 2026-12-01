@@ -145,8 +145,9 @@ namespace Shipfaced.Net
     public struct NibblerRosterMsg : IBroadcast { public int[] Props; public Vector3[] At; }
 
     // Host to all, reliable, when a Nibbler's phase or target site changes (and to a joiner on join), so every window shows
-    // the tell. Phase is a NibblerPhase; Site is -1 unless it is walking to or winding up on a site.
-    public struct NibblerStateMsg : IBroadcast { public int Prop; public byte Phase; public int Site; }
+    // the tell. Phase is a NibblerPhase; Site is -1 unless it is walking to or winding up on a site. Player is the player a
+    // Lunging or Growling Nibbler is after (-1 otherwise); Angry is true while it cannot be grabbed.
+    public struct NibblerStateMsg : IBroadcast { public int Prop; public byte Phase; public int Site; public int Player; public bool Angry; }
 
     // ---- salvage crates (Game/SalvageCrew.cs) ----
 
