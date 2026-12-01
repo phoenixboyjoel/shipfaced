@@ -53,6 +53,9 @@ namespace Shipfaced.Game
         // The looks chest is open (LooksChest sets it): no walking, looking or jumping, scripted or not; E still goes to
         // AshoreUse (which closes the chest); no crosshair, hint or prompt.
         internal bool Frozen;
+        // Out cold (VitalsView sets it): no walking, running, jumping or use, scripted or not; looking, freeing and locking the
+        // cursor are left alone, and a knock still moves the player. No crosshair or prompt (VitalsView draws the line).
+        internal bool OutCold;
 
         // Where the crosshair points, horizon lock included.
         public Vector3 LookDirection => Horizon * Quaternion.Euler(Pitch, Yaw, 0f) * Vector3.forward;
@@ -176,12 +179,13 @@ namespace Shipfaced.Game
             Vector3 input = MoveInput;
             bool run = RunInput;
             if (InputEnabled) ReadInput(ref input, ref run);
-            if (Frozen)
+            if (Frozen || OutCold)
             {
                 input = Vector3.zero;
                 run = false;
                 jumpRequested = false;
             }
+            if (OutCold && Carry != null) Carry.UseHeld = false;
             input = Vector3.ClampMagnitude(new Vector3(input.x, 0f, input.z), 1f);
             if (Swimming) Swim(input, dt); else Walk(input, run, dt);
             jumpRequested = false;
@@ -223,6 +227,12 @@ namespace Shipfaced.Game
             }
             Yaw += Input.GetAxisRaw("Mouse X") * LookSensitivity;
             Pitch = Mathf.Clamp(Pitch - Input.GetAxisRaw("Mouse Y") * LookSensitivity, -85f, 85f);
+            // Out cold: watching the deck from where it lies is all it can do; E does nothing.
+            if (OutCold)
+            {
+                if (Carry != null) Carry.UseHeld = false;
+                return;
+            }
             input = new Vector3((Input.GetKey(KeyCode.D) ? 1f : 0f) - (Input.GetKey(KeyCode.A) ? 1f : 0f), 0f,
                                 (Input.GetKey(KeyCode.W) ? 1f : 0f) - (Input.GetKey(KeyCode.S) ? 1f : 0f));
             run = Input.GetKey(KeyCode.LeftShift);
@@ -375,6 +385,7 @@ namespace Shipfaced.Game
             // While the mouse is free, a player with input sees how to play.
             if (InputEnabled && Cursor.lockState != CursorLockMode.Locked)
                 GUI.Label(new Rect(0f, 16f, Screen.width, 72f), Copy.ControlsHint, hintStyle);
+            if (OutCold) return;   // no crosshair or prompt: VitalsView draws the out-cold line
             GUI.Label(new Rect(Screen.width / 2f - 10f, Screen.height / 2f - 12f, 20f, 24f), Copy.Crosshair, promptStyle);
             string prompt = CanClimb ? Copy.ClimbLadder : Carry != null ? Carry.Prompt : "";
             if (!string.IsNullOrEmpty(prompt)) GUI.Label(new Rect(0f, Screen.height * 0.62f, Screen.width, 32f), prompt, promptStyle);

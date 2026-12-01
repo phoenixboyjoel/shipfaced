@@ -15,7 +15,10 @@ namespace Shipfaced.Game
     // (HostBeginVoyage, from RunFlow.HostCastOff) and on a hull reset everyone is made full and awake and every window told.
     // Every window keeps what it was last told (HealthOf, IsOutCold, WakeInOf) and raises HealthChanged and OutColdChanged
     // for what changed; the host applies its own change at once and ignores its own broadcast, as ArmCrew does. At session
-    // end everyone is forgotten. Being out cold is only a state here: what an out-cold player can do is not decided here.
+    // end everyone is forgotten. When a hurt puts a player out cold the host empties its hands (PropSync.HostDropHeldBy) and
+    // counts it (HostOutColds); under way, an out-cold player the host has as swimming wakes at once with one (Vitals.IntoSea).
+    // What an out-cold player may not do is refused elsewhere (Boot wires PropSync.GrabAllowed, FloaterSync.HookAllowed,
+    // FixSync.CanAct and Fists.Vitals to IsOutCold); what its own window does is VitalsView's.
     public sealed class CrewVitals : MonoBehaviour
     {
         public static CrewVitals Instance { get; private set; }
@@ -30,6 +33,7 @@ namespace Shipfaced.Game
         public event Action<int, bool> OutColdChanged;      // every window: (player, out cold now)
 
         public int HostHurts { get; private set; }          // host: hurts that took health
+        public int HostOutColds { get; private set; }       // host: times a player went out cold
 
         struct Known { public int Health; public bool OutCold; public float WakeAt; public byte Wobble; }
 
@@ -136,8 +140,15 @@ namespace Shipfaced.Game
             var sim = SimSync.Instance;
             if (sim == null || !sim.Sailing) return false;
             if (!InSession(player)) return false;
-            if (!Get(player).Hurt(points, OutColdSeconds)) return false;
+            Vitals v = Get(player);
+            if (!v.Hurt(points, OutColdSeconds)) return false;
             HostHurts++;
+            if (v.OutCold)
+            {
+                // Out cold: what it holds is let go where it is.
+                if (Props != null) Props.HostDropHeldBy(player);
+                HostOutColds++;
+            }
             HostSend(player);
             return true;
         }
@@ -174,9 +185,12 @@ namespace Shipfaced.Game
                     pending.Add(kv.Key);
                 }
                 else if (v.Tick(dt)) pending.Add(kv.Key);   // woke by itself
+                else if (v.OutCold && Swimming(kv.Key) && v.IntoSea()) pending.Add(kv.Key);   // into the sea: awake at once, with one
             }
             for (int i = 0; i < pending.Count; i++) HostSend(pending[i]);
         }
+
+        bool Swimming(int player) => Players != null && Players.TryGetLastState(player, out _, out _, out bool swimming) && swimming;
 
         // The host applies its own change at once (the events fire here) and tells the joiners; its own copy is ignored.
         void HostSend(int player)

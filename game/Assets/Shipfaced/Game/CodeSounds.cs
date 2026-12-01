@@ -27,6 +27,9 @@ namespace Shipfaced.Game
     // The knock (Boot, when this window's player is knocked):
     //   Oof        0.2 s: a grunt, four harmonics of a pitch falling 180 to 110 Hz with a breath of noise at its front, a 10 ms
     //              rise and a decay; peak 0.5.
+    // Out cold (VitalsView, when this window's player goes out cold):
+    //   Thud       0.25 s: a body hitting the deck. A sine falling 75 to 45 Hz under a fast decay, with a 25 ms burst of
+    //              low-passed noise at its front; peak 0.55.
     // The long ones (the groan, the creak and the whip) play through PlayLongAt, on a ring of their own: a flurry of punches
     // (eight thumps in a few seconds from a crew) would otherwise take the ring's source from under a 3 s groan and cut it off.
     // Warm builds every clip at once; Boot calls it as the scene is built, so no clip is built during play.
@@ -50,11 +53,13 @@ namespace Shipfaced.Game
         const float SwishSeconds = 0.3f, SwishPeak = 0.6f, SwishFromHz = 5000f, SwishToHz = 700f, SwishCutHz = 200f;
         const float OofSeconds = 0.2f, OofPeak = 0.5f, OofFrom = 180f, OofTo = 110f, OofBreathSeconds = 0.03f;
         const int WhipSeed = 2236, SwishSeed = 1732, OofSeed = 2449;
+        const float ThudSeconds = 0.25f, ThudPeak = 0.55f, ThudFrom = 75f, ThudTo = 45f, ThudNoiseSeconds = 0.025f;
+        const int ThudSeed = 3162;
 
         // Every clip this class makes (Warm builds them all).
-        internal const int ClipCount = 9;
+        internal const int ClipCount = 10;
 
-        static AudioClip thump, whoosh, groan, slam, creak, squeal, whip, swish, oof;
+        static AudioClip thump, whoosh, groan, slam, creak, squeal, whip, swish, oof, thud;
         static AudioSource[] sources, longSources;
         static int next, nextLong;
         static readonly Dictionary<AudioClip, int> played = new Dictionary<AudioClip, int>();
@@ -68,6 +73,7 @@ namespace Shipfaced.Game
         internal static AudioClip ArmWhip => whip != null ? whip : whip = MakeWhip();
         internal static AudioClip ArmSwish => swish != null ? swish : swish = MakeSwish();
         internal static AudioClip Oof => oof != null ? oof : oof = MakeOof();
+        public static AudioClip Thud => thud != null ? thud : thud = MakeThud();
 
         // Clips built so far in this process, each counted the first time it is built (checks only).
         internal static int Builds { get; private set; }
@@ -77,7 +83,7 @@ namespace Shipfaced.Game
         internal static double Warm()
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            AudioClip[] all = { Thump, Whoosh, ArmGroan, ArmSlam, ArmCreak, ArmSqueal, ArmWhip, ArmSwish, Oof };
+            AudioClip[] all = { Thump, Whoosh, ArmGroan, ArmSlam, ArmCreak, ArmSqueal, ArmWhip, ArmSwish, Oof, Thud };
             watch.Stop();
             return all.Length == ClipCount ? watch.Elapsed.TotalMilliseconds : double.NaN;
         }
@@ -356,6 +362,30 @@ namespace Shipfaced.Game
                 data[i] = v * (1f - u * u * u);
             }
             return Make("Oof", data, OofPeak);
+        }
+
+        static AudioClip MakeThud()
+        {
+            var rng = new System.Random(ThudSeed);
+            var data = new float[(int)(Rate * ThudSeconds)];
+            int noise = (int)(Rate * ThudNoiseSeconds);
+            double phase = 0;
+            float low = 0f;
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)Rate, u = i / (float)data.Length;
+                float f = ThudFrom * Mathf.Pow(ThudTo / ThudFrom, u);   // the boards giving and settling
+                phase += 2.0 * Math.PI * f / Rate;
+                float v = Mathf.Min(1f, t / 0.003f) * Mathf.Exp(-t / 0.07f) * (float)Math.Sin(phase);
+                if (i < noise)
+                {
+                    float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+                    low += 0.08f * (n - low);   // a one-pole low-pass at about 560 Hz: a dull slap, not a click
+                    v += 1.5f * (1f - i / (float)noise) * low;
+                }
+                data[i] = v * (1f - u * u * u);
+            }
+            return Make("Thud", data, ThudPeak);
         }
 
         // Scaled so its largest sample is exactly `peak`.

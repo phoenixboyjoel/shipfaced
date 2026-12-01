@@ -201,8 +201,7 @@ namespace Shipfaced.Game
             crew.Material = material;
             crew.Crates = loose;
             crew.InitialCount = 1;
-            props.GrabAllowed = (player, p) => !crew.IsDazed(p);   // nobody grabs a Nibbler in its dazed second
-            return crew;
+            return crew;   // Boot sets PropSync.GrabAllowed once the crew and the vitals both exist (a dazed Nibbler: no)
         }
 
         // The salvage crates on the Net object: the host puts them in the sea from a seeded schedule while sailing and removes

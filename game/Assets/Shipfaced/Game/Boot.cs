@@ -270,18 +270,26 @@ namespace Shipfaced.Game
             var crew = DinghyBuilder.AddNibblers(session.gameObject, props, floaters, fixes, slippery, crates);
             fists.Nibblers = crew;   // a punched Nibbler is knocked away and dazed
             floaters.HandCanTake = p => !NibblerCrew.IsNibblerId(p.Id);   // a hand at the rail never takes a Nibbler
-            // Only a player with the harpoon stowed hooks a salvage crate; anything else hooks as before.
-            floaters.HookAllowed = (player, p) => !SalvageCrew.IsSalvageId(p.Id) || gadgets.Of(player) == GadgetKind.Harpoon;
             // A hooked salvage crate lands clear of its hooker and of what is already there; the crew's own gear as before.
             floaters.HookLandsClear = p => SalvageCrew.IsSalvageId(p.Id);
             var salvage = DinghyBuilder.AddSalvage(session.gameObject, props, floaters, players, slippery);
             var vitals = DinghyBuilder.AddVitals(session.gameObject, props, players);   // each player's health, kept by the host
+            // What the host gives (a grab, a hand at the rail, a gadget taken out): never a Nibbler in its dazed second, and
+            // nothing to a player out cold.
+            props.GrabAllowed = (player, p) => !crew.IsDazed(p) && !vitals.IsOutCold(player);
+            // Only a player with the harpoon stowed hooks a salvage crate; anything else hooks as before; nobody out cold hooks.
+            floaters.HookAllowed = (player, p) => (!SalvageCrew.IsSalvageId(p.Id) || gadgets.Of(player) == GadgetKind.Harpoon) && !vitals.IsOutCold(player);
+            if (fixes != null) fixes.CanAct = id => !vitals.IsOutCold(id);   // nobody out cold fixes, helps, jams or pulls out
+            fists.Vitals = vitals;   // the host refuses an out-cold puncher
             fists.Arms = DinghyBuilder.AddArms(session.gameObject, props, players);   // a punched arm loses a point
             fists.Arms.Vitals = vitals;   // the slam and the sweep take health
-            var vitalsView = rig.gameObject.AddComponent<VitalsView>();   // the red flash when this player loses health
+            // The red flash when this player loses health; out cold, the lying sailor, view and line.
+            var vitalsView = rig.gameObject.AddComponent<VitalsView>();
             vitalsView.Vitals = vitals;
             vitalsView.Session = session;
             vitalsView.Player = player;
+            vitalsView.Carry = carry;
+            vitalsView.Rig = rig;
             var armView = session.gameObject.AddComponent<ArmView>();   // what the arm looks and sounds like, and the slam's shake
             armView.Arms = fists.Arms;
             armView.Rig = rig;

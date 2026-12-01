@@ -18,6 +18,8 @@ namespace Shipfaced.Game
     // With a bucket in hand and nothing to do at a hole, Use scoops (empty bucket) or tips it out (holding water), by
     // SimSync.RequestScoop / RequestDump; the host decides from where it has the bucket. A bucket on a leaking hole in
     // reach is still jammed in, like any prop that is not a tool.
+    // Out cold (PlayerController.OutCold) nothing here acts: TryGrab, TryHook and PressUse are false, ToggleGadget does nothing,
+    // no prompt, and no mouse button or gadget key is read; Drop still lets go (VitalsView drops what was held).
     [DefaultExecutionOrder(20)]
     [RequireComponent(typeof(PlayerController))]
     public sealed class Carry : MonoBehaviour
@@ -64,7 +66,7 @@ namespace Shipfaced.Game
         // is sent (the prop comes into the hands when the host grants it).
         public bool TryGrab()
         {
-            if (Props == null || player.Swimming || Held != null) return false;
+            if (Props == null || player.Swimming || player.OutCold || Held != null) return false;
             // The player's own capsule is on the Ignore Raycast layer, which the default mask leaves out.
             if (Physics.Raycast(player.Eye, player.LookDirection, out RaycastHit hit, ReachM, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                 && hit.rigidbody != null)
@@ -86,7 +88,7 @@ namespace Shipfaced.Game
         // and a gadget stowed, take it out (GadgetSync.RequestTakeOut). Anything else does nothing. The host checks again.
         public void ToggleGadget()
         {
-            if (Gadgets == null || Props == null) return;
+            if (Gadgets == null || Props == null || player.OutCold) return;
             NetProp held = Held;
             if (held != null)
             {
@@ -117,7 +119,7 @@ namespace Shipfaced.Game
         // the harpoon stowed, AimedFloater). False when there is none.
         public bool TryHook()
         {
-            if (Props == null || Floaters == null || player.Swimming || Held != null) return false;
+            if (Props == null || Floaters == null || player.Swimming || player.OutCold || Held != null) return false;
             NetProp f = AimedFloater();
             if (f == null) return false;
             Floaters.RequestHook(f);
@@ -149,7 +151,7 @@ namespace Shipfaced.Game
 
         // Use pressed: acts on the aimed site if there is anything to do there (jam, pull out, or start a fix or help,
         // which the hold carries on). False when there is no such site, so the press can hook a floater instead.
-        public bool PressUse() => PressUseOnSite() || PressUseWithBucket();
+        public bool PressUse() => !player.OutCold && (PressUseOnSite() || PressUseWithBucket());
 
         // Use with a bucket in hand, away from any hole it could be jammed into: scoop when empty, tip out when it holds water.
         bool PressUseWithBucket()
@@ -313,6 +315,12 @@ namespace Shipfaced.Game
         {
             if (Props == null) return;
             UpdateHold();
+            if (player.OutCold)
+            {
+                // Out cold: no prompt, and no mouse button or gadget key is read.
+                Prompt = "";
+                return;
+            }
             string use = UsePrompt();
             bool emptyOnDeck = !player.Swimming && Held == null;
             bool slotEmpty = Gadgets == null || Gadgets.Local == GadgetKind.None;

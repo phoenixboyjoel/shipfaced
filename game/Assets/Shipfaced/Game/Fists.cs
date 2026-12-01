@@ -29,6 +29,7 @@ namespace Shipfaced.Game
         internal Carry Carry;
         internal NibblerCrew Nibblers;                 // null in the netlab scene
         internal ArmCrew Arms;                         // null in the netlab scene
+        internal CrewVitals Vitals;                    // null in the netlab scene; the host refuses an out-cold puncher
 
         public int Thrown { get; private set; }        // punches this window has thrown
         public int HostAccepted { get; private set; }  // host
@@ -78,7 +79,7 @@ namespace Shipfaced.Game
         {
             if (Session == null || !Session.InSession) return false;
             if (Carry != null && Carry.Held != null) return false;   // with something in your hands F does nothing
-            if (player.Swimming || player.Ashore || player.Frozen) return false;
+            if (player.Swimming || player.Ashore || player.Frozen || player.OutCold) return false;
             if (!PunchRules.Ready(Time.time, lastPunchAt)) return false;
             lastPunchAt = Time.time;
             Thrown++;
@@ -176,7 +177,8 @@ namespace Shipfaced.Game
                 : arm != null ? NearestPunchPoint(arm.Place, body, out armPoint) : 0f;
             bool handsEmpty = Props.HeldBy(sender) == null;
             float since = lastAccepted.TryGetValue(sender, out float last) ? Time.time - last : float.PositiveInfinity;
-            if (!PunchRules.HostAccepts(handsEmpty, swimming, false /* stage 2: out cold */, since, distance))
+            bool outCold = Vitals != null && Vitals.IsOutCold(sender);
+            if (!PunchRules.HostAccepts(handsEmpty, swimming, outCold, since, distance))
             {
                 HostRefused++;
                 return;
