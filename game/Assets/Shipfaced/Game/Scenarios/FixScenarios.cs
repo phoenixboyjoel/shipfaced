@@ -223,6 +223,70 @@ namespace Shipfaced.Game
         static readonly Vector3 HostRaceSpot = new(0.4f, 0.1f, 0.5f), JoinerRaceSpot = new(0.4f, 0.1f, 0.95f);
         static readonly Vector3 HostHelpSpot = new(-0.6f, 0.1f, 0.0f);
 
+        // How fast CarryTo turns the look. A held prop chases the hold point 1.9 m out along the look, so this is about
+        // 6 m/s at the prop: it follows the turn instead of jumping across to the new hold point.
+        const float CarryTurnDegPerSec = 180f;
+
+        // How far short of a site, flat, the level hold point stays while the look comes down onto it: enough that a carried
+        // tool comes down inside the walls, not onto the gunwale over a site in the side.
+        const float CarryShortOfSiteM = 0.3f;
+
+        // Carries the held prop to the spot without dragging it along the floor. StandAt alone would point the look at the
+        // site at once, so the prop swings low through whatever lies between (the tools along the port wall, the buckets).
+        // Here the look first rises to level, so the prop climbs to eye height, above everything on the deck and the
+        // gunwale; then it turns toward a point back from the spot, away from the site, where the level hold point is
+        // CarryShortOfSiteM short of the site, and the walk there goes looking level. There the look turns to the site and
+        // comes down onto it, and StandAt walks the last stretch to the spot looking at the site, so the prop comes up to
+        // the site along the floor from in front as before and ends where it always did. Then it waits (at most a second)
+        // for the prop to reach the hold point.
+        IEnumerator CarryTo(int site, Vector3 spot)
+        {
+            Vector3 toSite = SitePos(site) - spot;
+            toSite.y = 0f;
+            Vector3 along = toSite.normalized;
+            float back = Mathf.Clamp(Carry.HoldDistanceM + CarryShortOfSiteM - toSite.magnitude, 0f, 1.5f);
+            Vector3 approach = spot - along * back;
+            approach = new Vector3(Mathf.Clamp(approach.x, -1.05f, 1.05f), spot.y, Mathf.Clamp(approach.z, -2.5f, 2.5f));
+
+            yield return TurnLook(player.Yaw, 0f);
+            Vector3 from = player.transform.position, way = approach - from;
+            if (Horizontal(way) > 0.05f)
+            {
+                yield return TurnLook(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, 0f);
+                float seconds = Horizontal(way) / PlayerController.WalkSpeed;
+                for (float k = 0f; k < seconds; k += Time.deltaTime)
+                {
+                    player.TeleportToDeck(Vector3.Lerp(from, approach, k / seconds));
+                    yield return null;
+                }
+                player.TeleportToDeck(approach);
+            }
+            // The look LookAt would give for the site from here, reached by turning level first and then lowering.
+            float yaw = player.Yaw, pitch = player.Pitch;
+            player.LookAt(SitePos(site));
+            float siteYaw = player.Yaw, sitePitch = player.Pitch;
+            player.Yaw = yaw;
+            player.Pitch = pitch;
+            yield return TurnLook(siteYaw, pitch);
+            yield return TurnLook(siteYaw, sitePitch);
+            yield return StandAt(site, spot);
+            yield return AutoTest.Until(() => carry.Held == null || Vector3.Distance(carry.Held.Body.position, carry.HoldPoint) < 0.3f, 1f);
+        }
+
+        // Turns the look toward the given yaw and pitch (degrees, the shorter way round) at CarryTurnDegPerSec.
+        IEnumerator TurnLook(float yaw, float pitch)
+        {
+            while (Mathf.Abs(Mathf.DeltaAngle(player.Yaw, yaw)) > 0.01f || Mathf.Abs(player.Pitch - pitch) > 0.01f)
+            {
+                float step = CarryTurnDegPerSec * Time.deltaTime;
+                player.Yaw = Mathf.MoveTowardsAngle(player.Yaw, yaw, step);
+                player.Pitch = Mathf.MoveTowards(player.Pitch, pitch, step);
+                yield return null;
+            }
+            player.Yaw = yaw;
+            player.Pitch = pitch;
+        }
+
         IEnumerator Fixes(AutoTest t)
         {
             if (t.IsHost) { yield return FixesHost(t); yield break; }
@@ -238,7 +302,7 @@ namespace Shipfaced.Game
             bool grabbed = false;
             yield return Grab(tape, g => grabbed = g);
             t.Report("grabbedTape", grabbed);
-            yield return StandAt(0, WorkSpot[0]);
+            yield return CarryTo(0, WorkSpot[0]);
             carry.UseHeld = true;
             float started = Time.realtimeSinceStartup;
             yield return AutoTest.Until(() => SiteOf(0).Fix == FixKind.Tape, 6f);
@@ -254,7 +318,7 @@ namespace Shipfaced.Game
             NetProp crate = Crate(0);
             yield return Grab(crate, g => grabbed = g);
             t.Report("grabbedCrate", grabbed);
-            yield return StandAt(1, WorkSpot[1]);
+            yield return CarryTo(1, WorkSpot[1]);
             yield return null;
             float pressedAt = Time.realtimeSinceStartup;
             bool pressed = carry.PressUse();
@@ -273,7 +337,7 @@ namespace Shipfaced.Game
             NetProp plank = Tool(ToolKind.Plank, 0);
             yield return Grab(plank, g => grabbed = g);
             t.Report("grabbedPlank", grabbed);
-            yield return StandAt(2, WorkSpot[2]);
+            yield return CarryTo(2, WorkSpot[2]);
             carry.UseHeld = true;
             yield return AutoTest.Until(() => sim.FixerOf(2) == me, 3f);
             t.Report("plankFixerIsJoiner", sim.FixerOf(2) == me);
@@ -289,7 +353,7 @@ namespace Shipfaced.Game
             // Site 3: both press Use with tape at the same wall-clock moment.
             yield return Grab(tape, g => grabbed = g);
             t.Report("grabbedTapeAgain", grabbed);
-            yield return StandAt(3, JoinerRaceSpot);
+            yield return CarryTo(3, JoinerRaceSpot);
             Signal(t, "race-ready");
             yield return WaitSignal(t, "race-go", 25f);
             long go = HasSignal(t, "race-go") ? long.Parse(File.ReadAllText(SignalPath(t, "race-go")), CultureInfo.InvariantCulture) : 0L;
@@ -320,6 +384,9 @@ namespace Shipfaced.Game
             if (joiner <= 0) yield break;
             var sim = Sim;
             int me = session.LocalId;
+            // The tools nobody in this row picks up before the paste step: the second and third bungs and planks (the row
+            // takes both tape rolls, the first plank, the first bung, then the tub).
+            var untouchedTools = new[] { Tool(ToolKind.Bung, 1), Tool(ToolKind.Bung, 2), Tool(ToolKind.Plank, 1), Tool(ToolKind.Plank, 2) };
             // For the tape timing the host runs at 30 frames a second, half its 60 Hz physics step, so progress counted per
             // frame instead of per second of host time would take twice as long and fail tapeSeconds. Only for that
             // stretch: nothing else here needs a slow host.
@@ -370,7 +437,7 @@ namespace Shipfaced.Game
             bool grabbed = false;
             yield return Grab(tape, g => grabbed = g);
             t.Report("hostGrabbedTape", grabbed);
-            yield return StandAt(3, HostRaceSpot);
+            yield return CarryTo(3, HostRaceSpot);
             yield return WaitSignal(t, "race-ready", 25f);
             long go = DateTime.UtcNow.AddSeconds(1.0).Ticks;
             Signal(t, "race-go", go.ToString(CultureInfo.InvariantCulture));
@@ -421,7 +488,7 @@ namespace Shipfaced.Game
             yield return new WaitForSeconds(0.3f);
             NetProp crate2 = Crate(2);
             yield return Grab(crate2, g => grabbed = g);
-            yield return StandAt(1, WorkSpot[1]);
+            yield return CarryTo(1, WorkSpot[1]);
             yield return null;
             carry.PressUse();
             yield return AutoTest.Until(() => SiteOf(1).Fix == FixKind.Jam, 1f);
@@ -442,7 +509,7 @@ namespace Shipfaced.Game
             // each within one frame on site 1. The prop already parked there must come back both times.
             NetProp a = crate2, b = crate;   // both lie by site 1 now
             yield return Grab(a, g => grabbed = g);
-            yield return StandAt(1, WorkSpot[1]);
+            yield return CarryTo(1, WorkSpot[1]);
             yield return null;
             carry.PressUse();
             yield return AutoTest.Until(() => carry.Fixes.JammedPropAt(1) == a.Id && SiteOf(1).Fix == FixKind.Jam, 1f);
@@ -473,7 +540,7 @@ namespace Shipfaced.Game
             NetProp bung = Tool(ToolKind.Bung, 0);
             yield return Grab(bung, g => grabbed = g);
             t.Report("hostGrabbedBung", grabbed);
-            yield return StandAt(1, WorkSpot[1]);
+            yield return CarryTo(1, WorkSpot[1]);
             carry.UseHeld = true;
             float bungStart = Time.time;
             yield return AutoTest.Until(() => SiteOf(1).Fix == FixKind.Bung, 7f);
@@ -487,9 +554,19 @@ namespace Shipfaced.Game
             sim.HostHit(1);
             t.Report("site1SmallAndLeakingAgain", SiteOf(1).Leaking && SiteOf(1).State == HoleState.Small);
             NetProp paste = Tool(ToolKind.PasteTub, 0);
+            // How far the tub lies from where it spawned, flat, on the host's own copy: nothing the row carries before
+            // this step may have knocked it. Not lying free on deck (floating, held or gone) fails the key.
+            bool tubOnDeck = paste != null && paste.Mode == PropMode.Free && paste.Holder == -1 && Dinghy.InFootprint(paste.Body.position);
+            t.Report("pasteTubOffItsSpotM", tubOnDeck ? Horizontal(paste.Body.position - spawns[loose.IndexOf(paste)]) : float.NaN, 0f, 0.3f);
+            // The same for the tools the row has not picked up by now (the tub has its own key above), as a plain
+            // measurement, so a run's log shows whether anything else was thrown.
+            float untouchedFarthest = 0f;
+            foreach (var p in untouchedTools)
+                if (p != null) untouchedFarthest = Mathf.Max(untouchedFarthest, Horizontal(p.Body.position - spawns[loose.IndexOf(p)]));
+            t.Report("untouchedToolsFarthestOffSpotM", untouchedFarthest, 0f, 20f);
             yield return Grab(paste, g => grabbed = g);
             t.Report("hostGrabbedPaste", grabbed);
-            yield return StandAt(1, WorkSpot[1]);
+            yield return CarryTo(1, WorkSpot[1]);
             carry.UseHeld = true;
             yield return AutoTest.Until(() => sim.FixerOf(1) == me, 2f);
             float pasteStart = Time.time;
@@ -509,7 +586,7 @@ namespace Shipfaced.Game
             NetProp bung2 = Tool(ToolKind.Bung, 0);   // the first bung was used up
             yield return Grab(bung2, g => grabbed = g);
             t.Report("hostGrabbedSecondBung", grabbed && bung2 != bung);
-            yield return StandAt(3, WorkSpot[3]);
+            yield return CarryTo(3, WorkSpot[3]);
             carry.UseHeld = true;
             bool bungEverFixer = false;
             for (float end = Time.realtimeSinceStartup + 1.5f; Time.realtimeSinceStartup < end;)
@@ -524,7 +601,7 @@ namespace Shipfaced.Game
             yield return new WaitForSeconds(0.3f);
             NetProp tapeLarge = Tool(ToolKind.TapeRoll, 1);
             yield return Grab(tapeLarge, g => grabbed = g);
-            yield return StandAt(3, WorkSpot[3]);
+            yield return CarryTo(3, WorkSpot[3]);
             carry.UseHeld = true;
             yield return AutoTest.Until(() => SiteOf(3).Fix == FixKind.Tape, 4f);
             carry.UseHeld = false;

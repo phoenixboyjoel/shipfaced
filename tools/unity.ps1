@@ -67,7 +67,7 @@ $AllScenarios = @(
     @{ N = 'net-bad-input'; M = 'pair' }
     @{ N = 'overboard'; M = 'pair'; A = @{ LagMs = 100 } }
     @{ N = 'knock-back'; M = 'pair'; A = @{ LagMs = 100 } }
-    @{ N = 'fixes'; M = 'pair'; A = @{ LagMs = 100 } }
+    @{ N = 'fixes'; M = 'pair'; A = @{ LagMs = 100; TimeoutSec = 120 } }
     @{ N = 'fix-abandon'; M = 'pair' }
     @{ N = 'fix-bad-input'; M = 'pair' }
     @{ N = 'carry-fling'; M = 'pair' }
