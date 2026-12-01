@@ -41,7 +41,10 @@ namespace Shipfaced.Game
     //                               so the countdown leaves time for the picture), the voyage HUD and the payout after a short
     //                               fast voyage with one taped and one open hole.
     // Windows hand over through small files in the selftest folder (FixScenarios.Signal), as the other paired scenarios do.
-    //   arm-voyage (single window):  one full-length voyage two with the arm's plan on (RunScenarios.ArmVoyage.cs).
+    //   arm-voyage (single window):  one full-length voyage two with the arm's plan on, health and bites on: the first voyage a
+    //                               person will play (RunScenarios.ArmVoyage.cs).
+    // full-run also takes a swig from barrel 0 on voyage one (the host, after taping), and both windows check at the second
+    // cast-off that all three barrels read 4 swigs again (barrelsFullOnVoyageTwo).
     sealed partial class RunScenarios
     {
         public const string Scene = DinghyScenarios.Scene;
@@ -348,6 +351,21 @@ namespace Shipfaced.Game
             t.Report("tapedSite1", grabbed && sim.Hull.Sites[1].Fix == FixKind.Tape);
             carry.Drop();
 
+            // A swig from barrel 0 (empty hands, 1 m from it, under way), so voyage two's cast-off has a barrel to fill.
+            NetProp barrel0 = props.ById(0);
+            int swigLeftBefore = vitals != null ? vitals.SwigsLeft(0) : -1;
+            if (barrel0 != null && vitals != null)
+            {
+                Vector3 bp = barrel0.Body.position;
+                player.TeleportToDeck(new Vector3(Mathf.Clamp(bp.x + 0.2f, -1.05f, 1.05f), 0.1f, Mathf.Clamp(bp.z - 1f, -2.5f, 2.5f)));
+                yield return new WaitForSeconds(0.4f);   // the host has this window's pose by now
+                vitals.RequestSwig(0);
+                yield return AutoTest.Until(() => vitals.SwigsLeft(0) == swigLeftBefore - 1, 2f);
+            }
+            int swigLeftAfter = vitals != null ? vitals.SwigsLeft(0) : -1;
+            t.Report("voyageOneBarrel0Before", swigLeftBefore);
+            t.Report("voyageOneBarrel0After", swigLeftAfter);
+
             // The joiner's HUD progress against this window's clock at the same wall-clock moment.
             yield return FixScenarios.WaitSignal(t, "joiner-progress", 25f);
             float diff = float.NaN;
@@ -439,6 +457,7 @@ namespace Shipfaced.Game
             t.Report("voyagePassedToCrew", Phase == VoyagePhase.Sailing && crew.Voyage == 2);   // the second voyage of the session
             yield return AutoTest.Until(() => FullWithPips(vitals, joiner), 3f);
             t.Report("fullAgainOnVoyageTwo", FullWithPips(vitals, joiner));
+            ReportBarrelsFull(t, vitals, swigLeftBefore == WobbleRules.SwigsPerBarrel && swigLeftAfter == swigLeftBefore - 1);
             float plan2At = arms != null && arms.Plan.Count > 0 ? arms.Plan[0].AtSeconds : float.NaN;
             t.Report("armPlanVoyageTwoAtS", plan2At);
             bool plan2 = arms != null && arms.PlanVoyage == 2 && arms.Plan.Count == 1 && plan2At >= 8f && plan2At <= 36f;
@@ -566,6 +585,22 @@ namespace Shipfaced.Game
         bool FullWithPips(CrewVitals vitals, int other) =>
             vitals != null && vitals.HealthOf(session.LocalId) == 5 && vitals.HealthOf(other) == 5 && hud.PipsShown == 5;
 
+        // All three barrels read 4 swigs by this window's word.
+        static bool BarrelsFull(CrewVitals vitals)
+        {
+            if (vitals == null) return false;
+            for (int b = 0; b < DinghyBuilder.CargoCount; b++) if (vitals.SwigsLeft(b) != 4) return false;
+            return true;
+        }
+
+        // barrelsFullOnVoyageTwo, after the second cast-off: each barrel's swigs, and the key (the host also needs its voyage-one
+        // swig to have been taken).
+        static void ReportBarrelsFull(AutoTest t, CrewVitals vitals, bool swigOnVoyageOne)
+        {
+            for (int b = 0; b < DinghyBuilder.CargoCount; b++) t.Report("voyageTwoBarrel" + b + "Swigs", vitals != null ? vitals.SwigsLeft(b) : -1);
+            t.Report("barrelsFullOnVoyageTwo", swigOnVoyageOne && BarrelsFull(vitals));
+        }
+
         static IEnumerator Watch(Func<bool> keepGoing, Action each)
         {
             while (keepGoing()) { each(); yield return null; }
@@ -688,6 +723,10 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 30f);
             yield return AutoTest.Until(() => FullWithPips(run.Vitals, NetSession.HostId), 3f);
             t.Report("fullAgainOnVoyageTwo", FullWithPips(run.Vitals, NetSession.HostId));
+            // This window filled its own barrels when it left in voyage one, so it must hear the cast-off's word, not its own
+            // memory: the host sends it reliably at cast-off, and 0.6 s more (the row runs with 100 ms of lag) lets it land.
+            yield return new WaitForSeconds(0.6f);
+            ReportBarrelsFull(t, run.Vitals, true);
             yield return AutoTest.Until(() => sim.Hull.Sites[2].Leaking, 5f);
             NetProp rebuiltBung = fix.Tool(ToolKind.Bung, 0);
             bool sameId = rebuiltBung != null && rebuiltBung.Id == bungId && rebuiltBung.Tool.UsesLeft == 1;

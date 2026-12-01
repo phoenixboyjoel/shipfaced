@@ -17,11 +17,33 @@ namespace Shipfaced.Game
     //   by replaying ArmPlan.Draw; the row reads and reports the plan it gets, so a seed that stopped drawing it shows.
     // Times are game seconds (the clock runs at scale 1 on voyage two): under way from the frame this window first reads
     // Sailing, and for the arm from the frame it appeared.
+    // Hurt and the barrels, task 9: this is the first voyage a person will play, so CrewVitals.Hurting and NibblerCrew.Biting are
+    // on for the whole row (put back at its end). The player still does nothing. What the idle voyage does to it is measured to
+    // ArmVoyageIdleUntilS under way (outColdsOnTheIdleVoyage, healthAfterTheIdleVoyage). Then the check itself puts the player out
+    // cold twice, so the voyage's health keys can fail: once at ArmVoyageFirstKnockS (a whole out-cold count inside the voyage,
+    // for longestOutColdS and healthNeverEndsTheVoyage) and once at ArmVoyageLastKnockS (still lying when the boat arrives, for
+    // awakeAtThePayScreen: only the not-sailing reset can wake it). healthNeverEndsTheVoyage compares the pay with
+    // ArmVoyageStageOnePay, what this row paid with both off (stage 1's runs, and a run of the row as it stood at 2c5a5bb).
     sealed partial class RunScenarios
     {
         const int ArmVoyageSeed = 14;
+        const int ArmVoyageStageOnePay = 200;
+        const float ArmVoyageIdleUntilS = 265f, ArmVoyageFirstKnockS = 266f, ArmVoyageLastKnockS = 295f;
         static readonly float[] ArmVoyageLandings = { 4f, 9f, 13.2f, 17f, 21.2f, 25f, 29.2f };
         bool voyageDry;
+
+        // Host: hurts the player by all its health until it is out cold (a hurt in its safe seconds takes nothing), for at most
+        // two game seconds. Reports through done whether it took.
+        IEnumerator ArmVoyageKnockOut(CrewVitals vitals, int me, Action<bool> done)
+        {
+            float until = Time.time + 2f;
+            while (!vitals.IsOutCold(me) && Time.time < until)
+            {
+                vitals.HostHurt(me, Mathf.Max(1, vitals.HealthOf(me)));
+                yield return new WaitForFixedUpdate();
+            }
+            done(vitals.IsOutCold(me));
+        }
 
         static void RegisterArmVoyage(Func<RunScenarios> get)
         {
@@ -56,15 +78,21 @@ namespace Shipfaced.Game
         {
             RunFlow.FastVoyage = true;   // voyage one only
             RunFlow.FastSignOn = true;
+            bool hurting = CrewVitals.Hurting, biting = NibblerCrew.Biting;
+            CrewVitals.Hurting = true;
+            NibblerCrew.Biting = true;
             yield return null;
             float rowStart = Time.realtimeSinceStartup;
             var sim = Sim;
             var arms = run.Arms;
             var view = ArmView.Instance;
+            var vitals = run.Vitals;
+            var rig = player.Rig;
             menu.Host();
             yield return AutoTest.Until(() => session.InSession && session.IsHost, 5f);
             t.Report("hosting", session.InSession && session.IsHost && arms != null && view != null);
-            if (!session.InSession || arms == null || view == null) yield break;
+            if (!session.InSession || arms == null || view == null || vitals == null || rig == null) yield break;
+            int me = session.LocalId;
             voyageDry = true;
             t.StartCoroutine(KeepVoyageDry());
 
@@ -111,16 +139,36 @@ namespace Shipfaced.Game
                 if (siteChangedAt == Time.time) hitsChanged++;
                 else if (sim.Hull.Sites[site].State == HoleState.Large && sim.Hull.Sites[site].Fix == FixKind.None) hitsOnLarge++;
             };
-            Action<VoyagePhase> onPhase = ph => { if (ph == VoyagePhase.Arrived && float.IsNaN(arrivedAt)) arrivedAt = Time.time; };
+            bool coldAtArrival = false;
+            int healthAtArrival = -1;
+            Action<VoyagePhase> onPhase = ph =>
+            {
+                if (ph != VoyagePhase.Arrived || !float.IsNaN(arrivedAt)) return;
+                arrivedAt = Time.time;
+                coldAtArrival = vitals.IsOutCold(me);
+                healthAtArrival = vitals.HealthOf(me);
+            };
+            // How long the player lies out cold each time on voyage two (a lie still running when the boat stops is ended there).
+            float coldSince = float.NaN, longestCold = 0f;
+            bool voyageTwo = false;
+            Action<int, bool> onCold = (p, cold) =>
+            {
+                if (p != me || !voyageTwo) return;
+                if (cold) coldSince = Time.time;
+                else if (!float.IsNaN(coldSince)) { longestCold = Mathf.Max(longestCold, Time.time - coldSince); coldSince = float.NaN; }
+            };
             arms.Started += onStarted;
             arms.Landed += onLanded;
             sim.SiteChanged += onSite;
             sim.PhaseChanged += onPhase;
+            vitals.OutColdChanged += onCold;
 
             yield return AutoTest.Until(() => AtTavernSpot(player), 3f);
             yield return SignAtBoard();
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 8f);
             castOffAt = Time.time;
+            voyageTwo = true;
+            int outColds0 = vitals.HostOutColds, hurts0 = vitals.HostHurts;
             RunFlow.FastSignOn = false;   // the payout stays up to be read
             int groan0 = CodeSounds.Played(CodeSounds.ArmGroan);
             float planned = arms.Plan.Count > 0 ? arms.Plan[0].AtSeconds : float.NaN;
@@ -182,6 +230,26 @@ namespace Shipfaced.Game
             t.Report("leftAloneItSqueezesThreeTimes", arm != null && arm.Squeezes == 3 && timesOk && arm.End == ArmEnd.Done
                 && hitsChanged + hitsOnLarge == 3);
 
+            // What the idle voyage did to the player, measured before the check hurts it (a measurement, no pass mark).
+            yield return AutoTest.UntilGameTime(() => Time.time - castOffAt >= ArmVoyageIdleUntilS || Phase != VoyagePhase.Sailing,
+                ArmVoyageIdleUntilS + 5f - (Time.time - castOffAt));
+            int idleOutColds = vitals.HostOutColds - outColds0, idleHurts = vitals.HostHurts - hurts0, idleHealth = vitals.HealthOf(me);
+            float idleLongest = !float.IsNaN(coldSince) ? Mathf.Max(longestCold, Time.time - coldSince) : longestCold;
+            t.Report("outColdsOnTheIdleVoyage", idleOutColds);
+            t.Report("hurtsOnTheIdleVoyage", idleHurts);
+            t.Report("healthAfterTheIdleVoyage", idleHealth);
+            t.Report("longestOutColdOnTheIdleVoyageS", idleLongest);
+
+            // The check puts the player out cold: a whole count inside the voyage, then once more to be lying when it arrives.
+            bool knock1 = false, knock2 = false;
+            yield return AutoTest.UntilGameTime(() => Time.time - castOffAt >= ArmVoyageFirstKnockS, 5f);
+            if (Phase == VoyagePhase.Sailing) yield return ArmVoyageKnockOut(vitals, me, k => knock1 = k);
+            yield return AutoTest.UntilGameTime(() => Time.time - castOffAt >= ArmVoyageLastKnockS || Phase != VoyagePhase.Sailing,
+                ArmVoyageLastKnockS + 5f - (Time.time - castOffAt));
+            if (Phase == VoyagePhase.Sailing) yield return ArmVoyageKnockOut(vitals, me, k => knock2 = k);
+            t.Report("checkKnockedOutAtFirst", knock1 ? 1 : 0);
+            t.Report("checkKnockedOutBeforeArrival", knock2 ? 1 : 0);
+
             // The rest of the voyage: it arrives and pays.
             yield return AutoTest.UntilGameTime(() => Phase != VoyagePhase.Sailing, VoyageClock.Seconds + 20f - (Time.time - castOffAt));
             sailing = false;
@@ -191,6 +259,17 @@ namespace Shipfaced.Game
             foreach (var n in crew.All) if (n != null) { punches += n.Punches; knocked += n.TimesKnocked; }
             yield return AutoTest.Until(() => payout.Visible && run.Payout.HasValue, 5f);
             bool paid = payout.Visible && run.Payout.HasValue && run.Payout.Value.Voyage == 2 && !run.Payout.Value.Sunk;
+            // On the pay screen, within its first second: up, the view level, no pips.
+            float payShownAt = Time.time;
+            yield return AutoTest.UntilGameTime(() => !player.OutCold && rig.Lying01 <= 0f && hud.PipsShown == -1, 1f);
+            bool awake = payout.Visible && !player.OutCold && rig.Lying01 <= 0f && hud.PipsShown == -1;
+            t.Report("outColdWhenItArrived", coldAtArrival ? 1 : 0);
+            t.Report("healthAtArrival", healthAtArrival);
+            t.Report("payScreenOutCold", player.OutCold ? 1 : 0);
+            t.Report("payScreenLying01", rig.Lying01);
+            t.Report("payScreenPipsShown", hud.PipsShown);
+            t.Report("payScreenUpAfterS", awake ? Time.time - payShownAt : float.NaN);
+            t.Report("awakeAtThePayScreen", awake);
             Application.logMessageReceived -= onLog;
             t.Report("arrivedAfterS", sailedToArrival);
             t.Report("voyagePay", run.Payout.HasValue ? run.Payout.Value.Pay : -1);
@@ -198,6 +277,12 @@ namespace Shipfaced.Game
             t.Report("errorsLogged", errors);
             t.Report("voyageArrivesAndPays", end == VoyagePhase.Arrived && sailedToArrival >= 295f && sailedToArrival <= 305f && paid
                 && arms.All.Count == 0 && errors == 0);
+            // Health never ends the voyage: it arrives on time and pays what it paid with nobody hurt (stage 1).
+            t.Report("stageOnePay", ArmVoyageStageOnePay);
+            t.Report("healthNeverEndsTheVoyage", end == VoyagePhase.Arrived && sailedToArrival >= 299f && sailedToArrival <= 302f && paid
+                && run.Payout.Value.Pay == ArmVoyageStageOnePay);
+            t.Report("outColdsOverTheVoyage", vitals.HostOutColds - outColds0);
+            t.Report("longestOutColdS", longestCold, 0f, 10.6f);
             // A measurement, judged by nothing: how often the Nibbler punched, and how often it was thrown (nobody punches in
             // this row, so every throw it took was the arm's slam or a sweep).
             t.Report("nibblerPunchesInVoyageTwo", punches - punches0);
@@ -208,9 +293,12 @@ namespace Shipfaced.Game
             arms.Landed -= onLanded;
             sim.SiteChanged -= onSite;
             sim.PhaseChanged -= onPhase;
+            vitals.OutColdChanged -= onCold;
             arms.Auto = false;
             arms.Seed = null;
             voyageDry = false;
+            CrewVitals.Hurting = hurting;
+            NibblerCrew.Biting = biting;
             t.Report("autoOffAtTheEnd", !arms.Auto);
             t.Report("armVoyageRowSeconds", Time.realtimeSinceStartup - rowStart);
         }
