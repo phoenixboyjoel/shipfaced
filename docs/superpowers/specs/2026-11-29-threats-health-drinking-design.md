@@ -198,8 +198,9 @@ What the top-left panel gains (placeholder look; the words on screen are Joel's 
     exactly what a punch, a throw or a grab will take. **[Stage 2 ruling]** As built, the hiccup lifts the drinker's
     view, not their body (a real hop would lose a jump pressed in that moment); others see the drawn sailor hop.
     **[Stage 2 ruling]** As built, the crosshair points in exactly the direction the game aims, but the bob and the
-    hiccup lift the drawn view and not the eye the game aims from, so at level 5 the drawn crosshair sits a few
-    centimetres above that line (measured at most 0.03 m with art and 0.05 m in grey box over 3 s).
+    hiccup move the drawn view and not the eye the game aims from, so at level 5 the drawn crosshair sits up to about
+    0.03 m above or below that line, and up to about 0.03 m more above during a hiccup (by arithmetic); measured as a
+    distance over 3 s, 0.030 m in both looks in the full runs and 0.051 m in one earlier grey-box run.
   - Others see the sailor sway and hiccup.
   - **[Joel]** "a joke, not a handicap": it never blocks or delays a key, and it never changes what a punch, a throw
     or a repair does.

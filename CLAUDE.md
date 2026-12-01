@@ -114,27 +114,29 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   unless a row turns `CrewVitals.Hurting` and `NibblerCrew.Biting` on; `arm-voyage` (a 40 s fast voyage one with the player
   idle, then the full 300 s voyage two alone) has both on. The throw-it-back loop is free as built: thrown over, swum back,
   its angry lunge punched, grabbed in the short rest and thrown again, twice round, gave 0 hull punches, 0 health lost and
-  rounds of 33.6 s (art and grey box, one run each, `bites` `reThrow` keys), so the design's goal that throwing costs
-  something is not met; the levers are for Joel (rulings section 7). The drawn crosshair sits up to 0.030 m (art) / 0.051 m
-  (grey box) above the line the game aims along at wobble 5 (`crosshairCameraOffEyeM`, measured; the direction is exact).
+  rounds of 33.6 s (art and grey box, in the fix wave and again in both full runs, `bites` `reThrow` keys), and nothing in
+  the rules stops it being repeated (by reading), so the design's goal that throwing costs something is not met; the
+  levers are for Joel (rulings section 7). At wobble 5 the drawn crosshair sits up to about 0.03 m above or below the line
+  the game aims along, plus up to 0.03 m more above in a hiccup (by arithmetic; the direction is exact);
+  `crosshairCameraOffEyeM`, a distance, read 0.030 m in both looks in the full runs, 0.051 m in one earlier grey-box run.
   Numbers are in `Sim/VitalsRules.cs`, `WobbleRules.cs`, `UseRules.cs`, `NibblerBrain.cs`. Design:
   `docs/superpowers/specs/2026-11-29-threats-health-drinking-design.md` (stage 2 is section 6). Plan:
   `docs/superpowers/plans/2026-11-30-hurt-and-the-barrels.md`. Decisions for Joel to confirm or reverse, what to try
   first, the placeholder words and what no check covers: `docs/superpowers/plans/2026-11-30-hurt-and-the-barrels-rulings.md`.
-  Pictures: `docs/art/review/hurt-and-the-barrels/`. Full run on `346a6c2`: grey box 57 of 57; with art 56 of 57, as
-  `wobble`'s `crosshairStaysTrue` failed on the eye moving 0.00000012 m. Logging showed the standing body's resting height
-  changing by a few float steps with no input (the player's own controller presses it into the deck each frame,
-  `PlayerController.cs:278`); first seen at `1546dcf` (one run per commit, three commits built; the commit before it
-  passed once; intermittent: at the head it failed in 2 of 9 logged runs, and both art attempts on `346a6c2`, the full run
-  and the rerun alone, failed too). The key now allows the eye 0.00001 m (`8dd499a`). `346a6c2` is the last full run but
-  not the last C#: `8dd499a`, `d342b92` (does not build), `cee45d6`, and in the fix wave `65365f3`, `31b3507` (the `bites`
-  time-out 300 s to 420 s) and `eaee45d` (a `TODO(joel)` comment in `Copy.cs`) came after it. Since `346a6c2` only these rows have
-  been run: `wobble` (art and grey box; its breaks with art only), `arm-voyage` (art and grey box on `cee45d6`; two breaks
-  with art), and in the fix wave `wobble` and `bites` (art and grey box; the `bites` break with art) and `lunge` (one break
-  with art). No full run on any commit after `346a6c2`.
+  Pictures: `docs/art/review/hurt-and-the-barrels/`. Full run on the final code, `799f08b` (the controller's; logs
+  `.superpowers/sdd/2026-11-30-hurt-and-the-barrels/full-799f08b-*.txt`): EditMode 176 of 176; grey box 57 of 57; with art
+  56 of 57, as `pair fixes` failed (`hostGrabbedPaste` false, with `pasteSeconds`, `pasteSpentOneUse`, `allSitesFixed`):
+  3 of 41 with art, the row's own fragility by reading (a carried tape roll knocks the paste tub away; no code this branch
+  changes is in it), diagnosis in the rulings notes section 10; the row is not changed here. Earlier full run on
+  `346a6c2`: grey box 57 of 57, art 56 of 57 (`wobble`'s `crosshairStaysTrue`, the eye moving 0.00000012 m: the standing
+  body's resting height settling by float steps, `PlayerController.cs:278`, first seen at `1546dcf`, cause not known);
+  the key now allows the eye 0.00001 m (`8dd499a`) and passed in both looks on `799f08b`. Code after `346a6c2`, all
+  scenario code or a comment: `8dd499a`, `d342b92` (does not build), `cee45d6`, `65365f3`, `31b3507` (the throw-it-back
+  loop's measurement in `bites`, and its time-out 300 s to 420 s) and `eaee45d` (a `TODO(joel)` comment in `Copy.cs`).
 - Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all [-Greybox]`. Every automated
   launch goes through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or accept an
-  invite. `all` runs the 57 rows of `$AllScenarios` in `tools/unity.ps1` (about 55 minutes); `test` runs 176 EditMode tests.
+  invite. `all` runs the 57 rows of `$AllScenarios` in `tools/unity.ps1` (on `799f08b` the rows' own times
+  added up to 55.2 min in grey box and 55.6 min with art); `test` runs 176 EditMode tests.
 - Decisions agents made during the M1 build, for Joel to confirm or reverse: `docs/superpowers/plans/2026-11-23-m1-rulings.md`.
 - Art: a style slice is on branch `art/style-slice` (not merged, awaiting Joel's verdict; the playtest zip is still the grey
   box). Models are Python scripts run in headless Blender: `pwsh tools/art.ps1 build | validate | selftest` (the art selftest
