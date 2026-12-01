@@ -60,8 +60,12 @@ floating in the sea, or held in someone's hands cannot be drunk from. You hear a
 **The wobble.** Level 0 to 5. It falls by 1 every 30 s and is 0 at every cast-off and whenever the boat stops sailing.
 Going out cold and waking do not clear it. At level 5 with the setting on full: your view rolls up to 5 degrees side to
 side and bobs, your walk drifts a little off line while you walk (never while you stand still), and every 24/level
-seconds (about every 5 s at level 5) a hiccup sounds and lifts your view a few centimetres. The crosshair still points
-at exactly what a punch, a grab or a throw takes, and no key is ever blocked or delayed. Others see your sailor lean up
+seconds (about every 5 s at level 5) a hiccup sounds and lifts your view a few centimetres. No key is ever blocked or
+delayed, and the crosshair points in exactly the direction a punch, a grab or a throw is aimed. It is not drawn from
+exactly the same place: the bob and the hiccup lift the view, while the eye the game aims from stays put, so the drawn
+crosshair sits a little above the line the game uses. Measured at level 5 on full over 3 s (`wobble`,
+`crosshairCameraOffEyeM`): at most 0.030 m with art and 0.051 m in grey box (one run each; which of the two runs had a
+hiccup inside its 3 s is not known); by arithmetic at most about 0.06 m (0.03 m of bob plus a 0.03 m hiccup). Others see your sailor lean up
 to 10 degrees side to side and hop at each hiccup. The settings panel has a new button, "Wobble: full (click to
 change)", which steps full, reduced (half) and off. On off your own view and walk are untouched and you hear no hiccup;
 others still see you sway.
@@ -101,6 +105,17 @@ from the Nibbler and a chomp when a bite lands.
 11. **Listen.** None of the six new sounds (thud, gulp, hollow knock, hiccup, growl, chomp) has been heard by anyone.
 12. **Look at the controls hint** (shown while the mouse is free). Its E line is now much longer and was made to wrap;
     nobody has looked at it on screen.
+13. **Throw a Nibbler over each time it comes back.** Punch its angry lunge, grab it in the rest that follows, throw it
+    again. The check found this keeps it off the hull with no health lost (section 2, A); does it feel like a chore that
+    costs something, or a free trick?
+14. **Hook a floater while a barrel is near the middle of your view.** A free barrel within 2 m and 30 degrees takes E
+    first, so the press swigs (one of the twelve swigs, a point of wobble) and does not hook. By reading; no check. The
+    prompt does say "E: take a swig".
+15. **Bail beside an out-cold crewmate.** A sleeper within 2 m and 30 degrees takes E from a bucket, so scooping and
+    tipping do nothing while you look that way, until you look away or hold E 2 s to bring them round. By reading; the
+    plan has it so.
+16. **Stand behind a barrel or a sleeper when a Nibbler lunges.** Whether the body in between stops its straight-line
+    run was not checked by anyone.
 
 **Words on screen.** Every word stage 2 added is the agents' placeholder, each with a `TODO(joel)` line in
 `game/Assets/Shipfaced/Game/Copy.cs`. The full list is in section 13. No dollar amount or date was added. The drink has
@@ -140,6 +155,16 @@ after each hull punch (the brain's numbers, not measured here). The reason: ever
 8 s), as the design fixes. No health was lost in those loops only because the check's punch never misses; a miss costs
 a point. Cost if you want it otherwise: an angry return's rest would become the full rest (one line in
 `Game/Nibbler.cs`), which makes throwing a Nibbler over worth doing again.
+
+**And throwing it back each time it returns, with no hook, is still free.** Measured after the whole-branch review in
+the same check (keys `reThrowHullPunches`, `reThrowHealthLost`, `reThrowGrabsAsked`, `reThrowGrabsGiven`,
+`reThrowRound1S`, `reThrowRound2S`; commit `31b3507`), twice round, art and grey box, one run each: the host grabbed the
+Nibbler, threw it over the port rail with the real throw, it swam back in its own time and lunged at the host, angry;
+the host punched the lunge; after the dazed second, in the short rest, the host asked for it through the ordinary grab
+request (so the host's own rule on what may be grabbed decided), and threw it again. Result in both looks: **0 hull
+punches, 0 health lost, 2 of 2 grabs given, rounds of 33.6 s** (art 33.63 and 33.62 s; grey box 33.62 and 33.60 s).
+The check's punch never missed. So the throw-it-back loop keeps a Nibbler off the hull for good, for one punch every
+34 s or so (section 7). Whether that is price enough is yours to judge; the two smallest levers are in section 7.
 
 **B. An ordinary growl looks like a wind-up in a still.** An angry growl shows two "!" side by side. An ordinary growl
 (a lunge of its own accord, voyage four on) shows one "!", as the wind-up at the hull does, so in a still picture the
@@ -205,6 +230,7 @@ otherwise. "Art" and "grey box" are the two looks every check runs in.
 | The wobble's fall (with its count shortened to 3 s for the check) | | 3.01 s and 3.02 s, both looks | `barrels`, `wobbleFallsS` |
 | The view's roll at level 1 and 5 | 1 and 5 degrees | 1.000 and 5.000 (art); half on reduced (2.500); exactly 0 on off | `wobble`, `viewRollsWithTheLevel`, `reducedIsHalf`, `offLeavesMyViewAlone` |
 | The crosshair while the view rolls | stays true | camera against look 0.000012 degrees (art, Task 6's run) at a 5 degree roll, with horizon lock 0 for the check. **In the final art run on `346a6c2` `crosshairStaysTrue` failed** on the eye moving 0.00000012 m; after a diagnosis the key allows 0.00001 m (section 10, ruling 50) | `wobble`, `crosshairStaysTrue` |
+| How far the drawn view sits off the eye the game aims from, level 5 on full, 3 s (fix wave, commit `65365f3`) | | at most 0.030 m (art), 0.051 m (grey box); a measurement with no pass mark beyond 0 to 0.08 m, never broken | `wobble`, `crosshairCameraOffEyeM` |
 | Walking sideways drift at level 5 (half walking input, 2 s) | | 0.35 m (art), 0.34 m (grey box); 0 at level 0; 0 standing still | `wobble`, `walkDriftsOffLine`, `standingStillDoesNotDrift` |
 | Jumps pressed during hiccups | never lost | every jump rose 0.92 m or more | `wobble`, `keysAreNotDelayed` |
 | Others' sway at level 5 | 10 degrees | 10.0 degrees; a sleeper 0 | `wobble`, `othersStillSeeTheSway`, `aSleeperDoesNotSway` |
@@ -218,10 +244,12 @@ otherwise. "Art" and "grey box" are the two looks every check runs in.
 | Held too long | bite at 4 s | broke free 4.018 s after the grab, 5 to 4 | `bites`, `struggleBitesTheHolder` |
 | Pulled out by hand | bitten at once | 5 to 4 inside the pull; seen 0.33 / 0.35 s later in the second window | `bites`, `pulledOutBitesTheHandAtOnce` |
 | Thrown over and hooked back, punched: gap between hull punches | 16 to 24 s left alone | about 10 s (section 2, A) | `bites`, `throwLoopNowCostsS` |
+| Thrown over, swum back, the angry lunge punched, grabbed in the short rest and thrown again, twice round (fix wave) | "costs something" (goal 4) | 0 hull punches, 0 health lost, 2 of 2 grabs given, rounds 33.6 s, both looks (section 2, A) | `bites`, the `reThrow` keys |
 | The full-length voyage two (300 s) alone, standing still, health and bites on | | see below | `arm-voyage` |
 | How long each full run took | | see section 10 | |
 
-**The first voyage you will play, as a check.** `arm-voyage` sails voyage two alone on the real 300 s clock with the
+**The full-length voyage two, as a check.** `arm-voyage` first sails a 40 s fast voyage one with the player standing
+idle, then sails voyage two alone on the real 300 s clock with the
 arm's plan on (seed 14: one visit at 68.44 s at the starboard stern), the Nibbler aboard as the game spawns it, the
 player standing still at the far corner from the arm, and the check keeping the bilge dry. Stage 2 turned health and
 bites on for it. With art (the run before the full runs): **standing there, the player was never hurt** (no hurt, no
@@ -273,8 +301,10 @@ the builder's report beyond their lengths.
   checked only by giving the Nibbler crew a voyage number in the `lunge` check.
 - **A player who moves on the full voyage.** `arm-voyage` stands still in one corner, where it took no hurt in any run
   (measured: 0 hurts); that the arm's sweep does not reach that corner is by reading only.
-- **The player's own hook and a real throw with bites on.** The `bites` check uses the host's quick roads; a player's
-  hook lands the Nibbler 1.2 m in front of the hooker, who is then likely the one it lunges at.
+- **The player's own hook with bites on.** The `bites` check hooks with the host's quick road; a player's hook lands
+  the Nibbler 1.2 m in front of the hooker, who is then likely the one it lunges at. (A real throw over the rail with
+  bites on has now run, in the fix wave's throw-it-back loop; a second window throwing has not.)
+- **Whether a barrel or a sleeper between a Nibbler and its target stops the straight-line lunge.** Nobody checked.
 - **"Pushed out by a new jam"** (a jam into a hole that still holds a Nibbler): by reading only.
 - **Sinking with a sleeper aboard.** Arrival is checked; sinking reaches the same reset, by reading.
 - **The comfort setting saved and loaded** between runs of the game.
@@ -354,7 +384,7 @@ In the order they were made (from the controller's record).
 32. **The drift walk uses half input and the jumps span 4.8 s** (the plan said full walk and 6 s): the deck is 6 m, and
     two jumps are timed into a hiccup so a real hop would be caught. Cost: none seen.
 33. **With the wobble setting off, the drinker hears no hiccup either.** Cost: a player with it off gets no sound cue
-    that they are tipsy; others still see them sway and hop.
+    that they are wobbly; others still see them sway and hop.
 34. **One event added** (a wobble change), as the brief allowed. Cost: none.
 35. **The other players' sailor model is skewed slightly at peak sway** (about 9.5 degrees on the head and hat brim,
     judged from one front-on picture), not fixed: the fix means moving the model under a new pivot and touching the
@@ -425,7 +455,8 @@ Added in Task 9's fix round, so that every ruling in the controller's record is 
     read 3, so the message had arrived in that run).
 56. **(Task 9) The design you approved gained marked sentences and a status line**, as crate salvage's design did: six
     marked "[Stage 2 ruling]" in sections 5.3 and 5.4 in the first pass, and a seventh in 5.7 (E on a hole only when E has
-    something to do there) added in the fix round, so every section this build changed now says so. Cost if wrong: the
+    something to do there) added in the fix round, so every section this build changed now says so (an eighth, on the
+    drawn crosshair, came in the fix wave after the whole-branch review: ruling 65). Cost if wrong: the
     design you approved now carries agent decisions, each marked.
 57. **(Task 9) Five small corrections the reviewer found were made in the fix round, not left for later**: a misquoted
     0.000005 degrees (it was 0.000007), the measurements table not saying `crosshairStaysTrue` failed in the final art
@@ -433,6 +464,78 @@ Added in Task 9's fix round, so that every ruling in the controller's record is 
     56's seventh sentence), the stage 1 line in `CLAUDE.md` still saying stage 2 was not started, and "the sweeps did not
     reach that corner" stated as measured (it is a reading). They are statements without evidence in documents you read.
     Cost if wrong: a slightly larger fix round.
+
+Added after the whole-branch review (the controller's record from Task 9's fix rounds on, and the final review):
+
+58. **(Task 9) The crosshair key's eye tolerance (0.00001 m, the look still exact; commit `8dd499a`) stands** (the same
+    decision as ruling 50, as the record gives it a second time): the only thing found moving the standing body is its
+    own controller's resting contact, by 0.00000006 m, which the wobble does not cause; under Task 6's break the key still
+    fails (look moved 4.82 degrees). Cost: a real drift of the eye under 0.00001 m in 3 s would pass, and whatever makes
+    the start-up order change the resting height (first seen at `1546dcf`) is unexplained.
+59. **(Task 9) `d342b92`, which does not compile, stays in the history and `cee45d6` mends it** as a new commit: never
+    amend, and no history is rewritten on your branch without your word. Cost: a bisect that lands on `d342b92` cannot
+    build, and one concern is spread over two commits.
+60. **(Task 9) The design's 5.7 gained a seventh "[Stage 2 ruling]" sentence** (E on a hole), so the claim that every
+    changed section is marked is true. Cost: as for the other six, the approved design carries a marked agent decision.
+61. **(Task 9) The eye half of the crosshair key's tolerance had to be shown failing** (a break that moves the standing
+    body more than 0.00001 m in the 3 s), in fix round 2: under Task 6's break only the look had failed. Done (section
+    11). Cost: one more build and run.
+62. **(Task 9) The second re-review's document faults were corrected in fix round 2, not left for later** (seven
+    statements in `CLAUDE.md` and these notes without evidence behind them). Cost: a slightly larger round.
+63. **(Final) The reviewer's first Important finding (the throw-it-back loop) is answered with a measurement and
+    corrected notes, not a change to the rules**: the plan forbids changing grab or the Nibbler's rests in stage 2, the
+    code matches the design's words, and whether a free punch is price enough is your call. The `bites` check gained the
+    real loop (section 2, A). Cost, as the record gives it: stage 2 goes to your play with a way to keep a Nibbler off
+    the hull for good at one punch every 35 s or so, so the design's goal that throwing costs something is not met until
+    you decide. Measured since: one punch every 33.6 s, no hull punch, no health lost (section 2, A).
+64. **(Final) Ruling 42's cost is restated**: it covered only the hooked-straight-back loop. Its true cost, as the record
+    gives it: "the un-hooked throw loop still buys unlimited quiet for a free punch each cycle (to be measured in the fix
+    wave)". Measured in the fix wave: 0 hull punches and 0 health lost over two rounds of 33.6 s, both looks.
+65. **(Final) The drawn crosshair is not exactly where the game aims**: the camera is lifted by the bob and the hiccup
+    while the eye that aims does not move. The notes stop saying "exactly" (section 1) and the `wobble` check reports
+    the largest camera-to-eye distance as a measurement; the bob stands, as the design has the view bob and the eye
+    untouched. The design's sentence "The crosshair goes on pointing at exactly what a punch, a throw or a grab will
+    take" gained an eighth "[Stage 2 ruling]" sentence saying the same. Cost, as the record gives it: "at wobble 5 the
+    crosshair sits up to about 6 cm off the line the game uses (about 2 degrees at 1.8 m), which could miss a small
+    target at the edge of a cone". Measured: at most 0.030 m (art) and 0.051 m (grey box) in 3 s at level 5.
+66. **(Final) A free barrel within 2 m and 30 degrees takes E before the hook**, so hooking a floater over a barrel
+    swigs instead; it stands as the plan has it ("Try these first", 14). Cost: a wasted swig (one of twelve) and a point
+    of wobble when a player meant to hook.
+67. **(Final) A sleeper within 2 m and 30 degrees takes E from a bucket**, so scooping and tipping are blocked while
+    looking that way (the plan's rule); it stands ("Try these first", 15). Cost: on a sinking boat the bailer beside a
+    sleeper must look away or spend 2 s bringing them round.
+68. **(Final) Two words in these notes that characterised the drink were reworded**: the drink has no name and the age
+    rating is open. Cost: none.
+69. **(Final) `lungeRunsAtThreeMps`'s break was re-run once on its current measure, with art** (smaller fault 39).
+    Result: under Task 7's recorded break (the lunge speed `NibblerBrain.LungeSpeed` 1.6 instead of 3) the key read
+    1.477 m/s and failed (range 2.5 to 3.3); no other key of `lunge` failed. Restored and rebuilt (`OK: build`). Cost:
+    one build and run.
+70. **(Final) The hazard that a check run after a failed build tests the previous game (smaller fault 54) is not fixed in
+    `tools/unity.ps1` on this branch**: before each full run the build line is read on the exact commit and recorded,
+    and a change to the tool is put to you. Cost: the hazard stays for later work.
+71. **(Final) Two wordings in `CLAUDE.md` and these notes (smaller faults 57 and 58) were corrected in the fix wave.**
+    Cost: none.
+72. **(Final) Not judged: whether a free punch is an acceptable price for an angry return.** Your design call, put to
+    you with the measurement. Cost: as ruling 63.
+73. **(Final) Not judged: whether the wobble's count should restart on a swig**; it stands as ruling 26. Cost: the
+    wobble falls a little sooner after a second swig than a restart would give.
+74. **(Final) Not judged: the age rating of a drink that heals**: already an open decision for you before the store
+    page; nothing built depends on it. Cost: none on this branch.
+75. **(Final) Not judged: how it looks and sounds.** The controller saw each picture as it landed; nobody has heard a
+    sound. Cost: a sound or a look you dislike is found only when you play.
+76. **(Final) Not judged: why the resting height changes from `1546dcf` on**: unexplained, as ruling 58 says. Cost: as
+    there.
+77. **(Final) Not judged by the reviewer: claims about the history**, checked by the controller with git (42 commits at
+    the review, `d342b92` does not compile and `cee45d6` mends it, `AGENTS.md` untracked); "one concern per commit" was
+    each task reviewer's check. Cost: a commit that mixes concerns stays in the history.
+78. **(Final) Not judged: more than two players, a real network, Steam, frame times, stage 1's open decisions**: outside
+    this branch's checks; listed as not verified. Cost: faults that only show with three or four players or over the
+    internet are found in the playtest.
+79. **(Final) Not judged: whether a barrel or a sleeper between a Nibbler and its target blocks the straight-line
+    lunge**: not checked by anyone; in "Try these first" (16) and section 5. Cost: standing behind a barrel may be a way
+    never to be bitten.
+80. **(Final) Not judged by the final reviewer: the scenario bodies it did not read whole**; each was read by its task's
+    reviewer. Cost: a weak key in those files that only a second reader would catch stays.
 
 ### The plan's choices (what the design left to the builder)
 
@@ -484,12 +587,12 @@ Each was recorded in a builder's report; none was ruled on by the controller unl
 ## 7. Ways a player can still make a threat harmless
 
 From reading, arithmetic and the checks; nobody has tried any of these by hand, and none has been run as a loop except
-where it says so. The first-play notes (`2026-11-28-first-play-tuning-rulings.md`) recorded six ways to keep a Nibbler
+where it says so (the two throw loops). The first-play notes (`2026-11-28-first-play-tuning-rulings.md`) recorded six ways to keep a Nibbler
 quiet; stage 1's notes added two. Re-read now that bites exist:
 
 | Way | After stage 1 | Now | How we know |
 |---|---|---|---|
-| Throw it back the moment it returns | a grab and a throw about every 31 s | **It comes back angry.** It lunges at once and cannot be grabbed until the lunge ends; a punch ends it, then a dazed second, then the short rest. So each loop costs a punch (or a step back, or a bite), and the hull punches come sooner than if left alone | measured as a loop, three times each look (section 2, A) |
+| Throw it back the moment it returns | a grab and a throw about every 31 s | **It comes back angry** and lunges; a punch ends the lunge, then a dazed second, then the short rest, **in which it can be grabbed** (neither dazed nor angry) and thrown again. Measured twice round, each look: 0 hull punches, 0 health lost, both grabs asked for in the short rest given, a round (throw to throw) of 33.6 s. So this loop still keeps it off the hull for good, for one punch a round. (The earlier loop, `throwLoopNowCostsS`, was a different one: thrown, hooked straight back, punched, then left alone; there the hull punches came about 10 s apart, section 2, A) | `bites`, the `reThrow` measurements (fix wave, commit `31b3507`): art and grey box, one run each |
 | The jam loop | a grab and a Use every 20 s, the hole plugged about 95% of the time | **It pops out angry** and lunges; pulling it out by hand to re-jam it bites at once (1 point). Each loop now costs a punch or a bite | single events measured (`poppedOutComesBackAngry` 20.02 s, `pulledOutBitesTheHandAtOnce`); the loop by reading |
 | The shove off its spot during the wind-up | the short rest (stage 1) | unchanged; no bite | by reading |
 | Grab at every wind-up and let go | about every 7 s | unchanged; no bite if let go within 4 s | by reading |
@@ -498,8 +601,13 @@ quiet; stage 1's notes added two. Re-read now that bites exist:
 | A punch at least every 5 s (stage 1) | keeps it from ever walking | **unchanged and still free.** A punch on a lunging or growling Nibbler ends the lunge with no bite, and a punch on a walking or winding-up one starts the dazed second and the short rest | by reading; stage 1's arithmetic |
 | Re-punching a dazed Nibbler every 0.7 s (stage 1) | holds it | unchanged | by reading |
 
-So the throw and the jam now have a price, as the design wanted (its section 14). The punch every 5 s, the shove and
-the short grab are still free. The punch is the easiest.
+So the design's goal that throwing a Nibbler costs something (its section 2, goal 4) **is not met**: the throw-it-back
+loop, measured as a player would run it, still keeps a Nibbler off the hull for one punch a round of about 34 s, with
+no health lost (measured twice round in each look, with a punch that never missed; a missed punch would cost a bite).
+The jam loop costs a punch or a bite each time (by reading). The punch every 5 s, the shove and the short grab are
+still free. The punch is the easiest. The smallest levers on the throw loop are yours to choose; the final reviewer
+named two, and neither is decided or built: (1) an angry return ends in the full rest instead of the short rest, or
+(2) no grab during the rest that follows an angry return. Nothing about grab, the rests or the lunge was changed.
 
 **Getting rid of the arm.** Unchanged from stage 1 in points and times. What changed: standing in the sweep now costs
 1 point each sweep and the slam 2, so stage 1's lone puncher, thrown by the first sweep at 9 s, now also loses a point
@@ -594,6 +702,7 @@ player can do in a way a reviewer judged serious.
 37. A joiner's grab at an angry Nibbler shows its predicted hold until the host refuses (section 8).
 38. A lunge can be started on a Nibbler still in its dazed second (only a check can reach it today).
 39. `lungeRunsAtThreeMps`'s break was not re-run after its measure was changed (the same measure read 1.48 under it).
+    Re-run in the fix wave (ruling 69).
 40. `stopsAboutAMetreShort` fails under its break only as "never growled", not as a distance out of range.
 41. The camera is looked up each frame while a Nibbler is angry (cheap; Unity caches it).
 
@@ -621,10 +730,36 @@ player can do in a way a reviewer judged serious.
 53. (Task 9) The swig on voyage one of `full-run` leaves the host at wobble 1 for the rest of that voyage (a 1 degree
     roll, drift while walking); nothing failed, and no picture was rechecked.
 
+**Added after the whole-branch review** (Task 9's later ones and the final review's):
+54. (Task 9) A check run after a failed build runs the previous game with nothing to say so (two of Task 9's runs did,
+    caught by a break that passed). Each build's verdict line was read before every run in Task 9 and in the fix wave
+    only (ruling 70).
+55. (Task 9) The full-run values quoted in section 10 come from console logs in a session's scratch folder, which will
+    not last; Task 9's report quotes the lines.
+56. (Task 9) The full voyage check's knock-out reports true if the player goes out cold inside its 2 s for any reason
+    (a bite, say), not only from the check's own hurt; unlikely there (the Nibbler is idle and never angry).
+57. (Task 9) **Corrected in the fix wave:** `CLAUDE.md` said `wobble` ran "art and grey box, with breaks" as if the
+    breaks ran in both looks; they ran with art only.
+58. (Task 9) **Corrected in the fix wave:** "at the head it failed in 2 of 9 runs" (`CLAUDE.md` and section 10) left out
+    that both art attempts at `wobble` on `346a6c2` also failed.
+59. (Task 9) The break for the eye half of the crosshair tolerance was run once, with art only.
+60. (Final) The health keeper sends nothing to a player who joins; right today only because joins are refused away from
+    the dock, where everything is reset; no comment says so.
+61. (Final) The health keeper's handlers for the session ending and the hull reset are never removed
+    (`CrewVitals.cs:94-96`).
+62. (Final) The body's centre height (0.85 m) in `Carry.cs` repeats the one in `PlayerSync`; the 0.04 m hop sits outside
+    `Sim/`.
+
 ## 10. The final run
 
-**Which commit it covers.** `346a6c2` (Task 9's change to `arm-voyage` and `full-run`), the last commit with code. Only
-documents changed after it: this document, the design's status line and its marked sentences, and `CLAUDE.md`.
+**Which commit it covers.** The last full runs (all 57 rows, both looks) were on `346a6c2` (Task 9's change to
+`arm-voyage` and `full-run`). It is **not** the last commit with code. Changed C# after it, all under
+`game/Assets/Shipfaced/Game/` and all scenario code or one comment, not game rules: `8dd499a` (the crosshair key's eye
+tolerance, `wobble`), `d342b92` and `cee45d6` (the knock-out flags in `arm-voyage`; `d342b92` does not build), and in
+the fix wave after the whole-branch review `65365f3` (the `wobble` row reports how far the camera sits off the eye),
+`31b3507` (the `bites` row gains the throw-it-back loop, and its time limit in `tools/unity.ps1` goes from 300 s to
+420 s) and `eaee45d` (a `TODO(joel)` comment above `Copy.BarrelEmpty`). Only the rows those commits touch were run on them (below).
+Documents changed too: this document, the design's status line and its marked sentences, and `CLAUDE.md`.
 
 **On `346a6c2`**, on this PC, one after the other, by the agent of Task 9 (2026-12-01):
 - EditMode tests: `passed=176 failed=0 total=176`.
@@ -644,7 +779,8 @@ arithmetic). Rerun alone on the same build with art, it failed the same way; in 
 - At Task 6's last commit (`d5bcad2`) it passed twice with art. Of the ten commits between that and `346a6c2`, three
   were built and run once each with art: `dbc4562` failed, `1546dcf` (Task 7, the lunge) failed, and `29812e0`, the
   commit directly before `1546dcf`, passed. So it was first seen at `1546dcf`; the commit before it passed once; one run
-  a commit; and at the head it failed in 2 of 9 runs, so a single pass is weak evidence. `1546dcf` writes no player's
+  a commit; and at the head it failed in 2 of 9 logged runs (and, before those, in both art attempts at `wobble` on
+`346a6c2`: the full run with art and the rerun alone), so a single pass is weak evidence. `1546dcf` writes no player's
   position; it changes the order the game builds its parts at start (the health keeper before the Nibblers) and builds
   two more sounds. Whether that is why the step shows is not known.
 - Logged frame by frame on the current code, the standing player's body (no input, slosh off) rests about 0.08 m above
@@ -653,12 +789,13 @@ arithmetic). Rerun alone on the same build with art, it failed the same way; in 
   player's own controller, which presses the standing body a little into the deck every frame and lets the physics
   engine put it back on top (`game/Assets/Shipfaced/Game/PlayerController.cs:278`); nothing else in that check writes its
   position, by reading. When the settle crosses a rounding step of the eye's height (1.68 against 1.67999983), the eye
-  reads 0.00000012 m away. At the current code it failed in 2 of 9 logged runs.
+  reads 0.00000012 m away. At the current code it failed in 2 of 9 logged runs, besides the two art attempts on
+`346a6c2` that failed before the logging.
 - So by the controller's rule it is rounding in where the standing body rests, not the wobble moving the aim (the
   wobble never writes the eye or the look, by reading). The key was changed (ruling 50): the look must still be exactly
   still and the aim on the bung every frame; the eye may move at most 0.00001 m over the 3 s.
 
-**`arm-voyage` in the full runs** (the first voyage you will play; values read from the two full runs' console output,
+**`arm-voyage` in the full runs** (a 40 s fast voyage one with the player idle, then the full 300 s voyage two; values read from the two full runs' console output,
 quoted line by line in the task 9 report's fix round): with art, the arm appeared at 68.44 s, the voyage
 arrived at 300.03 s and paid 200; standing in its corner the player was never hurt (0 out cold, health 5 at 265 s); the
 check's two knock-outs gave a longest lie of 10.00 s, and on the pay screen the player was up 0.23 s after it came up.
@@ -672,18 +809,27 @@ one, 0 in the other) and once in grey box. **The 56 of 57 with art and 57 of 57 
 no full run has been made on `8dd499a` or later.** The full suite both ways is to be run again after the whole-branch
 review.
 
+**In the fix wave after the whole-branch review** (each run after a build whose verdict line read `OK: build`):
+`wobble` on `65365f3`, art and grey box, `OK: pair wobble` both (new measurement `crosshairCameraOffEyeM` 0.030 m and
+0.051 m; every other key passed); `bites` on `31b3507`, art and grey box, `OK: pair bites` both (every existing key
+passed, as before; the new `reThrow` values in section 2, A; the grey-box row took 255 s from launch to verdict, which
+is why its time limit went from 300 s to 420 s); one break of `bites` and one of `lunge` with art (section 11). The
+comment-only commit to `Copy.cs` (`eaee45d`) was built (`OK: build`) and no row was run on it. No full run on any of these commits.
+
 Earlier runs on this branch: each builder ran its own check in both looks and the older checks its brief named, with
 art only (their reports list which). These two runs are the first of all 57 rows on this branch.
 
 ## 11. Existing checks that changed, and keys never shown failing
 
-**Two checks that existed before this branch changed, and no existing key's pass condition changed.** Seven checks were
+**Two checks that existed before this branch changed, and no existing key's pass condition changed.** (Of the new
+checks, `wobble` and `bites` gained measurements in the fix wave and `bites`'s time limit went from 300 s to 420 s; no
+key's pass condition changed.) Seven checks were
 added (`health`, `out-cold`, `revive`, `barrels`, `wobble`, `lunge`, `bites`: 50 rows before, 57 now). EditMode tests
 went from 143 to 176.
 
 | Check | Change | Old | New |
 |---|---|---|---|
-| `arm-voyage` | health and bites on for the whole check (the only older check that turns them on), as the first voyage a person will play | off (stage 1 had none) | on |
+| `arm-voyage` | health and bites on for the whole check (the only older check that turns them on): a 40 s fast voyage one with the player idle, then the full 300 s voyage two | off (stage 1 had none) | on |
 | `arm-voyage` | new keys `healthNeverEndsTheVoyage`, `longestOutColdS`, `awakeAtThePayScreen`; the measurement `outColdsOnTheIdleVoyage` with the health after it; the check itself puts the player out cold at 266 s and 295 s | | true; 9.99 s; true; 0 out cold, health 5 (art, the run before the full runs) |
 | `arm-voyage` | fix round 1 (`d342b92` and `cee45d6`): all three keys need both knock-outs to have put an awake player out cold (`checkKnockedOutAtFirst` and `checkKnockedOutBeforeArrival` now mean exactly that, and read 0 if the player was already out cold); `longestOutColdS` must be 9.5 to 10.6 s (was 0 to 10.6); `awakeAtThePayScreen` also needs the player lying when the boat arrived | 0 to 10.6 s; knock-outs not required | 10.00 s art, 9.98 s grey box; all true |
 | `arm-voyage` | existing values that moved in Task 9's own runs of the check (before the full runs; no key's result changed): how the arm's spot took its squeezes, and the Nibbler's punches. In the full runs (section 10) they read 3 and 0, 14 (art) and 1 and 2, 15 (grey box): they vary run to run | 3 moved the spot, 0 on a large hole; 14 punches | 1 and 2 (art), 2 and 1 (grey box); 15 (art), 14 (grey box) |
@@ -719,6 +865,15 @@ to do nothing, so neither knock-out happens: all three keys false (`longestOutCo
   `aBiteCanPutYouOutCold` (`bites`): seen failing only as a side effect of another key's break (ruling 46).
 - The host's half of `aHurtTakesOne` (`health`): only the second window's half fails under its break.
 - `throwLoopNowCostsS` (`bites`) and `outColdsOnTheIdleVoyage` (`arm-voyage`): measurements, with no pass mark.
+- The fix wave's measurements, each with a range wide enough only to catch nonsense and never broken on purpose:
+  `reThrowHullPunches` (0 to 20), `reThrowHealthLost` (0 to 5), `reThrowRound1S` and `reThrowRound2S` (20 to 60 s),
+  and the plain counts `reThrowFirstThrowMade`, `reThrowAngryLungesAtHost`, `reThrowLungesPunched`, `reThrowGrabsAsked`
+  (`bites`); `crosshairCameraOffEyeM` (0 to 0.08 m, `wobble`). `reThrowGrabsGiven` (0 to 2) is a measurement too, but it
+  was shown reading 0 under a break (with art, one run): the host's grab rule made to refuse a Nibbler in Hiding. It
+  read 0 of 1 asked; it does not fail at 0 (0 is a result, not nonsense), but the loop then stopped and both round
+  keys read -1 and failed, as did the older `atTheDockNoAnger` (by reading, its first step grabs a Nibbler at rest at the dock, which is in
+  Hiding there); nothing else
+  failed. Restored and rebuilt (`OK: build`).
 
 ## 12. The pictures
 
@@ -743,7 +898,7 @@ picture is about. None was retaken for this document: nothing they show has chan
 | `revive-prompt-greybox` | The same with the blue capsule | Yes |
 | `swig-prompt-art` | From 1.5 m, the crosshair on the left of the three bow barrels, "E: take a swig" under it; the right-hand barrel stands tilted against the wall | Yes. Nothing names the drink |
 | `swig-prompt-greybox` | The same with three tan cubes; the prompt sits on the near cube's lower edge | Yes, though the words touch the cube's edge |
-| `wobble-seen-art` | From the second window, 2 m off: the host's red sailor faces the camera, feet planted, leaning about 10 degrees to the viewer's right, its shadow leaning with it | **Weakly.** The lean is there, but in a still it could pass for a pose; it reads as a drunken sway only in motion, which nobody has watched |
+| `wobble-seen-art` | From the second window, 2 m off: the host's red sailor faces the camera, feet planted, leaning about 10 degrees to the viewer's right, its shadow leaning with it | **Weakly.** The lean is there, but in a still it could pass for a pose; it reads as a sway from side to side only in motion, which nobody has watched |
 | `wobble-seen-greybox` | The red stand-in capsule leaning from its foot, its hat leaning with it; one side of the rounded foot lifts | Yes: plainly tilted |
 | `wobble-setting-art` | The settings panel: horizon lock, slosh, field of view, "Camera shake: on (click to change)", then "Wobble: full (click to change)", then space and "Close (Tab)". Nothing clipped | Yes. Taken out of a session, so the "Leave the session" button is not in it |
 | `lunge-growl-art` | The second window looking steeply down at a Nibbler about a metre away in its angry growl: two tall red bars side by side over its head (the dots of the "!" hidden behind it at this angle), angry brows and low pupils | **Partly.** The bars read as an alarm; from this steep angle they do not read as exclamation marks, and the raised arms cannot be seen. An ordinary growl would show one bar (section 2, B) |
