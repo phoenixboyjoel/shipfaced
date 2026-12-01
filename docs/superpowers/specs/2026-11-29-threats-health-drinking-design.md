@@ -1,11 +1,15 @@
 # Fists, the arm, health and the barrels: design
 
-Date: 2026-11-29. Status: **approved by Joel on 2026-11-29 ("Approve and build"). Stage 1 (section 6) is built on this
-branch, not merged and not played by a person; stage 2 is not built.** The calls made during the build and after the
-whole-branch review are marked "[Call]" in section 5.5. Stage 1 is planned in
-`docs/superpowers/plans/2026-11-29-fists-and-the-arm.md`; what was built, decided and measured is in
-`docs/superpowers/plans/2026-11-29-fists-and-the-arm-rulings.md`.
-Branch `feature/threats-health-drinking`, cut from `feature/first-play-tuning` at `9bb0131`.
+Date: 2026-11-29. Status: **approved by Joel on 2026-11-29 ("Approve and build"). Stage 1 (section 6) is built on
+branch `feature/threats-health-drinking`, not merged and not played by a person (Joel has not said whether he played
+it). Stage 2 is built on branch `feature/hurt-and-barrels` (cut from `feature/threats-health-drinking` at `fbabc60`),
+not merged and not played by a person.** The calls made during stage 1's build and after its whole-branch review are
+marked "[Call]" in section 5.5. Where stage 2's plan changed what a section says, a sentence marked "[Stage 2 ruling]"
+says so. Stage 1 is planned in `docs/superpowers/plans/2026-11-29-fists-and-the-arm.md`; what was built, decided and
+measured is in `docs/superpowers/plans/2026-11-29-fists-and-the-arm-rulings.md`. Stage 2 is planned in
+`docs/superpowers/plans/2026-11-30-hurt-and-the-barrels.md`; what was built, decided and measured is in
+`docs/superpowers/plans/2026-11-30-hurt-and-the-barrels-rulings.md`.
+Stage 1's branch was cut from `feature/first-play-tuning` at `9bb0131`.
 
 Joel asked for this design on 2026-11-28 and went to bed before it was written, so there was no conversation: every
 choice below that is not in his own words is Claude's, made alone. Words marked **[Joel]** are his. Words marked
@@ -156,11 +160,15 @@ A Nibbler can now go for a player. A bite always has a warning, and takes one po
 - While you are out cold, and for 3 seconds after waking, nothing can hurt you. A sweep can still knock an
   out-cold sailor across the deck or over the side.
 - A Nibbler does not lunge at an out-cold player or a swimmer. With nobody to lunge at, it goes to the hull instead.
+  **[Stage 2 ruling]** As built, an angry Nibbler with nobody to lunge at first takes the short rest (4 to 8 s), as every
+  other spent anger does, and then goes to the hull.
 - **If you go into the sea while out cold** you wake at once, swimming, with 1 point **[Call]**. Cold water.
 - Waking does not clear the wobble (5.4).
 - Nothing about health ends a voyage, changes the pay, or follows you to the next voyage. If the whole crew is out
   cold, the boat is simply unattended for a few seconds.
 - In the tavern there is no health: nothing is shown and nothing can change it.
+  **[Stage 2 ruling]** As built, whenever the boat is not sailing (at the dock, on arrival, on sinking, after a reset)
+  every player is made full and awake at once, so nobody reaches the pay screen lying down.
 
 What the top-left panel gains (placeholder look; the words on screen are Joel's to write):
 
@@ -180,15 +188,19 @@ What the top-left panel gains (placeholder look; the words on screen are Joel's 
 - You can drink at full health. You just get the wobble.
 - A barrel jammed into a hole cannot be drunk from. A barrel that goes over the side takes its drink with it until
   someone hooks it back. So using a barrel as a plug, the worst repair, now also costs the crew its drink.
+  **[Stage 2 ruling]** As built, a barrel in someone's hands cannot be drunk from either; it must lie free on the deck.
 - Nibblers still hide beside the barrels, so going for a drink means walking up to one.
 - **The wobble** is the tavern design's, unchanged in its rules: a level from 0 to 5, falling by 1 every 30 seconds.
+  **[Stage 2 ruling]** As built, the 30 s count starts when the level leaves 0 and a swig does not restart it, so a
+  second swig late in the count buys little extra time at the higher level.
   - The drinker's view tilts from side to side and bobs, walking drifts a little off line, and now and then a hiccup
     hops them. All of it grows with the level. The view rolls; it does not turn. The crosshair goes on pointing at
-    exactly what a punch, a throw or a grab will take.
+    exactly what a punch, a throw or a grab will take. **[Stage 2 ruling]** As built, the hiccup lifts the drinker's
+    view, not their body (a real hop would lose a jump pressed in that moment); others see the drawn sailor hop.
   - Others see the sailor sway and hiccup.
   - **[Joel]** "a joke, not a handicap": it never blocks or delays a key, and it never changes what a punch, a throw
     or a repair does.
-  - The level is 0 at every cast-off.
+  - The level is 0 at every cast-off. **[Stage 2 ruling]** As built, it is also 0 the moment the boat stops sailing.
   - A comfort setting with three positions, full, reduced and off, beside the other comfort settings; default full.
     On "off" the drinker's own view and walking are untouched and others still see them sway.
 - The drink has no name on screen until Joel gives it one (the tavern design's rule). See section 10 on age ratings

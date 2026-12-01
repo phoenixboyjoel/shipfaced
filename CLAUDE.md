@@ -100,9 +100,28 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   section 6). Plan: `docs/superpowers/plans/2026-11-29-fists-and-the-arm.md`. Decisions for Joel to confirm or reverse,
   what to try first, the placeholder words and what no check covers:
   `docs/superpowers/plans/2026-11-29-fists-and-the-arm-rulings.md`. Pictures: `docs/art/review/fists-and-the-arm/`.
+- Hurt and the barrels, stage 2 of two of the threats design: branch `feature/hurt-and-barrels` (cut from
+  `feature/threats-health-drinking` at `fbabc60`, not merged) and NOT played by a person: only automated scenarios have run
+  it, and nobody has heard its sounds. Joel has not said whether he played stage 1. Five points of health shown as pips; a
+  bite, a struggle bite or the sweep takes 1, the slam 2; at none a player is out cold 10 s (lying flat, looking only),
+  wakes with 2, or is brought round sooner by a crewmate holding E for 2 s; into the sea while out cold wakes at once with
+  1. Nothing about health ends a voyage or changes the pay; off the voyage everyone is full and awake. A Nibbler lunges
+  (3 m/s, a 1 s growl, a bite of 1, a miss past 1.5 m): when it comes back from the sea or a hole (angry, cannot be
+  grabbed), and of its own accord from voyage four; holding one past 4 s or pulling one out of a hole bites the hand.
+  E on a free cargo barrel with empty hands is a swig (+2 health, 4 a barrel, full at cast-off); each swig raises the
+  wobble (0 to 5, down 1 per 30 s): the drinker's view rolls and bobs, the walk drifts, hiccups; others see a sway; a
+  comfort setting (full, reduced, off). The drink has no name. Under `-autotest` nothing hurts and no Nibbler bites
+  unless a row turns `CrewVitals.Hurting` and `NibblerCrew.Biting` on; `arm-voyage` (the first voyage a person will play)
+  has both on. Numbers are in `Sim/VitalsRules.cs`, `WobbleRules.cs`, `UseRules.cs`, `NibblerBrain.cs`. Design:
+  `docs/superpowers/specs/2026-11-29-threats-health-drinking-design.md` (stage 2 is section 6). Plan:
+  `docs/superpowers/plans/2026-11-30-hurt-and-the-barrels.md`. Decisions for Joel to confirm or reverse, what to try
+  first, the placeholder words and what no check covers: `docs/superpowers/plans/2026-11-30-hurt-and-the-barrels-rulings.md`.
+  Pictures: `docs/art/review/hurt-and-the-barrels/`. Full run on `346a6c2`: grey box 57 of 57; with art 56 of 57, as
+  `wobble`'s `crosshairStaysTrue` failed (twice) on the eye moving 0.00000012 m, a rounding step the wobble does not
+  cause; not changed, left for a ruling.
 - Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all [-Greybox]`. Every automated
   launch goes through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or accept an
-  invite. `all` runs the 50 rows of `$AllScenarios` in `tools/unity.ps1` (about 44 minutes); `test` runs 143 EditMode tests.
+  invite. `all` runs the 57 rows of `$AllScenarios` in `tools/unity.ps1` (about 55 minutes); `test` runs 176 EditMode tests.
 - Decisions agents made during the M1 build, for Joel to confirm or reverse: `docs/superpowers/plans/2026-11-23-m1-rulings.md`.
 - Art: a style slice is on branch `art/style-slice` (not merged, awaiting Joel's verdict; the playtest zip is still the grey
   box). Models are Python scripts run in headless Blender: `pwsh tools/art.ps1 build | validate | selftest` (the art selftest
