@@ -267,16 +267,16 @@ namespace Shipfaced.Game
             // the loose list keeps pointing at the live prop. Loose prop i has prop id i (registered first, in order).
             props.Rebuild = id => id >= 0 && id < DinghyBuilder.LooseCount ? DinghyBuilder.MakeLoose(id, slippery) : null;
             props.Rebuilt += p => { if (p.Id >= 0 && p.Id < crates.Count) crates[p.Id] = p; };
-            var crew = DinghyBuilder.AddNibblers(session.gameObject, props, floaters, fixes, slippery, crates);
+            var vitals = DinghyBuilder.AddVitals(session.gameObject, props, players);   // each player's health, kept by the host
+            var crew = DinghyBuilder.AddNibblers(session.gameObject, props, floaters, fixes, slippery, crates, players, vitals);
             fists.Nibblers = crew;   // a punched Nibbler is knocked away and dazed
             floaters.HandCanTake = p => !NibblerCrew.IsNibblerId(p.Id);   // a hand at the rail never takes a Nibbler
             // A hooked salvage crate lands clear of its hooker and of what is already there; the crew's own gear as before.
             floaters.HookLandsClear = p => SalvageCrew.IsSalvageId(p.Id);
             var salvage = DinghyBuilder.AddSalvage(session.gameObject, props, floaters, players, slippery);
-            var vitals = DinghyBuilder.AddVitals(session.gameObject, props, players);   // each player's health, kept by the host
-            // What the host gives (a grab, a hand at the rail, a gadget taken out): never a Nibbler in its dazed second, and
-            // nothing to a player out cold.
-            props.GrabAllowed = (player, p) => !crew.IsDazed(p) && !vitals.IsOutCold(player);
+            // What the host gives (a grab, a hand at the rail, a gadget taken out): never a Nibbler in its dazed second or while it
+            // is angry, and nothing to a player out cold.
+            props.GrabAllowed = (player, p) => !crew.IsDazed(p) && !crew.IsAngry(p) && !vitals.IsOutCold(player);
             // Only a player with the harpoon stowed hooks a salvage crate; anything else hooks as before; nobody out cold hooks.
             floaters.HookAllowed = (player, p) => (!SalvageCrew.IsSalvageId(p.Id) || gadgets.Of(player) == GadgetKind.Harpoon) && !vitals.IsOutCold(player);
             if (fixes != null) fixes.CanAct = id => !vitals.IsOutCold(id);   // nobody out cold fixes, helps, jams or pulls out

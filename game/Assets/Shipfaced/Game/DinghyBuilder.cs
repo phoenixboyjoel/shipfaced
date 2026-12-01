@@ -194,8 +194,10 @@ namespace Shipfaced.Game
         }
 
         // The Nibbler crew on the Net object: one Nibbler for now, hidden beside a crate. The host spawns it when it starts
-        // hosting and respawns it after every hull reset; the other windows create theirs from the host's roster.
-        public static NibblerCrew AddNibblers(GameObject net, PropSync props, FloaterSync floaters, FixSync fixes, PhysicsMaterial material, List<NetProp> loose)
+        // hosting and respawns it after every hull reset; the other windows create theirs from the host's roster. The players
+        // and the vitals are whom a Nibbler lunges at and bites.
+        public static NibblerCrew AddNibblers(GameObject net, PropSync props, FloaterSync floaters, FixSync fixes, PhysicsMaterial material, List<NetProp> loose,
+            PlayerSync players, CrewVitals vitals)
         {
             var crew = net.AddComponent<NibblerCrew>();
             crew.Session = net.GetComponent<NetSession>();
@@ -204,8 +206,10 @@ namespace Shipfaced.Game
             crew.Fixes = fixes;
             crew.Material = material;
             crew.Crates = loose;
+            crew.Players = players;
+            crew.Vitals = vitals;
             crew.InitialCount = 1;
-            return crew;   // Boot sets PropSync.GrabAllowed once the crew and the vitals both exist (a dazed Nibbler: no)
+            return crew;   // Boot sets PropSync.GrabAllowed once the crew and the vitals both exist (a dazed or angry Nibbler: no)
         }
 
         // The salvage crates on the Net object: the host puts them in the sea from a seeded schedule while sailing and removes

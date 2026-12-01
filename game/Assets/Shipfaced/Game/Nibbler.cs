@@ -26,8 +26,19 @@ namespace Shipfaced.Game
     //              the hook arc. Hooked back sooner by a player, that works too
     //   Jammed     while it is the prop parked in a hole; after JamSeconds the host pulls the jam (FixSync.HostPopJam), and
     //              it hops out, annoyed. Pulled or knocked out sooner, the same
+    //   Lunging    (HostStartLunge, while NibblerCrew.Biting) runs at NibblerBrain.LungeSpeed at the player it picked: the
+    //              nearest along the deck of those on deck, not swimming and not out cold. Within LungeStopM of them: Growling.
+    //              Its target no longer one of those, or LungeGiveUpSeconds gone by (GaveUp): the short rest
+    //   Growling   stands still for GrowlSeconds, then snaps: the target still one and within BiteReachM, a bite
+    //              (CrewVitals.HostHurt, VitalsRules.BiteDamage) and the short rest; otherwise a miss, dazed MissDazeSeconds in
+    //              the Held phase with no holder, then the short rest
+    //   A grab ends an ordinary lunge or growl (Held); an angry Nibbler (Angry) cannot be grabbed (NibblerCrew.IsAngry,
+    //   PropSync.GrabAllowed). A punch or the arm (HostKnocked) ends either, and every way out of them spends the anger.
     // Every window shows the tell from the synced phase (NibblerStateMsg): the body shakes, a red "!" stands over it, a red
     // and white bullseye marks the target site (HoleView), and it giggles (a procedural clip, 3D sound from the Nibbler).
+    // The lunge shows the same way: the "!" through Lunging and Growling (doubled while Angry), the looks facing the target's
+    // drawn body, the shake through the growl, CodeSounds.Growl from the Nibbler while it growls, and CodeSounds.Chomp at it
+    // when a snap took health (the phase leaving Growling for Hiding with the target's health lower than when the growl began).
     // The crew (spawning, roster and state messages) is NibblerCrew, in NibblerCrew.cs.
     public sealed class Nibbler : MonoBehaviour
     {
@@ -37,7 +48,9 @@ namespace Shipfaced.Game
         const float ProgressM = 0.1f;           // closer to the standing point by this much counts as progress
         const float HopSpeed = 3.2f;
         const float ShovedAwayM = 0.5f;          // farther than ReachM + this from its site during a wind-up: no punch
-        const float GiggleVolume = 0.35f;
+        const float GiggleVolume = 0.35f, GrowlVolume = 0.6f, ChompVolume = 0.8f;
+        const float TwinApartM = 0.17f;            // the second "!" of an angry Nibbler, beside the first
+        const float AlarmUpM = Height * 0.5f + 0.32f;
 
         public NetProp Prop { get; private set; }
         public NibblerPhase Phase { get; private set; }
@@ -46,6 +59,14 @@ namespace Shipfaced.Game
         public int GiggleStarts { get; private set; }         // giggles this window has started
         public bool Giggling => voice != null && voice.isPlaying && voice.clip == GiggleClip;
         public event Action<Nibbler> PhaseChanged;           // every window, after Phase and TargetSite change
+        public int TargetPlayer { get; private set; } = -1;   // every window: the player a Lunging or Growling Nibbler is after
+        public bool Angry { get; private set; }               // every window: an angry lunge or growl (nobody can grab it)
+        public int GrowlStarts { get; private set; }          // every window: growls this window has started
+        public bool AlarmShown => alarm != null && alarm.gameObject.activeSelf;   // every window: the "!" is drawn now
+        public int Lunges { get; private set; }               // host
+        public int Bites { get; private set; }                // host: snaps that landed
+        public int Misses { get; private set; }               // host: snaps that did not
+        public int GaveUp { get; private set; }               // host: lunges that ran out of time
         public int Punches { get; private set; }              // host: punches landed
         // Host: let go or broken free, and its dazed second (StunSeconds) is still running. No one can grab it meanwhile
         // (NibblerCrew.IsDazed, PropSync.GrabAllowed).
@@ -61,7 +82,7 @@ namespace Shipfaced.Game
 
         NibblerCrew crew;
         Rigidbody body;
-        Transform visual, alarm;
+        Transform visual, alarm, alarmTwin;
         AudioSource voice;
         Vector3 lastPos;
         float faceYaw;
@@ -84,6 +105,10 @@ namespace Shipfaced.Game
         System.Random rng;
         float rest, timer, stun, sinceProgress, bestDist;
         float heldFor;       // seconds in the current holder's hands while sailing, from zero on every new hold
+        float lungeFor;      // seconds in the current Lunging phase
+        int growlHealth;     // every window: the target's health as this window had it when the growl began (the chomp)
+        readonly List<Vector3> onDeckAt = new List<Vector3>();   // host: HostStartLunge's candidates and their ids
+        readonly List<int> onDeckIds = new List<int>();
         bool returning;
         Vector3 hideAt, standAt;
 
@@ -148,9 +173,16 @@ namespace Shipfaced.Game
 
             alarm = new GameObject("Alarm").transform;
             alarm.SetParent(transform, false);
-            alarm.localPosition = new Vector3(0f, Height * 0.5f + 0.32f, 0f);
+            alarm.localPosition = new Vector3(0f, AlarmUpM, 0f);
             Part(PrimitiveType.Cube, "Bar", AlarmMaterial, alarm, new Vector3(0f, 0.08f, 0f), new Vector3(0.09f, 0.26f, 0.09f));
             Part(PrimitiveType.Cube, "Dot", AlarmMaterial, alarm, new Vector3(0f, -0.12f, 0f), new Vector3(0.09f, 0.09f, 0.09f));
+            // An angry Nibbler's second mark, beside the first (shown only while Angry).
+            alarmTwin = new GameObject("Twin").transform;
+            alarmTwin.SetParent(alarm, false);
+            alarmTwin.localPosition = new Vector3(TwinApartM, 0f, 0f);
+            Part(PrimitiveType.Cube, "Bar", AlarmMaterial, alarmTwin, new Vector3(0f, 0.08f, 0f), new Vector3(0.09f, 0.26f, 0.09f));
+            Part(PrimitiveType.Cube, "Dot", AlarmMaterial, alarmTwin, new Vector3(0f, -0.12f, 0f), new Vector3(0.09f, 0.09f, 0.09f));
+            alarmTwin.gameObject.SetActive(false);
             alarm.gameObject.SetActive(false);
 
             voice = gameObject.AddComponent<AudioSource>();
@@ -254,16 +286,31 @@ namespace Shipfaced.Game
 
         // ---- phase (every window) -------------------------------------------------------------
 
-        // Host: from the brain. Client: from NibblerStateMsg.
-        internal void SetPhase(NibblerPhase phase, int site)
+        // Host: from the brain. Client: from NibblerStateMsg. player and angry mean something only in Lunging and Growling.
+        internal void SetPhase(NibblerPhase phase, int site, int player = -1, bool angry = false)
         {
-            if (phase == Phase && site == TargetSite) return;
+            if (phase == Phase && site == TargetSite && player == TargetPlayer && angry == Angry) return;
             bool windUp = phase == NibblerPhase.WindUp && Phase != NibblerPhase.WindUp;
+            bool growl = phase == NibblerPhase.Growling && Phase != NibblerPhase.Growling;
+            // A snap that took health: out of the growl for the rest (not a hold or a knock) with the target lower than it began.
+            int snappedAt = Phase == NibblerPhase.Growling && phase == NibblerPhase.Hiding ? TargetPlayer : -1;
             Phase = phase;
             TargetSite = site;
+            TargetPlayer = player;
+            Angry = angry;
             PhaseSince = Time.time;
-            if (windUp && voice != null) { voice.Play(); GiggleStarts++; }
-            else if (phase != NibblerPhase.WindUp && voice != null && voice.isPlaying) voice.Stop();
+            if (windUp && voice != null) { voice.clip = GiggleClip; voice.volume = GiggleVolume; voice.Play(); GiggleStarts++; }
+            else if (growl && voice != null)
+            {
+                voice.clip = CodeSounds.Growl;
+                voice.volume = GrowlVolume;
+                voice.Play();
+                GrowlStarts++;
+                growlHealth = crew != null && crew.Vitals != null ? crew.Vitals.HealthOf(player) : 0;
+            }
+            else if (phase != NibblerPhase.WindUp && phase != NibblerPhase.Growling && voice != null && voice.isPlaying) voice.Stop();
+            if (snappedAt >= 0 && crew != null && crew.Vitals != null && crew.Vitals.HealthOf(snappedAt) < growlHealth)
+                CodeSounds.PlayAt(CodeSounds.Chomp, transform.position, ChompVolume);
             PhaseChanged?.Invoke(this);
         }
 
@@ -276,10 +323,21 @@ namespace Shipfaced.Game
             lastPos = pos;
             moved.y = 0f;
             bool windUp = Phase == NibblerPhase.WindUp;
-            // Faces where it is going; during the wind-up it faces the site it is about to punch.
+            bool lunge = Phase == NibblerPhase.Lunging || Phase == NibblerPhase.Growling, growling = Phase == NibblerPhase.Growling;
+            bool shake = windUp || growling;   // the growl shakes as the wind-up does
+            bool tell = windUp || lunge;       // the "!"
+            Transform prey = lunge && TargetPlayer >= 0 && crew != null && crew.Players != null ? crew.Players.AvatarOf(TargetPlayer) : null;
+            // Faces where it is going; during the wind-up it faces the site it is about to punch, and through a lunge the
+            // target's drawn body.
             if (windUp && TargetSite >= 0 && TargetSite < Dinghy.HoleSites.Length)
             {
                 Vector3 to = Dinghy.HoleSites[TargetSite] - pos;
+                to.y = 0f;
+                if (to.sqrMagnitude > 1e-4f) faceYaw = Mathf.MoveTowardsAngle(faceYaw, Quaternion.LookRotation(to).eulerAngles.y, 720f * Time.deltaTime);
+            }
+            else if (prey != null)
+            {
+                Vector3 to = prey.position - pos;
                 to.y = 0f;
                 if (to.sqrMagnitude > 1e-4f) faceYaw = Mathf.MoveTowardsAngle(faceYaw, Quaternion.LookRotation(to).eulerAngles.y, 720f * Time.deltaTime);
             }
@@ -290,8 +348,10 @@ namespace Shipfaced.Game
             // The pupils swing against the way it moves, and rattle during the wind-up.
             Vector3 lag = Time.deltaTime > 0f ? visual.InverseTransformDirection(-moved / Time.deltaTime) * 0.06f : Vector3.zero;
             if (windUp) lag += new Vector3(0.08f * Mathf.Sin(Time.time * 41f), 0.08f * Mathf.Cos(Time.time * 37f), 0f);
+            // Growling it glares: the pupils held low and steady on the target, with a small fast tremble.
+            if (growling) lag = new Vector3(0.02f * Mathf.Sin(Time.time * 61f), -0.07f + 0.015f * Mathf.Cos(Time.time * 53f), 0f);
             // Standing still it looks about: a slow drift of the eyes with a quick dart now and then (model only).
-            bool idle = Modelled && !windUp && lag.sqrMagnitude < 1e-6f;
+            bool idle = Modelled && !windUp && !lunge && lag.sqrMagnitude < 1e-6f;
             if (idle)
             {
                 float seat = Prop != null ? Prop.Id * 1.7f : 0f;
@@ -307,14 +367,19 @@ namespace Shipfaced.Game
                 // The jaw chatters with the giggle. The arms flail during the wind-up and swing a little when it walks.
                 float t = Time.time - PhaseSince;
                 float speed = Time.deltaTime > 0f ? moved.magnitude / Time.deltaTime : 0f;
-                float open = windUp ? 28f * Mathf.Abs(Mathf.Sin(t * 26f)) : 0f;
-                float swing = windUp ? 75f * Mathf.Sin(t * 31f) : speed > 0.3f ? 28f * Mathf.Sin(Time.time * 14f) : 0f;
+                float open = windUp ? 28f * Mathf.Abs(Mathf.Sin(t * 26f)) : growling ? 30f + 4f * Mathf.Sin(t * 47f) : 0f;
+                float swing = windUp ? 75f * Mathf.Sin(t * 31f) : speed > 0.3f ? 28f * Mathf.Sin(Time.time * (lunge ? 24f : 14f)) : 0f;
                 if (jaw != null) jaw.localRotation = Quaternion.Euler(open, 0f, 0f);
                 for (int i = 0; i < arms.Length; i++)
-                    if (arms[i] != null) arms[i].localRotation = Quaternion.Euler(i == 0 ? swing : -swing, 0f, 0f);
+                {
+                    if (arms[i] == null) continue;
+                    // Growling, both arms held up and forward, trembling; otherwise they flail (the wind-up) or swing (walking).
+                    if (growling) arms[i].localRotation = Quaternion.Euler(-70f + 5f * Mathf.Sin(t * 43f + i), 0f, 0f);
+                    else arms[i].localRotation = Quaternion.Euler(i == 0 ? swing : -swing, 0f, 0f);
+                }
             }
 
-            if (windUp)
+            if (shake)
             {
                 // The tell: a fast jittery shake and a squash-stretch giggle, with the "!" bobbing overhead.
                 float t = Time.time - PhaseSince;
@@ -323,6 +388,15 @@ namespace Shipfaced.Game
                 visual.localScale = new Vector3(1f / Mathf.Sqrt(squash), squash, 1f / Mathf.Sqrt(squash));
                 alarm.localScale = Vector3.one * (1f + 0.25f * Mathf.Abs(Mathf.Sin(t * 9f)));
                 alarm.rotation = Quaternion.identity;
+            }
+            else if (lunge)
+            {
+                // Running at someone: the "!" bobbing overhead, the body as it is.
+                float t = Time.time - PhaseSince;
+                alarm.localScale = Vector3.one * (1f + 0.25f * Mathf.Abs(Mathf.Sin(t * 9f)));
+                alarm.rotation = Quaternion.identity;
+                visual.localPosition = Vector3.zero;
+                visual.localScale = Vector3.one;
             }
             else if (Modelled)
             {
@@ -337,7 +411,20 @@ namespace Shipfaced.Game
                 visual.localPosition = Vector3.zero;
                 visual.localScale = Vector3.one;
             }
-            if (alarm.gameObject.activeSelf != windUp) alarm.gameObject.SetActive(windUp);
+            bool twin = tell && Angry;
+            if (twin)
+            {
+                // Two marks side by side, turned square to the camera so both read from wherever it is watched.
+                Camera cam = Camera.main;
+                Vector3 to = cam != null ? cam.transform.position - alarm.position : Vector3.back;
+                to.y = 0f;
+                float yaw = to.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(-to).eulerAngles.y : 0f;
+                alarm.rotation = Quaternion.Euler(0f, yaw, 0f);
+                alarm.localPosition = new Vector3(0f, AlarmUpM, 0f) + alarm.rotation * new Vector3(-TwinApartM * 0.5f * alarm.localScale.x, 0f, 0f);
+            }
+            else alarm.localPosition = new Vector3(0f, AlarmUpM, 0f);
+            if (alarmTwin.gameObject.activeSelf != twin) alarmTwin.gameObject.SetActive(twin);
+            if (alarm.gameObject.activeSelf != tell) alarm.gameObject.SetActive(tell);
         }
 
         // Scenarios: turn the looks to a heading at once (they otherwise turn only as it moves).
@@ -425,6 +512,53 @@ namespace Shipfaced.Game
                     rest -= dt;
                     if (rest <= 0f) StartWalking();
                     break;
+                case NibblerPhase.Lunging:
+                {
+                    lungeFor += dt;
+                    if (!IsTarget(TargetPlayer, out Vector3 at))
+                    {
+                        EnterHiding(shortRest: true);   // its target went over the side, out cold or out of the session
+                        break;
+                    }
+                    if (Flat(at - body.position) <= NibblerBrain.LungeStopM)
+                    {
+                        Enter(NibblerPhase.Growling, -1, TargetPlayer, Angry);
+                        timer = 0f;
+                        Steer(body.position, 0f);
+                        break;
+                    }
+                    if (lungeFor >= NibblerBrain.LungeGiveUpSeconds)
+                    {
+                        GaveUp++;
+                        EnterHiding(shortRest: true);
+                        break;
+                    }
+                    Steer(at, NibblerBrain.LungeSpeed);
+                    break;
+                }
+                case NibblerPhase.Growling:
+                {
+                    Steer(body.position, 0f);
+                    timer += dt;
+                    if (timer < NibblerBrain.GrowlSeconds) break;
+                    int target = TargetPlayer;
+                    if (IsTarget(target, out Vector3 at) && NibblerBrain.BiteLands(Flat(at - body.position)))
+                    {
+                        Bites++;
+                        // In the safe seconds after waking it takes nothing, and still counts as the snap.
+                        if (crew.Vitals != null) crew.Vitals.HostHurt(target, VitalsRules.BiteDamage);
+                        EnterHiding(shortRest: true);
+                    }
+                    else
+                    {
+                        // A miss: dazed as a punch dazes it (Held with no holder), then the short rest.
+                        Misses++;
+                        Enter(NibblerPhase.Held, -1);
+                        stun = NibblerBrain.MissDazeSeconds;
+                        heldFor = 0f;
+                    }
+                    break;
+                }
                 case NibblerPhase.Walking:
                     if (Flat(Dinghy.HoleSites[TargetSite] - body.position) <= ReachM)
                     {
@@ -476,12 +610,47 @@ namespace Shipfaced.Game
             heldFor = 0f;
             if (!body.isKinematic) body.linearVelocity = velocity;
             TimesKnocked++;
-            // stage 2: a lunge and anger end here.
+            // A lunge or a growl ended above (into Held), and with it the anger.
         }
 
-        void Enter(NibblerPhase phase, int site)
+        // Host: starts a lunge at the nearest player along the deck of those on deck, not swimming and not out cold (angry:
+        // nobody can grab it until it is over). False, and nothing changes, when Biting is off, it does not lie free on deck
+        // while sailing, or there is nobody to lunge at.
+        internal bool HostStartLunge(bool angry)
         {
-            SetPhase(phase, site);
+            if (!NibblerCrew.Biting || !LiesFree || !Dinghy.InFootprint(body.position)) return false;
+            var sim = SimSync.Instance;
+            if (sim == null || !sim.Sailing || crew.Session == null) return false;
+            onDeckAt.Clear();
+            onDeckIds.Clear();
+            foreach (int id in crew.Session.PlayerIds)
+            {
+                if (!IsTarget(id, out Vector3 at)) continue;
+                onDeckAt.Add(at);
+                onDeckIds.Add(id);
+            }
+            int pick = NibblerBrain.NearestPlayer(body.position, onDeckAt);
+            if (pick < 0) return false;
+            Enter(NibblerPhase.Lunging, -1, onDeckIds[pick], angry);
+            lungeFor = 0f;
+            Lunges++;
+            return true;
+        }
+
+        // Host: whether a player can be lunged at, and where the host last knew them: known (in the session: PlayerSync forgets
+        // a player who left), on deck, not swimming, not out cold.
+        bool IsTarget(int player, out Vector3 at)
+        {
+            at = Vector3.zero;
+            if (player < 0 || crew.Players == null || !crew.Players.TryGetLastState(player, out at, out _, out bool swimming)) return false;
+            if (swimming || !Dinghy.InFootprint(at)) return false;
+            return crew.Vitals == null || !crew.Vitals.IsOutCold(player);
+        }
+
+        // Every phase but Lunging and Growling clears the target and the anger.
+        void Enter(NibblerPhase phase, int site, int player = -1, bool angry = false)
+        {
+            SetPhase(phase, site, player, angry);
             crew.HostSendState(this);
         }
 

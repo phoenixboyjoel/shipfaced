@@ -25,6 +25,9 @@ namespace Shipfaced.Game
         // How long a Nibbler stays in one player's hands before it struggles free (a scenario may lengthen it for a step, as
         // with FastRest).
         public static float StruggleSeconds = NibblerBrain.StruggleSeconds;
+        // False in an -autotest run until a scenario sets it (and puts it back): no lunge, no anger, no bite, and no number drawn
+        // for one. A real launch has it on.
+        public static bool Biting;
 
         public int InitialCount = 1;
         public IReadOnlyList<Nibbler> All => crew;
@@ -35,6 +38,8 @@ namespace Shipfaced.Game
         internal FixSync Fixes;
         internal List<NetProp> Crates;     // the loose props; the ones that are not tools, buckets or gadgets are crates
         internal PhysicsMaterial Material;
+        internal PlayerSync Players;       // where each player is (a lunge's target, and where the looks face)
+        internal CrewVitals Vitals;        // who is out cold, and the bite
         // A pinned seed every spawn uses (-seed n, or a scenario); null (the default) draws a fresh seed for every spawn.
         public int? Seed;
         // The seed the last spawn used (as logged); null before the first spawn.
@@ -59,6 +64,7 @@ namespace Shipfaced.Game
         void Awake()
         {
             Instance = this;
+            Biting = AutoTest.Arg("-autotest") == null;
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-fast") >= 0) FastRest = true;
             string seed = AutoTest.Arg("-seed");
             if (seed != null && int.TryParse(seed, out int s)) Seed = s;
@@ -113,6 +119,22 @@ namespace Shipfaced.Game
             return false;
         }
 
+        // Host: true for an angry Nibbler's prop (PropSync.GrabAllowed refuses it: nobody can grab it while it is angry).
+        internal bool IsAngry(NetProp p)
+        {
+            if (p == null || !IsNibblerId(p.Id)) return false;
+            for (int i = 0; i < crew.Count; i++) if (crew[i] != null && crew[i].Prop == p) return crew[i].Angry;
+            return false;
+        }
+
+        // Whether a player is in the session (every window).
+        internal bool InSession(int player)
+        {
+            if (Session == null) return false;
+            foreach (int id in Session.PlayerIds) if (id == player) return true;
+            return false;
+        }
+
         // ---- host --------------------------------------------------------------------------------
 
         // Host: replaces the crew with n fresh Nibblers at hiding spots beside the crates, for this voyage of the session
@@ -162,7 +184,8 @@ namespace Shipfaced.Game
             return m;
         }
 
-        static NibblerStateMsg StateOf(Nibbler s) => new NibblerStateMsg { Prop = s.Prop.Id, Phase = (byte)s.Phase, Site = s.TargetSite };
+        static NibblerStateMsg StateOf(Nibbler s) =>
+            new NibblerStateMsg { Prop = s.Prop.Id, Phase = (byte)s.Phase, Site = s.TargetSite, Player = s.TargetPlayer, Angry = s.Angry };
 
         // How many props a Nibbler may hide beside right now (scenarios).
         internal int HidingPropCount => CratesOnDeck().Count;
@@ -266,9 +289,10 @@ namespace Shipfaced.Game
             if (Session.IsHost) return;
             var s = ById(m.Prop);
             if (s == null) return;
-            var phase = (NibblerPhase)Math.Min(m.Phase, (byte)NibblerPhase.Jammed);
+            var phase = (NibblerPhase)Math.Min(m.Phase, (byte)NibblerPhase.Growling);
             int site = m.Site >= 0 && m.Site < Dinghy.HoleSites.Length ? m.Site : -1;
-            s.SetPhase(phase, site);
+            int player = InSession(m.Player) ? m.Player : -1;
+            s.SetPhase(phase, site, player, m.Angry);
         }
 
         static bool PeerFinite(Vector3 v) => !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z)

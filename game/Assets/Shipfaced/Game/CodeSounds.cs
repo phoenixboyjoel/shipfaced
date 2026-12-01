@@ -38,6 +38,12 @@ namespace Shipfaced.Game
     // The wobble (WobbleView, at the camera of the drinker's own window, on each hiccup):
     //   Hiccup     0.15 s: a rising squeak. A 6 ms click of noise (the catch in the throat), then a sine sweeping up 450 to 1100 Hz
     //              with a quieter second harmonic, a 5 ms rise and a decay; peak 0.45.
+    // The lunge (Nibbler: the growl from its own voice, the chomp at it):
+    //   Growl      1.0 s, the lunge's warning: a low rasp that rises. A buzz (a sine and its odd partials) rising 70 to 130 Hz,
+    //              its loudness shaken by low-passed noise (the rasp), over a little filtered noise, swelling to the end and closing
+    //              in 40 ms; peak 0.5.
+    //   Chomp      0.15 s, the snap: two clacks of teeth 50 ms apart, each a 4 ms noise click over a 900 Hz ring dying in about
+    //              20 ms, the second quieter, under a short 140 Hz thump; peak 0.6.
     // The long ones (the groan, the creak and the whip) play through PlayLongAt, on a ring of their own: a flurry of punches
     // (eight thumps in a few seconds from a crew) would otherwise take the ring's source from under a 3 s groan and cut it off.
     // Warm builds every clip at once; Boot calls it as the scene is built, so no clip is built during play.
@@ -68,11 +74,14 @@ namespace Shipfaced.Game
         const int GulpSeed = 2646, HollowSeed = 2828;
         const float HiccupSeconds = 0.15f, HiccupPeak = 0.45f, HiccupFrom = 450f, HiccupTo = 1100f, HiccupClickSeconds = 0.006f;
         const int HiccupSeed = 1732050;
+        const float GrowlSeconds = 1.0f, GrowlPeak = 0.5f, GrowlFrom = 70f, GrowlTo = 130f, GrowlCloseSeconds = 0.04f;
+        const float ChompSeconds = 0.15f, ChompPeak = 0.6f, ChompRingHz = 900f, ChompThumpHz = 140f, ChompGap = 0.05f, ChompClickSeconds = 0.004f;
+        const int GrowlSeed = 2449489, ChompSeed = 2645751;
 
         // Every clip this class makes (Warm builds them all).
-        internal const int ClipCount = 13;
+        internal const int ClipCount = 15;
 
-        static AudioClip thump, whoosh, groan, slam, creak, squeal, whip, swish, oof, thud, gulp, hollow, hiccup;
+        static AudioClip thump, whoosh, groan, slam, creak, squeal, whip, swish, oof, thud, gulp, hollow, hiccup, growl, chomp;
         static AudioSource[] sources, longSources;
         static int next, nextLong;
         static readonly Dictionary<AudioClip, int> played = new Dictionary<AudioClip, int>();
@@ -90,6 +99,8 @@ namespace Shipfaced.Game
         public static AudioClip Gulp => gulp != null ? gulp : gulp = MakeGulp();
         public static AudioClip Hollow => hollow != null ? hollow : hollow = MakeHollow();
         public static AudioClip Hiccup => hiccup != null ? hiccup : hiccup = MakeHiccup();
+        public static AudioClip Growl => growl != null ? growl : growl = MakeGrowl();
+        public static AudioClip Chomp => chomp != null ? chomp : chomp = MakeChomp();
 
         // Clips built so far in this process, each counted the first time it is built (checks only).
         internal static int Builds { get; private set; }
@@ -99,7 +110,7 @@ namespace Shipfaced.Game
         internal static double Warm()
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            AudioClip[] all = { Thump, Whoosh, ArmGroan, ArmSlam, ArmCreak, ArmSqueal, ArmWhip, ArmSwish, Oof, Thud, Gulp, Hollow, Hiccup };
+            AudioClip[] all = { Thump, Whoosh, ArmGroan, ArmSlam, ArmCreak, ArmSqueal, ArmWhip, ArmSwish, Oof, Thud, Gulp, Hollow, Hiccup, Growl, Chomp };
             watch.Stop();
             return all.Length == ClipCount ? watch.Elapsed.TotalMilliseconds : double.NaN;
         }
@@ -470,6 +481,51 @@ namespace Shipfaced.Game
                 data[i] = v * (1f - u * u * u);
             }
             return Make("Hiccup", data, HiccupPeak);
+        }
+
+        static AudioClip MakeGrowl()
+        {
+            var rng = new System.Random(GrowlSeed);
+            var data = new float[(int)(Rate * GrowlSeconds)];
+            int close = (int)(Rate * GrowlCloseSeconds);
+            double phase = 0;
+            float rasp = 0f, hiss = 0f;
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)Rate, u = i / (float)data.Length;
+                phase += 2.0 * Math.PI * GrowlFrom * Mathf.Pow(GrowlTo / GrowlFrom, u) / Rate;   // the throat tightening
+                float buzz = (float)(Math.Sin(phase) + 0.45 * Math.Sin(3.0 * phase) + 0.25 * Math.Sin(5.0 * phase) + 0.12 * Math.Sin(7.0 * phase));
+                float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+                rasp += 0.02f * (n - rasp);   // a one-pole low-pass at about 140 Hz: the rattle in the loudness
+                hiss += 0.15f * (n - hiss);   // about 1 kHz: breath under it
+                float v = buzz * (0.55f + 2.2f * Mathf.Abs(rasp)) + 0.25f * hiss;
+                float env = Mathf.Min(1f, t / 0.05f) * (0.45f + 0.55f * u);   // swelling to the end
+                if (i > data.Length - close) env *= (data.Length - i) / (float)close;
+                data[i] = v * env;
+            }
+            return Make("Growl", data, GrowlPeak);
+        }
+
+        static AudioClip MakeChomp()
+        {
+            var rng = new System.Random(ChompSeed);
+            var data = new float[(int)(Rate * ChompSeconds)];
+            int click = (int)(Rate * ChompClickSeconds), gap = (int)(Rate * ChompGap);
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)Rate, u = i / (float)data.Length;
+                float v = 0.6f * Mathf.Min(1f, t / 0.002f) * Mathf.Exp(-t / 0.03f) * Mathf.Sin(2f * Mathf.PI * ChompThumpHz * t);   // the jaw's weight
+                for (int k = 0; k < 2; k++)
+                {
+                    int j = i - k * gap;
+                    if (j < 0) continue;
+                    float tk = j / (float)Rate, loud = k == 0 ? 1f : 0.6f;
+                    v += loud * Mathf.Exp(-tk / 0.02f) * Mathf.Sin(2f * Mathf.PI * ChompRingHz * tk);   // the teeth meeting
+                    if (j < click) v += loud * 0.9f * (1f - j / (float)click) * (float)(rng.NextDouble() * 2.0 - 1.0);
+                }
+                data[i] = v * (1f - u * u * u);
+            }
+            return Make("Chomp", data, ChompPeak);
         }
 
         // Scaled so its largest sample is exactly `peak`.
