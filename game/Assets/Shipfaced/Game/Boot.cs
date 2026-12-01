@@ -281,6 +281,7 @@ namespace Shipfaced.Game
             floaters.HookAllowed = (player, p) => (!SalvageCrew.IsSalvageId(p.Id) || gadgets.Of(player) == GadgetKind.Harpoon) && !vitals.IsOutCold(player);
             if (fixes != null) fixes.CanAct = id => !vitals.IsOutCold(id);   // nobody out cold fixes, helps, jams or pulls out
             fists.Vitals = vitals;   // the host refuses an out-cold puncher
+            carry.Vitals = vitals;   // E aimed at an out-cold crew member brings them round
             fists.Arms = DinghyBuilder.AddArms(session.gameObject, props, players);   // a punched arm loses a point
             fists.Arms.Vitals = vitals;   // the slam and the sweep take health
             // The red flash when this player loses health; out cold, the lying sailor, view and line.

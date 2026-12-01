@@ -49,6 +49,9 @@ namespace Shipfaced.Net
     // WakeIn: seconds until an out-cold player wakes by itself (0 when awake). Wobble is 0 until the barrels are built.
     public struct VitalsMsg : IBroadcast { public int Player; public byte Health; public bool OutCold; public float WakeIn; public byte Wobble; }
 
+    // Client to host at 10 Hz while the sender holds Use on an out-cold player; Holding false, reliable, when it lets go.
+    public struct ReviveHoldMsg : IBroadcast { public int Target; public bool Holding; }
+
     // ---- looks (LookSync) ----
 
     // Client to host, reliable: the look this player asks for. Colour 255 (or any value past Looks.Colours) means "give me the

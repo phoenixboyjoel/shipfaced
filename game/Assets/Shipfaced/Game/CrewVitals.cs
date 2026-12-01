@@ -19,6 +19,11 @@ namespace Shipfaced.Game
     // counts it (HostOutColds); under way, an out-cold player the host has as swimming wakes at once with one (Vitals.IntoSea).
     // What an out-cold player may not do is refused elsewhere (Boot wires PropSync.GrabAllowed, FloaterSync.HookAllowed,
     // FixSync.CanAct and Fists.Vitals to IsOutCold); what its own window does is VitalsView's.
+    // Bringing round (threats design 5.6): a window holding E on an out-cold player sends RequestRevive (ReviveHoldMsg, Carry's
+    // hold). The host counts a hold from a sender it knows, on deck, not swimming, not out cold, on a target out cold, the two
+    // within UseRules.HostReachM by its last word of each; a let-go, another target, a refused request or no request for
+    // VitalsRules.ReviveHoldTimeoutSeconds ends it, and one unbroken for VitalsRules.ReviveHoldSeconds brings the target round
+    // (Vitals.Revive, sent, HostRevives). Every window keeps Sleepers, the players it has as out cold, for Carry's aim.
     public sealed class CrewVitals : MonoBehaviour
     {
         public static CrewVitals Instance { get; private set; }
@@ -34,11 +39,19 @@ namespace Shipfaced.Game
 
         public int HostHurts { get; private set; }          // host: hurts that took health
         public int HostOutColds { get; private set; }       // host: times a player went out cold
+        public int HostRevives { get; private set; }        // host: players brought round
+
+        // Every window: the players it has as out cold (the local one too), kept wherever OutColdChanged is raised. A list so that
+        // Carry.AimedUse, which runs every frame, can walk it by index without allocating.
+        public IReadOnlyList<int> Sleepers => sleepers;
 
         struct Known { public int Health; public bool OutCold; public float WakeAt; public byte Wobble; }
+        struct ReviveHold { public int Target; public float Since, Last; }
 
         readonly Dictionary<int, Vitals> vitals = new Dictionary<int, Vitals>();   // host
         readonly Dictionary<int, Known> known = new Dictionary<int, Known>();      // every window: what it was last told
+        readonly Dictionary<int, ReviveHold> revives = new Dictionary<int, ReviveHold>();   // host: by sender
+        readonly List<int> sleepers = new List<int>();
         readonly List<int> pending = new List<int>();
         readonly List<int> scratch = new List<int>();
 
@@ -53,10 +66,11 @@ namespace Shipfaced.Game
         void Start()
         {
             Session.OnClient<VitalsMsg>(OnVitals);
+            Session.OnHost<ReviveHoldMsg>(HostOnRevive);
             Session.PlayerLeft += Forget;
             Session.SessionEnded += _ => ForgetAll();
             var sim = SimSync.Instance;
-            if (sim != null) sim.HostWasReset += () => { if (Hosting) HostBeginVoyage(); };
+            if (sim != null) sim.HostWasReset += () => { revives.Clear(); if (Hosting) HostBeginVoyage(); };
         }
 
         void OnDestroy()
@@ -94,7 +108,22 @@ namespace Shipfaced.Game
             k.Wobble = m.Wobble;
             known[m.Player] = k;
             if (before != health) HealthChanged?.Invoke(m.Player, before, health);
-            if (wasCold != m.OutCold) OutColdChanged?.Invoke(m.Player, m.OutCold);
+            if (wasCold != m.OutCold) RaiseOutCold(m.Player, m.OutCold);
+        }
+
+        // Sleepers first, then the event, so a handler reads a list that agrees with it.
+        void RaiseOutCold(int player, bool cold)
+        {
+            if (cold) { if (!sleepers.Contains(player)) sleepers.Add(player); }
+            else sleepers.Remove(player);
+            OutColdChanged?.Invoke(player, cold);
+        }
+
+        // Use held on an out-cold player (Carry's hold): at 10 Hz unreliably while held, once reliably when let go.
+        public void RequestRevive(int target, bool holding)
+        {
+            if (Session == null || !Session.InSession) return;
+            Session.ToHost(new ReviveHoldMsg { Target = target, Holding = holding }, !holding);
         }
 
         bool InSession(int player)
@@ -103,22 +132,28 @@ namespace Shipfaced.Game
             return false;
         }
 
-        // A player who left: its Vitals and what this window knew of it.
+        // A player who left: its Vitals, its holds and holds on it, and what this window knew of it.
         void Forget(int player)
         {
             vitals.Remove(player);
+            revives.Remove(player);
+            scratch.Clear();
+            foreach (var kv in revives) if (kv.Value.Target == player) scratch.Add(kv.Key);
+            for (int i = 0; i < scratch.Count; i++) revives.Remove(scratch[i]);
             bool cold = known.TryGetValue(player, out Known k) && k.OutCold;
             known.Remove(player);
-            if (cold) OutColdChanged?.Invoke(player, false);
+            if (cold) RaiseOutCold(player, false);
         }
 
         void ForgetAll()
         {
             vitals.Clear();
+            revives.Clear();
             scratch.Clear();
             foreach (var kv in known) if (kv.Value.OutCold) scratch.Add(kv.Key);
             known.Clear();
-            for (int i = 0; i < scratch.Count; i++) OutColdChanged?.Invoke(scratch[i], false);
+            for (int i = 0; i < scratch.Count; i++) RaiseOutCold(scratch[i], false);
+            sleepers.Clear();
         }
 
         // ---- host --------------------------------------------------------------------------------
@@ -188,6 +223,66 @@ namespace Shipfaced.Game
                 else if (v.OutCold && Swimming(kv.Key) && v.IntoSea()) pending.Add(kv.Key);   // into the sea: awake at once, with one
             }
             for (int i = 0; i < pending.Count; i++) HostSend(pending[i]);
+            StepRevives();
+        }
+
+        // A hold on an out-cold player, by its sender (the session's sender id, never a field of the message).
+        void HostOnRevive(int sender, ReviveHoldMsg m)
+        {
+            if (!Hosting) return;
+            bool held = revives.TryGetValue(sender, out ReviveHold h);
+            if (!m.Holding)
+            {
+                if (held && h.Target == m.Target) revives.Remove(sender);
+                return;
+            }
+            if (!CanRevive(sender, m.Target))
+            {
+                revives.Remove(sender);
+                return;
+            }
+            if (held && h.Target == m.Target) h.Last = Time.time;
+            else h = new ReviveHold { Target = m.Target, Since = Time.time, Last = Time.time };
+            revives[sender] = h;
+        }
+
+        // The sender known, on deck, not swimming, not out cold; the target another player, out cold; the two within HostReachM by
+        // the host's last word of each.
+        bool CanRevive(int sender, int target)
+        {
+            if (sender == target || Players == null || !InSession(sender) || !InSession(target)) return false;
+            if (vitals.TryGetValue(sender, out Vitals sv) && sv.OutCold) return false;
+            if (!vitals.TryGetValue(target, out Vitals tv) || !tv.OutCold) return false;
+            if (!Players.TryGetLastState(sender, out Vector3 from, out _, out bool swimming) || swimming || !Dinghy.InFootprint(from)) return false;
+            if (!Players.TryGetLastState(target, out Vector3 to, out _, out _)) return false;
+            return Vector3.Distance(from, to) <= UseRules.HostReachM;   // false for a NaN as well
+        }
+
+        // Holds let go by silence, on a target already awake, or done: a hold unbroken for ReviveHoldSeconds brings its target round.
+        void StepRevives()
+        {
+            if (revives.Count == 0) return;
+            float now = Time.time;
+            scratch.Clear();
+            pending.Clear();
+            foreach (var kv in revives)
+            {
+                ReviveHold h = kv.Value;
+                if (now - h.Last > VitalsRules.ReviveHoldTimeoutSeconds || !vitals.TryGetValue(h.Target, out Vitals v) || !v.OutCold)
+                {
+                    scratch.Add(kv.Key);
+                    continue;
+                }
+                if (now - h.Since < VitalsRules.ReviveHoldSeconds) continue;
+                scratch.Add(kv.Key);
+                if (v.Revive()) pending.Add(h.Target);
+            }
+            for (int i = 0; i < scratch.Count; i++) revives.Remove(scratch[i]);
+            for (int i = 0; i < pending.Count; i++)
+            {
+                HostRevives++;
+                HostSend(pending[i]);
+            }
         }
 
         bool Swimming(int player) => Players != null && Players.TryGetLastState(player, out _, out _, out bool swimming) && swimming;

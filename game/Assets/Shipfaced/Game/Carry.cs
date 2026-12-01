@@ -21,7 +21,9 @@ namespace Shipfaced.Game
     // reach is still jammed in, like any prop that is not a tool.
     // Out cold (PlayerController.OutCold) nothing here acts: TryGrab, TryHook and PressUse are false, ToggleGadget does nothing,
     // no prompt, and no mouse button or gadget key is read; Drop still lets go (VitalsView drops what was held).
-    // E acts on what is nearest the middle of the view (AimedUse); with only a hole site to choose, as above.
+    // E acts on what is nearest the middle of the view (AimedUse): a hole site as above, or an out-cold crew member, whom E held
+    // brings round (CrewVitals.RequestRevive; the host counts the seconds). With no out-cold crew member in reach and in view,
+    // E does exactly what it did before.
     [DefaultExecutionOrder(20)]
     [RequireComponent(typeof(PlayerController))]
     public sealed class Carry : MonoBehaviour
@@ -35,9 +37,15 @@ namespace Shipfaced.Game
         internal FloaterSync Floaters;
         internal FixSync Fixes;
         internal GadgetSync Gadgets;
+        internal CrewVitals Vitals;
 
         // What E would act on (AimedUse): a hole site, a barrel (Task 5; nothing produces it yet), an out-cold player.
         public enum UseKind : byte { None, Site, Barrel, Sailor }
+
+        // A remote avatar's transform is its capsule's centre, this far above the feet (PlayerSync.BodyHalfHeight, internal to Net).
+        const float AvatarCentreAboveFeetM = 0.85f;
+        // The point on a sleeper E is aimed at, above its feet.
+        public const float SailorAimAboveFeetM = 0.3f;
 
         // AimedUse's candidates, made once and reused (it runs every frame for the prompt).
         readonly List<Vector3> usePoints = new List<Vector3>(4);
@@ -51,7 +59,9 @@ namespace Shipfaced.Game
         public bool UseHeld;
         // The site this player is holding Use on (-1 for none), as last sent to the host.
         public int HoldingSite { get; private set; } = -1;
-        float nextFixSend;
+        // The out-cold player this window is holding Use on, -1 for none.
+        public int RevivingPlayer { get; private set; } = -1;
+        float nextFixSend, nextReviveSend;
 
         public NetProp Held => Props != null ? Props.HeldByLocal : null;
         public Vector3 HoldPoint => player.Eye + player.LookDirection * HoldDistanceM;
@@ -161,7 +171,10 @@ namespace Shipfaced.Game
 
         // What E would act on now, the candidate nearest the middle of the view (UseRules.NearestTheMiddle): the aimed hole site
         // (AimedSite, its own reach and cone) when E has something to do there (leaking, or jammed with empty hands: exactly
-        // when PressUseOnSite acts), at the site. id: the site id; -1 with None. None while swimming or out cold.
+        // when PressUseOnSite acts), at the site; (Task 5: barrels); every other player this window has as out cold whose drawn
+        // body is on this boat (feet in the footprint, not swimming), at SailorAimAboveFeetM above its feet, when that point is
+        // within UseRules.SailorReachM and UseRules.ConeDeg. id: the site id or player id; -1 with None. None while swimming
+        // or out cold.
         public UseKind AimedUse(out int id)
         {
             id = -1;
@@ -174,6 +187,24 @@ namespace Shipfaced.Game
             var sim = SimSync.Instance;
             int site = AimedSite();
             if (site >= 0 && SiteHasUse(sim.Hull.Sites[site])) AddUse(UseKind.Site, site, sim.Hull.Sites[site].LocalPos);
+
+            var vitals = Vitals;
+            if (vitals != null && vitals.Players != null && vitals.Session != null)
+            {
+                int me = vitals.Session.LocalId;
+                IReadOnlyList<int> sleepers = vitals.Sleepers;
+                for (int i = 0; i < sleepers.Count; i++)
+                {
+                    int pid = sleepers[i];
+                    if (pid == me || !vitals.IsOutCold(pid)) continue;
+                    Transform av = vitals.Players.AvatarOf(pid);
+                    if (av == null) continue;
+                    Vector3 feet = av.position - Vector3.up * AvatarCentreAboveFeetM;
+                    if (!Dinghy.InFootprint(feet) || vitals.Players.IsSwimming(pid)) continue;
+                    Vector3 point = feet + Vector3.up * SailorAimAboveFeetM;
+                    if (UseRules.InView(body, eye, look, point, UseRules.SailorReachM, UseRules.ConeDeg)) AddUse(UseKind.Sailor, pid, point);
+                }
+            }
 
             int k = usePoints.Count > 0 ? UseRules.NearestTheMiddle(eye, look, usePoints) : -1;
             if (k < 0) return UseKind.None;
@@ -192,8 +223,9 @@ namespace Shipfaced.Game
         bool SiteHasUse(HoleSite s) => s.Leaking || (s.Fix == FixKind.Jam && Held == null);
 
         // Use pressed, by AimedUse: on a site, acts on it if there is anything to do there (jam, pull out, or start a fix or help,
-        // which the hold carries on), else the bucket; on a Sailor, true and nothing else; on nothing, the bucket. False when
-        // nothing was done, so the press can hook a floater instead.
+        // which the hold carries on), else the bucket; on an out-cold sailor, true and nothing else (the hold brings it round; a
+        // bucket is not tipped, a crate is not jammed); on nothing, the bucket. False when nothing was done, so the press can
+        // hook a floater instead.
         public bool PressUse()
         {
             if (player.OutCold) return false;
@@ -230,15 +262,21 @@ namespace Shipfaced.Game
 
         // While Use is held: keeps the site being held (while it stays in reach and leaking), or takes what AimedUse gives: a
         // site (while leaking) is held as a fix or help and the host told at 10 Hz, once when the hold ends or moves to another
-        // site.
+        // site; an out-cold sailor is held as a bring-round (RevivingPlayer, CrewVitals.RequestRevive at 10 Hz, once when the hold
+        // ends, moves to another target or the target wakes). Never both at once.
         void UpdateHold()
         {
             var sim = SimSync.Instance;
-            int site = -1;
+            int site = -1, sailor = -1;
             if (sim != null && UseHeld && !player.Swimming)
             {
                 if (HoldingSite >= 0 && StillHoldable(sim, HoldingSite)) site = HoldingSite;
-                else if (AimedUse(out int id) == UseKind.Site) site = id;
+                else
+                {
+                    UseKind kind = AimedUse(out int id);
+                    if (kind == UseKind.Site) site = id;
+                    else if (kind == UseKind.Sailor) sailor = id;
+                }
                 if (site >= 0 && !sim.Hull.Sites[site].Leaking) site = -1;
             }
             if (site != HoldingSite)
@@ -252,6 +290,17 @@ namespace Shipfaced.Game
                 nextFixSend = Time.time + FixSendInterval;
                 sim.RequestFixProgress(site, true);
             }
+            if (sailor != RevivingPlayer)
+            {
+                if (RevivingPlayer >= 0 && Vitals != null) Vitals.RequestRevive(RevivingPlayer, false);
+                RevivingPlayer = sailor;
+                nextReviveSend = 0f;
+            }
+            if (sailor >= 0 && Vitals != null && Time.time >= nextReviveSend)
+            {
+                nextReviveSend = Time.time + FixSendInterval;
+                Vitals.RequestRevive(sailor, true);
+            }
         }
 
         bool StillHoldable(SimSync sim, int site) =>
@@ -259,6 +308,7 @@ namespace Shipfaced.Game
 
         string UsePrompt()
         {
+            if (AimedUse(out _) == UseKind.Sailor) return Copy.BringRound;
             string site = SitePrompt();
             return site != "" ? site : BucketPrompt();
         }
