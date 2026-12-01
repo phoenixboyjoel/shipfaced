@@ -354,6 +354,8 @@ namespace Shipfaced.Game
     //   D  out cold at the port rail and knocked over the side: awake in the sea with 1, swimming (intoTheSeaWakesWithOne).
     //   E  the host out cold (the joiner, awake, shows no line), then the joiner too: both wake with 2 (wholeCrewOutColdWakes).
     //   F  the joiner out cold, then a hull reset: awake with 5, standing, walking (awakeWhenTheVoyageEnds).
+    //   H  under way again, the joiner out cold for 30 s, then the voyage arrives (the host's clock run out fast, no hull
+    //      reset): awake with 5 within half a second, standing, walking (awakeWhenTheBoatArrives). Then the hull is reset.
     //   G  the joiner out cold when the host stops the session: its window wakes (sessionEndWakesTheWindow).
     sealed partial class FixScenarios
     {
@@ -569,6 +571,33 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => !vitals.IsOutCold(joiner) && vitals.HealthOf(joiner) == 5, 0.5f);
             t.Report("awakeWhenTheVoyageEnds", coldF && !vitals.IsOutCold(joiner) && vitals.HealthOf(joiner) == 5 && vitals.HealthOf(host) == 5);
             yield return WaitSignal(t, "f-done", 15f);
+
+            // ---- H: out cold, then the voyage arrives (not sailing, no hull reset) ------------------
+            // The clock is run out fast (ClockScale) once the joiner is down; its count is 30 s, so only the not-sailing reset in
+            // CrewVitals' step can wake it. No HostReset or HostBeginVoyage until the key is judged.
+            sim.HostCastOff();   // F's reset left the boat at the dock
+            Signal(t, "h-stand");
+            yield return WaitSignal(t, "h-ready", 20f);
+            CrewVitals.OutColdSeconds = 30f;
+            bool coldH = vitals.HostHurt(joiner, 5);
+            CrewVitals.OutColdSeconds = 4f;
+            Signal(t, "h-cold");
+            yield return WaitSignal(t, "h-cold-seen", 5f);
+            float clockScale = sim.ClockScale;
+            sim.ClockScale = 400f;   // the rest of the 300 s voyage in under a second
+            yield return AutoTest.UntilGameTime(() => !sim.Sailing, 5f);
+            sim.ClockScale = clockScale;
+            bool arrived = !sim.Sailing;
+            float arrivedAt = Time.realtimeSinceStartup;
+            yield return AutoTest.Until(() => !vitals.IsOutCold(joiner) && vitals.HealthOf(joiner) == 5, 0.5f);
+            float hostAwakeAfter = !vitals.IsOutCold(joiner) ? Time.realtimeSinceStartup - arrivedAt : float.NaN;
+            t.Report("arrivedColdTaken", coldH);
+            t.Report("arrivalAwakeAfterS", hostAwakeAfter);
+            t.Report("awakeWhenTheBoatArrives", coldH && arrived && !vitals.IsOutCold(joiner) && vitals.HealthOf(joiner) == 5
+                && vitals.HealthOf(host) == 5 && hostAwakeAfter <= 0.5f);
+            yield return WaitSignal(t, "h-done", 15f);
+            sim.HostReset();   // back to the dock, as before G
+            if (crew != null) crew.HostSpawn(0);
 
             // ---- G: out cold when the host stops the session (the row's last step) ------------------
             sim.HostCastOff();
@@ -795,6 +824,47 @@ namespace Shipfaced.Game
             t.Report("resetMovedM", movedAfterReset);
             t.Report("awakeWhenTheVoyageEnds", lyingBeforeReset >= 0.95f && upAgain && resetLag <= 0.5f && lyingAfterReset <= 0f && movedAfterReset > 1f);
             Signal(t, "f-done");
+
+            // ---- H: out cold, then the voyage arrives -----------------------------------------------
+            var simH = Sim;
+            yield return WaitSignal(t, "h-stand", 20f);
+            yield return Settle(Dinghy.Spawn);
+            coldAt = wokeAt = -1f;
+            Signal(t, "h-ready");
+            yield return WaitSignal(t, "h-cold", 20f);
+            yield return AutoTest.Until(() => coldAt > 0f, 2f);
+            yield return AutoTest.UntilGameTime(() => rig.Lying01 >= 1f, 1f);
+            float lyingBeforeArrival = rig.Lying01;
+            Signal(t, "h-cold-seen");
+            // Both the end of sailing (the host's clock) and the wake (its VitalsMsg) arrive here; whichever comes second, the
+            // wake must be no more than half a second after the boat stopped sailing.
+            float endedRt = -1f, awakeRt = -1f;
+            yield return AutoTest.Until(() =>
+            {
+                if (endedRt < 0f && !simH.Sailing) endedRt = Time.realtimeSinceStartup;
+                if (awakeRt < 0f && !vitals.IsOutCold(me) && vitals.HealthOf(me) == 5) awakeRt = Time.realtimeSinceStartup;
+                return endedRt >= 0f && awakeRt >= 0f;
+            }, 6f);
+            float awakeAfterArrival = endedRt >= 0f && awakeRt >= 0f ? awakeRt - endedRt : float.NaN;
+            bool upAtArrival = awakeRt >= 0f && !vitals.IsOutCold(me) && vitals.HealthOf(me) == 5 && vitals.HealthOf(host) == 5 && !player.OutCold;
+            float arrivalUpAt = Time.time;
+            yield return AutoTest.UntilGameTime(() => rig.Lying01 <= 0f, 1f);
+            float lyingAfterArrival = rig.Lying01;
+            yield return AutoTest.UntilGameTime(() => Time.time >= arrivalUpAt + 0.3f, 1f);
+            player.Yaw = 0f;
+            from = player.transform.position;
+            moveFrom = Time.time;
+            player.MoveInput = Vector3.forward;
+            yield return AutoTest.UntilGameTime(() => Time.time >= moveFrom + 0.5f, 1.5f);
+            player.MoveInput = Vector3.zero;
+            float movedAfterArrival = Horizontal(player.transform.position - from);
+            t.Report("arrivalAwakeAfterS", awakeAfterArrival);
+            t.Report("lying01BeforeArrival", lyingBeforeArrival);
+            t.Report("lying01AfterArrival", lyingAfterArrival);
+            t.Report("arrivalMovedM", movedAfterArrival);
+            t.Report("awakeWhenTheBoatArrives", lyingBeforeArrival >= 0.95f && endedRt >= 0f && upAtArrival && awakeAfterArrival <= 0.5f
+                && lyingAfterArrival <= 0f && movedAfterArrival > 1f);
+            Signal(t, "h-done");
 
             // ---- G: out cold when the host stops the session ----------------------------------------
             yield return WaitSignal(t, "g-stand", 20f);
