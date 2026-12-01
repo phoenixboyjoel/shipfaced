@@ -70,6 +70,9 @@ namespace Shipfaced.Game
         bool jumpRequested;
         int lockedFrame = -1;
         GUIStyle promptStyle, hintStyle;
+        GUIContent hintContent;
+        int hintForWidth = -1;   // the screen width hintHeight was measured for
+        float hintHeight;
         readonly Dictionary<Rigidbody, Vector3> pendingShove = new Dictionary<Rigidbody, Vector3>();
         readonly List<Rigidbody> shoved = new List<Rigidbody>();
 
@@ -379,12 +382,21 @@ namespace Shipfaced.Game
             {
                 promptStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, alignment = TextAnchor.MiddleCenter };
                 promptStyle.normal.textColor = Color.white;
-                hintStyle = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.UpperCenter };
+                hintStyle = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.UpperCenter, wordWrap = true };
                 hintStyle.normal.textColor = Color.white;
+                hintContent = new GUIContent(Copy.ControlsHint);
             }
-            // While the mouse is free, a player with input sees how to play.
+            // While the mouse is free, a player with input sees how to play: wrapped to the screen's width, as tall as its words
+            // need (measured again only when the width changes).
             if (InputEnabled && Cursor.lockState != CursorLockMode.Locked)
-                GUI.Label(new Rect(0f, 16f, Screen.width, 72f), Copy.ControlsHint, hintStyle);
+            {
+                if (hintForWidth != Screen.width)
+                {
+                    hintForWidth = Screen.width;
+                    hintHeight = hintStyle.CalcHeight(hintContent, Screen.width);
+                }
+                GUI.Label(new Rect(0f, 16f, Screen.width, hintHeight), hintContent, hintStyle);
+            }
             if (OutCold) return;   // no crosshair or prompt: VitalsView draws the out-cold line
             GUI.Label(new Rect(Screen.width / 2f - 10f, Screen.height / 2f - 12f, 20f, 24f), Copy.Crosshair, promptStyle);
             string prompt = CanClimb ? Copy.ClimbLadder : Carry != null ? Carry.Prompt : "";
