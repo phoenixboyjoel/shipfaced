@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Shipfaced.Net;
 using Shipfaced.Sim;
 using UnityEngine;
@@ -20,6 +21,7 @@ namespace Shipfaced.Game
     // reach is still jammed in, like any prop that is not a tool.
     // Out cold (PlayerController.OutCold) nothing here acts: TryGrab, TryHook and PressUse are false, ToggleGadget does nothing,
     // no prompt, and no mouse button or gadget key is read; Drop still lets go (VitalsView drops what was held).
+    // E acts on what is nearest the middle of the view (AimedUse); with only a hole site to choose, as above.
     [DefaultExecutionOrder(20)]
     [RequireComponent(typeof(PlayerController))]
     public sealed class Carry : MonoBehaviour
@@ -33,6 +35,14 @@ namespace Shipfaced.Game
         internal FloaterSync Floaters;
         internal FixSync Fixes;
         internal GadgetSync Gadgets;
+
+        // What E would act on (AimedUse): a hole site, a barrel (Task 5; nothing produces it yet), an out-cold player.
+        public enum UseKind : byte { None, Site, Barrel, Sailor }
+
+        // AimedUse's candidates, made once and reused (it runs every frame for the prompt).
+        readonly List<Vector3> usePoints = new List<Vector3>(4);
+        readonly List<int> useIds = new List<int>(4);
+        readonly List<UseKind> useKinds = new List<UseKind>(4);
 
         // Stows the held gadget into this player's slot, or takes the stowed one out into empty hands (ToggleGadget).
         public const KeyCode GadgetKey = KeyCode.G;
@@ -149,9 +159,51 @@ namespace Shipfaced.Game
             return p != null && p.Tool != null && p.Tool.Kind != ToolKind.None;
         }
 
-        // Use pressed: acts on the aimed site if there is anything to do there (jam, pull out, or start a fix or help,
-        // which the hold carries on). False when there is no such site, so the press can hook a floater instead.
-        public bool PressUse() => !player.OutCold && (PressUseOnSite() || PressUseWithBucket());
+        // What E would act on now, the candidate nearest the middle of the view (UseRules.NearestTheMiddle): the aimed hole site
+        // (AimedSite, its own reach and cone) when E has something to do there (leaking, or jammed with empty hands: exactly
+        // when PressUseOnSite acts), at the site. id: the site id; -1 with None. None while swimming or out cold.
+        public UseKind AimedUse(out int id)
+        {
+            id = -1;
+            if (player.Swimming || player.OutCold) return UseKind.None;
+            usePoints.Clear();
+            useIds.Clear();
+            useKinds.Clear();
+            Vector3 eye = player.Eye, look = player.LookDirection, body = transform.position;
+
+            var sim = SimSync.Instance;
+            int site = AimedSite();
+            if (site >= 0 && SiteHasUse(sim.Hull.Sites[site])) AddUse(UseKind.Site, site, sim.Hull.Sites[site].LocalPos);
+
+            int k = usePoints.Count > 0 ? UseRules.NearestTheMiddle(eye, look, usePoints) : -1;
+            if (k < 0) return UseKind.None;
+            id = useIds[k];
+            return useKinds[k];
+        }
+
+        void AddUse(UseKind kind, int id, Vector3 at)
+        {
+            useKinds.Add(kind);
+            useIds.Add(id);
+            usePoints.Add(at);
+        }
+
+        // Whether PressUseOnSite would act on this site: it leaks, or holds a jam and the hands are empty.
+        bool SiteHasUse(HoleSite s) => s.Leaking || (s.Fix == FixKind.Jam && Held == null);
+
+        // Use pressed, by AimedUse: on a site, acts on it if there is anything to do there (jam, pull out, or start a fix or help,
+        // which the hold carries on), else the bucket; on a Sailor, true and nothing else; on nothing, the bucket. False when
+        // nothing was done, so the press can hook a floater instead.
+        public bool PressUse()
+        {
+            if (player.OutCold) return false;
+            switch (AimedUse(out _))
+            {
+                case UseKind.Sailor: return true;
+                case UseKind.Site: return PressUseOnSite() || PressUseWithBucket();
+                default: return PressUseWithBucket();
+            }
+        }
 
         // Use with a bucket in hand, away from any hole it could be jammed into: scoop when empty, tip out when it holds water.
         bool PressUseWithBucket()
@@ -176,15 +228,17 @@ namespace Shipfaced.Game
             return true;
         }
 
-        // While Use is held: keeps the site being held (while it stays in reach and leaking), or takes the aimed one, and
-        // tells the host at 10 Hz; tells it once when the hold ends or moves to another site.
+        // While Use is held: keeps the site being held (while it stays in reach and leaking), or takes what AimedUse gives: a
+        // site (while leaking) is held as a fix or help and the host told at 10 Hz, once when the hold ends or moves to another
+        // site.
         void UpdateHold()
         {
             var sim = SimSync.Instance;
             int site = -1;
             if (sim != null && UseHeld && !player.Swimming)
             {
-                site = HoldingSite >= 0 && StillHoldable(sim, HoldingSite) ? HoldingSite : AimedSite();
+                if (HoldingSite >= 0 && StillHoldable(sim, HoldingSite)) site = HoldingSite;
+                else if (AimedUse(out int id) == UseKind.Site) site = id;
                 if (site >= 0 && !sim.Hull.Sites[site].Leaking) site = -1;
             }
             if (site != HoldingSite)
