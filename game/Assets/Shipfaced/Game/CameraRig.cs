@@ -45,6 +45,11 @@ namespace Shipfaced.Game
         public bool Lying;
         public float Lying01 { get; private set; }
 
+        // The wobble (WobbleView sets both every frame; 0 at rest): WobbleRollDeg joins the roll about the view's own forward axis
+        // (with the shake's and the lying roll) and WobbleLiftM joins the eye's lift. Neither while OrbitTarget is set. Like the
+        // shake it never turns the view: PlayerController.Eye, LookDirection, Yaw and Pitch are not touched.
+        public float WobbleRollDeg, WobbleLiftM;
+
         // Does nothing while GameSettings.CameraShake is false.
         public void Shake(float strength01, float seconds)
         {
@@ -106,9 +111,9 @@ namespace Shipfaced.Game
                 transform.rotation = Quaternion.LookRotation(-dir, Vector3.up);
                 return;
             }
-            float roll = ShakeRollDeg + LyingRollDeg * Lying01;
+            float roll = ShakeRollDeg + LyingRollDeg * Lying01 + WobbleRollDeg;
             transform.rotation = HorizonRotation * Quaternion.Euler(Pitch, Yaw, 0f) * Quaternion.AngleAxis(roll, Vector3.forward);
-            if (Body != null) transform.position = Body.position + Vector3.up * (Mathf.Lerp(EyeHeight, LyingEyeM, Lying01) + lift);
+            if (Body != null) transform.position = Body.position + Vector3.up * (Mathf.Lerp(EyeHeight, LyingEyeM, Lying01) + lift + WobbleLiftM);
         }
 
         // How far from p along the level direction dir before leaving the room's interior less OrbitWallSpareM.

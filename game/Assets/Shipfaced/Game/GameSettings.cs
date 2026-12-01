@@ -1,3 +1,4 @@
+using Shipfaced.Sim;
 using UnityEngine;
 
 namespace Shipfaced.Game
@@ -11,6 +12,8 @@ namespace Shipfaced.Game
         public static float Fov = 75f;
         public static bool CameraShake = true;       // CameraRig.Shake (the arm's slam) does nothing while false
         public static int LookColour = -1, LookHat = 0;   // the look this window asks for; -1: no saved colour, take the first free one
+        // How much of the wobble this window's own view and walk get (WobbleView); others' sailors sway whatever it is.
+        public static WobbleComfort Wobble = WobbleComfort.Full;      // PlayerPrefs "shipfaced.wobble": 0 full, 1 reduced, 2 off
 
         const string Prefix = "shipfaced.";
 
@@ -22,6 +25,8 @@ namespace Shipfaced.Game
             CameraShake = PlayerPrefs.GetInt(Prefix + "cameraShake", 1) != 0;
             LookColour = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "lookColour", -1), -1, Shipfaced.Sim.Looks.Colours - 1);
             LookHat = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "lookHat", 0), 0, Shipfaced.Sim.Looks.Hats - 1);
+            int wobble = PlayerPrefs.GetInt(Prefix + "wobble", 0);
+            Wobble = wobble == 1 ? WobbleComfort.Reduced : wobble == 2 ? WobbleComfort.Off : WobbleComfort.Full;   // anything else counts as full
         }
 
         public static void Save()
@@ -32,7 +37,11 @@ namespace Shipfaced.Game
             PlayerPrefs.SetInt(Prefix + "cameraShake", CameraShake ? 1 : 0);
             PlayerPrefs.SetInt(Prefix + "lookColour", LookColour);
             PlayerPrefs.SetInt(Prefix + "lookHat", LookHat);
+            PlayerPrefs.SetInt(Prefix + "wobble", Wobble == WobbleComfort.Reduced ? 1 : Wobble == WobbleComfort.Off ? 2 : 0);
             PlayerPrefs.Save();
         }
+
+        // The wobble setting's button (MenuScreen): full, reduced, off, full. Not saved here; the panel saves when it closes.
+        public static void StepWobble() => Wobble = Wobble == WobbleComfort.Full ? WobbleComfort.Reduced : Wobble == WobbleComfort.Reduced ? WobbleComfort.Off : WobbleComfort.Full;
     }
 }

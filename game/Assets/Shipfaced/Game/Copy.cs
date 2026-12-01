@@ -124,6 +124,8 @@ namespace Shipfaced.Game
         public static string SloshOnMe(float scale) => "Slosh on me: " + scale.ToString("0.0") + "x  (how hard the sea throws you about)";
         public static string FieldOfView(int degrees) => "Field of view: " + degrees + " degrees";
         public static string CameraShake(bool on) => "Camera shake: " + (on ? "on" : "off") + "  (click to change)";
+        // TODO(joel): placeholder words, the agent's.
+        public static string WobbleSetting(WobbleComfort c) => "Wobble: " + (c == WobbleComfort.Full ? "full" : c == WobbleComfort.Reduced ? "reduced" : "off") + "  (click to change)";
         public const string LeaveButton = "Leave the session";
         public static string CloseSettings(string key) => "Close (" + key + ")";
 

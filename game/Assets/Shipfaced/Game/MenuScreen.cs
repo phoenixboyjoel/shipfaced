@@ -11,7 +11,8 @@ namespace Shipfaced.Game
     //             Without Steam (not running, failed to start, or -nosteam) the two Steam buttons are disabled and
     //             "Steam is not running" stands in for the Steam ID hint; while an accepted Steam invite is being answered
     //             every start button is disabled.
-    //   settings  horizon lock 0 to 100, slosh on me (the local stagger scale), field of view and camera shake, applied
+    //   settings  horizon lock 0 to 100, slosh on me (the local stagger scale), field of view, camera shake and the wobble's
+    //             comfort (full, reduced, off: GameSettings.StepWobble), applied
     //             live (GameSettings is read every frame) and saved when the panel closes; in a session also Leave.
     // Host, Join, HostSteam and JoinSteam are what the buttons call; scenarios call them too.
     public sealed class MenuScreen : MonoBehaviour
@@ -129,7 +130,7 @@ namespace Shipfaced.Game
         void DrawSettings()
         {
             Ui.Shade();
-            float w = Ui.S(640f), h = Ui.S(520f);
+            float w = Ui.S(640f), h = Ui.S(570f);   // 520, and 50 for the wobble button and the space above it
             GUILayout.BeginArea(new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h), Ui.Panel);
             GUILayout.Label(Copy.SettingsTitle, Ui.Heading);
             GUILayout.Space(Ui.S(8f));
@@ -148,6 +149,8 @@ namespace Shipfaced.Game
             GUILayout.Space(Ui.S(10f));
 
             if (GUILayout.Button(Copy.CameraShake(GameSettings.CameraShake), Ui.Button)) GameSettings.CameraShake = !GameSettings.CameraShake;
+            GUILayout.Space(Ui.S(6f));
+            if (GUILayout.Button(Copy.WobbleSetting(GameSettings.Wobble), Ui.Button)) GameSettings.StepWobble();
             GUILayout.FlexibleSpace();
 
             if (Session.InSession && GUILayout.Button(Copy.LeaveButton, Ui.Button)) Run.Leave();

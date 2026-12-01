@@ -35,6 +35,9 @@ namespace Shipfaced.Game
     //              with a soft low-passed wash of noise under both; peak 0.5.
     //   Hollow     0.25 s: a knuckle on an empty barrel. A 5 ms noise click, then a 120 Hz body with partials at 2.3 and 3.9 times
     //              it, each dying faster than the one below; peak 0.5.
+    // The wobble (WobbleView, at the camera of the drinker's own window, on each hiccup):
+    //   Hiccup     0.15 s: a rising squeak. A 6 ms click of noise (the catch in the throat), then a sine sweeping up 450 to 1100 Hz
+    //              with a quieter second harmonic, a 5 ms rise and a decay; peak 0.45.
     // The long ones (the groan, the creak and the whip) play through PlayLongAt, on a ring of their own: a flurry of punches
     // (eight thumps in a few seconds from a crew) would otherwise take the ring's source from under a 3 s groan and cut it off.
     // Warm builds every clip at once; Boot calls it as the scene is built, so no clip is built during play.
@@ -63,11 +66,13 @@ namespace Shipfaced.Game
         const float GulpSeconds = 0.3f, GulpPeak = 0.5f, GulpFrom = 180f, GulpTo = 340f, GulpSecond = 0.14f, GulpBubbleSeconds = 0.11f;
         const float HollowSeconds = 0.25f, HollowPeak = 0.5f, HollowHz = 120f, HollowClickSeconds = 0.005f;
         const int GulpSeed = 2646, HollowSeed = 2828;
+        const float HiccupSeconds = 0.15f, HiccupPeak = 0.45f, HiccupFrom = 450f, HiccupTo = 1100f, HiccupClickSeconds = 0.006f;
+        const int HiccupSeed = 1732050;
 
         // Every clip this class makes (Warm builds them all).
-        internal const int ClipCount = 12;
+        internal const int ClipCount = 13;
 
-        static AudioClip thump, whoosh, groan, slam, creak, squeal, whip, swish, oof, thud, gulp, hollow;
+        static AudioClip thump, whoosh, groan, slam, creak, squeal, whip, swish, oof, thud, gulp, hollow, hiccup;
         static AudioSource[] sources, longSources;
         static int next, nextLong;
         static readonly Dictionary<AudioClip, int> played = new Dictionary<AudioClip, int>();
@@ -84,6 +89,7 @@ namespace Shipfaced.Game
         public static AudioClip Thud => thud != null ? thud : thud = MakeThud();
         public static AudioClip Gulp => gulp != null ? gulp : gulp = MakeGulp();
         public static AudioClip Hollow => hollow != null ? hollow : hollow = MakeHollow();
+        public static AudioClip Hiccup => hiccup != null ? hiccup : hiccup = MakeHiccup();
 
         // Clips built so far in this process, each counted the first time it is built (checks only).
         internal static int Builds { get; private set; }
@@ -93,7 +99,7 @@ namespace Shipfaced.Game
         internal static double Warm()
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            AudioClip[] all = { Thump, Whoosh, ArmGroan, ArmSlam, ArmCreak, ArmSqueal, ArmWhip, ArmSwish, Oof, Thud, Gulp, Hollow };
+            AudioClip[] all = { Thump, Whoosh, ArmGroan, ArmSlam, ArmCreak, ArmSqueal, ArmWhip, ArmSwish, Oof, Thud, Gulp, Hollow, Hiccup };
             watch.Stop();
             return all.Length == ClipCount ? watch.Elapsed.TotalMilliseconds : double.NaN;
         }
@@ -446,6 +452,24 @@ namespace Shipfaced.Game
                 data[i] = v * (1f - u * u * u);
             }
             return Make("Hollow", data, HollowPeak);
+        }
+
+        static AudioClip MakeHiccup()
+        {
+            var rng = new System.Random(HiccupSeed);
+            var data = new float[(int)(Rate * HiccupSeconds)];
+            int click = (int)(Rate * HiccupClickSeconds);
+            double phase = 0;
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)Rate, u = i / (float)data.Length;
+                phase += 2.0 * Math.PI * HiccupFrom * Mathf.Pow(HiccupTo / HiccupFrom, u) / Rate;   // the squeak rising
+                float v = (float)Math.Sin(phase) + 0.3f * (float)Math.Sin(2.0 * phase);
+                v *= Mathf.Min(1f, t / 0.005f) * Mathf.Exp(-t / 0.06f);
+                if (i < click) v += 0.6f * (1f - i / (float)click) * (float)(rng.NextDouble() * 2.0 - 1.0);   // the catch
+                data[i] = v * (1f - u * u * u);
+            }
+            return Make("Hiccup", data, HiccupPeak);
         }
 
         // Scaled so its largest sample is exactly `peak`.

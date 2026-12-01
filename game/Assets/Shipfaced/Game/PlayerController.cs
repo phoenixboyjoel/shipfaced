@@ -56,6 +56,9 @@ namespace Shipfaced.Game
         // Out cold (VitalsView sets it): no walking, running, jumping or use, scripted or not; looking, freeing and locking the
         // cursor are left alone, and a knock still moves the player. No crosshair or prompt (VitalsView draws the line).
         internal bool OutCold;
+        // The wobble's drift (WobbleView sets it): sideways speed as a fraction of the walking speed. While the walking input is not
+        // zero, Walk adds DriftFraction times the move's own speed along the player's right; standing still or swimming, nothing.
+        internal float DriftFraction;
 
         // Where the crosshair points, horizon lock included.
         public Vector3 LookDirection => Horizon * Quaternion.Euler(Pitch, Yaw, 0f) * Vector3.forward;
@@ -253,7 +256,9 @@ namespace Shipfaced.Game
 
         void Walk(Vector3 input, bool run, float dt)
         {
-            Vector3 move = Quaternion.Euler(0f, Yaw, 0f) * input * (run ? RunSpeed : WalkSpeed);
+            Quaternion facing = Quaternion.Euler(0f, Yaw, 0f);
+            Vector3 move = facing * input * (run ? RunSpeed : WalkSpeed);
+            if (input.sqrMagnitude > 0f) move += facing * Vector3.right * (DriftFraction * move.magnitude);
             bool grounded = cc.isGrounded;
             if (grounded)
             {

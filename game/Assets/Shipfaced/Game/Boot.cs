@@ -291,6 +291,12 @@ namespace Shipfaced.Game
             vitalsView.Player = player;
             vitalsView.Carry = carry;
             vitalsView.Rig = rig;
+            // The wobble on this window's own player: the view rolls and bobs, the walk drifts, the hiccups.
+            var wobbleView = rig.gameObject.AddComponent<WobbleView>();
+            wobbleView.Vitals = vitals;
+            wobbleView.Session = session;
+            wobbleView.Player = player;
+            wobbleView.Rig = rig;
             var armView = session.gameObject.AddComponent<ArmView>();   // what the arm looks and sounds like, and the slam's shake
             armView.Arms = fists.Arms;
             armView.Rig = rig;
