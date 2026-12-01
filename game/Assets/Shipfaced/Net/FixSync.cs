@@ -20,7 +20,8 @@ namespace Shipfaced.Net
     //               its holder and parked in the hole (PropMode.Jammed: kinematic, no collider, no slosh, not grabbable)
     //               and the site gets FixKind.Jam at once. When the jam goes the prop comes back as a free prop just above
     //               the site: at once when it is pulled out (a SiteUseMsg with empty hands) or replaced by a new jam, and at
-    //               the next physics step when a hit knocks it loose or the hull is reset.
+    //               the next physics step when a hit knocks it loose or the hull is reset. A pull by hand raises JamPulled
+    //               once the prop is back.
     // Every window sees the same progress, fixers and jammed props (FixStateMsg at 10 Hz and on change) and tool uses.
     public sealed class FixSync : MonoBehaviour
     {
@@ -116,6 +117,8 @@ namespace Shipfaced.Net
             return false;
         }
 
+        public event Action<int, int, int> JamPulled;   // host: (site, the prop's id, the player) just after a player pulls a jammed prop out by hand
+
         // Host: may this player fix, help, jam or pull out? The scene sets it (an out-cold player: no). Null means yes.
         public Func<int, bool> CanAct;
 
@@ -177,7 +180,12 @@ namespace Shipfaced.Net
             {
                 // Pulled out: the prop comes back now, not at the next physics step, so a jam that lands before that step
                 // cannot leave it parked.
-                if (site.Fix == FixKind.Jam && sim.HostRemoveFix(s) && jammed[s] != -1) ReturnJammed(s);
+                if (site.Fix == FixKind.Jam && sim.HostRemoveFix(s) && jammed[s] != -1)
+                {
+                    int prop = jammed[s];
+                    ReturnJammed(s);
+                    JamPulled?.Invoke(s, prop, sender);
+                }
                 return;
             }
             if (ToolOf(held) != null || held.Mode != PropMode.Free || !sim.Hull.CanApplyFix(s, FixKind.Jam)) return;
