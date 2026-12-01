@@ -78,11 +78,21 @@ namespace Shipfaced.Game
             Session.SessionEnded += _ => { hosting = false; RemoveAll(); };
             var sim = SimSync.Instance;
             if (sim != null) sim.HostWasReset += () => { if (Simulating) HostSpawn(count, Voyage); };
+            if (Fixes != null) Fixes.JamPulled += HostOnJamPulled;
         }
 
         void OnDestroy()
         {
+            if (Fixes != null) Fixes.JamPulled -= HostOnJamPulled;
             if (Instance == this) Instance = null;
+        }
+
+        // Host: a player pulled a jammed prop out by hand; a Nibbler bites the hand (Nibbler.HostPulledOut). Any other prop: nothing.
+        void HostOnJamPulled(int site, int propId, int player)
+        {
+            if (!Simulating || !IsNibblerId(propId)) return;
+            var s = ById(propId);
+            if (s != null) s.HostPulledOut(player);
         }
 
         void FixedUpdate()

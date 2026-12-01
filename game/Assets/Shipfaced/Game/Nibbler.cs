@@ -34,6 +34,10 @@ namespace Shipfaced.Game
     //              the Held phase with no holder, then the short rest
     //   A grab ends an ordinary lunge or growl (Held); an angry Nibbler (Angry) cannot be grabbed (NibblerCrew.IsAngry,
     //   PropSync.GrabAllowed). A punch or the arm (HostKnocked) ends either, and every way out of them spends the anger.
+    //   What brings a bite on (all only while NibblerCrew.Biting and under way): back on deck from Overboard or out of a hole
+    //   but by hand (Jammed) it comes back angry (AngryReturns, an angry lunge; with nobody to lunge at, the short rest);
+    //   pulled out by hand (HostPulledOut) it bites the hand (HandBites) and lies dazed; struggling free it bites the
+    //   holder (StruggleBites).
     //   Of its own accord: when a rest runs out, NibblerBrain.PicksPlayer for the crew's voyage (never with Biting off, when no
     //   number is drawn) starts an ordinary lunge if there is anyone to lunge at; otherwise it goes for the hull.
     // Every window shows the tell from the synced phase (NibblerStateMsg): the body shakes, a red "!" stands over it, a red
@@ -70,6 +74,9 @@ namespace Shipfaced.Game
         public int Misses { get; private set; }               // host: snaps that did not
         public int GaveUp { get; private set; }               // host: lunges that ran out of time
         public int Punches { get; private set; }              // host: punches landed
+        public int StruggleBites { get; private set; }  // host
+        public int HandBites { get; private set; }      // host: bites for pulling it out
+        public int AngryReturns { get; private set; }   // host: times it came back to the deck angry
         // Host: let go or broken free, and its dazed second (StunSeconds) is still running. No one can grab it meanwhile
         // (NibblerCrew.IsDazed, PropSync.GrabAllowed).
         public bool Dazed => rng != null && Phase == NibblerPhase.Held && Prop != null && Prop.Holder == -1 && Prop.Mode == PropMode.Free && stun > 0f;
@@ -474,13 +481,20 @@ namespace Shipfaced.Game
                 if (sailing) heldFor += dt;
                 if (heldFor < NibblerCrew.StruggleSeconds) return;
                 // It struggles free: out of the holder's hands, dropping where it is (a remote holder's kinematic copy turns
-                // dynamic again), then dazed below like any let-go Nibbler. Over the sea it falls in and swims.
+                // dynamic again), then dazed below like any let-go Nibbler. Over the sea it falls in and swims. While Biting it
+                // bites the hand that held it (thrown, dropped or jammed sooner, no bite).
+                int holder = Prop.Holder;
                 crew.Props.HostTakeFromHolder(Prop);
                 if (body.isKinematic) body.isKinematic = false;
                 body.linearVelocity = Vector3.zero;
                 body.angularVelocity = Vector3.zero;
                 heldFor = 0f;
                 BreakFrees++;
+                if (NibblerCrew.Biting && sailing)
+                {
+                    if (crew.Vitals != null) crew.Vitals.HostHurt(holder, VitalsRules.StruggleBiteDamage);
+                    StruggleBites++;
+                }
                 return;
             }
 
@@ -492,11 +506,16 @@ namespace Shipfaced.Game
                     stun -= dt;   // let go or broken free: dazed for a moment
                     if (stun <= 0f) EnterHiding(shortRest: true);   // let go or broken free: the short rest
                     return;
+                // Out of a hole (popped, knocked out by a hit or a squeeze, pushed out by a new jam) or back from the sea (swum
+                // or hooked back): while Biting and under way it comes back angry. Pulled out by hand never reaches here
+                // (HostPulledOut leaves it Held).
                 case NibblerPhase.Jammed:
+                    if (sailing && NibblerCrew.Biting) { ComeBackAngry(); return; }
                     EnterHiding();
                     if (sailing) Hop();   // no action at the dock
                     return;
                 case NibblerPhase.Overboard:
+                    if (sailing && NibblerCrew.Biting) { ComeBackAngry(); return; }
                     EnterHiding();
                     return;
             }
@@ -643,6 +662,30 @@ namespace Shipfaced.Game
             lungeFor = 0f;
             Lunges++;
             return true;
+        }
+
+        // Host: back on deck angry: an angry lunge at the nearest it can lunge at; with nobody to lunge at the anger is spent
+        // and it takes the short rest (plan's ruling: the design's "it goes to the hull instead" would punish a crew already
+        // all in the water or out cold).
+        void ComeBackAngry()
+        {
+            AngryReturns++;
+            if (!HostStartLunge(true)) EnterHiding(shortRest: true);
+        }
+
+        // Host: a player pulled it out of a hole by hand (FixSync.JamPulled, the prop already back free above the site). While
+        // Biting and under way it bites the hand (VitalsRules.BiteDamage) and drops dazed for MissDazeSeconds (the Held phase
+        // with no holder, so nobody can grab it and the Jammed case never runs for it), its anger spent; then the short rest.
+        internal void HostPulledOut(int player)
+        {
+            if (!NibblerCrew.Biting || rng == null || Prop == null) return;
+            var sim = SimSync.Instance;
+            if (sim == null || !sim.Sailing) return;
+            if (crew.Vitals != null) crew.Vitals.HostHurt(player, VitalsRules.BiteDamage);
+            HandBites++;
+            Enter(NibblerPhase.Held, -1);
+            stun = NibblerBrain.MissDazeSeconds;
+            heldFor = 0f;
         }
 
         // Host: whether a player can be lunged at, and where the host last knew them: known (in the session: PlayerSync forgets
