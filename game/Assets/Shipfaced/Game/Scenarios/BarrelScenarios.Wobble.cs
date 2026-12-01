@@ -259,7 +259,7 @@ namespace Shipfaced.Game
             Vector3 look0 = player.LookDirection, eye0 = player.Eye;
             bool still = true, aimed = true;
             double worstDeg = 0.0, lookMovedDeg = 0.0;
-            float crossRoll = 0f, eyeMoved = 0f;
+            float crossRoll = 0f, eyeMoved = 0f, camOffEye = 0f;
             int lowX = int.MaxValue, framesX = 0, missed = 0;
             float endX = Time.time + 3f;
             while (Time.time < endX)
@@ -269,6 +269,7 @@ namespace Shipfaced.Game
                 still &= SameExactly(player.LookDirection, look0);
                 lookMovedDeg = Math.Max(lookMovedDeg, AngleBetweenDeg(player.LookDirection, look0));
                 eyeMoved = Mathf.Max(eyeMoved, Vector3.Distance(player.Eye, eye0));
+                camOffEye = Mathf.Max(camOffEye, Vector3.Distance(rig.transform.position, player.Eye));   // the drawn view against the aim
                 worstDeg = Math.Max(worstDeg, AngleBetweenDeg(rig.transform.forward, player.LookDirection));
                 bool hit = Fists.Local.Aim(out PunchTarget kind, out int id, out _);
                 bool onBung = hit && kind == PunchTarget.Prop && id == bung.Id;
@@ -286,6 +287,7 @@ namespace Shipfaced.Game
             t.Report("crosshairEyeMovedM", eyeMoved);
             t.Report("crosshairFramesNotOnBung", missed);
             t.Report("crosshairRollSeenDeg", crossRoll);
+            t.Report("crosshairCameraOffEyeM", camOffEye, 0f, 0.08f);   // a measurement: the bob and the hiccup lift the camera, not the eye
             t.Report("crosshairStaysTrue", lowX == 5 && still && worstDeg < 0.05 && aimed && crossRoll > 4f);
             PutDown(bung, bung.SpawnPos, bung.SpawnRot);
 
