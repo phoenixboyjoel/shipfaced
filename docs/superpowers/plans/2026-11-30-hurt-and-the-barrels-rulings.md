@@ -204,7 +204,7 @@ otherwise. "Art" and "grey box" are the two looks every check runs in.
 | A swig beside a leaking hole | the barrel nearest the middle wins | barrel and hole 27 degrees apart from the eye: the swig went to the barrel | `barrels`, `swigBesideALeakingHole` |
 | The wobble's fall (with its count shortened to 3 s for the check) | | 3.01 s and 3.02 s, both looks | `barrels`, `wobbleFallsS` |
 | The view's roll at level 1 and 5 | 1 and 5 degrees | 1.000 and 5.000 (art); half on reduced (2.500); exactly 0 on off | `wobble`, `viewRollsWithTheLevel`, `reducedIsHalf`, `offLeavesMyViewAlone` |
-| The crosshair while the view rolls | stays true | moved 0.000012 degrees (art) at a 5 degree roll, with horizon lock 0 for the check | `wobble`, `crosshairStaysTrue` |
+| The crosshair while the view rolls | stays true | camera against look 0.000012 degrees (art, Task 6's run) at a 5 degree roll, with horizon lock 0 for the check. **In the final art run on `346a6c2` `crosshairStaysTrue` failed** on the eye moving 0.00000012 m; after a diagnosis the key allows 0.00001 m (section 10, ruling 50) | `wobble`, `crosshairStaysTrue` |
 | Walking sideways drift at level 5 (half walking input, 2 s) | | 0.35 m (art), 0.34 m (grey box); 0 at level 0; 0 standing still | `wobble`, `walkDriftsOffLine`, `standingStillDoesNotDrift` |
 | Jumps pressed during hiccups | never lost | every jump rose 0.92 m or more | `wobble`, `keysAreNotDelayed` |
 | Others' sway at level 5 | 10 degrees | 10.0 degrees; a sleeper 0 | `wobble`, `othersStillSeeTheSway`, `aSleeperDoesNotSway` |
@@ -381,6 +381,11 @@ In the order they were made (from the controller's record).
     person would meet it is taken before that, at 265 s. Cost: the last 35 s of that voyage are not idle.
 49. **(Task 9) The pictures keep the names the earlier tasks gave them** (`<name>-art.png`, `<name>-greybox.png`), not
     the plan's `art-<name>` form. Cost: none; a naming difference from stage 1's folder.
+50. **(Task 9, after a diagnosis) The crosshair check allows the standing eye to move up to 0.00001 m.** The `wobble`
+    check's `crosshairStaysTrue` failed with art because the standing body's resting height settles by a few float
+    steps (section 10). The look must still be exactly still and the aim on the bung every frame; the key that said
+    "exactly still" was renamed `crosshairLookStillAndEyeWithinRounding`. Cost: a real drift of the eye under 0.00001 m
+    in 3 s would pass.
 
 ### The plan's choices (what the design left to the builder)
 
@@ -571,17 +576,26 @@ documents changed after it: this document, the design's status line and its mark
   `arm-plan` 156 s, `lunge` 136 s.
 - `all -Greybox`: `ALL DONE: passed=57 failed=0 total=57`, 54 min 4 s (rows' own times 54.1 min).
 
-**The one failure: `wobble` with art, key `crosshairStaysTrue`.** That key needs the player's eye and look not to move
-at all, to the last digit, for 3 s while the view rolls. The look did not move (0 degrees), the crosshair stayed on the
-bung every frame and the camera matched the look to 0.000005 degrees; but the eye moved **0.00000012 m** (a ten-millionth
-of a metre: the smallest step a number of that size can take in the game's arithmetic). The eye is the player's body
-position plus a fixed height, and the wobble never touches it, so this is the standing body settling by one step of
-rounding, not the wobble moving the aim. It was rerun alone on the same build with art and failed the same way, with the
-same 0.00000012 m. In grey box it passed (0 m). When the wobble was built (Task 6) it passed with art (0 m); since then
-only Task 7 touched the game's start-up order (`Game/Boot.cs` builds the health keeper before the Nibblers), which by
-reading is the likeliest reason a rounding step moved, though nobody has proved it. Nothing was changed: the check's
-words say "exactly", and loosening a key is not this task's to do. A tolerance of a hundred-thousandth of a metre on
-the eye (keeping the look exact) would end it; that is for the controller or you to rule.
+**The one failure: `wobble` with art, key `crosshairStaysTrue`.** As it then stood, that key needed the player's eye
+and look not to move at all, to the last digit, for 3 s while the view rolls. The look did not move (0 degrees), the
+crosshair stayed on the bung every frame and the camera matched the look to 0.000007 degrees; but the eye moved
+**0.00000012 m** (a ten-millionth of a metre: the smallest step a number of that size can take in the game's
+arithmetic). Rerun alone on the same build with art, it failed the same way; in grey box it passed.
+
+**What was then found** (the controller ordered a diagnosis before any change; detail in the task 9 report):
+- At Task 6's last commit (`d5bcad2`) it passed twice with art. Built commit by commit, it first shows at `1546dcf`
+  (Task 7, the lunge). That commit writes no player's position; it changes the order the game builds its parts at start
+  (the health keeper before the Nibblers) and builds two more sounds. Why that makes the step show is not known.
+- Logged frame by frame on the current code, the standing player's body (no input, slosh off) rests about 0.08 m above
+  the deck and, now and then, settles by a few float steps: in one run from a height of 0.07999984 m to 0.07999978 m,
+  with no sideways move; different runs of the same build started at 0.0799999 or 0.07999984. What moves it is the
+  player's own controller, which presses the standing body a little into the deck every frame and lets the physics
+  engine put it back on top (`game/Assets/Shipfaced/Game/PlayerController.cs:278`); nothing else in that check writes its
+  position, by reading. When the settle crosses a rounding step of the eye's height (1.68 against 1.67999983), the eye
+  reads 0.00000012 m away. At the current code it failed in 2 of 9 logged runs.
+- So by the controller's rule it is rounding in where the standing body rests, not the wobble moving the aim (the
+  wobble never writes the eye or the look, by reading). The key was changed (ruling 50): the look must still be exactly
+  still and the aim on the bung every frame; the eye may move at most 0.00001 m over the 3 s.
 
 **`arm-voyage` in the full runs** (the first voyage you will play): with art, the arm appeared at 68.44 s, the voyage
 arrived at 300.03 s and paid 200; standing in its corner the player was never hurt (0 out cold, health 5 at 265 s); the
@@ -589,7 +603,12 @@ check's two knock-outs gave a longest lie of 10.00 s, and on the pay screen the 
 The Nibbler punched 14 times; all three squeezes moved the arm's spot a step. In grey box: 300.03 s, 200, never hurt,
 longest lie 9.98 s, up at 0.23 s; 15 Nibbler punches; one squeeze moved the spot, two landed on a hole already large.
 
-**Rows rerun:** only `wobble`, as above. No row was changed to make it pass.
+**Rows rerun:** `wobble`, as above, on `346a6c2`. After the diagnosis its key was changed in commit `8dd499a`, and on
+that commit only `wobble` was run: its key failed under Task 6's recorded break (the wobble's roll added to where the
+player looks: the look moved 4.8 degrees, false), then the check passed twice with art (the eye moved 0.00000012 m in
+one, 0 in the other) and once in grey box. **The 56 of 57 with art and 57 of 57 in grey box above were on `346a6c2`;
+no full run has been made on `8dd499a` or later.** The full suite both ways is to be run again after the whole-branch
+review.
 
 Earlier runs on this branch: each builder ran its own check in both looks and the older checks its brief named, with
 art only (their reports list which). These two runs are the first of all 57 rows on this branch.
@@ -606,6 +625,7 @@ went from 143 to 176.
 | `arm-voyage` | new keys `healthNeverEndsTheVoyage`, `longestOutColdS`, `awakeAtThePayScreen`; the measurement `outColdsOnTheIdleVoyage` with the health after it; the check itself puts the player out cold at 266 s and 295 s | | true; 9.99 s; true; 0 out cold, health 5 (art, the run before the full runs) |
 | `arm-voyage` | existing values that moved in that run (no key's result changed): how the arm's spot took its squeezes, and the Nibbler's punches | 3 moved the spot, 0 on a large hole; 14 punches | 1 and 2 (art), 2 and 1 (grey box); 15 (art), 14 (grey box) |
 | `full-run` | new keys `pipsShownFive`, `pipsFollowAHurt`, `noPipsAtTheDock`, `fullAgainOnVoyageTwo` (Task 2); a swig from barrel 0 on voyage one and the key `barrelsFullOnVoyageTwo` (Task 9) | | true |
+| `wobble` (new this branch) | after a diagnosis (ruling 50): the eye may move at most 0.00001 m over the crosshair's 3 s; the look exact as before; `crosshairLookAndEyeExactlyStill` renamed `crosshairLookStillAndEyeWithinRounding` | eye exactly still | eye within 0.00001 m (shown failing again under Task 6's break) |
 
 Why the `arm-voyage` values moved: not health. The idle player was never hurt, the Nibbler never came back angry, and
 on voyage two no new random number is drawn. The Nibbler's moves are not pinned by the check's seed, and stage 1's own

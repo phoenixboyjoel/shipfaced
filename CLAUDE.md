@@ -117,8 +117,10 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   `docs/superpowers/plans/2026-11-30-hurt-and-the-barrels.md`. Decisions for Joel to confirm or reverse, what to try
   first, the placeholder words and what no check covers: `docs/superpowers/plans/2026-11-30-hurt-and-the-barrels-rulings.md`.
   Pictures: `docs/art/review/hurt-and-the-barrels/`. Full run on `346a6c2`: grey box 57 of 57; with art 56 of 57, as
-  `wobble`'s `crosshairStaysTrue` failed (twice) on the eye moving 0.00000012 m, a rounding step the wobble does not
-  cause; not changed, left for a ruling.
+  `wobble`'s `crosshairStaysTrue` failed on the eye moving 0.00000012 m. A diagnosis found the standing body's resting
+  height settling by a few float steps (moved by the player's own controller, `PlayerController.cs:278`; first seen at
+  `1546dcf`, why not known); the key now allows the eye 0.00001 m (`8dd499a`, only `wobble` re-run since). No full run on
+  `8dd499a` or later.
 - Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all [-Greybox]`. Every automated
   launch goes through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or accept an
   invite. `all` runs the 57 rows of `$AllScenarios` in `tools/unity.ps1` (about 55 minutes); `test` runs 176 EditMode tests.
