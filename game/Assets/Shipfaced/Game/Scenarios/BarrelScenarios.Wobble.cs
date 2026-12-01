@@ -254,24 +254,32 @@ namespace Shipfaced.Game
             yield return null;
             Vector3 look0 = player.LookDirection, eye0 = player.Eye;
             bool still = true, aimed = true;
-            double worstDeg = 0.0;
-            float crossRoll = 0f;
-            int lowX = int.MaxValue, framesX = 0;
+            double worstDeg = 0.0, lookMovedDeg = 0.0;
+            float crossRoll = 0f, eyeMoved = 0f;
+            int lowX = int.MaxValue, framesX = 0, missed = 0;
             float endX = Time.time + 3f;
             while (Time.time < endX)
             {
                 yield return WobEof;
                 framesX++;
                 still &= SameExactly(player.LookDirection, look0) && SameExactly(player.Eye, eye0);
+                lookMovedDeg = Math.Max(lookMovedDeg, AngleBetweenDeg(player.LookDirection, look0));
+                eyeMoved = Mathf.Max(eyeMoved, Vector3.Distance(player.Eye, eye0));
                 worstDeg = Math.Max(worstDeg, AngleBetweenDeg(rig.transform.forward, player.LookDirection));
                 bool hit = Fists.Local.Aim(out PunchTarget kind, out int id, out _);
-                aimed &= hit && kind == PunchTarget.Prop && id == bung.Id;
+                bool onBung = hit && kind == PunchTarget.Prop && id == bung.Id;
+                aimed &= onBung;
+                if (!onBung) missed++;
                 crossRoll = Mathf.Max(crossRoll, Mathf.Abs(rig.WobbleRollDeg));
                 lowX = Mathf.Min(lowX, vitals.WobbleOf(host));
             }
             GameSettings.HorizonLock01 = horizon0;
             t.Report("crosshairWorstDeg", (float)worstDeg);
             t.Report("crosshairFrames", framesX);
+            t.Report("crosshairLookAndEyeExactlyStill", still);
+            t.Report("crosshairLookMovedDeg", (float)lookMovedDeg);
+            t.Report("crosshairEyeMovedM", eyeMoved);
+            t.Report("crosshairFramesNotOnBung", missed);
             t.Report("crosshairRollSeenDeg", crossRoll);
             t.Report("crosshairStaysTrue", lowX == 5 && still && worstDeg < 0.05 && aimed && crossRoll > 4f);
             PutDown(bung, bung.SpawnPos, bung.SpawnRot);
@@ -360,6 +368,9 @@ namespace Shipfaced.Game
             }
             PutDown(bungD, bungD.SpawnPos, bungD.SpawnRot);
             t.Report("jumpLeastRiseM", leastRise);
+            t.Report("punchFirst", punch1);
+            t.Report("punchAfterGap", punch2);
+            t.Report("grabbedBungInFront", grabbed);
             t.Report("jumpTriesSpreadS", lastTry - firstTry);
             t.Report("keysAreNotDelayed", lowD == 5 && jumps && punch1 && punch2 && grabbed);
 
