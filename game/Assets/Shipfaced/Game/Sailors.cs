@@ -21,6 +21,7 @@ namespace Shipfaced.Game
     //           model's names are the viewer's side) jabs straight ahead and back, over the pendulum; the hold keeps ArmR. In
     //           grey box a sphere shows at chest height ahead.
     //   lying   SetLying (VitalsView, while out cold): the sailor lies flat on the deck where its body stands (see "lying").
+    //   wobble  SetWobble (VitalsView, from the level the host sent): the drawn sailor sways and hiccups (see "the wobble").
     // This window's own sailor is built the same way under the local body and stays hidden until ShowLocal(true).
     public sealed class Sailors : MonoBehaviour
     {
@@ -147,11 +148,22 @@ namespace Shipfaced.Game
             public Vector3 ModelScale;     // the model's local scale standing (ArtLibrary's real size)
             public float BackM;            // how far the model's back lies behind its origin, metres
             public Transform Lain;         // grey box: the lying stand-in, made when first needed
+            // The wobble (SetWobble): its level, the roll drawn this frame, when the hop count started and when the last hop began; in
+            // grey box the swaying stand-in (a pivot at the feet in metres, the turning part under it, the capsule under that) and
+            // where the grey hat rests standing.
+            public int Wobble;
+            public float SwayDeg, HopFrom, HopAt = float.NegativeInfinity;
+            public Transform SwayPivot, SwayRoll;
+            public Renderer SwayRenderer;
+            public Vector3 HatRest;
+            public bool HatMoved;
         }
 
         readonly Dictionary<int, Sailor> sailors = new Dictionary<int, Sailor>();
         readonly HashSet<int> lying = new HashSet<int>();   // players told to lie, kept for a sailor not yet built
         int localLyingAs = -1;                              // the id the local sailor was told to lie under
+        readonly Dictionary<int, int> wobbles = new Dictionary<int, int>();   // players' wobble levels, kept for a sailor not yet built
+        int localWobbleAs = -1;                             // the id the local sailor was told to wobble under
         Sailor local;
         Material avatarMat;
 
@@ -269,14 +281,17 @@ namespace Shipfaced.Game
             return s != null ? s.Lying : lying.Contains(id);
         }
 
-        // What is drawn: the angle between the drawn sailor's own up (the model's, the lying stand-in's, or the capsule's) and
-        // the world's up. NaN for an unknown player.
+        // What is drawn: the angle between the drawn sailor's own up (the model's, the lying stand-in's, the swaying stand-in's, or
+        // the capsule's), as drawn (with the scales above it, so a turn sheared by the root's scale reads as it is drawn), and the
+        // world's up. NaN for an unknown player.
         internal float TiltFromUprightDeg(int id)
         {
             Sailor s = Find(id);
             if (s == null) return float.NaN;
-            Transform drawn = s.Model != null ? s.Model : s.Lying && s.Lain != null ? s.Lain : s.Capsule != null ? s.Capsule.transform : s.Root;
-            return Vector3.Angle(drawn.up, Vector3.up);
+            Transform drawn = s.Model != null ? s.Model : s.Lying && s.Lain != null ? s.Lain
+                : s.SwayRenderer != null && s.SwayRenderer.gameObject.activeInHierarchy ? s.SwayRenderer.transform
+                : s.Capsule != null ? s.Capsule.transform : s.Root;
+            return Vector3.Angle(drawn.TransformVector(Vector3.up), Vector3.up);
         }
 
         // The look that does not change frame to frame; Move keeps the model's lowered position while it lies.
@@ -350,6 +365,135 @@ namespace Shipfaced.Game
             return -minZ;
         }
 
+        // ---- the wobble ------------------------------------------------------------------------
+        // A sailor with a wobble (every window, whatever its own comfort setting) rolls by WobbleRules.SwayDeg(level, Time.time + Seat)
+        // about its own forward axis at the feet, and every WobbleRules.HiccupEvery(level) seconds (counted from the last hop, or
+        // from the level leaving 0) hops HiccupHopM up and back over WobbleRules.HiccupJoltSeconds (plan's choice). A lying sailor
+        // does not sway or hop (its count starts again when it gets up). With a model the model is turned and lifted; under the
+        // capsule's non-uniform scale the turn is chosen so the drawn up axis leans by exactly the sway (the width leans a little
+        // more: the scale shears any turn that is not a quarter). In grey box a stand-in capsule of the drawn one's size is turned
+        // under a pivot at the feet that undoes the root's scale (so it turns without shear), in the drawn capsule's place, which is
+        // switched off meanwhile; the grey hat follows it. The body transform PlayerSync owns is never turned, moved or scaled.
+        internal const float HiccupHopM = 0.04f;
+
+        internal void SetWobble(int id, int level)
+        {
+            level = Mathf.Clamp(level, 0, WobbleRules.MaxLevel);
+            if (level > 0) wobbles[id] = level; else wobbles.Remove(id);
+            Sailor s = Find(id);
+            // As SetLying: at session end the local id may already be gone when the level is cleared.
+            if (s == null && level == 0 && local != null && local.Wobble > 0 && id == localWobbleAs) s = local;
+            if (s == local && level > 0) localWobbleAs = id;
+            if (s != null) ApplyWobble(s, level);
+        }
+
+        static void ApplyWobble(Sailor s, int level)
+        {
+            if (s.Wobble == 0 && level > 0) s.HopFrom = Time.time;
+            s.Wobble = level;
+        }
+
+        // The roll drawn on that sailor this frame, degrees (0 for an unknown player).
+        internal float SwayDegOf(int id)
+        {
+            Sailor s = Find(id);
+            return s != null ? s.SwayDeg : 0f;
+        }
+
+        // This frame's sway and hop for s (both 0 at level 0 or lying).
+        static void StepWobble(Sailor s, out float swayDeg, out float hopM)
+        {
+            swayDeg = 0f;
+            hopM = 0f;
+            float now = Time.time;
+            if (s.Wobble > 0 && !s.Lying)
+            {
+                swayDeg = WobbleRules.SwayDeg(s.Wobble, now + s.Seat);
+                if (now - s.HopFrom >= WobbleRules.HiccupEvery(s.Wobble))
+                {
+                    s.HopFrom = now;
+                    s.HopAt = now;
+                }
+                float u = (now - s.HopAt) / WobbleRules.HiccupJoltSeconds;
+                if (u >= 0f && u < 1f) hopM = HiccupHopM * Mathf.Sin(Mathf.PI * u);
+            }
+            else if (s.Lying) s.HopFrom = now;
+            s.SwayDeg = swayDeg;
+        }
+
+        // The model turned by swayDeg about its own forward axis at the feet and lifted by liftM (metres).
+        static void SwayModel(Sailor s, float swayDeg, float liftM)
+        {
+            var lifted = new Vector3(0f, liftM * s.InvScaleY, 0f);
+            if (swayDeg == 0f)
+            {
+                s.Model.localRotation = Quaternion.identity;
+                s.Model.localPosition = lifted;
+                return;
+            }
+            // Under the root's scale S a turn of phi about z draws the up axis at atan(Sx / Sy * tan phi) from upright.
+            Vector3 k = s.Root.lossyScale;
+            float phi = Mathf.Atan(Mathf.Tan(swayDeg * Mathf.Deg2Rad) * k.y / k.x) * Mathf.Rad2Deg;
+            Quaternion turn = Quaternion.AngleAxis(phi, Vector3.forward);
+            var feet = new Vector3(0f, -CentreAboveFeet * s.InvScaleY, 0f);
+            s.Model.localRotation = turn;
+            s.Model.localPosition = feet + turn * (lifted - feet);
+        }
+
+        // Grey box: the swaying stand-in shown while there is a wobble and the sailor stands, the drawn capsule otherwise.
+        void ShowGreySway(Sailor s, float swayDeg, float hopM)
+        {
+            bool on = s.Wobble > 0 && !s.Lying;
+            if (on && s.SwayPivot == null) BuildSwaying(s);
+            if (s.SwayPivot != null && s.SwayPivot.gameObject.activeSelf != on) s.SwayPivot.gameObject.SetActive(on);
+            bool capsule = !on && !s.Lying;
+            if (s.Capsule != null && s.Capsule.enabled != capsule) s.Capsule.enabled = capsule;
+            if (!on)
+            {
+                if (s.HatMoved && s.Hat != null)
+                {
+                    s.Hat.localPosition = s.HatRest;
+                    s.Hat.localRotation = Quaternion.identity;
+                }
+                s.HatMoved = false;
+                return;
+            }
+            s.SwayRoll.localRotation = Quaternion.AngleAxis(swayDeg, Vector3.forward);
+            s.SwayRoll.localPosition = new Vector3(0f, hopM, 0f);
+            if (s.Hat != null)
+            {
+                Vector3 rest = s.SwayPivot.InverseTransformPoint(s.Root.TransformPoint(s.HatRest));
+                s.Hat.position = s.SwayRoll.TransformPoint(rest);
+                s.Hat.rotation = s.SwayRoll.rotation;
+                s.HatMoved = true;
+            }
+        }
+
+        // Grey box: under the root a pivot at the feet whose scale undoes the root's (so metres below it), the turning part, and a
+        // capsule 0.6 m across and 1.7 m tall standing on the pivot, with the drawn capsule's material and tint.
+        void BuildSwaying(Sailor s)
+        {
+            Vector3 k = s.Root.lossyScale;
+            var pivot = new GameObject("Sway").transform;
+            pivot.SetParent(s.Root, false);
+            pivot.localPosition = new Vector3(0f, -CentreAboveFeet / k.y, 0f);
+            pivot.localScale = new Vector3(1f / k.x, 1f / k.y, 1f / k.z);
+            var roll = new GameObject("Roll").transform;
+            roll.SetParent(pivot, false);
+            var g = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            g.name = "Swaying";
+            DestroyImmediate(g.GetComponent<Collider>());
+            g.transform.SetParent(roll, false);
+            g.transform.localPosition = new Vector3(0f, CentreAboveFeet, 0f);
+            g.transform.localScale = new Vector3(2f * GreyRadiusM, CentreAboveFeet, 2f * GreyRadiusM);
+            var r = g.GetComponent<Renderer>();
+            r.sharedMaterial = s.Capsule != null ? s.Capsule.sharedMaterial : avatarMat;
+            r.SetPropertyBlock(s.Tint);
+            s.SwayPivot = pivot;
+            s.SwayRoll = roll;
+            s.SwayRenderer = r;
+        }
+
         // ---- the punch ------------------------------------------------------------------------
 
         // Starts this player's punch (its own right arm) in this window (FistView, on Swung). A swing already going starts again.
@@ -420,6 +564,7 @@ namespace Shipfaced.Game
             sailors[id] = s;
             ApplyLook(s, Looks != null ? Looks.LookOf(id) : default);
             if (lying.Contains(id)) { s.Lying = true; ShowLying(s); }
+            if (wobbles.TryGetValue(id, out int level)) ApplyWobble(s, level);
         }
 
         void OnAvatarRemoved(int id) => sailors.Remove(id);
@@ -452,6 +597,7 @@ namespace Shipfaced.Game
             }
             ApplyLook(local, Looks != null && Session != null ? Looks.LookOf(Session.LocalId) : default);
             if (Session != null && lying.Contains(Session.LocalId)) { local.Lying = true; ShowLying(local); }
+            if (Session != null && wobbles.TryGetValue(Session.LocalId, out int level)) { ApplyWobble(local, level); localWobbleAs = Session.LocalId; }
             anchor.gameObject.SetActive(false);
         }
 
@@ -595,6 +741,7 @@ namespace Shipfaced.Game
                 s.Capsule.SetPropertyBlock(s.Tint);
             }
             if (s.Lain != null) s.Lain.GetComponent<Renderer>().SetPropertyBlock(s.Tint);
+            if (s.SwayRenderer != null) s.SwayRenderer.SetPropertyBlock(s.Tint);
             if (s.Hat != null)
             {
                 var block = new MaterialPropertyBlock();
@@ -643,6 +790,8 @@ namespace Shipfaced.Game
             t.localPosition = new Vector3(0f, (CentreAboveFeet + size.y * 0.4f) / scale.y, 0f);
             t.localScale = new Vector3(size.x / scale.x, (GreyHatShape[hat] == PrimitiveType.Cylinder ? size.y * 0.5f : size.y) / scale.y, size.z / scale.z);
             s.Hat = t;
+            s.HatRest = t.localPosition;
+            s.HatMoved = false;
             if (s.Lying) g.SetActive(false);   // a lying grey sailor shows no hat
         }
 
@@ -668,7 +817,12 @@ namespace Shipfaced.Game
             float swingU = (Time.time - s.SwingAt) / SwingSeconds;
             bool swinging = swingU >= 0f && swingU < 1f;
             if (s.GreyFist != null && s.GreyFist.gameObject.activeSelf != swinging) s.GreyFist.gameObject.SetActive(swinging);
-            if (s.Model == null) return;
+            StepWobble(s, out float sway, out float hop);
+            if (s.Model == null)
+            {
+                ShowGreySway(s, sway, hop);
+                return;
+            }
             if (s.Lying)
             {
                 // On its back on the deck, still: no bob, swing, hold, jab or pupil drift (ShowLying turned it and rested the limbs).
@@ -684,8 +838,8 @@ namespace Shipfaced.Game
             s.Phase = Mathf.Repeat(s.Phase + dt * speed / StrideM * 2f * Mathf.PI, 2f * Mathf.PI);
             float step = Mathf.Sin(s.Phase);
 
-            // The bob: up on each step, at most 3 cm.
-            s.Model.localPosition = new Vector3(0f, BobM * stride * Mathf.Abs(step) * s.InvScaleY, 0f);
+            // The bob: up on each step, at most 3 cm; the wobble's sway and hop on top.
+            SwayModel(s, sway, BobM * stride * Mathf.Abs(step) + hop);
 
             // Feet: swing forward and back from the hip, opposite each other, the forward one lifted a little.
             Pose(s.FootL, s.FootLRest, yaw, -FootSwingDeg * stride * step, 0f);

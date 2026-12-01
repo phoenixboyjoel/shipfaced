@@ -33,7 +33,8 @@ namespace Shipfaced.Game
     // The host keeps each player's wobble level beside its Vitals: ticked each physics step under way with WobbleDecaySeconds, sent
     // in VitalsMsg when it changes, cleared by HostBeginVoyage and by the not-sailing reset (plan's ruling: the design says only
     // that it is 0 at every cast-off), untouched by going out cold, waking or being brought round. HostBeginVoyage (and so a hull
-    // reset) fills all three barrels and sends BarrelsMsg. Every window keeps what it was last told (WobbleOf, SwigsLeft).
+    // reset) fills all three barrels and sends BarrelsMsg. Every window keeps what it was last told (WobbleOf, SwigsLeft) and raises
+    // WobbleChanged when a player's level changes (and, to 0, when a player is forgotten), for VitalsView to sway that sailor.
     public sealed class CrewVitals : MonoBehaviour
     {
         public static CrewVitals Instance { get; private set; }
@@ -48,6 +49,7 @@ namespace Shipfaced.Game
         public event Action<int, int, int> HealthChanged;   // every window: (player, before, after)
         public event Action<int, bool> OutColdChanged;      // every window: (player, out cold now)
         public event Action<int, int, bool> Swigged;        // every window: (player, barrel, gave)
+        public event Action<int, int, int> WobbleChanged;   // every window: (player, before, after); to 0 when a player is forgotten
 
         public int HostHurts { get; private set; }          // host: hurts that took health
         public int HostOutColds { get; private set; }       // host: times a player went out cold
@@ -71,6 +73,7 @@ namespace Shipfaced.Game
         readonly List<int> sleepers = new List<int>();
         readonly List<int> pending = new List<int>();
         readonly List<int> scratch = new List<int>();
+        readonly List<KeyValuePair<int, int>> wobbling = new List<KeyValuePair<int, int>>();   // ForgetAll: (player, level) to clear
 
         bool Hosting => Session != null && Session.IsHost && Session.InSession;
 
@@ -161,7 +164,7 @@ namespace Shipfaced.Game
             int health = Mathf.Clamp(m.Health, 0, VitalsRules.MaxHealth);
             float wakeIn = float.IsNaN(m.WakeIn) || float.IsInfinity(m.WakeIn) || m.WakeIn < 0f ? 0f : m.WakeIn;
             Known k = known.TryGetValue(m.Player, out Known was) ? was : new Known { Health = VitalsRules.MaxHealth };
-            int before = k.Health;
+            int before = k.Health, wobbleBefore = k.Wobble;
             bool wasCold = k.OutCold;
             k.Health = health;
             k.OutCold = m.OutCold;
@@ -170,6 +173,7 @@ namespace Shipfaced.Game
             known[m.Player] = k;
             if (before != health) HealthChanged?.Invoke(m.Player, before, health);
             if (wasCold != m.OutCold) RaiseOutCold(m.Player, m.OutCold);
+            if (wobbleBefore != k.Wobble) WobbleChanged?.Invoke(m.Player, wobbleBefore, k.Wobble);
         }
 
         // Sleepers first, then the event, so a handler reads a list that agrees with it.
@@ -203,9 +207,10 @@ namespace Shipfaced.Game
             scratch.Clear();
             foreach (var kv in revives) if (kv.Value.Target == player) scratch.Add(kv.Key);
             for (int i = 0; i < scratch.Count; i++) revives.Remove(scratch[i]);
-            bool cold = known.TryGetValue(player, out Known k) && k.OutCold;
+            bool had = known.TryGetValue(player, out Known k);
             known.Remove(player);
-            if (cold) RaiseOutCold(player, false);
+            if (had && k.OutCold) RaiseOutCold(player, false);
+            if (had && k.Wobble > 0) WobbleChanged?.Invoke(player, k.Wobble, 0);
         }
 
         void ForgetAll()
@@ -217,9 +222,13 @@ namespace Shipfaced.Game
             revives.Clear();
             scratch.Clear();
             foreach (var kv in known) if (kv.Value.OutCold) scratch.Add(kv.Key);
+            wobbling.Clear();
+            foreach (var kv in known) if (kv.Value.Wobble > 0) wobbling.Add(new KeyValuePair<int, int>(kv.Key, kv.Value.Wobble));
             known.Clear();
             for (int i = 0; i < scratch.Count; i++) RaiseOutCold(scratch[i], false);
             sleepers.Clear();
+            for (int i = 0; i < wobbling.Count; i++) WobbleChanged?.Invoke(wobbling[i].Key, wobbling[i].Value, 0);
+            wobbling.Clear();
         }
 
         // ---- host --------------------------------------------------------------------------------

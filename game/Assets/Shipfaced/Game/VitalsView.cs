@@ -13,6 +13,8 @@ namespace Shipfaced.Game
     //             going out cold what it holds is dropped (Carry.Drop) and CodeSounds.Thud plays at the camera. While it is out
     //             cold Copy.OutColdLine(ceil(WakeInOf)) is drawn centred (OutColdLineShown).
     //   swig      On CrewVitals.Swigged, CodeSounds.Gulp (it gave) or CodeSounds.Hollow (it was empty) plays at the barrel.
+    //   wobble    On CrewVitals.WobbleChanged for anyone, that player's sailor sways and hiccups in this window at the new level
+    //             (Sailors.SetWobble). This window's comfort setting does not apply to other sailors.
     // Nothing is drawn while a full screen covers the view (PlayerController.ShowHud false).
     public sealed class VitalsView : MonoBehaviour
     {
@@ -52,6 +54,7 @@ namespace Shipfaced.Game
                 Vitals.HealthChanged += OnHealthChanged;
                 Vitals.OutColdChanged += OnOutColdChanged;
                 Vitals.Swigged += OnSwigged;
+                Vitals.WobbleChanged += OnWobbleChanged;
                 subscribed = true;
             }
         }
@@ -63,6 +66,7 @@ namespace Shipfaced.Game
                 Vitals.HealthChanged -= OnHealthChanged;
                 Vitals.OutColdChanged -= OnOutColdChanged;
                 Vitals.Swigged -= OnSwigged;
+                Vitals.WobbleChanged -= OnWobbleChanged;
             }
             if (red != null) Destroy(red);
         }
@@ -72,6 +76,12 @@ namespace Shipfaced.Game
             NetProp p = Vitals.Props != null ? Vitals.Props.ById(barrel) : null;
             Vector3 at = p != null ? p.Body.position : transform.position;
             CodeSounds.PlayAt(gave ? CodeSounds.Gulp : CodeSounds.Hollow, at, SwigVolume);
+        }
+
+        void OnWobbleChanged(int player, int before, int after)
+        {
+            var sailors = Sailors.Instance;
+            if (sailors != null) sailors.SetWobble(player, after);
         }
 
         void OnHealthChanged(int player, int before, int after)
