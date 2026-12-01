@@ -46,11 +46,19 @@ namespace Shipfaced.Net
     // ---- health (Game/CrewVitals.cs) ----
 
     // Host to all, reliable, whenever a player's health, out-cold state or wobble level changes, and for every player at cast-off.
-    // WakeIn: seconds until an out-cold player wakes by itself (0 when awake). Wobble is 0 until the barrels are built.
+    // WakeIn: seconds until an out-cold player wakes by itself (0 when awake). Wobble: the player's wobble level, 0 to 5.
     public struct VitalsMsg : IBroadcast { public int Player; public byte Health; public bool OutCold; public float WakeIn; public byte Wobble; }
 
     // Client to host at 10 Hz while the sender holds Use on an out-cold player; Holding false, reliable, when it lets go.
     public struct ReviveHoldMsg : IBroadcast { public int Target; public bool Holding; }
+
+    // Client to host, reliable: a swig from this barrel (its prop id).
+    public struct SwigRequestMsg : IBroadcast { public int Prop; }
+    // Host to all, reliable, for every swig it allowed: who, which barrel, what the barrel holds now, and whether it gave anything
+    // (false: it was empty).
+    public struct SwiggedMsg : IBroadcast { public int Player, Prop; public byte Left; public bool Gave; }
+    // Host to all, reliable, at cast-off and on a reset: the swigs in each barrel, by prop id 0, 1, 2.
+    public struct BarrelsMsg : IBroadcast { public byte[] Left; }
 
     // ---- looks (LookSync) ----
 
