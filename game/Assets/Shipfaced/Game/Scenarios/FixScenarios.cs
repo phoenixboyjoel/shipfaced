@@ -62,6 +62,7 @@ namespace Shipfaced.Game
             RegisterVitals(get);   // health, in VitalsScenarios.cs
             RegisterBarrels(get);   // barrels, in BarrelScenarios.cs
             RegisterWobble(get);   // wobble, in BarrelScenarios.Wobble.cs
+            RegisterBites(get);   // lunge, in BiteScenarios.cs
         }
 
         static SimSync Sim => SimSync.Instance;
