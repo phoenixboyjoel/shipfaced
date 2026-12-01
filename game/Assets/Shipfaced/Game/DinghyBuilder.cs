@@ -108,6 +108,10 @@ namespace Shipfaced.Game
 
         public static int LooseCount => LooseProps.Length;
 
+        public const int CargoCount = 3;               // loose props 0 .. CargoCount - 1 are the cargo barrels
+        // Whether the prop id is one of the cargo barrels (a swig request names one; checked before anything is indexed by it).
+        public static bool IsCargo(int propId) => propId >= 0 && propId < CargoCount;
+
         // The loaner harpoon: the last loose prop, appended after the original fourteen so their ids are unchanged.
         public const int HarpoonIndex = 14;
 

@@ -24,11 +24,22 @@ namespace Shipfaced.Game
     // within UseRules.HostReachM by its last word of each; a let-go, another target, a refused request or no request for
     // VitalsRules.ReviveHoldTimeoutSeconds ends it, and one unbroken for VitalsRules.ReviveHoldSeconds brings the target round
     // (Vitals.Revive, sent, HostRevives). Every window keeps Sleepers, the players it has as out cold, for Carry's aim.
+    // The barrels (threats design 5.7): a window pressing E on a cargo barrel sends RequestSwig (SwigRequestMsg). The host allows
+    // it only under way, from a sender it knows, on deck, not swimming, not out cold, with empty hands, for a cargo prop lying free
+    // and held by nobody within UseRules.HostReachM of the sender, WobbleRules.HostSwigGapSeconds after that sender's last allowed
+    // swig; anything else is refused (HostSwigsRefused) and nothing is sent. An allowed swig at a barrel with swigs left takes one,
+    // heals WobbleRules.SwigHeal, raises the sender's wobble one level (HostSwigs, VitalsMsg); at an empty barrel it gives nothing.
+    // Either way every window hears SwiggedMsg (SwigsLeft, Swigged). (plan's ruling) A barrel in someone's hands cannot be drunk from.
+    // The host keeps each player's wobble level beside its Vitals: ticked each physics step under way with WobbleDecaySeconds, sent
+    // in VitalsMsg when it changes, cleared by HostBeginVoyage and by the not-sailing reset (plan's ruling: the design says only
+    // that it is 0 at every cast-off), untouched by going out cold, waking or being brought round. HostBeginVoyage (and so a hull
+    // reset) fills all three barrels and sends BarrelsMsg. Every window keeps what it was last told (WobbleOf, SwigsLeft).
     public sealed class CrewVitals : MonoBehaviour
     {
         public static CrewVitals Instance { get; private set; }
         public static bool Hurting;                                        // false in an -autotest run until a scenario sets it: HostHurt does nothing
         public static float OutColdSeconds = VitalsRules.OutColdSeconds;   // a scenario may shorten it for a step, as NibblerCrew.StruggleSeconds
+        public static float WobbleDecaySeconds = WobbleRules.DecaySeconds;   // a scenario may shorten it for a step
 
         internal NetSession Session;
         internal PlayerSync Players;
@@ -36,10 +47,13 @@ namespace Shipfaced.Game
 
         public event Action<int, int, int> HealthChanged;   // every window: (player, before, after)
         public event Action<int, bool> OutColdChanged;      // every window: (player, out cold now)
+        public event Action<int, int, bool> Swigged;        // every window: (player, barrel, gave)
 
         public int HostHurts { get; private set; }          // host: hurts that took health
         public int HostOutColds { get; private set; }       // host: times a player went out cold
         public int HostRevives { get; private set; }        // host: players brought round
+        public int HostSwigs { get; private set; }          // host: swigs that gave something
+        public int HostSwigsRefused { get; private set; }   // host: swig requests refused
 
         // Every window: the players it has as out cold (the local one too), kept wherever OutColdChanged is raised. A list so that
         // Carry.AimedUse, which runs every frame, can walk it by index without allocating.
@@ -51,6 +65,9 @@ namespace Shipfaced.Game
         readonly Dictionary<int, Vitals> vitals = new Dictionary<int, Vitals>();   // host
         readonly Dictionary<int, Known> known = new Dictionary<int, Known>();      // every window: what it was last told
         readonly Dictionary<int, ReviveHold> revives = new Dictionary<int, ReviveHold>();   // host: by sender
+        readonly Dictionary<int, Wobble> wobbles = new Dictionary<int, Wobble>();           // host: each player's wobble level
+        readonly Dictionary<int, float> lastSwig = new Dictionary<int, float>();            // host: each sender's last allowed swig
+        readonly byte[] barrels = NewBarrels();   // every window: the swigs in each barrel, by prop id (the host's own is the truth)
         readonly List<int> sleepers = new List<int>();
         readonly List<int> pending = new List<int>();
         readonly List<int> scratch = new List<int>();
@@ -67,6 +84,9 @@ namespace Shipfaced.Game
         {
             Session.OnClient<VitalsMsg>(OnVitals);
             Session.OnHost<ReviveHoldMsg>(HostOnRevive);
+            Session.OnHost<SwigRequestMsg>(HostOnSwig);
+            Session.OnClient<SwiggedMsg>(OnSwigged);
+            Session.OnClient<BarrelsMsg>(OnBarrels);
             Session.PlayerLeft += Forget;
             Session.SessionEnded += _ => ForgetAll();
             var sim = SimSync.Instance;
@@ -88,6 +108,47 @@ namespace Shipfaced.Game
         // Seconds left by this window's own count; 0 when awake.
         public float WakeInOf(int player) => known.TryGetValue(player, out Known k) && k.OutCold ? Mathf.Max(0f, k.WakeAt - Time.time) : 0f;
 
+        // What this window was last told; 0 for a player it has not heard of.
+        public int WobbleOf(int player) => known.TryGetValue(player, out Known k) ? k.Wobble : 0;
+
+        // What this window was last told; SwigsPerBarrel before any word (0 for a prop that is not a barrel).
+        public int SwigsLeft(int barrelProp) => DinghyBuilder.IsCargo(barrelProp) ? barrels[barrelProp] : 0;
+
+        // E pressed on a cargo barrel (Carry): reliably, once; the host decides.
+        public void RequestSwig(int barrelProp)
+        {
+            if (Session == null || !Session.InSession) return;
+            Session.ToHost(new SwigRequestMsg { Prop = barrelProp }, true);
+        }
+
+        static byte[] NewBarrels()
+        {
+            var b = new byte[WobbleRules.Barrels];
+            for (int i = 0; i < b.Length; i++) b[i] = WobbleRules.SwigsPerBarrel;
+            return b;
+        }
+
+        void OnSwigged(SwiggedMsg m)
+        {
+            if (Session.IsHost) return;   // the host applied it when it sent it
+            ApplySwigged(m);
+        }
+
+        void ApplySwigged(SwiggedMsg m)
+        {
+            if (!DinghyBuilder.IsCargo(m.Prop)) return;
+            barrels[m.Prop] = (byte)Mathf.Min(m.Left, WobbleRules.SwigsPerBarrel);
+            Swigged?.Invoke(m.Player, m.Prop, m.Gave);
+        }
+
+        // A window ignores one whose array is not WobbleRules.Barrels long and clamps each entry to 0..SwigsPerBarrel.
+        void OnBarrels(BarrelsMsg m)
+        {
+            if (Session.IsHost) return;   // the host filled its own when it sent it
+            if (m.Left == null || m.Left.Length != WobbleRules.Barrels) return;
+            for (int i = 0; i < barrels.Length; i++) barrels[i] = (byte)Mathf.Min(m.Left[i], WobbleRules.SwigsPerBarrel);
+        }
+
         void OnVitals(VitalsMsg m)
         {
             if (Session.IsHost) return;   // the host applied it when it sent it
@@ -105,7 +166,7 @@ namespace Shipfaced.Game
             k.Health = health;
             k.OutCold = m.OutCold;
             k.WakeAt = m.OutCold ? Time.time + wakeIn : 0f;
-            k.Wobble = m.Wobble;
+            k.Wobble = (byte)Mathf.Min(m.Wobble, WobbleRules.MaxLevel);
             known[m.Player] = k;
             if (before != health) HealthChanged?.Invoke(m.Player, before, health);
             if (wasCold != m.OutCold) RaiseOutCold(m.Player, m.OutCold);
@@ -132,10 +193,12 @@ namespace Shipfaced.Game
             return false;
         }
 
-        // A player who left: its Vitals, its holds and holds on it, and what this window knew of it.
+        // A player who left: its Vitals, its wobble and last swig, its holds and holds on it, and what this window knew of it.
         void Forget(int player)
         {
             vitals.Remove(player);
+            wobbles.Remove(player);
+            lastSwig.Remove(player);
             revives.Remove(player);
             scratch.Clear();
             foreach (var kv in revives) if (kv.Value.Target == player) scratch.Add(kv.Key);
@@ -148,6 +211,9 @@ namespace Shipfaced.Game
         void ForgetAll()
         {
             vitals.Clear();
+            wobbles.Clear();
+            lastSwig.Clear();
+            for (int i = 0; i < barrels.Length; i++) barrels[i] = WobbleRules.SwigsPerBarrel;
             revives.Clear();
             scratch.Clear();
             foreach (var kv in known) if (kv.Value.OutCold) scratch.Add(kv.Key);
@@ -188,10 +254,23 @@ namespace Shipfaced.Game
             return true;
         }
 
-        // At cast-off: everyone full and awake, every window told.
+        Wobble GetWobble(int player)
+        {
+            if (!wobbles.TryGetValue(player, out Wobble w))
+            {
+                w = new Wobble();
+                wobbles[player] = w;
+            }
+            return w;
+        }
+
+        // At cast-off: everyone full, awake and without a wobble, every barrel full, every window told.
         public void HostBeginVoyage()
         {
             if (!Hosting) return;
+            foreach (var kv in wobbles) kv.Value.Clear();
+            for (int i = 0; i < barrels.Length; i++) barrels[i] = WobbleRules.SwigsPerBarrel;
+            Session.ToAll(new BarrelsMsg { Left = (byte[])barrels.Clone() }, true);
             scratch.Clear();
             foreach (int id in Session.PlayerIds) scratch.Add(id);
             for (int i = 0; i < scratch.Count; i++)
@@ -221,6 +300,19 @@ namespace Shipfaced.Game
                 }
                 else if (v.Tick(dt)) pending.Add(kv.Key);   // woke by itself
                 else if (v.OutCold && Swimming(kv.Key) && v.IntoSea()) pending.Add(kv.Key);   // into the sea: awake at once, with one
+            }
+            foreach (var kv in wobbles)
+            {
+                Wobble w = kv.Value;
+                bool changed;
+                if (!sailing)
+                {
+                    // Off the voyage there is no wobble.
+                    changed = w.Level > 0;
+                    w.Clear();
+                }
+                else changed = w.Tick(dt, WobbleDecaySeconds);
+                if (changed && !pending.Contains(kv.Key)) pending.Add(kv.Key);
             }
             for (int i = 0; i < pending.Count; i++) HostSend(pending[i]);
             StepRevives();
@@ -285,6 +377,55 @@ namespace Shipfaced.Game
             }
         }
 
+        // A swig, by its sender (the session's sender id, never a field of the message).
+        void HostOnSwig(int sender, SwigRequestMsg m)
+        {
+            if (!Hosting) return;
+            if (!CanSwig(sender, m.Prop))
+            {
+                HostSwigsRefused++;
+                return;
+            }
+            lastSwig[sender] = Time.time;
+            int b = m.Prop;   // a cargo prop id: CanSwig checked it
+            if (barrels[b] == 0)
+            {
+                HostSendSwigged(sender, b, false);
+                return;
+            }
+            barrels[b]--;
+            Get(sender).Heal(WobbleRules.SwigHeal);
+            GetWobble(sender).Swig();
+            HostSwigs++;
+            HostSend(sender);
+            HostSendSwigged(sender, b, true);
+        }
+
+        // Under way; the sender known, on deck, not swimming, not out cold, holding nothing; the prop cargo, lying free, held by
+        // nobody, within HostReachM of the sender by the host's last word of it; HostSwigGapSeconds since its last allowed swig.
+        bool CanSwig(int sender, int prop)
+        {
+            var sim = SimSync.Instance;
+            if (sim == null || !sim.Sailing) return false;
+            if (Players == null || Props == null || !InSession(sender)) return false;
+            if (vitals.TryGetValue(sender, out Vitals v) && v.OutCold) return false;
+            if (!Players.TryGetLastState(sender, out Vector3 from, out _, out bool swimming) || swimming || !Dinghy.InFootprint(from)) return false;
+            if (Props.HeldBy(sender) != null) return false;
+            if (!DinghyBuilder.IsCargo(prop)) return false;
+            NetProp barrel = Props.ById(prop);
+            if (barrel == null || barrel.Mode != PropMode.Free || barrel.Holder != -1) return false;
+            if (!(Vector3.Distance(from, barrel.Body.position) <= UseRules.HostReachM)) return false;   // false for a NaN as well
+            return !lastSwig.TryGetValue(sender, out float at) || Time.time - at >= WobbleRules.HostSwigGapSeconds;
+        }
+
+        // The host applies its own at once (Swigged fires here) and tells the joiners; its own copy is ignored.
+        void HostSendSwigged(int player, int barrel, bool gave)
+        {
+            var m = new SwiggedMsg { Player = player, Prop = barrel, Left = barrels[barrel], Gave = gave };
+            ApplySwigged(m);
+            Session.ToAll(m, true);
+        }
+
         bool Swimming(int player) => Players != null && Players.TryGetLastState(player, out _, out _, out bool swimming) && swimming;
 
         // The host applies its own change at once (the events fire here) and tells the joiners; its own copy is ignored.
@@ -294,7 +435,7 @@ namespace Shipfaced.Game
             var m = new VitalsMsg
             {
                 Player = player, Health = (byte)Mathf.Clamp(v.Health, 0, VitalsRules.MaxHealth), OutCold = v.OutCold,
-                WakeIn = v.OutCold ? v.OutColdLeft : 0f, Wobble = 0,
+                WakeIn = v.OutCold ? v.OutColdLeft : 0f, Wobble = (byte)(wobbles.TryGetValue(player, out Wobble w) ? w.Level : 0),
             };
             Apply(m);
             Session.ToAll(m, true);

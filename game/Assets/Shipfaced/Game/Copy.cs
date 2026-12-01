@@ -16,7 +16,8 @@ namespace Shipfaced.Game
         public const string ControlsHint = "Click to play.  WASD move, mouse look, Space jump, Left Shift run\n"
                                          // TODO(joel): placeholder words for the punch key (Fists.PunchKey), the agent's.
                                          + "Left mouse grab or drop, right mouse throw, F punch with empty hands, G stow or take out the harpoon, Esc frees the mouse\n"
-                                         + "E use: hold on a hole to fix it with a tool (or to help), press to jam a crate in or pull it out, hook a floater, climb the ladder\n"
+                                         // TODO(joel): placeholder words for the swig and the bring-round, the agent's.
+                                         + "E use: hold on a hole to fix it with a tool (or to help), press to jam a crate in or pull it out, hook a floater, take a swig from a barrel, hold on a knocked-out crewmate to bring them round, climb the ladder\n"
                                          + "With a bucket: dip it in the water and press E to scoop, press E held out over the side to tip it out";
         public const string ClimbLadder = "E: climb the ladder";
 
@@ -40,6 +41,9 @@ namespace Shipfaced.Game
         public const string NeedsHarpoon = "Needs the harpoon";
         // TODO(joel): placeholder words, the agent's.
         public const string BringRound = "Hold E: bring them round";
+        // TODO(joel): placeholder words, the agent's. The drink has no name.
+        public const string Swig = "E: take a swig";
+        public const string BarrelEmpty = "Empty";
         public static string FixIt(ToolKind tool) => "Hold E: fix it (" + tool + ")";
         // TODO(joel): placeholder
         public static string StowIt(string key) => key + ": stow the harpoon";

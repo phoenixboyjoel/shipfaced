@@ -22,8 +22,9 @@ namespace Shipfaced.Game
     // Out cold (PlayerController.OutCold) nothing here acts: TryGrab, TryHook and PressUse are false, ToggleGadget does nothing,
     // no prompt, and no mouse button or gadget key is read; Drop still lets go (VitalsView drops what was held).
     // E acts on what is nearest the middle of the view (AimedUse): a hole site as above, or an out-cold crew member, whom E held
-    // brings round (CrewVitals.RequestRevive; the host counts the seconds). With no out-cold crew member in reach and in view,
-    // E does exactly what it did before.
+    // brings round (CrewVitals.RequestRevive; the host counts the seconds), or, with empty hands, a cargo barrel, where E takes a
+    // swig (CrewVitals.RequestSwig, at most one every WobbleRules.SwigGapSeconds). With no barrel and no out-cold crew member in
+    // reach and in view, E does exactly what it did before.
     [DefaultExecutionOrder(20)]
     [RequireComponent(typeof(PlayerController))]
     public sealed class Carry : MonoBehaviour
@@ -39,7 +40,7 @@ namespace Shipfaced.Game
         internal GadgetSync Gadgets;
         internal CrewVitals Vitals;
 
-        // What E would act on (AimedUse): a hole site, a barrel (Task 5; nothing produces it yet), an out-cold player.
+        // What E would act on (AimedUse): a hole site, a cargo barrel, an out-cold player.
         public enum UseKind : byte { None, Site, Barrel, Sailor }
 
         // A remote avatar's transform is its capsule's centre, this far above the feet (PlayerSync.BodyHalfHeight, internal to Net).
@@ -62,6 +63,7 @@ namespace Shipfaced.Game
         // The out-cold player this window is holding Use on, -1 for none.
         public int RevivingPlayer { get; private set; } = -1;
         float nextFixSend, nextReviveSend;
+        float lastSwigAt = float.NegativeInfinity;   // Time.time of this window's last swig request
 
         public NetProp Held => Props != null ? Props.HeldByLocal : null;
         public Vector3 HoldPoint => player.Eye + player.LookDirection * HoldDistanceM;
@@ -171,7 +173,8 @@ namespace Shipfaced.Game
 
         // What E would act on now, the candidate nearest the middle of the view (UseRules.NearestTheMiddle): the aimed hole site
         // (AimedSite, its own reach and cone) when E has something to do there (leaking, or jammed with empty hands: exactly
-        // when PressUseOnSite acts), at the site; (Task 5: barrels); every other player this window has as out cold whose drawn
+        // when PressUseOnSite acts), at the site; with empty hands, each cargo barrel lying free (full or empty) within
+        // UseRules.BarrelReachM and UseRules.ConeDeg, at its position; every other player this window has as out cold whose drawn
         // body is on this boat (feet in the footprint, not swimming), at SailorAimAboveFeetM above its feet, when that point is
         // within UseRules.SailorReachM and UseRules.ConeDeg. id: the site id or player id; -1 with None. None while swimming
         // or out cold.
@@ -187,6 +190,16 @@ namespace Shipfaced.Game
             var sim = SimSync.Instance;
             int site = AimedSite();
             if (site >= 0 && SiteHasUse(sim.Hull.Sites[site])) AddUse(UseKind.Site, site, sim.Hull.Sites[site].LocalPos);
+
+            // With empty hands, each cargo barrel lying free, full or empty, in reach and in view, at its position.
+            if (Held == null && Props != null)
+                for (int b = 0; b < DinghyBuilder.CargoCount; b++)
+                {
+                    NetProp p = Props.ById(b);
+                    if (p == null || p.Mode != PropMode.Free || p.Holder != -1) continue;
+                    Vector3 at = p.Body.position;
+                    if (UseRules.InView(body, eye, look, at, UseRules.BarrelReachM, UseRules.ConeDeg)) AddUse(UseKind.Barrel, b, at);
+                }
 
             var vitals = Vitals;
             if (vitals != null && vitals.Players != null && vitals.Session != null)
@@ -224,17 +237,30 @@ namespace Shipfaced.Game
 
         // Use pressed, by AimedUse: on a site, acts on it if there is anything to do there (jam, pull out, or start a fix or help,
         // which the hold carries on), else the bucket; on an out-cold sailor, true and nothing else (the hold brings it round; a
-        // bucket is not tipped, a crate is not jammed); on nothing, the bucket. False when nothing was done, so the press can
-        // hook a floater instead.
+        // bucket is not tipped, a crate is not jammed); on a barrel, a swig (PressUseOnBarrel, true); on nothing, the bucket. False
+        // when nothing was done, so the press can hook a floater instead.
         public bool PressUse()
         {
             if (player.OutCold) return false;
-            switch (AimedUse(out _))
+            switch (AimedUse(out int id))
             {
                 case UseKind.Sailor: return true;
+                case UseKind.Barrel: return PressUseOnBarrel(id);
                 case UseKind.Site: return PressUseOnSite() || PressUseWithBucket();
                 default: return PressUseWithBucket();
             }
+        }
+
+        // Use on a cargo barrel: a swig asked for (CrewVitals.RequestSwig) when WobbleRules.SwigGapSeconds have passed since this
+        // window last asked; true either way (the press is spent on the barrel, so it hooks nothing).
+        bool PressUseOnBarrel(int barrel)
+        {
+            if (Vitals != null && Time.time - lastSwigAt >= WobbleRules.SwigGapSeconds)
+            {
+                lastSwigAt = Time.time;
+                Vitals.RequestSwig(barrel);
+            }
+            return true;
         }
 
         // Use with a bucket in hand, away from any hole it could be jammed into: scoop when empty, tip out when it holds water.
@@ -308,7 +334,9 @@ namespace Shipfaced.Game
 
         string UsePrompt()
         {
-            if (AimedUse(out _) == UseKind.Sailor) return Copy.BringRound;
+            UseKind kind = AimedUse(out int id);
+            if (kind == UseKind.Sailor) return Copy.BringRound;
+            if (kind == UseKind.Barrel) return Vitals != null && Vitals.SwigsLeft(id) == 0 ? Copy.BarrelEmpty : Copy.Swig;
             string site = SitePrompt();
             return site != "" ? site : BucketPrompt();
         }

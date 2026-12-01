@@ -12,12 +12,13 @@ namespace Shipfaced.Game
     //             (Sailors.SetLying). For this window's own player, PlayerController.OutCold and CameraRig.Lying follow it, and on
     //             going out cold what it holds is dropped (Carry.Drop) and CodeSounds.Thud plays at the camera. While it is out
     //             cold Copy.OutColdLine(ceil(WakeInOf)) is drawn centred (OutColdLineShown).
+    //   swig      On CrewVitals.Swigged, CodeSounds.Gulp (it gave) or CodeSounds.Hollow (it was empty) plays at the barrel.
     // Nothing is drawn while a full screen covers the view (PlayerController.ShowHud false).
     public sealed class VitalsView : MonoBehaviour
     {
         public const float FlashSeconds = 0.5f;
         const float FlashStartAlpha = 0.6f, BandOfShorterSide = 0.06f;
-        const float ThudVolume = 1f;
+        const float ThudVolume = 1f, SwigVolume = 1f;
         static readonly Color FlashColour = new(0.85f, 0.05f, 0.05f, 1f);
 
         internal CrewVitals Vitals;
@@ -50,6 +51,7 @@ namespace Shipfaced.Game
             {
                 Vitals.HealthChanged += OnHealthChanged;
                 Vitals.OutColdChanged += OnOutColdChanged;
+                Vitals.Swigged += OnSwigged;
                 subscribed = true;
             }
         }
@@ -60,8 +62,16 @@ namespace Shipfaced.Game
             {
                 Vitals.HealthChanged -= OnHealthChanged;
                 Vitals.OutColdChanged -= OnOutColdChanged;
+                Vitals.Swigged -= OnSwigged;
             }
             if (red != null) Destroy(red);
+        }
+
+        void OnSwigged(int player, int barrel, bool gave)
+        {
+            NetProp p = Vitals.Props != null ? Vitals.Props.ById(barrel) : null;
+            Vector3 at = p != null ? p.Body.position : transform.position;
+            CodeSounds.PlayAt(gave ? CodeSounds.Gulp : CodeSounds.Hollow, at, SwigVolume);
         }
 
         void OnHealthChanged(int player, int before, int after)
