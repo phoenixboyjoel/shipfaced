@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Globalization;
 using Shipfaced.Net;
 using Shipfaced.Sim;
 using UnityEngine;
@@ -88,6 +89,7 @@ namespace Shipfaced.Game
             }
             if (bung == null) Debug.Log("FixScenarios: carry-fling found no free bung aboard");
             bool armed = HasSignal(t, "armed");
+            ReportNearestToBystanderSpot(t, bung);
             Place(bung, BystanderAt);
             yield return new WaitForSeconds(0.4f);
             float offset = bung != null ? Vector3.Distance(bung.Body.position, BystanderAt) : float.NaN;
@@ -122,6 +124,29 @@ namespace Shipfaced.Game
             t.Report("bystanderStayedAboard", bung != null && bung.Mode == PropMode.Free && Dinghy.InFootprint(b) && b.y > -0.2f && b.y < 1f);
             Signal(t, "host-done");
             yield return WaitForPlayerToLeave(joiner, 10f);
+        }
+
+        // Host, just before the bung goes down: what lies nearest the spot it is placed on, for reading a failure afterwards.
+        // bystanderSpotNearestPropM is the distance from BystanderAt to the centre of the nearest other prop (any prop but
+        // the bung about to be placed). It is a measurement: its range of 0 to 100 m is wider than the dinghy, so it cannot
+        // turn the row red. One log line names that prop and where it lies.
+        void ReportNearestToBystanderSpot(AutoTest t, NetProp placing)
+        {
+            NetProp nearest = null;
+            float best = float.PositiveInfinity;
+            foreach (var p in props.All)
+            {
+                if (p == null || p == placing || p.Body == null) continue;
+                float d = Vector3.Distance(p.Body.position, BystanderAt);
+                if (d < best) { best = d; nearest = p; }
+            }
+            if (nearest == null) { Debug.Log("FixScenarios: carry-fling found no other prop near the bung's spot"); return; }
+            t.Report("bystanderSpotNearestPropM", best, 0f, 100f);
+            Vector3 at = nearest.Body.position;
+            var inv = CultureInfo.InvariantCulture;
+            Debug.Log("FixScenarios: carry-fling, the nearest other prop to the bung's spot is " + nearest.name + " (id " + nearest.Id
+                + ", " + nearest.Mode + ", holder " + nearest.Holder + ") at (" + at.x.ToString("0.000", inv) + ", "
+                + at.y.ToString("0.000", inv) + ", " + at.z.ToString("0.000", inv) + "), " + best.ToString("0.000", inv) + " m away");
         }
 
         // Host: a free prop placed at rest.
