@@ -1,11 +1,21 @@
 # Hurt and the barrels (stage 2): what you can do, the decisions made for you, and what is not known
 
 Written by the agents that built stage 2 of the threats design on branch `feature/hurt-and-barrels` (2026-11-30 to
-2026-12-01, cut from `feature/threats-health-drinking` at `fbabc60`, so stage 1 is in it as you kept it). The design you
+2026-12-02, cut from `feature/threats-health-drinking` at `fbabc60`, so stage 1 is in it as you kept it). The design you
 approved ("Approve and build", 2026-11-29) is `docs/superpowers/specs/2026-11-29-threats-health-drinking-design.md`;
 stage 2 is its section 6. Where this build changed what a section of the design says, the design now carries a
 sentence marked "[Stage 2 ruling]". The plan the agents worked from is `2026-11-30-hurt-and-the-barrels.md` in this
 folder. The branch is not merged and not pushed. Your words that started it: "start stage 2" (2026-11-30).
+
+**Since the hand-over on `799f08b`.** You read it and answered "Mend it now" (2026-12-01): the old `fixes` check was
+to be mended on this branch, the check only. That reversed ruling 83, and it was done. Those are your only words in
+this period; everything past the `fixes` mend is a ruling the controller made for you (section 6, rulings 85 to 109).
+The `fixes` mend took two commits; two full runs after it failed on rare rows; two more checks were mended
+(`bail-bad-input`, `salvage-drift`); the tool now keeps a failing row's logs; every row reports its frame times. No
+game rule changed: every commit since is check code (scenarios, the harness `AutoTest.cs`, `tools/unity.ps1`) or notes.
+**The final code is `b8aa7b0`, and on it every check passed in both looks, once** (section 10). One green run does not
+show the rare failures are gone. The runs found game behaviours that are yours to decide; they are at the end of
+section 2 (items J to R), most important first.
 
 **Nobody has played this branch. No person has seen it running, and nobody has heard any of its sounds** (the thud,
 the gulp, the hollow knock, the hiccup, the growl, the chomp), nor any of stage 1's. **You have not said whether you
@@ -122,6 +132,19 @@ from the Nibbler and a chomp when a bite lands.
     (measured in the `fixes` check's own runs: a carried tape roll hit the paste tub at 2 to 15 m/s; section 10). This
     is older than stage 2. Whether a player should be able to do it is a design call nobody has made.
 
+Added after "Mend it now" (the runs since raised three more things only a person can judge):
+
+18. **As the second player, swing a carried bucket or crate past a loose crate, then past a crewmate.** On the host a
+    second player's carried thing is moved as an immovable body at up to 14 m/s; in one check run a bucket swept round a
+    crate's corner threw that 12 kg crate across the boat at 10.9 m/s and overboard, and the flying crate lifted the
+    second player 0.7 m off the deck (section 2, J). Does it happen when you play, and does it feel like slapstick or
+    like a bug?
+19. **Flood the deck in a calm sea and stand still with a crate in your hands.** In the checks' logs the crates, a
+    bucket and a standing player holding a crate slid toward starboard; nobody knows why (section 2, L).
+20. **Grab things on a slow or uneven connection** (a friend far away, or a busy Wi-Fi). A grab that waits too long for
+    the host can drop out of your hands a moment after it shows; on a round trip over about 0.75 s every grab would
+    by reading (section 2, K). Seen only in checks with lag added on purpose.
+
 **Words on screen.** Every word stage 2 added is the agents' placeholder, each with a `TODO(joel)` line in
 `game/Assets/Shipfaced/Game/Copy.cs`. The full list is in section 13. No dollar amount or date was added. The drink has
 no name anywhere.
@@ -150,7 +173,9 @@ code), except the two looks noted at the end.
 
 ## 2. For your call: two things measured that you may want changed
 
-These are not faults. Each is the design working as written, measured, and the agents set no pass mark.
+These are not faults. Each is the design working as written, measured, and the agents set no pass mark. (That was
+true of A and B, written at `799f08b`. Nine more items, J to R, were added after "Mend it now", at the end of this
+section; some of them may be faults.)
 
 **A. Throwing a Nibbler over and hooking it straight back now hurries the hull damage.** In the check `bites`
 (key `throwLoopNowCostsS`), three loops each: the Nibbler thrown over, hooked straight back, its angry lunge punched,
@@ -179,6 +204,99 @@ two differ only by the pupils (held low in a glare instead of rattling) and, on 
 has its own sound; the wind-up has the giggle. The builder of the lunge would not call it clearly distinct. Cost if
 you want it otherwise: a second look for the growl (for example the doubled "!" always), a few lines in
 `Game/Nibbler.cs`.
+
+### Added after "Mend it now" (2026-12-01 to 2026-12-02): yours to decide, most important first
+
+None of these was changed. J, K and L are things the game does that a player could meet; M to Q are about the checks
+and this PC; R is a check's choreography. Each says what was seen and what was not.
+
+**J. A carried thing hurls loose things, and a thrown crate carries a player.** This is the one the controller said it
+would stop and bring to you. Seen, in the `bail-bad-input` check's logged runs (`bail-bad-input-diagnosis.md`, phase 3,
+in `.superpowers/sdd/2026-11-30-hurt-and-the-barrels/`): the second player's held bucket, rounding a crate's corner,
+threw that 12 kg crate across the boat at 10.9 m/s, 1.685 m high, and over the port side; the flying crate lifted the
+second player 0.7 m and carried them 0.95 m. Over 56 runs the crate was thrown faster than 6 m/s in 4 and faster than
+2 m/s in 5 (median 0.19 m/s). In the mend's own runs it was caught once more: a crate thrown at 5.42 m/s, which knocked
+a bung at 3.46 m/s. The `fixes` check showed the same family: a carried tape roll hit the paste tub at 2 to 15 m/s, and
+the host's carried crate swept a tape roll and both buckets to the stern at 11 to 16 m/s. Why, by reading: on the host a
+second player's held thing is an immovable body moved toward that player's hands at up to 14 m/s
+(`Net/PropSync.cs:222-227`), so it shoves anything it touches as if it had no limit of weight; on the second player's
+own window every thing it does not hold is immovable too, so a flying crate picks the player up. A slow form of the
+same was seen: a held thing creeping into a loose one (L). Not seen: a person doing any of it. No game code changed; the
+two mended checks now avoid it in their proof runs; other checks may still meet it unseen (ruling 86). The new key
+`controlLoosePropPeakSpeedMps` watches for it only in `bail-bad-input`. Close by, in the `fixes` logs: a crate pulled
+out of a hole is put back where another crate lies and pops out at about 3 m/s (older than this branch, by reading).
+Same family as "Try these first" 17 and 18, and smaller fault 66.
+
+**K. A grab that drops out of the hand.** Two parts, each seen once, both with lag added on purpose, neither at the
+checks' own 100 ms. (1) While a second player waits for the host to grant a grab, a host message from before the grant
+that says "nobody holds it" makes the player let go if it comes later than a grace (`GrantGrace`, 0.3 to 0.9 s, from
+the round trip; `Net/PropSync.cs:404-408`). At 250 ms of added lag the player let go 0.795 s after asking, 33 ms before
+the grant arrived, and then handed the granted crate back. The round trip there gives a grace of 0.9 s, so the let-go
+came early; the network reading puts that on the window's game clock running at least 1.15 times fast (M). (2) The
+grace is capped at 0.9 s, shorter than one round trip once the round trip passes about 0.75 s. At 600 ms of added lag
+the player let go at 0.899 s and the grant came at 1.132 s; the holder then flapped back and forth every 0.5 s. A player
+on a link that slow would see every grab drop and the crate snap back. At the check's own lag, in 12 logged runs, the
+grant came 0.214 to 0.401 s after the ask against a grace near 0.6 s: the give-up was not seen there.
+In the 250 ms run the request also took about 480 ms to reach the host, where about 300 ms was expected; the network
+reading says that failure needed both the late request and the fast clock. One lever is named by the diagnosis, not
+built: keep a grab until the host answers that request, rather than by a clock. The 0.9 s cap is a second lever, by
+reading. Changing either is game code.
+
+**L. Things slide to starboard on a flooded deck in a calm sea.** Seen in the `bail-bad-input` mend's temporary logs
+(10 runs): crates 1 and 2, bucket 1, and a standing player holding a crate, all toward starboard; the player slid about
+0.3 m in under half a second after being placed. Cause not found; a lean in the sea's pose feeding the slosh in the
+player's walk (`PlayerController.Walk`) is a guess, not read through. The mended check now holds its player in place
+(`KeepStanding`), so it shows no slide after the grab. This also casts doubt on the diagnosis's story that the
+dropped crate pushed bucket 1 to the wall: in the mend's runs the bucket was at the wall with the crate 2 m away.
+
+**M. The clock reading, and two tests for it.** A read-only reading of the network code (`network-gap-reading.md`)
+names a front runner for the rare failures: in one window, the game's frame clock leaves the real clock when Unity
+switches how it times frames. The windows run with vsync on, windowed at 1600 x 900; Unity logs once per window that
+"refresh rate causes time drift" and that vsync is broken, so frame time now comes from the processor's time stamps.
+Every game and network timer runs on that clock, and the frame times the checks now report use the real clock, so they
+cannot see it. A fast clock is shown for one failure only: the grab at 250 ms of lag (K), where the game clock moved
+0.9 s or more in 0.783 s of real time and Unity logged its switch inside that stretch; that the switch caused it is a
+guess with the timing on its side. For the parked throw test (N) it
+is a reading of code; for `overboard` and the `salvage-drift` gap it would need the clock to run several times fast, or
+stall and jump, for a fraction of a second: not shown. The switch is routine: of 232 player logs kept from these runs,
+120 carry the drift line and 119 the vsync line, passing runs as often as failing ones (in the 12 logged `net-carry`
+runs, 9 joiner logs and 10 host logs). So it would cause a failure only when it falls inside a short stretch a key is
+measuring; that fits the rarity and proves nothing. Two tests proposed, neither done: (1) a probe in the checks'
+harness that reports, in every row, the largest swing of Unity's clock against the real clock in any one second; (2)
+vsync off under `-autotest` (and the frame rate held at 60) and about 30 runs of each rare row. If it is the cause, the
+game itself uses game time for network timers, and a player whose window meets the same switch might once see a crate
+pop out of their hands or floating things jump up to about 0.75 m (a guess).
+
+**N. The `net-carry` throw test, parked.** In one run in 12 the second player took the crate's hold point as where the
+thrown crate came to rest (`throwDistanceM` 0.00018 m; the host's crate came to rest 5.7 m away). By reading the test
+can be met by network delay alone: after the throw the player's copy follows host messages that still show the crate
+held, and "at rest" is 0.5 s of stillness. A mend was briefed and stopped before writing code, as its brief required:
+at 250, 400 and 600 ms of added lag the unmended check never failed for that reason; after the throw the copy first
+jerked backwards (0.69 m at 250, 2.78 m at 400) replaying the earlier swing, then sat still only 0.12 to 0.2 s. So the
+one failure needs the release or the flight messages delayed by about 0.2 s more on their own, cause not seen. Yours to
+choose: accept a mend proven against a temporary break in the network code instead of by lag, and measure "the throw
+shown" along the throw's direction (distance alone is fooled by the backward jerk). Until then `throwDistanceM` can turn
+a full run red about once in 25 `net-carry` runs (ruling 104).
+
+**O. Did you close a game window?** In the full run on `1f92522` the `lunge` check's second window ended with exit code
+0 and no result file, which no quit path in the game does; it fits a window closed from outside. No crash folder and no
+Windows Application event was found. TODO(joel): did you close a game window around 21:55 to 22:00 on 2026-12-01?
+
+**P. Other programs on this PC during the runs.** `PlayerWithTests.exe` from the catfishing project (running since
+2026-11-30 20:56, about a quarter of a processor core on average), a game called `Quackhead-Tuned`, Unity Hub and Adobe
+services were running during the full run on `1f92522` and were not touched. Whether to close them before a full run is
+yours; whether they caused anything is not known.
+
+**Q. `game/Builds/failed-rows/` grows and is never pruned.** The tool now copies every failing row's logs and result
+files there and deletes nothing (section 11). It holds ten folders: four from failures made on purpose to prove the
+keeping, two from breaks of `salvage-drift`, three from the lag runs of `net-carry`, and one real failure
+(`salvage-drift-greybox-20261202-095142`). The folder is ignored by git. Delete it by hand when you no longer want them.
+
+**R. The `fixes` check's plank still pushes the bungs.** In the mended check the second player's 1.1 m plank, carried to
+its hole, pushes the three bungs up the port wall (more than 1 m in 10 of 30 runs at `2fa4a04`, up to 1.91 m after);
+none went over the side and every later bung grab was given (30 of 30, then 40 of 40). By arithmetic the plank at rest
+by its hole cannot clear the 0.9 m gap in the row of tools. The old check pushed the same bungs farther. Yours: leave
+it, or move the bung spawns or the plank's hole in a later piece of work (rulings 88 and 90).
 
 ## 3. Decisions that changed something you approved, most important first
 
@@ -324,6 +442,38 @@ the builder's report beyond their lengths.
   nobody has confirmed it would print one.
 - **Whether the barrels are still where the checks expect** after a hull reset without Sail Again (a check found that a
   reset does not move props back; Sail Again does).
+
+Added after "Mend it now" (from the controller's record and the reports beside it; "not found" and "not verified" are
+theirs):
+- **A person meeting any of section 2's J, K or L.** Each rests on code and check logs; nobody tried one by hand.
+- **That the mends cure their faults rather than make them rarer.** Clean runs alone cannot show it: 40 clean runs of
+  `fixes` would come by luck 28% of the time at its 1-in-32 rate. The evidence is each mend's key showing the mechanism
+  gone (section 10), on one PC, in a few dozen runs each.
+- **Causes not found:** `overboard`'s 0.713 and 0.767 m (no failing run kept since the tool learned to keep them);
+  `salvage-drift`'s `cratePositionGapM` 0.834 m (the second window keeps its samples in memory only); what pushed
+  `carry-fling`'s bung 0.25 m (not reproduced in 12); why `lunge`'s second window ended with code 0 and no result (not
+  reproduced in 12; O); what delays a `net-carry` grant or a throw message by the extra 0.2 to 0.45 s its keys need; why
+  the player let go at 0.795 s against a 0.9 s grace (only the clock reading explains it, M); the slide to starboard
+  (L); `jamInstant` reading 0.785 s once in a discarded try of the `fixes` mend; `bail-art-12` taking 30 s and reading
+  0.086 m; one `salvage-drift` run taking 94 s against 85 to 86 s.
+- **The clock reading's open parts:** whether Unity's switch makes game time jump and by how much; whether the network
+  library's sending thread was ever starved (no probe exists); anything about `overboard`. Neither proposed test ran.
+- **`controlDipReady`'s weaker halves:** a player outside the hull and a bucket held outside the hull were never broken
+  in a run (by reading); the bucket-far-from-the-hands condition was never made to fail alone; no break ran in grey box;
+  the stillness test reads near 0 on frames with no physics step (by reading).
+- **What the mended checks still do not see:** `bail-bad-input` before its control step (rests on 5 logged runs); the
+  `fixes` paste grab's line of sight (a popped crate stood between host and tub in one try; 0 failures in 48 runs
+  since); the `fixes` branch where the second player wins the race (never ran); whether the second player, leaving after
+  its 30 s wait, lets its tape roll fall over the side (not measured; may now happen in most runs); the second window's
+  own copies of the props in `fixes`.
+- **The `salvage-drift` mend under load or with lag:** its 32 runs had no added lag; the order holds by construction.
+- **The tool's keeping:** seen on failures made on purpose, one real failure and the break runs; two failures in one
+  second (the `-2` suffix) never happened; a copy that fails part way, leaving a half-filled folder, never seen.
+- **The frame times:** the measure was proven with one 1200 ms pause in `boot` only (the brief's 300 ms pause and a
+  pause inside a two-window row were never run); where the slow frames fell in the
+  final run's 16 slow windows of each look was not read.
+- **Whether `Time.unscaledDeltaTime` misreads on every PC** or only on this one with its graphics card's vsync note.
+- **That the final code stays green.** One full run both ways, on one PC; by the measured rates it can come back red.
 
 ## 6. Every decision made on your behalf, with what it costs if wrong
 
@@ -561,10 +711,115 @@ Added after the whole-branch review (the controller's record from Task 9's fix r
     change to the check would want the whole suite again. The diagnosis's fix (the second player takes the other tape
     roll, or turns before it walks) goes to you as its own piece of work. Cost: the branch is handed over without every
     check passing with art, and a full run with art will fail on this check about one time in fourteen until it is mended.
+    **Reversed by you on 2026-12-01 ("Mend it now"):** the check was mended here (rulings 85 to 92; section 10).
 84. **(Final) The `fixes` failure rate at the branch's base (`fbabc60`) was not measured**: at about 7% a fair comparison
     wants some sixty runs (about an hour) and would still be weaker evidence than the logged mechanism, which no code on
     this branch touches (by reading). Cost: if the branch does make the check fail more often by some road the reading
     missed, nobody finds out here.
+
+Added after your "Mend it now" (2026-12-01), which reversed ruling 83. In the order made, one for every ruling in the
+controller's record from then to the end; the costs are the record's own, made plainer. Your words cover the `fixes`
+mend (85 to 92) and nothing after it.
+
+85. **The `fixes` mend is proven by a new ranged key, not by the pass rate.** `pasteTubOffItsSpotM` (0 to 0.3 m: how far
+    the paste tub lies from where it started, just before the host grabs it) failed on the unmended check (3 of 3 with
+    art: 2.01, 3.30, 3.83 m), then stayed in range in 20 runs with art and 10 in grey box (0.002 to 0.138 m). At the old
+    rate of 3 failures in 41, thirty clean runs would come by luck about one time in nine, while the knock itself was
+    measured in 27 of 27 logged runs. This is the mend you asked for, which reverses ruling 83. Cost: the check gains a
+    new way to fail if something harmless ever nudges the tub more than 0.3 m.
+86. **`Grab` and `StandAt`, which every row in that file uses, are not changed**; the mend lives in the `fixes` check
+    only (a new carrying helper, `CarryTo`), because a wider change would alter other rows on the branch's last day.
+    Cost: other rows that swing carried things through loose things keep doing so unseen.
+87. **The check may not pass by tidying up after the knock** (no putting the tub back, no teleport): that would hide
+    what the check itself does and leave the 14 m/s swing in every run. Cost: a longer mend than a one-line put-back.
+88. **The second player's plank still pushing the three bungs up the port wall is accepted, not mended** (more than 1 m
+    in 10 of 30 runs; none overboard; both later bung grabs given in 30 of 30). By arithmetic the 1.1 m plank at rest by
+    its hole cannot clear the 0.9 m gap in the row of tools without moving a spawn or the plank's hole, both outside
+    "the check only"; it is the end pose the old check gave, and what a player planking that hole does. Cost: one day a
+    bung is pushed out of reach or over the side and the check fails at `hostGrabbedBung` or `hostGrabbedSecondBung`;
+    the measurement `untouchedToolsFarthestOffSpotM` shows the push in each run's log.
+89. **The helper's shape stands** (a low last stretch to the hole, not the brief's "lower over the work spot"): the
+    brief's shape was tried and dropped the race tape and a bung over the side in its one run. Cost: the last metre of
+    every carry is still low and can push what lies there.
+90. **The reviewer's Important finding (the plank's push) stays accepted, and the 50 further runs it wanted were not
+    made.** The old check shoved the same bungs farther in every logged run, and no bung grab failed in the 41 runs with
+    art before the mend or the 30 after, so the risk is not new and by the logging is smaller. Cost: a bung grab that
+    fails some small share of runs goes unseen until a full run; it is yours as an open decision (section 2, R).
+91. **Recorded as a fact:** ruling 90's skipped runs are not what missed the mend's next fault (the full run on
+    `2fa4a04` caught it, as designed); the mend's 30 of 30 was not enough to show a fault of 1 run in 32. Cost: none.
+92. **`raceTapeOffItsDropM` counts as seen failing for its reason** (the second `fixes` commit's key: how far the race
+    tape lies from where it was put down): the controller read two runs of a discarded try, on the key's final
+    definition, at 1.044 and 1.091 m, the tape pushed by the shoved second player; the first failing round read 0.48 and
+    0.40 m under an earlier definition. Cost: it was seen failing on a discarded choreography, so on the committed code
+    it may never be the key that catches the next crowding (`raceTapeNearestPropM` is).
+93. **Chase the `bail-bad-input` failure before deciding anything**: up to 60 more runs with art and fuller logging,
+    stopping at the first failure, because a mend with no cause is a guess, and the `fixes` mend showed that changing a
+    check's moves can open new faults. Cost: about 35 minutes of your PC and the full run starting that much later. (It
+    was caught on run 56.)
+94. **Mend the check's part of `bail-bad-input` now, on this branch, and stop short of the game's part.** The controller
+    had told you it would stop and bring a game fault to you; it did that for the game rule (no game code; section 2, J,
+    at the top of your list) but did not park the branch, because the check's fault stands on its own (a wait that
+    cannot fail; a bucket 1.2 m short of its dip point at the press in 11 of 12 runs) and a row that fails one run in 18
+    to 56 turns about one full run in fourteen red. Cost: you did not ask for this row to be changed; one test-only
+    commit (`1f92522`) you can revert; the suite loses its one accidental sight of the fling, which the new key
+    `controlLoosePropPeakSpeedMps` and these notes must replace; about four more hours of your PC.
+95. **The full run on `1f92522` kept running while a reviewer's finding was open** (`controlDipReady` had never read
+    false): the finding asked for evidence, not code, and the evidence needs builds with breaks in them, which must not
+    happen under a running suite. Cost: had the key been unable to read false, that run (1 h 50 min) was spent for
+    nothing. (It could: section 11.)
+96. **Diagnose all five rows that failed on `1f92522` in one agent, before the `controlDipReady` evidence**, on the game
+    already built, because a red suite is the gate and the evidence needs temporary builds. Cost: about 75 minutes of PC
+    before the open finding moved; if the five had turned out to be the machine, that time bought only the proof of it.
+97. **12 runs a row, in the look where it failed, with every run's logs kept until the loop ends**: five failures in 114
+    row-runs give no rate to size from, and 12 keeps the pass near an hour. Cost: a row that fails less often than 1 in
+    12 will likely not be caught, and its verdict will be "not found" (so it was for `carry-fling` and `lunge`).
+98. **Mend the two check faults found** (the `salvage-drift` count race; the `net-carry` throw rest test), scenario code
+    only, one commit each: each has a read cause, `salvage-drift` alone failed about one run in six, and a hand-over
+    menu needs a green suite. Cost: two more test-only commits you did not ask for, each revertible, and about two hours
+    of PC. (The second was parked: ruling 104.)
+99. **First make the next rare failure readable, as its own task**: `tools/unity.ps1` keeps the logs and result files
+    of every failing row, and the three rows whose cause was not found gain measurements only; no key's range is
+    tightened, so no row gets stricter. Three of the five verdicts were "not found" only because the logs were written
+    over or held nothing, and each blind diagnosis costs about 75 minutes of PC. Cost: a tooling commit and measurement
+    commits nobody asked for; a fault in `unity.ps1` would break every row (the review and the full run cover that).
+100. **`net-carry`'s grab keys and the game's grab grace are left as they are**: the give-up was never seen, widening a
+     key would hide it, and changing the grace is game code. Cost: `net-carry` keeps failing now and then on a grab key
+     (once in 12 in the diagnosis), which can turn a full run red again.
+101. **A rule for when to stop**: after these tasks, one full run both ways. If red, read the kept logs, mend a check
+     fault if one is read, run once more; if that is red too, stop, report the failures to you with their rates, and
+     offer no menu, because rows failing one run in 12 for unfound reasons can keep a 114-row run red by chance alone.
+     Cost: the branch waits on you red when a third run might have been green. (The first run was green.)
+102. **The brief was wrong to name `Time.unscaledDeltaTime`**, and the sixth commit (`4104b70`) stands as the correction
+     rather than a rewrite of `5834d77`: no amend on this branch. Cost: one commit whose message describes a measure the
+     next commit replaces.
+103. **The keeping and frame-time work is accepted on quoted output lines** for the runs that left no file (a passing
+     run, a copy that fails, the 1200 ms pause, the diagnostic run); the failures made on purpose left their four
+     folders, the reviewer read the code, and the full run exercises the passing road 114 times. Cost: a fault in the
+     keeping shows first on a real failing row, which would lose that row's evidence again. (Since then one real failing
+     row was kept whole: `salvage-drift`, section 10.)
+104. **The `net-carry` throw mend is parked, not re-briefed with a break in the code as its proof**: the brief was wrong
+     that lag would reproduce it, the trigger of the one failure is not known, and a mend proven only against a break in
+     the game's network code would show the wait can time out, not that it cures what happened. Cost: `throwDistanceM`
+     can turn a full run red about once in 25 `net-carry` runs, and the fault in the check (a rest test network delay
+     alone can meet) stays.
+105. **The same decision, recorded a second time when the task closed**: the fault is real and goes to you with the
+     reading (section 2, N); nothing builds on it. Cost: as ruling 104.
+106. **A read-only agent looks for one network cause behind the four rare keys** (FishNet's lag simulator, its channels
+     and resends, the tick and round-trip measures, the second window's prediction, the kept logs): no game run needed,
+     and one cause would decide whether these are check faults or something a player would meet. Cost: its tokens;
+     nothing on the PC. (Its answer: section 2, M.)
+107. **The full run on `b8aa7b0` starts with the `salvage-drift` mend's review still out**: the PC was free, the tool
+     now keeps every failing row and reports frame times, and with the throw mend parked no further commit was planned.
+     This is the first of the two runs ruling 101 allows. Cost: if the review or the network reading led to a commit,
+     about 1 h 50 min of PC spent on a head that changes. (Neither did.)
+108. **The `salvage-drift` mend's 31 of 32 counts as clean**: the one failure is on `cratePositionGapM`, which the mend
+     does not touch; samples start after the spawn and are compared at matched times, and the reviewer showed 70 ms of
+     extra spawn delay cannot make 0.83 m. Cost: the mend added a rare gap failure nobody would trace to it.
+109. **Nothing is changed on the network reading while the full run on `b8aa7b0` runs.** Green means the hand-over,
+     with the clock reading and its two tests put to you as the next step; red would have meant reading the kept logs
+     against it first, and the one further mend allowed would have been the clock probe and, if a failing window showed
+     the switch, vsync off under `-autotest`. Cost: if the run is green by luck, the branch is handed over with rows
+     that still fail about one run in twelve. (It was green: section 10.)
 
 ### The plan's choices (what the design left to the builder)
 
@@ -790,7 +1045,195 @@ player can do in a way a reviewer judged serious.
 67. (Final) The `fixes` check's Nibbler has an unpinned seed (it does nothing at the dock, so no result depends on it
     today).
 
+**Added after "Mend it now"** (every finding the reviews of the four tasks since judged minor and left; none joined):
+
+The `fixes` mend (`2fa4a04`, `f4ed5a9`)
+68. `CarryTo` works out the walk's heading in world directions, while turning the look first goes through the tilted
+    horizon (`PlayerController.cs:148-149`); harmless at the dock under `-autotest`, by the reviewer's reading.
+69. The helper that turns the look has no time limit; if anything else wrote the look every frame it would spin until
+    the row's time-out with no message.
+70. `untouchedToolsFarthestOffSpotM` covers bungs 1 and 2 and planks 1 and 2 only (not crate 1 or the harpoon), and does
+    not name the thing that moved.
+71. The `fixes` row is longer in each look of the full run: 66 to 76 s after the first commit, 72 to 76 s after the
+    second (was 48 to 51 s); 72 s in both looks on `b8aa7b0`, against its new 120 s limit.
+72. The first failing run of `pasteTubOffItsSpotM` (2.01 m) left no file; runs 2 and 3 did (`red-02.txt`, `red-03.txt`).
+73. Two methods named `PutDown` mean opposite things in the one file family (`FixScenarios.cs:303` walks a held thing
+    down and lets go; `FistScenarios.Punch.cs:75,84` teleports one); calling the new one without `yield return`
+    compiles and does nothing.
+74. The comment on `JoinerAside` (`FixScenarios.cs:295-297`) says no host stand, walk or grab comes within reach of the
+    second player; that was reckoned by arithmetic for the usual run, `Grab`'s stand points move with where the crates
+    end up, and the host's teleport for the picture lands 0.78 m from the second player.
+75. The second player now stands in the frame of the host's "jammed" picture (by arithmetic); nothing commits that
+    picture.
+76. Both race-tape keys are read once, of things only (not players); `raceTapeNearestPropM` stands in for the grab's
+    line of sight and does not measure it.
+77. Nothing measures the paste grab's line of sight: in one try the crate popped out of hole 1 sat between the host and
+    the tub (the second attempt took the tub); 0 failures in 48 runs on the final moves. That the pop is older than this
+    branch is the builder's reading of the code, not checked.
+78. The host lost the race in none of the 40 clean runs, so the branch where the second player wins and then steps aside
+    has never run (by the reviewer's arithmetic its path stays about 1.3 m from the host).
+79. `jamInstant` read 0.785 s once, in a discarded try; cause not found; not seen in 48 runs since.
+80. The second player's 30 s wait for the host to finish can run out before the host does (seen once in a reproduction
+    log); older than the fix, but the leaving player now lets go of its tape roll about 2.6 m away near the starboard
+    stern, possibly over the side; nothing is measured after that. The mend made the row longer, so this may now happen
+    in most runs: not measured.
+81. The builder made five tries where its note allowed three; the controller noticed at the fifth and stopped it there.
+
+The `bail-bad-input` mend (`1f92522`)
+82. `controlLoosePropPeakSpeedMps`'s limit of 1 m/s lets a slow shove through (0.77 m/s before the throw in the one
+    failing run; the first try's slide of crate 0 into crate 1); clean unmended runs reached 0.25 m/s over all loose
+    things and 0.54 for crate 0 alone, mended runs 0.166 at most.
+83. No key covers the check's step before the control staying clear of other things; that rests on 5 logged runs.
+84. `KeepStanding` puts the player back every step, which also cancels a knock or a stagger; this check would not show a
+    knocked player during its refusal steps B and C.
+85. `bail-art-12` took 30 s and read 0.086 m, in range; no logs were kept; the reviewer's guess is one failed grab try.
+86. `ControlDipYaw` is now unused; one comment (`BailScenarios.cs:358`) is not a plain sentence; the stillness test
+    compares a distance per frame on a body moved per physics step.
+87. The control no longer covers a bucket carried to its dip point first; the `bail` check covers that.
+88. The bucket-far-from-the-hands condition of `controlDipReady` was not shown failing the key alone; its
+    player-outside-the-hull and bucket-outside-the-hull halves were never broken in a run; no break ran in grey box.
+89. A false `controlDipReady` also costs the row its 4 s wait (31 to 34 s against 28 s).
+
+The keeping and the frame times (`433efb7` to `4104b70`)
+90. If a copy fails part way, the folder is left half filled and the message does not name it (`Save-FailedRow`'s catch
+    in `tools/unity.ps1`).
+91. The `net-carry` second window's watcher and the holder-change handlers never stop; harmless while each row is its
+    own process.
+92. The comment in `AutoTest.cs` gives 0.044 s and 0.145 s as if general; they are one run on this PC.
+93. The brief's 300 ms pause was never run on the final measure and no pause was put in a two-window row; only `boot`
+    with 1200 ms has been seen. The slow-frame line is in the player's log only, not in the tool's output.
+94. `floaterWorstGapAgeS` is found by the nearest point on the whole host track and could match the wrong time if the
+    track crossed itself.
+95. Commit `5834d77` alone carries the measure found wrong; `4104b70` corrects it.
+96. A slow frame at session start (0.5 to 0.7 s by the old measure, not trusted) might set `maxFrameS` in two-window
+    rows and hide a shorter later stall; `framesOver100ms` and the log lines would still show each one. (With the
+    real-clock measure the four-row proof runs had no frame over 0.1 s.)
+
+The `salvage-drift` mend (`b8aa7b0`)
+97. The report says the spawn now comes 3 to 34 ms later; the true extra delay, from `unasked` to `two-crates`, is 21 to
+    70 ms.
+98. Art run 09 took 94 s against 85 to 86 s, not explained; the art table's key columns are empty (a quoting fault in
+    the loop script), so the keys were read from each run's output.
+99. The second window keeps its crate samples in memory only, so a `cratePositionGapM` failure cannot be placed in time.
+
 ## 10. The final run
+
+**Which commit it covers, now.** The final code is `b8aa7b0`. Five full runs of all 57 rows in both looks were made on
+this branch: on `346a6c2`, `799f08b`, `2fa4a04`, `1f92522` and, last, `b8aa7b0` (only documents after it). The commits
+after `799f08b`, all check code and no game rule: `6621d3d` (documents), `2fa4a04` and `f4ed5a9` (the `fixes` mend; the
+first also raises that row's time limit in `tools/unity.ps1` from the default 80 s to 120 s), `1f92522` (the
+`bail-bad-input` mend), `433efb7` (the tool keeps a failing row's files), `5834d77` and `4104b70` (every row reports its
+frame times; the second corrects the first's measure), `ae72b6a`, `daab50f`, `aee4695` (measurements for `carry-fling`,
+`overboard`, and a log timeline for `net-carry`), and `b8aa7b0` (the `salvage-drift` mend). Logs of every run below are
+in `.superpowers/sdd/2026-11-30-hurt-and-the-barrels/`, with the reports named beside each.
+
+**On `b8aa7b0`, the final code**, run by the controller on this PC, 2026-12-02 02:07 to 03:58 (logs
+`full-b8aa7b0-{test,build,art,grey}.txt`; the build line was read before the runs):
+- EditMode tests: `passed=176 failed=0 total=176`. Build: `OK: build`.
+- `all` with art: `ALL DONE: passed=57 failed=0 total=57`; the rows' own times add up to 55.7 min.
+- `all -Greybox`: `ALL DONE: passed=57 failed=0 total=57`; 55.4 min. No row failed, so no folder was kept.
+- The rows that failed or changed in this period: `fixes` 72 s in both looks; `bail-bad-input` 27 s both;
+  `salvage-drift` 86 s with art, 85 s in grey box; `net-carry` 25 s both; `overboard` 35 s both; `carry-fling` 16 s and
+  17 s; `lunge` 135 s and 134 s. `controlDipReady` and `joinerCountedBeforeSpawn` true in both looks;
+  `floaterPositionGapM` 0.165 (art) and 0.133 (grey box) against 0.25; `cratePositionGapM` 0.263 and 0.241 against 0.75;
+  `bystanderSpotNearestPropM` 1.070 both; `throwDistanceM` 5.74 both. Read from the same logs for this document (art,
+  then grey box): `pasteTubOffItsSpotM` 0.021, 0.016; `raceTapeNearestPropM` 1.212, 0.684; `controlBucketFromHoldPointM`
+  0.011, 0.012; `controlLoosePropPeakSpeedMps` 0.100, 0.040.
+- Frame times by the real clock (one reading per window, 98 windows a look): 16 of 98 windows had a frame over 0.1 s, in
+  the same 12 rows in both looks. Longest: `arm` 2.51 s, `tavern-room` 1.15 s, `fix-abandon` 0.60 s; then `full-run`,
+  `tavern-signon`, `menu-look`, `session-end-clean`, `controller-gaps`, `steam-init` at 0.29 to 0.37 s; `salvage-pay`,
+  `steam-init -nosteam`, `arm-voyage` at 0.10 to 0.13 s. Where in each row the slow frame fell was not read (the lines
+  are in the player logs, which a passing row does not keep). None of the eight rows that failed in earlier runs had a
+  frame over 0.1 s here.
+- **One green run does not show the rare failures are gone.** By the rates measured in this period (table below:
+  `net-carry` 2 in 24, `overboard` 1 in 12, `salvage-drift`'s gap 1 in 32), a full run both ways can still be red.
+
+**What came before it, in order of time** (2026-12-01 to 2026-12-02).
+
+*The `fixes` mend, first commit (`2fa4a04`; `mend-fixes-report.md`).* All 11 carries go through a new helper that lifts
+the carried thing to eye height, walks, then lowers it for the last metre or so. The new key `pasteTubOffItsSpotM`
+failed 3 of 3 on the unmended check with art (2.01, 3.30, 3.83 m), then passed 20 of 20 with art and 10 of 10 in grey
+box (0.002 to 0.138 m); the row went from 48 to 51 s to 66 to 76 s.
+
+*Full run on `2fa4a04` (2026-12-01): red, one row each look.* Tests 176 of 176, `OK: build`. With art 56 of 57:
+`bail-bad-input` failed (31 s; host `controlScoopAccepted` and second window `controlScoopSeenByJoiner` false); `fixes`
+passed (67 s). Grey box 56 of 57: `fixes` failed (79 s; `tapeAcceptedOnLarge` and with it `allSitesFixed`), while its
+new key read 0.033; `bail-bad-input` passed.
+
+*The `fixes` failure, then its second commit (`f4ed5a9`; same report, "Fix round 1").* Reproduced with logging on run
+28 of 28 in grey box: the host's last grab of the race tape failed four times. Cause, from the log: with the old crate
+sweep gone, the race tape and both buckets now stay by hole 3, where the refused bung was dropped on the tape, the crate
+pulled out of hole 1 popped onto another crate and was pushed into the buckets, and the idle second player was shoved
+by carries at head height. Mend, on the fifth try of five: the tape and the bung are put down away from hole 3, carries
+go 30 degrees above level, and the second player waits aside with its tape up. New keys `raceTapeOffItsDropM` (0 to
+0.3 m) and `raceTapeNearestPropM` (0.3 to 20 m). On the old moves `raceTapeNearestPropM` failed 5 of 5 (one run also
+repeating the original failure); after the mend 40 of 40 passed (20 each look), the nearest thing never closer than
+0.449 m. The re-reviewer noted that 40 clean runs alone would come by luck 28% of the time at 1 in 32; the proof is the
+crowding measured gone.
+
+*`bail-bad-input` (`bail-bad-input-diagnosis.md`, then `mend-bail-report.md`).* A reading of the code suspected the
+bucket propped on a crate. Twelve logged runs (8 art, 4 grey box) did not fail and did not support it; they showed the
+check's wait was already met on its first frame in every run and the bucket about 1.2 m short of its dip point at the
+press in 11 of 12. Then up to 60 more logged runs with art (ruling 93): caught on run 56 (68 logged, 1 failure). On the
+host the second player's held bucket struck crate 0 and threw it overboard; the flying crate carried the player; the one
+press came with the bucket 0.406 m above the water line and the host refused it as not in the bilge, correctly. The
+crate was thrown faster than 6 m/s in 4 of the 56 runs. The suite's own failure fits this, but its logs were gone: not
+proven to be the same. The check's part was mended (`1f92522`): nothing is carried past a loose thing, and the control
+waits until the bucket is settled in the hands and in the water (`controlDipReady`). On the old moves
+`controlBucketFromHoldPointM` failed 4 of 5 (about 1.09 m) and `controlLoosePropPeakSpeedMps` failed on the second run
+of its loop (a crate thrown at 5.42 m/s while the scoop was still accepted). After: 60 of 60 (30 each look); bucket
+0.009 to 0.013 m from the hands (0.086 once); fastest loose thing 0.026 to 0.166 m/s; `bail` and `bail-reset` passed
+once in each look. A reviewer then asked for `controlDipReady` to be seen false: it was, under five breaks, two art runs
+each (section 11). The game's part is section 2, J.
+
+*Full run on `1f92522` (2026-12-01 21:06 to 23:02): red, five rows.* Tests 176 of 176, `OK: build`. Both mended rows
+passed both ways (`fixes` 73 s and 76 s; `bail-bad-input` 27 s). With art 54 of 57: `carry-fling` (host
+`bystanderInPathBeforeJump` false; the placed bung moved 0.2588 m, where seven earlier readings are 0.0100), `lunge`
+(the second window ended with code 0 and no result; timed out at 305 s), `salvage-drift` (second window
+`noCratesUnasked` false). Grey box 55 of 57: `net-carry` (second window `quickRegrabGranted` false), `overboard` (host
+`floaterPositionGapM` 0.767, limit 0.25, other readings 0.06 to 0.15). None of the five had failed in six earlier kept
+full-run logs; eight full runs then held nine failed rows in 456, five of them in this one. Rows' times 58.6 min with
+art, 55.5 min in grey box.
+
+*Diagnosis of the five (`suite-1f92522-diagnosis.md`), 12 runs a row in the failing look.* The two mend commits reach
+none of the five (by reading). `carry-fling` 0 of 12, not found (a guess: something already lay on the spot). `lunge` 0
+of 12, not found (the process ended outside the game's code; section 2, O). `salvage-drift` 2 of 12, a check fault: the
+host wrote its "not asked" signal and spawned the two crates in the same frame, so the second window's count raced the
+spawn message. `net-carry` 1 of 12, then 1 of 12 more with logging, each on a different key (the first grab; the throw's
+rest): the throw key is a check fault by reading (section 2, N), the grab keys sit on the game's grace (section 2, K),
+whose give-up was not seen in the 12 logged runs. `overboard` 1 of 12 (0.713 m), not found; both big readings are about
+one round trip of drift. No shared cause found; the logs then held no frame times.
+
+*Making failures readable (`readable-failures-report.md`; `433efb7` to `4104b70`).* The tool keeps a failing row's
+files; every row reports `maxFrameS` and `framesOver100ms`; `carry-fling`, `overboard` and `net-carry` gained
+measurements (section 11). On `4104b70`: tests 176 of 176, `OK: build`, `boot`, `carry-fling`, `overboard`, `net-carry`
+4 of 4 in each look, no frame over 0.1 s in any of them by the real clock.
+
+*The two race mends (`mend-races-report.md`).* `salvage-drift` (`b8aa7b0`): the second window signals once it has
+counted, and the host waits for that before it spawns. Both new failure roads shown by breaks (`noCratesUnasked` false
+when a crate is spawned early; `joinerCountedBeforeSpawn` false when the signal is withheld). Then 24 of 24 with art and
+7 of 8 in grey box; the order held in all 32. Grey box run 6 failed on `cratePositionGapM` alone (0.834 m, limit 0.75;
+the other 31 read 0.188 to 0.287), a key the mend does not touch (ruling 108), with no frame over 0.1 s on either side;
+kept whole in `salvage-drift-greybox-20261202-095142`. The `net-carry` throw mend stopped before any code: lag of 250,
+400 and 600 ms never made the unmended row fail for its reason (section 2, N); those runs showed the grab give-up for
+the first time (section 2, K).
+
+*The network reading (`network-gap-reading.md`)*, read only: section 2, M.
+
+**Rates measured for the rare rows** (each in the look where it failed; one PC):
+
+| Row | Look | Runs | Failed | On which key | Verdict |
+|---|---|---|---|---|---|
+| `salvage-drift`, before its mend | art | 12 | 2 | `noCratesUnasked` (second window) | check fault, mended (`b8aa7b0`) |
+| `salvage-drift`, after its mend | art and grey box | 32 | 1 | `cratePositionGapM` (grey box) | not found |
+| `net-carry` | grey box | 24 (12 with logging) | 2 | the first grab; the throw's rest | throw: check fault, parked; grab: the game's grace, give-up not seen at 100 ms |
+| `overboard` | grey box | 12 | 1 | `floaterPositionGapM` (0.713 m) | not found |
+| `carry-fling` | art | 12 | 0 | | not found |
+| `lunge` | art | 12 | 0 | | not found |
+| `bail-bad-input`, before its mend | art (4 of the 68 in grey box) | 68 logged | 1 | `controlScoopAccepted` | caught; check part mended, game part section 2, J |
+| `fixes`, after its first commit | grey box | 28 logged | 1 | `tapeAcceptedOnLarge` | check fault, mended (`f4ed5a9`) |
+
+**What follows was written when `799f08b` was the final code; it is kept as it was and is no longer the final run.**
 
 **Which commit it covers.** There were two full runs of all 57 rows in both looks: on `346a6c2` (Task 9) and, last, on
 `799f08b`, the final code (no code or tool changed after it; only documents). Between them came C# under
@@ -826,7 +1269,8 @@ this is code this branch changes (the check's file gained only four lines that r
 grab ray and the held-prop movement are unchanged). Not measured: the failure rate at the branch's base `fbabc60`
 (ruling 84), and grey box beyond the two full runs. The check is not changed on this branch (ruling 83); the proposed
 fix (the second player takes the other tape roll, or turns before it walks) is yours to approve as its own piece of
-work. Under it lies an older behaviour a player could meet ("Try these first", 17; smaller fault 66).
+work. (Since reversed: you said "Mend it now", and the check was mended in another way, at the top of this section.)
+Under it lies an older behaviour a player could meet ("Try these first", 17; smaller fault 66).
 
 **On `346a6c2`**, on this PC, one after the other, by the agent of Task 9 (2026-12-01):
 - EditMode tests: `passed=176 failed=0 total=176`.
@@ -884,7 +1328,7 @@ comment-only commit to `Copy.cs` (`eaee45d`) was built (`OK: build`) and no row 
 
 Earlier runs on this branch: each builder ran its own check in both looks and the older checks its brief named, with
 art only (their reports list which). The full runs on `346a6c2` and `799f08b` are the only runs of all 57 rows on this
-branch.
+branch. (No longer: three more followed, on `2fa4a04`, `1f92522` and `b8aa7b0`, at the top of this section.)
 
 ## 11. Existing checks that changed, and keys never shown failing
 
@@ -892,7 +1336,8 @@ branch.
 checks, `wobble` and `bites` gained measurements in the fix wave and `bites`'s time limit went from 300 s to 420 s; no
 key's pass condition changed.) Seven checks were
 added (`health`, `out-cold`, `revive`, `barrels`, `wobble`, `lunge`, `bites`: 50 rows before, 57 now). EditMode tests
-went from 143 to 176.
+went from 143 to 176. (That was true at `799f08b`. Since then three more existing checks changed their moves, three
+gained measurements, and every row reports its frame times; still 57 rows and 176 tests. See the end of this section.)
 
 | Check | Change | Old | New |
 |---|---|---|---|
@@ -941,6 +1386,57 @@ to do nothing, so neither knock-out happens: all three keys false (`longestOutCo
   keys read -1 and failed, as did the older `atTheDockNoAnger` (by reading, its first step grabs a Nibbler at rest at the dock, which is in
   Hiding there); nothing else
   failed. Restored and rebuilt (`OK: build`).
+
+### Added after "Mend it now"
+
+**Three existing checks changed their moves; no existing key's name, range or meaning changed.** Each is check code
+only. Existing keys read as before in the proof runs (for example `fixes`'s `tapeSeconds` 2.00 to 2.04 and
+`pasteSeconds` 4.006 to 4.031).
+
+| Check | Old moves | New moves | Time limit |
+|---|---|---|---|
+| `fixes` (`2fa4a04`, `f4ed5a9`) | grab, then walk with the look turned in one frame, the carried thing low | every carry lifted 30 degrees above level, walked, turned, lowered for the last metre or so (`CarryTo`); the race tape and the refused bung put down away from hole 3; the second player waits aside, tape up | 80 s (default) to 120 s; the row takes 72 to 76 s (was 48 to 51) |
+| `bail-bad-input` (`1f92522`) | the crate held and dropped by the bucket; the second player teleported with its bucket to a dip point, a wait already met on its first frame, one press | the crate held where it was grabbed, by the bow, with the player kept standing (`KeepStanding`); the bucket dipped where it lies; a settle wait of up to 4 s, then one press | unchanged; 27 to 28 s |
+| `salvage-drift` (`b8aa7b0`) | the host signals and spawns its two crates in one frame | the second window counts, then signals; the host waits up to 15 s for that, then spawns | unchanged; 85 to 86 s |
+
+**Every key added since, and whether it was seen failing:**
+- `fixes`: `pasteTubOffItsSpotM` (0 to 0.3 m), failed 3 of 3 on the old moves. `raceTapeNearestPropM` (0.3 to 20 m),
+  failed 5 of 5 on the old moves. `raceTapeOffItsDropM` (0 to 0.3 m), failed only on a discarded try (1.044 and 1.091 m)
+  and under an earlier definition (ruling 92); never on the committed code's old moves. `untouchedToolsFarthestOffSpotM`
+  (0 to 20 m), a measurement whose range catches only nonsense; over 1 m in 10 of 30 runs at `2fa4a04` and 5 of 40 at
+  `f4ed5a9` without failing (section 2, R).
+- `bail-bad-input`: `controlBucketFromHoldPointM` (0 to 0.3 m), failed 4 of 5 on the old moves (about 1.09 m).
+  `controlLoosePropPeakSpeedMps` (0 to 1 m/s), failed once on the old moves (5.42 m/s). `controlDipReady` (true or
+  false), never read false until a reviewer asked; then false in both art runs of each of five breaks, one per
+  condition: the bucket not held (alone); the bucket far from the hands (with stillness false too, not alone); the
+  bucket moving (alone, on about half the frames: speed is read frame to frame and reads near 0 on a frame with no
+  physics step); the feet off the floor (alone); the bucket out of the water (alone). Resting on reading only: the
+  halves for a player outside the hull and a bucket held outside the hull. No break ran in grey box.
+  `controlHostDipMarginM`, a measurement with no range, read when the host sees the control start (not at the moment the
+  host decides the scoop).
+- `salvage-drift`: `joinerCountedBeforeSpawn` (true or false, host), failed under a break that withheld the signal;
+  `noCratesUnasked` (unchanged) failed on both sides under a break that spawned a crate early.
+- `carry-fling`: `bystanderSpotNearestPropM` (0 to 100 m, centre to centre), a measurement; never broken. It has read
+  1.070 m (a bucket) in every run seen.
+- `overboard`: `floaterWorstGapAtS` (0 to 100 s, from the second window's first sample) and `floaterWorstGapAgeS`
+  (-100 to 100 s, found by position along the host's track); measurements; never broken; only passing values seen
+  (-0.05 to +0.02 s for the age before the final run). The host also writes its floater samples to the result folder.
+- `net-carry`: no key; log lines with the time of every holder change and every ask, in both windows' logs.
+- Every row: `maxFrameS` and `framesOver100ms`, plain numbers with no range, measured by the real clock between two
+  updates of the checks' harness, from the frame after the check's body starts. Shown working only with a 1200 ms pause
+  in `boot` (`maxFrameS` 1.211, one slow frame); each slow frame also writes a line with its time to the player's log.
+
+**The tool's new behaviour** (`433efb7`). When a single or two-window run fails, `tools/unity.ps1` copies its player
+logs and everything in its result folder to `game/Builds/failed-rows/<check>-<art|greybox>-<UTC time>/` and prints one
+line `kept: <folder>`. A passing run keeps nothing; the copy never changes the verdict; nothing there is ever deleted
+(section 2, Q). Seen on failures made on purpose, on break runs, and on one real failure, whose folder held both logs,
+both result files, the signals, the host's samples and the picture.
+
+**`Time.unscaledDeltaTime` reads wrongly in this build.** The brief for the frame times named Unity's own frame clock;
+in this player it read 0.044 s for a frame with a 1200 ms pause in it and 0.145 s for a 0.016 s frame (after Unity's
+line that vsync is broken and frame time now comes from the processor's time stamps). So the first measure (`5834d77`)
+was wrong, its numbers in the builder's notes are not frame lengths, and `4104b70` measures the real clock instead
+(ruling 102). Seen on this PC only. The same switch is the front runner in section 2, M.
 
 ## 12. The pictures
 

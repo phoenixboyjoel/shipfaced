@@ -123,20 +123,41 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
   `docs/superpowers/specs/2026-11-29-threats-health-drinking-design.md` (stage 2 is section 6). Plan:
   `docs/superpowers/plans/2026-11-30-hurt-and-the-barrels.md`. Decisions for Joel to confirm or reverse, what to try
   first, the placeholder words and what no check covers: `docs/superpowers/plans/2026-11-30-hurt-and-the-barrels-rulings.md`.
-  Pictures: `docs/art/review/hurt-and-the-barrels/`. Full run on the final code, `799f08b` (the controller's; logs
-  `.superpowers/sdd/2026-11-30-hurt-and-the-barrels/full-799f08b-*.txt`): EditMode 176 of 176; grey box 57 of 57; with art
-  56 of 57, as `pair fixes` failed (`hostGrabbedPaste` false, with `pasteSeconds`, `pasteSpentOneUse`, `allSitesFixed`):
-  3 of 41 with art, the row's own fragility by reading (a carried tape roll knocks the paste tub away; no code this branch
-  changes is in it), diagnosis in the rulings notes section 10; the row is not changed here. Earlier full run on
-  `346a6c2`: grey box 57 of 57, art 56 of 57 (`wobble`'s `crosshairStaysTrue`, the eye moving 0.00000012 m: the standing
-  body's resting height settling by float steps, `PlayerController.cs:278`, first seen at `1546dcf`, cause not known);
-  the key now allows the eye 0.00001 m (`8dd499a`) and passed in both looks on `799f08b`. Code after `346a6c2`, all
-  scenario code or a comment: `8dd499a`, `d342b92` (does not build), `cee45d6`, `65365f3`, `31b3507` (the throw-it-back
-  loop's measurement in `bites`, and its time-out 300 s to 420 s) and `eaee45d` (a `TODO(joel)` comment in `Copy.cs`).
+  Pictures: `docs/art/review/hurt-and-the-barrels/`. Joel read the hand-over on `799f08b` and said "Mend it now"
+  (2026-12-01): the `fixes` check only; everything after that mend is agents' rulings for him (notes section 6, rulings
+  85 to 109). Head of the code is `b8aa7b0`; every commit after `799f08b` is check code (scenarios, `AutoTest.cs`,
+  `tools/unity.ps1`) or documents, no game rule. Full run on `b8aa7b0` (the controller's, 2026-12-02; logs
+  `.superpowers/sdd/2026-11-30-hurt-and-the-barrels/full-b8aa7b0-*.txt`): EditMode 176 of 176; 57 of 57 with art and 57
+  of 57 in grey box, once. Three checks mended: `fixes` (`2fa4a04`, `f4ed5a9`: carries lifted over heads, things put
+  down clear; keys `pasteTubOffItsSpotM`, `raceTapeOffItsDropM`, `raceTapeNearestPropM`, measurement
+  `untouchedToolsFarthestOffSpotM`; time limit 120 s), `bail-bad-input` (`1f92522`: nothing carried past a loose crate,
+  a settle wait before the press; keys `controlBucketFromHoldPointM`, `controlLoosePropPeakSpeedMps`, `controlDipReady`,
+  measurement `controlHostDipMarginM`), `salvage-drift` (`b8aa7b0`: the host spawns only after the joiner has counted;
+  key `joinerCountedBeforeSpawn`). Rare failures measured, not explained: `overboard` 1 of 12 (`floaterPositionGapM`),
+  `salvage-drift` 1 of 32 after its mend (`cratePositionGapM`), `net-carry` 2 of 24 (a grab; the throw's rest test, a
+  check fault by reading, its mend parked), `carry-fling` and `lunge` once each in a full run, 0 of 12 since; one green
+  run does not show them gone. Front runner, by a read-only reading (a fast clock shown for one failure only; that it
+  is the cause is a guess): Unity's frame clock
+  leaving the real clock in one window when it switches frame timing (vsync on, windowed); a probe and vsync off under
+  `-autotest` are proposed, neither done. For Joel to decide, no game code changed: a second player's carried thing is
+  moved on the host as an immovable body at up to 14 m/s and hurls loose things (a crate thrown overboard at 10.9 m/s,
+  which lifted the player 0.7 m); a grab drops out of the hand when a stale "nobody holds it" message lands
+  after the grace (seen once at 250 ms of added lag, where the let-go came early, explained only by the clock reading),
+  and the grace's 0.9 s cap is shorter than a round trip above about 0.75 s (seen once at 600 ms);
+  things and a standing player slide to starboard on a flooded deck in a calm sea, cause not found. All of it is in the
+  rulings notes (section 2, items J to R; section 10 for every run); diagnosis reports and logs are in
+  `.superpowers/sdd/2026-11-30-hurt-and-the-barrels/`; failing rows' files since `433efb7`: `game/Builds/failed-rows/`.
+  Earlier full runs: `799f08b` (art 56 of 57, the old `fixes`), `346a6c2` (art 56 of 57, `wobble`; its key now allows
+  the eye 0.00001 m, `8dd499a`), `2fa4a04` (one row each look), `1f92522` (five rows): notes section 10.
 - Tooling: `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all [-Greybox]`. Every automated
   launch goes through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or accept an
-  invite. `all` runs the 57 rows of `$AllScenarios` in `tools/unity.ps1` (on `799f08b` the rows' own times
-  added up to 55.2 min in grey box and 55.6 min with art); `test` runs 176 EditMode tests.
+  invite. `all` runs the 57 rows of `$AllScenarios` in `tools/unity.ps1` (on `b8aa7b0` the rows' own times
+  added up to 55.7 min with art and 55.4 min in grey box); `test` runs 176 EditMode tests. A failing `selftest` or
+  `pair` run copies its player logs and result files to `game/Builds/failed-rows/<scenario>-<art|greybox>-<UTC time>/`
+  and prints `kept: <folder>` (git-ignored; nothing there is ever deleted, so prune it by hand); a passing run keeps
+  nothing.
+  Every row reports `maxFrameS` and `framesOver100ms` (the real clock between frames; `Time.unscaledDeltaTime` reads
+  wrongly in this player). `fixes` has a 120 s time limit.
 - Decisions agents made during the M1 build, for Joel to confirm or reverse: `docs/superpowers/plans/2026-11-23-m1-rulings.md`.
 - Art: a style slice is on branch `art/style-slice` (not merged, awaiting Joel's verdict; the playtest zip is still the grey
   box). Models are Python scripts run in headless Blender: `pwsh tools/art.ps1 build | validate | selftest` (the art selftest
