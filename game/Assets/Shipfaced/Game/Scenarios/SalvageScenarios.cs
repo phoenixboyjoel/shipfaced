@@ -10,12 +10,12 @@ using UnityEngine;
 namespace Shipfaced.Game
 {
     // salvage-drift (pair): crates in the sea (SalvageCrew). The host calms the sea, keeps the bilge dry and casts off at clock
-    // scale 1. For 26 s nothing is asked and no crate appears (an automated run gets crates only when a scenario asks). Then it
-    // puts a near crate (starboard, 1 m out) and a far one (port, 8 m out) 30 m ahead of the bow and watches them drift past at
-    // the cruise speed and go 40 m astern; the joiner sees the same ids and tracks them within 0.75 m of the host by wall clock.
-    // One more crate is put in the sea and the voyage reset: both windows lose it. Then seed 7, Auto on, clock scale 7.5, cast
-    // off: the plan is SalvagePlan.Draw(7, 40), and its first crate appears 30 m ahead at its time in real seconds. The joiner
-    // leaves with that crate afloat and keeps none of it.
+    // scale 1. For 26 s nothing is asked and no crate appears (an automated run gets crates only when a scenario asks). Once the
+    // joiner has counted its own crates too, it puts a near crate (starboard, 1 m out) and a far one (port, 8 m out) 30 m
+    // ahead of the bow and watches them drift past at the cruise speed and go 40 m astern; the joiner sees the same ids and
+    // tracks them within 0.75 m of the host by wall clock. One more crate is put in the sea and the voyage reset: both windows
+    // lose it. Then seed 7, Auto on, clock scale 7.5, cast off: the plan is SalvagePlan.Draw(7, 40), and its first crate
+    // appears 30 m ahead at its time in real seconds. The joiner leaves with that crate afloat and keeps none of it.
     // salvage-hands (pair): a hand at the rail takes a floater (Carry.TryGrab, FloaterSync.RequestHandGrab). Sea calm, not
     // under way, bilge kept dry, the two buckets moved off the starboard rail. Crates go in the sea amidships to starboard
     // (HostSpawnAt(true, out, -Dinghy.HalfLength)). The host, against the starboard rail looking at each: is offered
@@ -41,6 +41,8 @@ namespace Shipfaced.Game
     {
         const int SalvageSeed = 7;
         const float SalvageQuietSeconds = 26f, SalvageDriftSampleSeconds = 4f;
+        const string SalvageCountedSignal = "joiner-counted";
+        const float SalvageCountedWaitSeconds = 15f;
 
         static string SalvageSamplesFile(int id) => "salvage-drift-host-samples-" + id.ToString(CultureInfo.InvariantCulture) + ".txt";
 
@@ -86,6 +88,8 @@ namespace Shipfaced.Game
             // 26 s under way with nothing asked.
             yield return WaitSignal(t, "unasked", 60f);
             t.Report("noCratesUnasked", HasSignal(t, "unasked") && crew != null && crew.All.Count == 0);
+            // The host puts its two crates in the sea only once this file is there, so the count above cannot include them.
+            Signal(t, SalvageCountedSignal);
 
             // The two crates the host put in the sea: the same ids here, both floating.
             yield return WaitSignal(t, "two-crates", 20f);
@@ -171,6 +175,10 @@ namespace Shipfaced.Game
             yield return new WaitForSeconds(SalvageQuietSeconds);
             t.Report("noCratesUnasked", sim.Sailing && crew != null && crew.All.Count == 0);
             Signal(t, "unasked");
+            // The joiner counts its own crates when it sees "unasked". Nothing is put in the sea until it says it has, so its
+            // count cannot race the two crates below; a wait that runs out fails this key and the row goes on.
+            yield return WaitSignal(t, SalvageCountedSignal, SalvageCountedWaitSeconds);
+            t.Report("joinerCountedBeforeSpawn", HasSignal(t, SalvageCountedSignal));
 
             // A near crate to starboard and a far one to port, 30 m ahead of the bow.
             NetProp near = crew != null ? crew.HostSpawnAt(true, 1.0f, 30f) : null;
