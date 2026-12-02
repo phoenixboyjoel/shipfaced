@@ -226,22 +226,87 @@ namespace Shipfaced.Game
             t.Report("sawCrateFloating", wasFloating);
             t.Report("nothingBelowMinus20", nothingBelow && checks > 100);
 
+            // The host's own track, kept beside the joiner's in the same format, for reading a failure afterwards. A file that
+            // cannot be written is only logged, so keeping it can never end the row.
+            try { WriteSamples(Path.Combine(t.OutputDir, HostFloaterSamplesFile), host); }
+            catch (Exception e) { Debug.Log("PlayerScenarios: overboard could not write the host's floater samples: " + e.Message); }
+
             string path = Path.Combine(t.OutputDir, FloaterSamplesFile);
             yield return AutoTest.Until(() => File.Exists(path), 5f);
             List<Sample> mine = File.Exists(path) ? ReadSamples(path) : new List<Sample>();
             float gap = 0f;
             int matched = 0;
+            Sample worst = default;
             foreach (var j in mine)
             {
                 if (!Interpolate(host, j.Wall, out Vector3 h)) continue;
                 matched++;
-                gap = Mathf.Max(gap, Vector3.Distance(h, j.Pos));
+                float d = Vector3.Distance(h, j.Pos);
+                if (d > gap || matched == 1) { gap = Mathf.Max(gap, d); worst = j; }
             }
             t.Report("floaterSamplesMatched", matched, 60f, float.PositiveInfinity);
             // 0.25 m sits between the gap with the client's drift prediction (0.01 to 0.08 m at -LagMs 100) and without it
             // (0.42 m), so a lost prediction fails here (the brief's limit was 0.5).
             t.Report("floaterPositionGapM", matched > 0 ? gap : float.NaN, 0f, 0.25f);
+            if (matched > 0) ReportWorstGap(t, mine[0].Wall, worst, host, gap);
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
+        }
+
+        const string HostFloaterSamplesFile = "overboard-host-floater.txt";
+
+        // Measurements for reading a failure afterwards, with ranges far wider than any run can reach, so they cannot turn the
+        // row red. floaterWorstGapAtS: seconds from the joiner's first sample (the start of its 2.5 s window) to the sample
+        // with the largest gap. floaterWorstGapAgeS: that sample's age against the host track, the joiner's wall time minus
+        // the host time at which the host's track passed nearest the joiner's position there; above 0 the joiner showed where
+        // the host's floater had been, below 0 where it was going to be. One log line gives both and how far the joiner's
+        // position lay from the host's track at its nearest.
+        static void ReportWorstGap(AutoTest t, long windowStart, Sample worst, List<Sample> host, float gap)
+        {
+            float atS = (float)((worst.Wall - windowStart) / (double)TimeSpan.TicksPerSecond);
+            t.Report("floaterWorstGapAtS", atS, 0f, 100f);
+            if (!NearestOnTrack(host, worst.Pos, out long trackWall, out float offTrackM))
+            {
+                Debug.Log("PlayerScenarios: overboard, the host's track is too short to place the joiner's worst sample on it");
+                return;
+            }
+            float ageS = (float)((worst.Wall - trackWall) / (double)TimeSpan.TicksPerSecond);
+            t.Report("floaterWorstGapAgeS", ageS, -100f, 100f);
+            var c = CultureInfo.InvariantCulture;
+            Debug.Log("PlayerScenarios: overboard, the largest floater gap was " + gap.ToString("0.000", c) + " m at "
+                + atS.ToString("0.000", c) + " s into the joiner's window (" + new DateTime(worst.Wall, DateTimeKind.Utc)
+                .ToString("HH:mm:ss.fff", c) + " UTC); the joiner's position there matches the host's track at an age of "
+                + ageS.ToString("0.000", c) + " s, " + offTrackM.ToString("0.000", c) + " m off the track");
+        }
+
+        // The wall time at which the track (samples in time order, joined by straight lines) passes nearest p, and how near.
+        static bool NearestOnTrack(List<Sample> s, Vector3 p, out long wall, out float distance)
+        {
+            wall = 0;
+            distance = float.PositiveInfinity;
+            for (int i = 0; i + 1 < s.Count; i++)
+            {
+                Vector3 a = s[i].Pos, ab = s[i + 1].Pos - a;
+                float len2 = ab.sqrMagnitude;
+                float k = len2 > 0f ? Mathf.Clamp01(Vector3.Dot(p - a, ab) / len2) : 0f;
+                float d = Vector3.Distance(p, a + ab * k);
+                if (d < distance)
+                {
+                    distance = d;
+                    wall = s[i].Wall + (long)((s[i + 1].Wall - s[i].Wall) * (double)k);
+                }
+            }
+            return s.Count >= 2;
+        }
+
+        static void WriteSamples(string path, List<Sample> samples)
+        {
+            var c = CultureInfo.InvariantCulture;
+            var sb = new StringBuilder();
+            foreach (var s in samples)
+                sb.Append(s.Wall.ToString(c)).Append(' ').Append(s.Pos.x.ToString("R", c)).Append(' ')
+                  .Append(s.Pos.y.ToString("R", c)).Append(' ').Append(s.Pos.z.ToString("R", c)).Append('\n');
+            File.WriteAllText(path + ".tmp", sb.ToString());
+            File.Move(path + ".tmp", path);
         }
 
         struct Sample { public long Wall; public Vector3 Pos; }
