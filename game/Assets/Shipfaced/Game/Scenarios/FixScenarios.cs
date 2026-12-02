@@ -227,18 +227,23 @@ namespace Shipfaced.Game
         // 6 m/s at the prop: it follows the turn instead of jumping across to the new hold point.
         const float CarryTurnDegPerSec = 180f;
 
-        // How far short of a site, flat, the level hold point stays while the look comes down onto it: enough that a carried
-        // tool comes down inside the walls, not onto the gunwale over a site in the side.
+        // The look while a prop is carried across the deck: 30 degrees above level, so the prop goes at about 2.65 m, over
+        // everything on the deck, the gunwale and the other player's head (a prop at eye height runs into the other
+        // player and shoves them, and what they hold, about the deck).
+        const float CarryPitchDeg = -30f;
+
+        // How far short of a site, flat, the hold point would be with the look level, where CarryTo turns to the site and
+        // brings the look down: enough that a carried tool comes down inside the walls, not onto the gunwale over a site in
+        // the side. (With the look raised the hold point is short of that by another 0.25 m.)
         const float CarryShortOfSiteM = 0.3f;
 
         // Carries the held prop to the spot without dragging it along the floor. StandAt alone would point the look at the
         // site at once, so the prop swings low through whatever lies between (the tools along the port wall, the buckets).
-        // Here the look first rises to level, so the prop climbs to eye height, above everything on the deck and the
-        // gunwale; then it turns toward a point back from the spot, away from the site, where the level hold point is
-        // CarryShortOfSiteM short of the site, and the walk there goes looking level. There the look turns to the site and
-        // comes down onto it, and StandAt walks the last stretch to the spot looking at the site, so the prop comes up to
-        // the site along the floor from in front as before and ends where it always did. Then it waits (at most a second)
-        // for the prop to reach the hold point.
+        // Here WalkRaisedTo carries it high to a point back from the spot, away from the site, where a level hold point
+        // would be CarryShortOfSiteM short of the site. There the look turns to the site and comes down onto it, and
+        // StandAt walks the last stretch to the spot looking at the site, so the prop comes up to the site along the floor
+        // from in front as before and ends where it always did. Then it waits (at most a second) for the prop to reach the
+        // hold point.
         IEnumerator CarryTo(int site, Vector3 spot)
         {
             Vector3 toSite = SitePos(site) - spot;
@@ -247,30 +252,61 @@ namespace Shipfaced.Game
             float back = Mathf.Clamp(Carry.HoldDistanceM + CarryShortOfSiteM - toSite.magnitude, 0f, 1.5f);
             Vector3 approach = spot - along * back;
             approach = new Vector3(Mathf.Clamp(approach.x, -1.05f, 1.05f), spot.y, Mathf.Clamp(approach.z, -2.5f, 2.5f));
-
-            yield return TurnLook(player.Yaw, 0f);
-            Vector3 from = player.transform.position, way = approach - from;
-            if (Horizontal(way) > 0.05f)
-            {
-                yield return TurnLook(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, 0f);
-                float seconds = Horizontal(way) / PlayerController.WalkSpeed;
-                for (float k = 0f; k < seconds; k += Time.deltaTime)
-                {
-                    player.TeleportToDeck(Vector3.Lerp(from, approach, k / seconds));
-                    yield return null;
-                }
-                player.TeleportToDeck(approach);
-            }
-            // The look LookAt would give for the site from here, reached by turning level first and then lowering.
-            float yaw = player.Yaw, pitch = player.Pitch;
-            player.LookAt(SitePos(site));
-            float siteYaw = player.Yaw, sitePitch = player.Pitch;
-            player.Yaw = yaw;
-            player.Pitch = pitch;
-            yield return TurnLook(siteYaw, pitch);
-            yield return TurnLook(siteYaw, sitePitch);
+            yield return WalkRaisedTo(approach);
+            yield return LowerOnto(SitePos(site));
             yield return StandAt(site, spot);
             yield return AutoTest.Until(() => carry.Held == null || Vector3.Distance(carry.Held.Body.position, carry.HoldPoint) < 0.3f, 1f);
+        }
+
+        // Raises the look to CarryPitchDeg (a held prop climbs above everything on the deck), turns toward the point and
+        // walks there at a walking pace, the look still raised.
+        IEnumerator WalkRaisedTo(Vector3 to)
+        {
+            yield return TurnLook(player.Yaw, CarryPitchDeg);
+            Vector3 from = player.transform.position, way = to - from;
+            if (Horizontal(way) <= 0.05f) yield break;
+            yield return TurnLook(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, CarryPitchDeg);
+            float seconds = Horizontal(way) / PlayerController.WalkSpeed;
+            for (float k = 0f; k < seconds; k += Time.deltaTime)
+            {
+                player.TeleportToDeck(Vector3.Lerp(from, to, k / seconds));
+                yield return null;
+            }
+            player.TeleportToDeck(to);
+        }
+
+        // From a raised look, turns toward the point with the look still raised, then brings the look down onto it.
+        IEnumerator LowerOnto(Vector3 at)
+        {
+            float yaw = player.Yaw, pitch = player.Pitch;
+            player.LookAt(at);
+            float atYaw = player.Yaw, atPitch = player.Pitch;
+            player.Yaw = yaw;
+            player.Pitch = pitch;
+            yield return TurnLook(atYaw, pitch);
+            yield return TurnLook(atYaw, atPitch);
+        }
+
+        // Where things go down that must not be dropped by site 3: the host's race tape, needed again for the last step,
+        // goes clear of the starboard wall (where the buckets and the crates pulled out of site 1 end up); the refused bung
+        // goes to the middle of the deck, well away from that tape.
+        static readonly Vector3 RaceTapeDown = new(-0.4f, 0.05f, 1.7f), RefusedBungDown = new(0f, 0.05f, 0f);
+
+        // Where the joiner waits once the race is over, out of the host's way: no stand, walk or grab of the host's comes
+        // within reach of it.
+        static readonly Vector3 JoinerAside = new(-0.5f, 0.1f, -2.0f);
+
+        // Puts the held prop down toward a point on the floor: the look rises, turns toward the point, comes down onto it,
+        // and the prop is let go once it has followed and all but stopped (at most 1.5 s), so it is carried over the deck,
+        // not dropped where the player was working, and does not roll away from where it is let go. It lands where the
+        // hold point is, short of the point when that is more than 1.9 m from the eye.
+        IEnumerator PutDown(Vector3 at)
+        {
+            yield return TurnLook(player.Yaw, CarryPitchDeg);
+            yield return LowerOnto(at);
+            yield return AutoTest.Until(() => carry.Held == null || (Vector3.Distance(carry.Held.Body.position, carry.HoldPoint) < 0.3f
+                && carry.Held.Body.linearVelocity.magnitude < 0.3f), 1.5f);
+            carry.Drop();
         }
 
         // Turns the look toward the given yaw and pitch (degrees, the shorter way round) at CarryTurnDegPerSec.
@@ -373,6 +409,11 @@ namespace Shipfaced.Game
             carry.UseHeld = false;
             t.Report("site3TapedSeenByJoiner", SiteOf(3).Fix == FixKind.Tape);
             t.Report("roundTripMs", session.RoundTripSeconds * 1000f);
+            // Out of the host's way for the rest of the row, the tape held up high and turned toward the starboard planks;
+            // not before the host has stopped watching how far the race's loser moves (4 s from the go).
+            while (DateTime.UtcNow.Ticks < go + TimeSpan.FromSeconds(4.5).Ticks) yield return null;
+            yield return WalkRaisedTo(JoinerAside);
+            yield return TurnLook(90f, CarryPitchDeg);
             yield return WaitSignal(t, "host-done", 30f);
             yield return LeaveSession();
         }
@@ -483,9 +524,11 @@ namespace Shipfaced.Game
                 && carry.Fixes.JammedPropAt(1) == -1 && SiteOf(1).Leaking
                 && Horizontal(c - SitePos(1)) < 1f && c.y > -0.1f && c.y < 1f);
 
-            // The host jams a crate itself, then pulls it out with empty hands.
-            carry.Drop();
+            // The host jams a crate itself, then pulls it out with empty hands. First its race tape goes down out of the way.
+            yield return PutDown(RaceTapeDown);
             yield return new WaitForSeconds(0.3f);
+            yield return AutoTest.Until(() => tape.Body.linearVelocity.magnitude < 0.05f, 2f);   // where it comes to rest
+            Vector3 raceTapeDropped = tape.Body.position;
             NetProp crate2 = Crate(2);
             yield return Grab(crate2, g => grabbed = g);
             yield return CarryTo(1, WorkSpot[1]);
@@ -597,9 +640,18 @@ namespace Shipfaced.Game
             carry.UseHeld = false;
             t.Report("bungRefusedOnLarge", large && grabbed && !bungEverFixer && SiteOf(3).Leaking
                 && UsesOf(bung2) == 1);
-            carry.Drop();
+            yield return PutDown(RefusedBungDown);
             yield return new WaitForSeconds(0.3f);
             NetProp tapeLarge = Tool(ToolKind.TapeRoll, 1);
+            // The race tape must still lie where the host put it down after the race, with nothing on it or against it, so
+            // the grab below takes it and nothing else: how far it has been pushed, flat (not lying free on deck fails), and
+            // the flat distance to the nearest other prop nobody holds.
+            bool raceTapeOnDeck = tapeLarge == tape && tape.Mode == PropMode.Free && tape.Holder == -1 && Dinghy.InFootprint(tape.Body.position);
+            t.Report("raceTapeOffItsDropM", raceTapeOnDeck ? Horizontal(tape.Body.position - raceTapeDropped) : float.NaN, 0f, 0.3f);
+            float nearestToRaceTape = float.PositiveInfinity;
+            foreach (var p in loose)
+                if (p != null && p != tape && p.Holder == -1) nearestToRaceTape = Mathf.Min(nearestToRaceTape, Horizontal(p.Body.position - tape.Body.position));
+            t.Report("raceTapeNearestPropM", nearestToRaceTape, 0.3f, 20f);
             yield return Grab(tapeLarge, g => grabbed = g);
             yield return CarryTo(3, WorkSpot[3]);
             carry.UseHeld = true;
