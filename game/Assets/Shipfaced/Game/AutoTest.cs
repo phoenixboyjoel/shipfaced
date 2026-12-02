@@ -40,13 +40,16 @@ namespace Shipfaced.Game
         float deadline;
         bool finished;
 
-        // Frame times, a measurement for reading a failure afterwards, never a pass or fail key. Counting starts with the
-        // second frame after the one in which the body took its first step: that frame also built the scene (Boot's
-        // Awake) and drew the first picture, and its length shows as the next frame's unscaledDeltaTime, so loading is
+        // Frame times, a measurement for reading a failure afterwards, never a pass or fail key. A frame's length is the
+        // real time from this object's Update in one frame to its Update in the next. Time.unscaledDeltaTime is not used:
+        // in this player it did not show a 1.2 s Thread.Sleep inside a scenario (it read 0.044 s for that frame) and read
+        // 0.145 s for a frame that took 0.016 s by the clock. The first frame measured is the one after the first Update
+        // that follows the body's first step, so the frame that built the scene (Boot's Awake) and drew the first picture is
         // left out. It stops at Finish.
         const float SlowFrameSeconds = 0.1f;
         const int SlowFrameLogLines = 40;
         int bodyStartFrame = -1;
+        double lastUpdateAt = -1.0;
         float maxFrameSeconds;
         int slowFrames;
 
@@ -217,8 +220,12 @@ namespace Shipfaced.Game
         // its length and the UTC time to the millisecond. A plain log line, so it never counts in loggedErrors.
         void CountFrame()
         {
-            if (bodyStartFrame < 0 || Time.frameCount < bodyStartFrame + 2) return;
-            float dt = Time.unscaledDeltaTime;
+            if (bodyStartFrame < 0 || Time.frameCount <= bodyStartFrame) return;
+            double now = Time.realtimeSinceStartupAsDouble;
+            double last = lastUpdateAt;
+            lastUpdateAt = now;
+            if (last < 0.0) return;
+            float dt = (float)(now - last);
             if (dt > maxFrameSeconds) maxFrameSeconds = dt;
             if (dt <= SlowFrameSeconds) return;
             slowFrames++;
