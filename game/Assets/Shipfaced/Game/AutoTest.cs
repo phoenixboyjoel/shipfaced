@@ -40,6 +40,16 @@ namespace Shipfaced.Game
         float deadline;
         bool finished;
 
+        // Frame times, a measurement for reading a failure afterwards, never a pass or fail key. Counting starts with the
+        // second frame after the one in which the body took its first step: that frame also built the scene (Boot's
+        // Awake) and drew the first picture, and its length shows as the next frame's unscaledDeltaTime, so loading is
+        // left out. It stops at Finish.
+        const float SlowFrameSeconds = 0.1f;
+        const int SlowFrameLogLines = 40;
+        int bodyStartFrame = -1;
+        float maxFrameSeconds;
+        int slowFrames;
+
         public string Scenario { get; private set; }
         public string Role { get; private set; }
         public bool IsHost => Role == "host";
@@ -174,6 +184,7 @@ namespace Shipfaced.Game
         IEnumerator Run(Func<AutoTest, IEnumerator> body)
         {
             IEnumerator steps = body(this);
+            bodyStartFrame = Time.frameCount;
             while (true)
             {
                 object current;
@@ -195,10 +206,25 @@ namespace Shipfaced.Game
 
         void Update()
         {
+            if (!finished) CountFrame();
             if (finished || Time.realtimeSinceStartup < deadline) return;
             Debug.Log("AutoTest: " + Scenario + " timed out after " + Timeout + " s");
             StopAllCoroutines();
             Finish(false);
+        }
+
+        // Keeps the longest frame and the count of frames over 0.1 s, and logs each slow frame (at most 40 lines a run) with
+        // its length and the UTC time to the millisecond. A plain log line, so it never counts in loggedErrors.
+        void CountFrame()
+        {
+            if (bodyStartFrame < 0 || Time.frameCount < bodyStartFrame + 2) return;
+            float dt = Time.unscaledDeltaTime;
+            if (dt > maxFrameSeconds) maxFrameSeconds = dt;
+            if (dt <= SlowFrameSeconds) return;
+            slowFrames++;
+            if (slowFrames <= SlowFrameLogLines)
+                Debug.Log("AutoTest: a frame took " + dt.ToString("0.000", CultureInfo.InvariantCulture) + " s, ending at "
+                    + DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) + " UTC");
         }
 
         void Set(string key, string json)
@@ -212,6 +238,9 @@ namespace Shipfaced.Game
         {
             if (finished) return;
             finished = true;
+            // Measurements with no range: plain numbers, which never fail a row.
+            Report("maxFrameS", maxFrameSeconds);
+            Report("framesOver100ms", slowFrames);
             Report("completed", completed);
             Set("loggedErrors", loggedErrors.ToString(CultureInfo.InvariantCulture));
 
