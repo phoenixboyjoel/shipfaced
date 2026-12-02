@@ -22,6 +22,12 @@
 #
 # selftest and pair read every game/Builds/Shipfaced/selftest/*.json the run wrote and fail unless
 # each value is true or a number, and loggedErrors is 0. Exit code 0 means pass, 1 means fail.
+#
+# When a selftest or pair run fails, its player logs (game/Logs/player-solo.log, or player-host.log and player-joiner.log)
+# and everything in <BuildDir>/selftest/ are copied to game/Builds/failed-rows/<scenario>-<art|greybox>-<UTC time>/, and
+# one line 'kept: <folder>' is printed. The art or greybox part follows this run's -Greybox switch, so a row whose own
+# arguments carry -greybox while the switch is off is named art. Two failures in the same second get a -2, -3 suffix.
+# A passing run keeps nothing. The copy never changes the verdict or the exit code, and nothing is ever deleted there.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
@@ -48,6 +54,7 @@ $UnityExe = if ($env:SHIPFACED_UNITY) { $env:SHIPFACED_UNITY } else { 'C:\Progra
 $BuildDir = if ($BuildDir) { [IO.Path]::GetFullPath($BuildDir) } else { Join-Path $Project 'Builds\Shipfaced' }
 $PlayerExe = Join-Path $BuildDir 'Shipfaced.exe'
 $SelftestDir = Join-Path $BuildDir 'selftest'
+$FailedRowsDir = Join-Path $Project 'Builds\failed-rows'
 
 # Every registered scenario, as each was last run in the M1 task reports. Keep this in step with AutoTest.Register calls.
 $AllScenarios = @(
@@ -232,6 +239,31 @@ function Test-SelftestResults([string[]]$expectedFiles) {
     return $ok
 }
 
+# A failing selftest or pair run keeps its player logs and everything in the selftest folder, because the next run
+# empties that folder and deletes the logs. The copy never changes the verdict: a copy that fails prints a line and the
+# run still fails as it would have. Nothing here deletes anything.
+function Save-FailedRow([string[]]$roles) {
+    try {
+        $look = if ($Greybox) { 'greybox' } else { 'art' }
+        $stamp = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture)
+        $base = Join-Path $FailedRowsDir "$Scenario-$look-$stamp"
+        $dest = $base
+        $n = 2
+        while (Test-Path $dest) { $dest = "$base-$n"; $n++ }
+        New-Item -ItemType Directory -Force $dest | Out-Null
+        foreach ($role in $roles) {
+            $log = Join-Path $LogDir "player-$role.log"
+            if (Test-Path $log) { Copy-Item $log $dest }
+        }
+        if (Test-Path $SelftestDir) {
+            Get-ChildItem $SelftestDir -Force | Copy-Item -Destination $dest -Recurse -Force
+        }
+        Write-Host "kept: $dest"
+    } catch {
+        Write-Host "could not keep the failing run's files: $(($_.Exception.Message -replace '\s+', ' ').Trim())"
+    }
+}
+
 switch ($Command) {
     'setup' { Invoke-EditorMethod 'setup' 'Shipfaced.EditorTools.BuildTools.Setup' 'SHIPFACED_SETUP_DONE' }
     'build' { Invoke-EditorMethod 'build' 'Shipfaced.EditorTools.BuildTools.Build' 'SHIPFACED_BUILD_RESULT Succeeded' }
@@ -243,7 +275,7 @@ switch ($Command) {
         $exited = Wait-Tracked $p $SelftestTimeoutMs 'player (solo)'
         Write-Host "player solo exited=$exited code=$($p.ExitCode)"
         $ok = (Test-SelftestResults @("$Scenario-solo.json")) -and $exited
-        if (-not $ok) { Write-Host "FAIL: selftest $Scenario"; exit 1 }
+        if (-not $ok) { Save-FailedRow @('solo'); Write-Host "FAIL: selftest $Scenario"; exit 1 }
         Write-Host "OK: selftest $Scenario"
     }
     'pair' {
@@ -260,7 +292,7 @@ switch ($Command) {
             Write-Host "player $($pr.N) code=$($pr.P.ExitCode)"
         }
         $ok = (Test-SelftestResults @("$Scenario-host.json", "$Scenario-joiner.json")) -and $exited
-        if (-not $ok) { Write-Host "FAIL: pair $Scenario"; exit 1 }
+        if (-not $ok) { Save-FailedRow @('host', 'joiner'); Write-Host "FAIL: pair $Scenario"; exit 1 }
         Write-Host "OK: pair $Scenario"
     }
     'all' {
