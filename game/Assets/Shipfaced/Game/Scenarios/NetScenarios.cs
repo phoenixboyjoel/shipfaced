@@ -95,7 +95,9 @@ namespace Shipfaced.Game
             t.Report("propsSyncedCount", synced, 8f, 8f);
 
             NetProp c0 = crates[0];
+            WatchCarryTimeline(t, "joiner", true);
             yield return WalkToProp(c0);
+            LogCarryStep("joiner", "asks for the first grab of crate 0");
             props.RequestGrab(c0);
             yield return AutoTest.Until(() => c0.Holder == session.LocalId, 3f);
             t.Report("grabGranted", c0.Holder == session.LocalId && props.HeldByLocal == c0);
@@ -118,6 +120,7 @@ namespace Shipfaced.Game
             carry.Drop();
             yield return new WaitForSeconds(0.1f);
             LookAt(c0.transform.position);
+            LogCarryStep("joiner", "asks for the regrab of crate 0");
             bool regrabAsked = carry.TryGrab();
             yield return AutoTest.Until(() => c0.Holder == session.LocalId && props.HeldByLocal == c0, 3f);
             yield return new WaitForSeconds(1f); // still held once states from the first hold have all arrived
@@ -137,6 +140,7 @@ namespace Shipfaced.Game
             yield return new WaitForSeconds(0.8f);
             Vector3 thrownFrom = c1.transform.position;
             t.Report("heldForThrow", c1.Holder == session.LocalId && carry.Held == c1);
+            LogCarryStep("joiner", "asks to throw crate 1");
             carry.Throw();
             yield return AutoTest.Until(() => c1.Holder == -1, 3f);
             yield return WaitForRest(c1, 8f);
@@ -156,6 +160,47 @@ namespace Shipfaced.Game
         }
 
         const string RestFile = "net-carry-joiner-rest.txt";
+
+        // net-carry's timeline in the log, for reading a failure afterwards; no pass or fail key. Every line carries the UTC
+        // time to the millisecond, which both windows share. Each window logs every change of crate 0's and crate 1's holder
+        // (PropSync's HolderChanged, which sees every change); the joiner also logs each change of what it holds locally
+        // (HeldByLocal, checked once a frame, as PropSync has no event for it).
+        void WatchCarryTimeline(AutoTest t, string role, bool watchHeldByLocal)
+        {
+            NetProp c0 = crates[0], c1 = crates[1];
+            props.HolderChanged += (p, h) =>
+            {
+                if (p == c0 || p == c1) LogCarryStep(role, "crate " + (p == c0 ? 0 : 1) + " holder is now " + h);
+            };
+            if (watchHeldByLocal) t.StartCoroutine(WatchHeldByLocal(role));
+        }
+
+        IEnumerator WatchHeldByLocal(string role)
+        {
+            NetProp held = props.HeldByLocal;
+            LogCarryStep(role, "holds " + HeldName(held) + " locally");
+            while (true)
+            {
+                yield return null;
+                if (props.HeldByLocal == held) continue;
+                held = props.HeldByLocal;
+                LogCarryStep(role, "holds " + HeldName(held) + " locally");
+            }
+        }
+
+        string HeldName(NetProp p)
+        {
+            if (p == null) return "nothing";
+            int i = crates.IndexOf(p);
+            return i >= 0 ? "crate " + i : "prop " + p.Id;
+        }
+
+        void LogCarryStep(string role, string what)
+        {
+            var c = CultureInfo.InvariantCulture;
+            Debug.Log("NetScenarios: net-carry " + DateTime.UtcNow.ToString("HH:mm:ss.fff", c) + " UTC " + role + " " + what
+                + " (round trip " + (session.RoundTripSeconds * 1000f).ToString("0", c) + " ms)");
+        }
 
         // Waits until the prop has stayed within 2 mm for half a second.
         static IEnumerator WaitForRest(NetProp p, float timeout)
@@ -201,6 +246,7 @@ namespace Shipfaced.Game
             Vector3 c1Prev = c1.Body.position, hostRest = Vector3.zero;
             session.PlayerJoined += id => joiner = id;
             props.HolderChanged += (p, h) => { if (p == c0) holderChanges++; };
+            WatchCarryTimeline(t, "host", false);
             // PropSync subscribed first, so by now the leaver's props should already be free.
             session.PlayerLeft += id =>
             {
