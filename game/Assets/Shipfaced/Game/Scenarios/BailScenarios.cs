@@ -344,6 +344,77 @@ namespace Shipfaced.Game
             }
         }
 
+        // The control's press: the joiner's bucket at most this far from its hold point (it has followed the hand and is
+        // where the press means it to be, not still on its way there).
+        const float ControlHoldGapM = 0.3f;
+
+        // While the joiner lets go of the crate and dips its bucket, no prop nobody holds moves faster than this on the host.
+        // In 55 clean runs of the old row the dropped crate never went faster than 0.54 m/s; in the five where the joiner's
+        // bucket knocked it, it went 2.9 to 10.9 m/s. 1 m/s sits well clear of both. (This key on the old row read 0.09 to
+        // 0.25 m/s in clean runs, and 5.4 m/s in one where the bucket threw the crate.)
+        const float LoosePropPeakMps = 1f;
+
+        // Host: the highest speed of any prop nobody holds (a body the host simulates), sampled every physics step from the
+        // joiner's end-C signal to its end-control signal, through peak at every step. The crate the joiner lets go of is
+        // counted from the moment it is let go: it is set down on the floor, and lands at well under the limit.
+        IEnumerator LoosePropPeak(AutoTest t, Action<float> peak)
+        {
+            yield return WaitSignal(t, "end-C", 80f);
+            float max = 0f;
+            var step = new WaitForFixedUpdate();
+            while (session.InSession && !HasSignal(t, "end-control"))
+            {
+                foreach (var p in props.All)
+                {
+                    if (p == null || p.Holder != -1 || p.Body == null || p.Body.isKinematic) continue;
+                    float v = p.Body.linearVelocity.magnitude;
+                    max = Mathf.Max(max, v);
+                }
+                peak(max);
+                yield return step;
+            }
+        }
+
+        // What the control's press needs, held this long on end before it is made (long enough, too, for the host's copy of
+        // the bucket to follow it to rest): the bucket in hand at most ControlHoldGapM from the hold point and moving under
+        // ControlStillMps, the player's feet on the floor (under ControlStandMaxY), and this window's copy of the bucket in the
+        // hull and in the bilge.
+        const float ControlSteadySeconds = 0.5f, ControlStillMps = 0.1f, ControlStandMaxY = 0.2f, ControlSettleTimeout = 4f;
+
+        // Joiner: waits (at most ControlSettleTimeout of real time) until what the control's press needs has held for
+        // ControlSteadySeconds; done(true) if it did, done(false) if the wait ran out.
+        IEnumerator ControlDipSettled(NetProp b, Action<bool> done)
+        {
+            float end = Time.realtimeSinceStartup + ControlSettleTimeout, since = -1f;
+            Vector3 last = b.Body.position;
+            while (Time.realtimeSinceStartup < end)
+            {
+                yield return null;
+                Vector3 now = b.Body.position, feet = player.transform.position;
+                float speed = Time.deltaTime > 0f ? Vector3.Distance(now, last) / Time.deltaTime : 0f;
+                last = now;
+                bool ok = carry.Held == b && Vector3.Distance(now, carry.HoldPoint) <= ControlHoldGapM && speed < ControlStillMps
+                    && Dinghy.InFootprint(feet) && feet.y < ControlStandMaxY && Dinghy.InFootprint(now) && InBilge(b);
+                if (!ok) since = -1f;
+                else if (since < 0f) since = Time.time;
+                else if (Time.time - since >= ControlSteadySeconds) { done(true); yield break; }
+            }
+            done(false);
+        }
+
+        // Joiner: keeps the player standing where it is (flat; it may settle up or down) while keep() holds. Left alone on the
+        // flooded deck the player slides slowly toward starboard, as the loose props there do, and a crate it holds goes with
+        // it into whatever lies that way.
+        IEnumerator KeepStanding(Vector3 at, Func<bool> keep)
+        {
+            while (keep())
+            {
+                Vector3 p = player.transform.position;
+                if (Horizontal(p - at) > 0.005f) player.TeleportToDeck(new Vector3(at.x, p.y, at.z));
+                yield return null;
+            }
+        }
+
         IEnumerator BailBadInput(AutoTest t)
         {
             if (t.IsHost) { yield return BailBadInputHost(t); yield break; }
@@ -367,11 +438,15 @@ namespace Shipfaced.Game
             yield return SendDumps(hostBucket.Id, 1.2f);
             Signal(t, "end-D");
 
-            // B: a scoop for a crate this player holds, down in the bilge.
+            // B: a scoop for a crate this player holds, down in the bilge. It is held where it lies, by the bow, from where the
+            // grab leaves the player (on the floor it is in the bilge already), and let go there after C, well away from this
+            // player's bucket by the starboard wall. Carried across to the dipping spot, as it once was, it came to rest
+            // against that bucket, and the bucket had to be dragged round its corner to be dipped.
             bool grabbed = false;
             yield return Grab(crate, g => grabbed = g);
             t.Report("grabbedCrate", grabbed);
-            BailAim(BailJoinerSpot, JoinerDipYaw, DipPitch);
+            bool holdingCrate = true;
+            t.StartCoroutine(KeepStanding(player.transform.position, () => holdingCrate));
             yield return BailWaitAt(crate, p => Dinghy.InFootprint(p) && InBilge(crate));
             t.Report("crateHeldInBilge", grabbed && crate.Holder == session.LocalId && InBilge(crate));
             Signal(t, "go-B");
@@ -393,18 +468,24 @@ namespace Shipfaced.Game
             }
             Signal(t, "end-C");
 
-            // Control: this player's own empty bucket, dipped in the bilge, scooped for real.
+            // Control: this player's own empty bucket, dipped in the bilge, scooped for real. It is dipped where it lies on the
+            // floor, from where the grab leaves the player, so it is carried past nothing on its way. The press waits until the
+            // bucket rests at the hold point with the player standing, and the wait says if it ran out.
             carry.Drop();
+            holdingCrate = false;
             yield return AutoTest.Until(() => crate.Holder == -1, 2f);
             yield return new WaitForSeconds(0.4f);
             yield return Grab(mine, g => grabbed = g);
             t.Report("grabbedOwnBucket", grabbed && mine.Holder == session.LocalId);
-            BailAim(BailJoinerSpot, ControlDipYaw, DipPitch);   // not where the crate was just dropped
-            yield return BailWaitAt(mine, p => Dinghy.InFootprint(p) && InBilge(mine));
+            bool ready = false;
+            yield return ControlDipSettled(mine, r => ready = r);
+            t.Report("controlDipReady", ready);
             Signal(t, "go-control");
+            float fromHold = Vector3.Distance(mine.Body.position, carry.HoldPoint);
             carry.PressUse();
             yield return AutoTest.Until(() => mine.Bucket.Litres > 0f, 3f);
             t.Report("controlScoopSeenByJoiner", mine.Bucket.Litres > 0f);
+            t.Report("controlBucketFromHoldPointM", fromHold, 0f, ControlHoldGapM);
             yield return new WaitForSeconds(0.3f);
             Signal(t, "end-control");
             yield return WaitSignal(t, "host-done", 20f);
@@ -453,14 +534,21 @@ namespace Shipfaced.Game
             // may have moved by then, so both baselines are taken here.
             var b = Baseline();
             var c = Baseline();
+            float loosePeak = 0f;
+            t.StartCoroutine(LoosePropPeak(t, v => loosePeak = v));
             yield return WatchPhase(t, "B", b);
             yield return WatchPhase(t, "C", c);
 
             // The control: the joiner's own request for its own bucket is accepted.
             float f1 = sim.Hull.Flood01;
             yield return WaitSignal(t, "go-control", 40f);
+            // A measurement, not a check: how far the host's copy of the joiner's bucket sits above the line it must be under
+            // to scoop (negative: in the bilge), when the host sees the joiner's go signal.
+            Vector3 at = bucket1.Body.position;
+            t.Report("controlHostDipMarginM", at.y - BailSync.BilgeSurfaceY(sim.Pose, sim.Hull.Flood01, at.x, at.z) - BailSync.BilgeToleranceM);
             yield return WaitSignal(t, "end-control", 20f);
             t.Report("controlScoopAccepted", bucket1.Bucket.Litres > 0f && sim.Hull.Flood01 < f1 - 0.001f && bucket1.Holder == joiner);
+            t.Report("controlLoosePropPeakSpeedMps", loosePeak, 0f, LoosePropPeakMps);
 
             t.Report("otherPlayersBucketRefused", a.Clean);
             t.Report("nonBucketRefused", b.Clean);
