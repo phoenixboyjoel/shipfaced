@@ -52,6 +52,8 @@ namespace Shipfaced.Game
         public event Action<int, int, int> WobbleChanged;   // every window: (player, before, after); to 0 when a player is forgotten
 
         public int HostHurts { get; private set; }          // host: hurts that took health
+        // Host: called with a hurt about to land on a player who is awake; returns the points that still land.
+        internal System.Func<int, int, int> Soften;
         public int HostOutColds { get; private set; }       // host: times a player went out cold
         public int HostRevives { get; private set; }        // host: players brought round
         public int HostSwigs { get; private set; }          // host: swigs that gave something
@@ -251,6 +253,9 @@ namespace Shipfaced.Game
             if (sim == null || !sim.Sailing) return false;
             if (!InSession(player)) return false;
             Vitals v = Get(player);
+            // The shop's hearty meal takes one point of a hurt that would land (Shop sets Soften).
+            if (Soften != null && !v.OutCold) points = Soften(player, points);
+            if (points <= 0) return false;
             if (!v.Hurt(points, OutColdSeconds)) return false;
             HostHurts++;
             if (v.OutCold)

@@ -45,9 +45,12 @@ namespace Shipfaced.Game
         static bool UseAshore(PlayerController p)
         {
             var chest = LooksChest.Instance;
+            var shop = Shop.Instance;
             if (chest != null && chest.Open) return chest.PressUse(p);
+            if (shop != null && shop.Open) return shop.PressUse(p);
             if (NoticeBoard.Instance != null && NoticeBoard.Instance.PressUse(p)) return true;
-            return chest != null && chest.PressUse(p);
+            if (chest != null && chest.PressUse(p)) return true;
+            return shop != null && shop.PressUse(p);
         }
 
         void OnDestroy()

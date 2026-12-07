@@ -95,6 +95,22 @@ namespace Shipfaced.Game
             new Loose { Name = "Harpoon", Shape = PrimitiveType.Cube, Size = new Vector3(0.07f, 0.07f, 1.3f), Mass = 2f, Mat = "Harpoon", Gadget = GadgetKind.Harpoon, At = new Vector3(1.33f, 0.04f, -2.2f) },
         };
 
+        // Spare things the shop sells (Shop): not on deck unless bought, built on every window at cast-off with ids from
+        // SpareFirstId (index k has id SpareFirstId + k). Placed beside their own kind, clear of what is there already.
+        static readonly Loose[] Spares =
+        {
+            new Loose { Name = "SpareTape", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.24f, 0.1f, 0.24f), Mass = 0.5f, Mat = "Tape", Tool = ToolKind.TapeRoll, At = new Vector3(-1.15f, 0.07f, -2.05f) },
+            new Loose { Name = "SparePaste", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.26f, 0.2f, 0.26f), Mass = 1.5f, Mat = "Paste", Tool = ToolKind.PasteTub, At = new Vector3(-1.15f, 0.12f, -0.75f) },
+            new Loose { Name = "SpareBucket", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.3f, 0.25f, 0.3f), Mass = 0.8f, Mat = "Bucket", Model = "bucket", Bail = true, At = new Vector3(1.05f, 0.14f, 0.8f) },
+            new Loose { Name = "SpareBungA", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.14f, 0.14f, 0.14f), Mass = 0.3f, Mat = "Bung", Tool = ToolKind.Bung, At = new Vector3(-1.15f, 0.09f, 0.9f) },
+            new Loose { Name = "SpareBungB", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.14f, 0.14f, 0.14f), Mass = 0.3f, Mat = "Bung", Tool = ToolKind.Bung, At = new Vector3(-1.15f, 0.09f, 1.2f) },
+            new Loose { Name = "SpareHarpoon", Shape = PrimitiveType.Cube, Size = new Vector3(0.07f, 0.07f, 1.3f), Mass = 2f, Mat = "Harpoon", Gadget = GadgetKind.Harpoon, At = new Vector3(1.33f, 0.04f, -0.75f) },
+        };
+        public const int SpareFirstId = 500;
+        public static int SpareCount => Spares.Length;
+        // A fresh body for spare k at its place on deck; not registered.
+        public static Rigidbody MakeSpare(int k, PhysicsMaterial material) => Make(Spares[k], Spares[k].Name, material);
+
         // Registers every loose prop with PropSync in a fixed order (prop ids must match in every window): crates first.
         // Adds each to spawned and its start position to spawns.
         public static void SpawnLoose(PropSync props, PhysicsMaterial material, List<NetProp> spawned, List<Vector3> spawns)
@@ -129,8 +145,13 @@ namespace Shipfaced.Game
             var l = LooseProps[i];
             int k = 0;
             for (int j = 0; j < i; j++) if (LooseProps[j].Name == l.Name) k++;
+            return Make(l, l.Name + k, material);
+        }
+
+        static Rigidbody Make(Loose l, string name, PhysicsMaterial material)
+        {
             var g = GameObject.CreatePrimitive(l.Shape);
-            g.name = l.Name + k;
+            g.name = name;
             g.transform.position = l.At;
             // Size is the real extent; the cylinder primitive is 2 units tall.
             g.transform.localScale = l.Shape == PrimitiveType.Cylinder ? new Vector3(l.Size.x, l.Size.y * 0.5f, l.Size.z) : l.Size;

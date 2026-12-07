@@ -247,6 +247,7 @@ namespace Shipfaced.Game
             int voyage = VoyagesDone + 1;   // the voyage this cast-off starts; the first of a session is 1
             Crew.HostSpawn(NibblerBrain.CountFor(crew, voyage), voyage);
             if (Vitals != null) Vitals.HostBeginVoyage();   // everyone full and awake, every window told
+            if (Shop.Instance != null) Shop.Instance.HostCastOff();   // what the crew bought comes aboard
             if (Arms != null) Arms.HostDraw(voyage, crew);   // the arm's visits for this voyage and crew (none on the first)
             signed.Clear();
             signOn.Reset();
@@ -284,6 +285,23 @@ namespace Shipfaced.Game
             if (!Active || Sim.Clock.Phase != VoyagePhase.Dock || Departing || !AtBoard(sender)) return;
             if (m.Ready ? signed.Add(sender) : signed.Remove(sender)) SendState();
         }
+
+        // Host: takes the cost from the purse if it covers it, and tells every window.
+        internal bool HostSpend(int cost)
+        {
+            if (!Active || !Session.IsHost || cost < 0 || Purse < cost) return false;
+            Purse -= cost;
+            SendState();
+            return true;
+        }
+
+        // Host: where it last had the player is within reach of the point (with the board's slack for the pose's age).
+        internal bool HostNear(int id, Vector3 point, float reach) =>
+            Players != null && Players.TryGetLastState(id, out Vector3 at, out _, out _)
+            && Vector3.Distance(at, point) <= reach + HostBoardSlackM;
+
+        // Whether the crew is at the dock and the board has not said go: the only time the shop sells.
+        internal bool ShopOpenForBusiness => Active && Session.InSession && Sim.Clock.Phase == VoyagePhase.Dock && !Departing;
 
         // Where the host last had the player: within reach of the board, with slack for the pose's age.
         bool AtBoard(int id) =>
@@ -435,6 +453,7 @@ namespace Shipfaced.Game
             payoutSeenAt = -1f;
             Departing = false;
             if (Carry != null) Carry.UseHeld = false;
+            if (Shop.Instance != null) Shop.Instance.ClearKit();   // last voyage's bought things leave the deck
             if (Tavern.Instance != null) Tavern.Instance.GoAshore();
         }
 

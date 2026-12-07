@@ -413,6 +413,17 @@ namespace Shipfaced.Game
             Text(r, text, style);
         }
 
+        // The back of one row in a list (the shop): dark, lighter under the pointer.
+        public static void Row(Rect r, bool over)
+        {
+            GUI.DrawTexture(r, barBack);
+            if (!over) return;
+            Color was = GUI.color;
+            GUI.color = new Color(1f, 0.8f, 0.4f, 0.35f);
+            GUI.DrawTexture(r, panelWhite);
+            GUI.color = was;
+        }
+
         // A dark shade along the top of the screen, fading out downward, behind the voyage HUD.
         public static void TopShade(float tall)
         {

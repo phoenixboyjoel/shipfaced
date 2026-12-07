@@ -88,6 +88,7 @@ namespace Shipfaced.Game
             AutoTest.Register("full-run", Scene, t => get().FullRun(t), runFlow: true);
             AutoTest.Register("session-end-clean", Scene, t => get().SessionEndClean(t), runFlow: true);
             AutoTest.Register("menu-look", Scene, t => get().MenuLook(t), runFlow: true);
+            AutoTest.Register("shop", Scene, t => get().ShopCheck(t), runFlow: true);
             RegisterArmVoyage(get);   // in RunScenarios.ArmVoyage.cs
         }
 
@@ -1121,6 +1122,79 @@ namespace Shipfaced.Game
             // The menu was up at the start and again now, asking whether to start Steam: an automated run never does.
             yield return new WaitForSeconds(0.5f);
             t.Report("steamNeverInitialised", menu.Visible && !SteamLobby.InitialisedThisProcess && SteamLobby.InitCalls == 0);
+        }
+
+        // shop (selftest, run flow): a voyage to earn the pay, back to the tavern, three things bought at the bar, and on the
+        // next voyage those things are on deck and the unbought one is not; leaving takes them off again.
+        IEnumerator ShopCheck(AutoTest t)
+        {
+            RunFlow.FastVoyage = true;
+            menu.Host();
+            yield return AutoTest.Until(() => session.InSession, 5f);
+            t.Report("hosting", session.InSession);
+            if (!session.InSession) yield break;
+            var shop = Shop.Instance;
+            Vector3 atBoard = TavernBuilder.BoardCentre + new Vector3(-0.5f, -1.4f, 0.8f);
+            yield return new WaitForSeconds(0.5f);
+            player.TeleportToDeck(atBoard);
+            player.LookAt(TavernBuilder.BoardCentre);
+            yield return new WaitForSeconds(0.3f);
+            run.RequestSign(true);
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 15f);
+            t.Report("noSparesUnbought", props.ById(DinghyBuilder.SpareFirstId) == null);
+            yield return AutoTest.Until(() => payout.Visible, 60f);
+            int purse = run.Purse;
+            t.Report("purseAfterVoyageOne", purse, 350f, 100000f);
+            run.HostSailAgain();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Dock && Tavern.Instance != null && Tavern.Instance.Ashore, 8f);
+            yield return new WaitForSeconds(0.5f);
+
+            // At the bar: the shop opens, three things are bought, a second ask for one of them takes nothing more.
+            player.TeleportToDeck(Shop.BarFront + new Vector3(0.7f, 0f, 0f));
+            player.LookAt(Shop.BarFront + Vector3.up * 1.2f);
+            yield return new WaitForSeconds(0.4f);
+            t.Report("shopOpens", shop != null && shop.PressUse(player) && shop.Open);
+            yield return new WaitForSeconds(0.3f);
+            yield return t.Shot("shop");
+            session.ToHost(new BuyMsg { Item = (byte)Shop.Item.Tape }, true);
+            session.ToHost(new BuyMsg { Item = (byte)Shop.Item.Bucket }, true);
+            session.ToHost(new BuyMsg { Item = (byte)Shop.Item.Bungs }, true);
+            yield return new WaitForSeconds(0.4f);
+            int cost = Shop.PriceOf(Shop.Item.Tape) + Shop.PriceOf(Shop.Item.Bucket) + Shop.PriceOf(Shop.Item.Bungs);
+            t.Report("boughtThree", shop.HasBought(Shop.Item.Tape) && shop.HasBought(Shop.Item.Bucket) && shop.HasBought(Shop.Item.Bungs) && !shop.HasBought(Shop.Item.Paste));
+            t.Report("purseSpent", run.Purse == purse - cost);
+            session.ToHost(new BuyMsg { Item = (byte)Shop.Item.Tape }, true);
+            yield return new WaitForSeconds(0.3f);
+            t.Report("noSecondCharge", run.Purse == purse - cost);
+            yield return t.Shot("shop-bought");
+            // Away from the bar the host does not sell.
+            shop.PressUse(player);
+            t.Report("shopCloses", !shop.Open && !player.Frozen);
+            player.TeleportToDeck(atBoard);
+            yield return new WaitForSeconds(0.4f);
+            session.ToHost(new BuyMsg { Item = (byte)Shop.Item.Paste }, true);
+            yield return new WaitForSeconds(0.3f);
+            t.Report("noSaleAwayFromBar", !shop.HasBought(Shop.Item.Paste) && run.Purse == purse - cost);
+
+            // Sail again: the bought things are on deck, the unbought one is not, and the shelf is clear.
+            player.LookAt(TavernBuilder.BoardCentre);
+            yield return new WaitForSeconds(0.2f);
+            run.RequestSign(true);
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 15f);
+            yield return new WaitForSeconds(1f);
+            NetProp tape = props.ById(DinghyBuilder.SpareFirstId), paste = props.ById(DinghyBuilder.SpareFirstId + 1);
+            NetProp bucket = props.ById(DinghyBuilder.SpareFirstId + 2), bungA = props.ById(DinghyBuilder.SpareFirstId + 3), bungB = props.ById(DinghyBuilder.SpareFirstId + 4);
+            t.Report("sparesAboard", tape != null && bucket != null && bungA != null && bungB != null && paste == null);
+            t.Report("sparesOnDeck", tape != null && bucket != null && Dinghy.InFootprint(tape.Body.position) && Dinghy.InFootprint(bucket.Body.position));
+            t.Report("spareIsATool", tape != null && tape.Tool != null && bucket != null && bucket.Bucket != null);
+            t.Report("shelfClear", shop.Bought == 0);
+            player.TeleportToDeck(new Vector3(0f, 0f, -0.2f));
+            player.LookAt(new Vector3(-1.15f, 0.1f, 0.4f));
+            yield return new WaitForSeconds(0.4f);
+            yield return t.Shot("shop-aboard");
+            run.Leave();
+            yield return new WaitForSeconds(0.5f);
+            t.Report("sparesGoneAfterLeaving", props.ById(DinghyBuilder.SpareFirstId) == null && props.ById(DinghyBuilder.SpareFirstId + 2) == null);
         }
     }
 }

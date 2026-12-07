@@ -183,6 +183,22 @@ namespace Shipfaced.Net
     // the reset, SimSync.ClientResetToDock), then its own player back ashore at their spot, and clears the payout.
     public struct DockResetMsg : IBroadcast { public int Epoch; }
 
+    // ---- the shop (Game/Shop.cs) ----
+
+    // Client to host, reliable: buy this item (Shop.Item) from the crew's purse. Only at the dock, before the departure, from
+    // a player the host has standing at the bar, for an item not yet bought and a purse that covers it.
+    public struct BuyMsg : IBroadcast { public byte Item; }
+
+    // Host to all, reliable, on every change and on join: the items bought for the next voyage, one bit an item.
+    public struct ShopMsg : IBroadcast { public int Bought; }
+
+    // Host to all, reliable, at cast-off: what was bought is aboard for this voyage (one bit an item). Every window builds
+    // the spare things on deck from it.
+    public struct KitMsg : IBroadcast { public int Aboard; }
+
+    // Host to all, reliable: this player's hearty meal took a point of harm for them and is spent.
+    public struct MealUsedMsg : IBroadcast { public int Player; }
+
     // Host to all, reliable, once when a voyage ends: the condition report, the fee, the salvage crates the host counted
     // aboard and the bonus per crate, the pay and the purse after it.
     public struct PayoutMsg : IBroadcast

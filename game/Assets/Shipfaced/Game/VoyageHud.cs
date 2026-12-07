@@ -185,12 +185,16 @@ namespace Shipfaced.Game
                 Ui.Text(new Rect(m, top + Ui.S(30f) * i, Ui.S(460f), Ui.S(30f)), crew[i], Ui.HudSmall);
 
             // Middle: the hint, and under it the clock line, larger.
-            float cw = Mathf.Min(W * 0.36f, Ui.S(640f)), cx = (W - cw) * 0.5f;
+            float cw = Mathf.Min(W * 0.30f, Ui.S(540f)), cx = (W - cw) * 0.5f;
             Ui.Text(new Rect(cx, top, cw, Ui.S(40f)), HintShown, Ui.HudMidCentre);
             Ui.Text(new Rect(cx, top + Ui.S(48f), cw, Ui.S(44f)), ClockLineShown, Ui.HudBigCentre);
 
             // Right: the address for friends on this network, and the settings key.
             float rw = Ui.S(520f), rx = W - m - rw, ry = top;
+            float coin = MenuFont.Coin != null ? Ui.S(40f) : 0f;
+            if (coin > 0f) GUI.DrawTexture(new Rect(W - m - coin, top - Ui.S(2f), coin, coin), MenuFont.Coin);
+            Ui.Text(new Rect(rx, top, rw - coin - (coin > 0f ? Ui.S(6f) : 0f), Ui.S(40f)), Copy.PurseLine(Run.Purse), Ui.HudMidRight);
+            ry += Ui.S(44f);
             if (Session.IsHost && !Session.OnSteam && lanAddress != null)
             {
                 AddressShown = Copy.HostAddress(lanAddress);

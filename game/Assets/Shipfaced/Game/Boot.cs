@@ -331,6 +331,14 @@ namespace Shipfaced.Game
                 tavern.Session = session;
                 tavern.Player = player;
                 tavern.Rig = rig;
+                // The shop at the bar: the crew's purse buys things for the next voyage.
+                var shop = flow.AddComponent<Shop>();
+                shop.Session = session;
+                shop.Run = run;
+                shop.Props = props;
+                shop.Vitals = vitals;
+                shop.Player = player;
+                shop.Material = slippery;
                 // What plays behind the main menu: the tavern with puppet sailors.
                 var stage = flow.AddComponent<MenuStage>();
                 stage.Run = run;

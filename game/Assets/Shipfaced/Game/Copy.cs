@@ -67,6 +67,13 @@ namespace Shipfaced.Game
         public const string JoinSteamHint = "Host's Steam ID:";
         public const string SettingsButton = "Settings";
         public const string QuitButton = "Quit";
+        // ---- the shop (Shop) -----------------------------------------------------------------------
+        public const string ShopTitle = "Shop";
+        public const string ShopPrompt = "E: shop";
+        public const string ShopNote = "Aboard for the next voyage only";
+        public const string ShopClose = "E or Esc: close";
+        public const string ShopBought = "Bought";
+        public static readonly string[] ShopItems = { "Spare tape roll", "Spare paste tub", "Spare bucket", "Bag of bungs", "Second harpoon", "Hearty meal" };
         public const string BackButton = "Back";   // TODO(joel): a stand-in word for the menu's step back
         public const string CancelButton = "Cancel";
         public static string Joining(string address) => "Joining " + address + " ...";
