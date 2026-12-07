@@ -71,6 +71,7 @@ namespace Shipfaced.Game
                 }
                 return;
             }
+            tavern.SetPlace(TavernBuilder.TavernPlace);   // the menu plays in the tavern, wherever the last crew ended
             tavern.Root.gameObject.SetActive(true);
             SceneLook.Ambient(true);
             BuildCast();

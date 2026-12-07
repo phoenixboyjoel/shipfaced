@@ -89,6 +89,7 @@ namespace Shipfaced.Game
             AutoTest.Register("session-end-clean", Scene, t => get().SessionEndClean(t), runFlow: true);
             AutoTest.Register("menu-look", Scene, t => get().MenuLook(t), runFlow: true);
             AutoTest.Register("shop", Scene, t => get().ShopCheck(t), runFlow: true);
+            AutoTest.Register("places", Scene, t => get().PlacesCheck(t), runFlow: true);
             RegisterArmVoyage(get);   // in RunScenarios.ArmVoyage.cs
         }
 
@@ -1195,6 +1196,65 @@ namespace Shipfaced.Game
             run.Leave();
             yield return new WaitForSeconds(0.5f);
             t.Report("sparesGoneAfterLeaving", props.ById(DinghyBuilder.SpareFirstId) == null && props.ById(DinghyBuilder.SpareFirstId + 2) == null);
+        }
+
+        // places (selftest, run flow): with RunFlow.Places on, the first voyage ends at the dock and the second back at the
+        // tavern. At the dock the player stands on the pier at its spot, the tavern's look is off and the dock's is on, and
+        // signing on at the dock's board sails as it does from the tavern.
+        IEnumerator PlacesCheck(AutoTest t)
+        {
+            RunFlow.FastVoyage = true;
+            RunFlow.Places = true;
+            menu.Host();
+            yield return AutoTest.Until(() => session.InSession, 5f);
+            t.Report("hosting", session.InSession);
+            if (!session.InSession) yield break;
+            yield return new WaitForSeconds(0.5f);
+            Vector3 tavernAt = TavernBuilder.Origin;
+            t.Report("startsInTheTavern", run.Place == TavernBuilder.TavernPlace && TavernBuilder.Place == TavernBuilder.TavernPlace);
+            yield return SignAtTheBoardHere();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 15f);
+            yield return AutoTest.Until(() => payout.Visible, 60f);
+            run.HostSailAgain();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Dock && Tavern.Instance != null && Tavern.Instance.Ashore, 8f);
+            yield return new WaitForSeconds(0.6f);
+            Transform root = Tavern.Instance.Root;
+            Transform dock = root.Find("DockLook"), dressing = root.Find(TavernBuilder.DressingGroup);
+            t.Report("landsAtTheDock", run.Place == TavernBuilder.DockPlace && TavernBuilder.Place == TavernBuilder.DockPlace);
+            t.Report("stopMovedM", Vector3.Distance(TavernBuilder.Origin, tavernAt), 10f, 1000f);
+            t.Report("playerOnThePier", TavernBuilder.Inside.Contains(player.transform.position + Vector3.up * 0.5f));
+            t.Report("dockLookOn", dock != null && dock.gameObject.activeInHierarchy);
+            t.Report("tavernLookOff", dressing == null || !dressing.gameObject.activeInHierarchy);
+            // Two pictures: across the pier toward the boat, and toward the bar and the board.
+            player.TeleportToDeck(TavernBuilder.Origin + new Vector3(-2.5f, 0f, 2.5f));
+            player.LookAt(TavernBuilder.Origin + new Vector3(6f, 0.6f, -1f));
+            yield return new WaitForSeconds(0.4f);
+            yield return t.Shot("dock-toward-boat");
+            player.TeleportToDeck(TavernBuilder.Origin + new Vector3(2.5f, 0f, 2.0f));
+            player.LookAt(TavernBuilder.Origin + new Vector3(-4f, 1.2f, -3f));
+            yield return new WaitForSeconds(0.4f);
+            yield return t.Shot("dock-toward-bar");
+            // The dock's board sails; the next stop is the tavern again.
+            yield return SignAtTheBoardHere();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 15f);
+            t.Report("sailsFromTheDock", Phase == VoyagePhase.Sailing);
+            yield return AutoTest.Until(() => payout.Visible, 60f);
+            run.HostSailAgain();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Dock && Tavern.Instance != null && Tavern.Instance.Ashore, 8f);
+            yield return new WaitForSeconds(0.5f);
+            t.Report("backAtTheTavern", run.Place == TavernBuilder.TavernPlace && Vector3.Distance(TavernBuilder.Origin, tavernAt) < 0.01f
+                && dressing != null && dressing.gameObject.activeInHierarchy && !dock.gameObject.activeInHierarchy);
+            RunFlow.Places = false;
+        }
+
+
+        // Stands the player at the current place's board, looking at it, and signs on.
+        IEnumerator SignAtTheBoardHere()
+        {
+            player.TeleportToDeck(TavernBuilder.BoardCentre + new Vector3(-0.5f, -1.4f, 0.8f));
+            player.LookAt(TavernBuilder.BoardCentre);
+            yield return new WaitForSeconds(0.4f);
+            run.RequestSign(true);
         }
     }
 }

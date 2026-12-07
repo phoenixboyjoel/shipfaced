@@ -66,6 +66,10 @@ namespace Shipfaced.Game
 
         public int Purse { get; private set; }
         public int VoyagesDone { get; private set; }
+        // The stop the crew is at or sails to next (TavernBuilder.TavernPlace, DockPlace): host state, synced. With Places
+        // on, each voyage ends at the other place; off (automated runs, unless a scenario turns it on), always the tavern.
+        public int Place { get; private set; }
+        public static bool Places = AutoTest.Arg("-autotest") == null;
         // The last voyage's result as the host sent it; null from Sail Again until the next voyage ends.
         public PayoutMsg? Payout { get; private set; }
         // Why the last session ended, for the menu, when it was not this player's own choice; "" otherwise.
@@ -273,7 +277,8 @@ namespace Shipfaced.Game
             Departing = false;
             payoutSent = false;
             payoutSeenAt = -1f;
-            Session.ToAll(new DockResetMsg { Epoch = sim.Epoch }, true);
+            Place = Places && VoyagesDone % 2 == 1 ? TavernBuilder.DockPlace : TavernBuilder.TavernPlace;
+            Session.ToAll(new DockResetMsg { Epoch = sim.Epoch, Place = (byte)Place }, true);
             SendState();
         }
 
@@ -315,7 +320,7 @@ namespace Shipfaced.Game
             nextSignSend = Time.unscaledTime + SignSendSeconds;
             Session.ToAll(new RunStateMsg
             {
-                Ready = ids, Purse = Purse, Voyages = VoyagesDone, Sign = (byte)signOn.State, SignLeft = signOn.SecondsLeft / SignSpeed,
+                Ready = ids, Purse = Purse, Voyages = VoyagesDone, Sign = (byte)signOn.State, SignLeft = signOn.SecondsLeft / SignSpeed, Place = (byte)Place,
             }, true);
         }
 
@@ -410,6 +415,13 @@ namespace Shipfaced.Game
             if (Session.IsHost) return;
             Purse = m.Purse;
             VoyagesDone = m.Voyages;
+            // A joiner learns the place here; if it is already ashore somewhere else, it is taken to the right one.
+            int place = Mathf.Min(m.Place, TavernBuilder.PlaceCount - 1);
+            if (place != Place)
+            {
+                Place = place;
+                if (Tavern.Instance != null && Tavern.Instance.Ashore) Tavern.Instance.GoAshore(Place);
+            }
         }
 
         void OnPayout(PayoutMsg m) => Payout = m;
@@ -454,7 +466,8 @@ namespace Shipfaced.Game
             Departing = false;
             if (Carry != null) Carry.UseHeld = false;
             if (Shop.Instance != null) Shop.Instance.ClearKit();   // last voyage's bought things leave the deck
-            if (Tavern.Instance != null) Tavern.Instance.GoAshore();
+            Place = Mathf.Min(m.Place, TavernBuilder.PlaceCount - 1);
+            if (Tavern.Instance != null) Tavern.Instance.GoAshore(Place);
         }
 
         // Every window, every frame in a session: ashore on arriving, the board's clock between host updates, and the
@@ -468,7 +481,7 @@ namespace Shipfaced.Game
             }
             if (arrivalDue && Sim.Clock.Phase == VoyagePhase.Dock && !Departing && Tavern.Instance != null)
             {
-                Tavern.Instance.GoAshore();
+                Tavern.Instance.GoAshore(Place);
                 arrivalDue = false;
             }
             if (!Session.IsHost && Departing && Sim.Clock.Phase != VoyagePhase.Dock) Departing = false;
@@ -506,6 +519,7 @@ namespace Shipfaced.Game
         {
             Purse = 0;
             VoyagesDone = 0;
+            Place = TavernBuilder.TavernPlace;
             signed.Clear();
             shownSigned.Clear();
             signOn.Reset();

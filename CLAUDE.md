@@ -46,7 +46,8 @@ A tavern lobby (sailors in 8 colours and 6 hats, a look chest, start the voyage 
 voyage (tape, paste, bungs, planks, bailing), Nibblers that punch holes, salvage crates taken by hand or harpoon,
 punching (F), a kraken arm from voyage two, five health pips, being out cold and brought round, swigs from the barrels
 and the wobble. A shop at the tavern's bar (E): the crew's purse buys six things for the next voyage only (`Game/Shop.cs`;
-prices are stand-ins). Art direction B look, with `-greybox` as the primitive fallback. The drink has no name: never name it.
+prices are stand-ins). Two places to stop: the tavern and a bare dock; each voyage ends at the other one (`RunFlow.Places`,
+`TavernBuilder.SetPlace`: one set of working parts moves between sites and swaps its look). Art direction B look, with `-greybox` as the primitive fallback. The drink has no name: never name it.
 
 ### What is not known
 
@@ -76,7 +77,7 @@ prices are stand-ins). Art direction B look, with `-greybox` as the primitive fa
 
 - `pwsh tools/unity.ps1 setup | test | build | selftest <scenario> | pair <scenario> | all [-Greybox]`. Every automated
   launch goes through it with `-autotest`. Automated runs must never create a Steam lobby, open the overlay, or send or
-  accept an invite. `test` is 176 EditMode tests (about a minute). `all` is 58 scenarios and takes about an hour a
+  accept an invite. `test` is 176 EditMode tests (about a minute). `all` is 59 scenarios and takes about an hour a
   look: do not run it unasked. A failing scenario keeps its logs in `game/Builds/failed-rows/` (prune by hand).
 - Some two-window scenarios fail about one run in twelve for reasons not found (`net-carry`, `overboard`,
   `salvage-drift`); see the newest rulings notes, section 10, before chasing one.

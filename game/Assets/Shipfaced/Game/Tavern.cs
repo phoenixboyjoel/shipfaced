@@ -59,11 +59,15 @@ namespace Shipfaced.Game
             if (Instance == this) Instance = null;
         }
 
-        void OnSessionEnded(string reason) => GoToSea(Dinghy.Spawn);
+        void OnSessionEnded(string reason) { GoToSea(Dinghy.Spawn); SetPlace(TavernBuilder.TavernPlace); }
 
-        // Room on, player to their spot, sea effects off.
-        internal void GoAshore()
+        // Moves the stop to a place (TavernBuilder.TavernPlace, DockPlace) and shows its look.
+        internal void SetPlace(int place) => TavernBuilder.SetPlace(place, Root);
+
+        // Room on, player to their spot, sea effects off. With a place given, the stop is moved there first.
+        internal void GoAshore(int place = -1)
         {
+            if (place >= 0 && place != TavernBuilder.Place) SetPlace(place);
             Root.gameObject.SetActive(true);
             Ashore = true;
             if (Rig != null) Rig.Ashore = true;
@@ -78,7 +82,7 @@ namespace Shipfaced.Game
                 Player.Yaw = 180f;   // into the room, away from the door
                 Player.Pitch = 8f;
             }
-            SceneLook.Ambient(true);
+            SceneLook.Ambient(TavernBuilder.Place == TavernBuilder.TavernPlace);   // the tavern's night fill; daylight on the dock
         }
 
         // Room off, player to the deck point, sea effects on.

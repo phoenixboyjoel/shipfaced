@@ -22,7 +22,13 @@ namespace Shipfaced.Game
     // room; nothing collides with them, and the spots, stand points, chest and board are placed clear of them (tavern.py).
     public static class TavernBuilder
     {
-        public static readonly Vector3 Origin = new Vector3(20f, 60f, 0f);    // floor centre, world space
+        // Where the stop stands. The tavern is 60 m above the boat; the dock is an open pier 26 m to the boat's port side,
+        // 1.6 m above the calm sea, its open side toward the boat. One set of working parts (floor and walls that collide,
+        // spots, board, chest, bar) serves every place: SetPlace moves the whole root and swaps what is drawn around it.
+        public const int TavernPlace = 0, DockPlace = 1, PlaceCount = 2;
+        static readonly Vector3[] PlaceOrigin = { new Vector3(20f, 60f, 0f), new Vector3(-26f, 1.6f, 0f) };
+        public static int Place { get; private set; }
+        public static Vector3 Origin => PlaceOrigin[Place];    // floor centre, world space
         public const float HalfWidth = 7f, HalfDepth = 5f, Height = 3.6f;     // x, z, y (tavern.py HW, HD, H)
         public const int Spots = 8;
         const float Wall = 0.3f;                 // thickness of the floor, walls and ceiling bodies, outside the interior
@@ -57,8 +63,8 @@ namespace Shipfaced.Game
 
         // The notice board's middle (at shoulder height on the -z wall, clear of the posts at x = +-2.35) and the middle of
         // the top of the looks chest's lid.
-        public static readonly Vector3 BoardCentre = Origin + new Vector3(-1.0f, 1.5f, -HalfDepth + 0.04f);
-        public static readonly Vector3 ChestCentre = Origin + new Vector3(-6.25f, 0.7f, -4.45f);   // lid top; the -x, -z corner, the bar's end of the room
+        public static Vector3 BoardCentre => Origin + new Vector3(-1.0f, 1.5f, -HalfDepth + 0.04f);
+        public static Vector3 ChestCentre => Origin + new Vector3(-6.25f, 0.7f, -4.45f);   // lid top; the -x, -z corner, the bar's end of the room
         // The chest's size is tavern_chest's (tools/blender/intake/tavern_chest.json), its lid facing into the room (+z).
         static readonly Vector3 BoardSize = new Vector3(1.6f, 1.1f, 0.08f), ChestSize = new Vector3(0.9f, 0.7f, 0.65f);
 
@@ -237,7 +243,10 @@ namespace Shipfaced.Game
         public static Transform Build()
         {
             var root = new GameObject("Tavern").transform;
+            Place = TavernPlace;
             root.position = Origin;
+            tavernOnly.Clear();
+            greyWalls.Clear();
             float w = HalfWidth, d = HalfDepth, h = Height, t = Wall;
             Material deck = Load("Deck"), rail = Load("Rail"), hull = Load("Hull"), crate = Load("Crate"), plank = Load("Plank");
             Material marker = Load("Marker"), sky = Load("Sky"), night = Load("WindowNight"), lamp = Load("Cloud");
@@ -266,7 +275,10 @@ namespace Shipfaced.Game
             {
                 c.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.On;
                 Draw(c, !modelled);
+                if (!modelled && c != floor) greyWalls.Add(c.GetComponent<Renderer>());
             }
+            if (modelled) tavernOnly.Add(shell.gameObject);
+            int mark = root.childCount;
             if (modelled) SunBlockers(root, hull);
             // In grey box the door is drawn 0.08 m into the room. With art the drawn door is recessed into the wall (its frame
             // stands FRAME_IN proud, too narrow to stand on), so the door's collider sits flush with the interior plane, inside
@@ -282,6 +294,9 @@ namespace Shipfaced.Game
                     new Vector3(s * WindowX + WindowW * 0.5f, WindowSill + WindowH, zTo), modelled ? night : sky, root);
                 Object.Destroy(pane.GetComponent<Collider>());
             }
+
+            // The sun blockers, the door and the window panes belong to the tavern alone.
+            for (int i = mark; i < root.childCount; i++) tavernOnly.Add(root.GetChild(i).gameObject);
 
             // The bar: the counter along the -x wall facing into the room, the shelf against the wall behind it.
             var counter = Body("Counter", PrimitiveType.Cube, CounterCentre, CounterSize, 90f, crate, root, "tavern_counter", ownMaterials: true);
@@ -301,6 +316,7 @@ namespace Shipfaced.Game
             Transform chestModel = chest.transform.Find("Model");
             if (chestModel != null) chestModel.position = chest.transform.position + Vector3.down * (ChestSize.y * 0.5f);
 
+            mark = root.childCount;
             Dress(root, hull, plank, crate);
 
             // Lanterns hang from the beams, a light in the glass. The lantern itself casts no shadow (the light is inside it);
@@ -324,8 +340,92 @@ namespace Shipfaced.Game
                 glow.shadows = art && i < ShadowLanterns ? LightShadows.Soft : LightShadows.None;
             }
 
+            // The dressing and the lanterns are the tavern's too; the dock has its own look, off until the crew lands there.
+            for (int i = mark; i < root.childCount; i++) tavernOnly.Add(root.GetChild(i).gameObject);
+            dockLook = BuildDock(root, plank, hull, crate);
+            dockLook.SetActive(false);
+
             root.gameObject.SetActive(false);
             return root;
+        }
+
+        static readonly List<GameObject> tavernOnly = new List<GameObject>();
+        static readonly List<Renderer> greyWalls = new List<Renderer>();
+        static GameObject dockLook;
+
+        // Moves the stop to a place and shows that place's look. The working parts keep their positions in the room's frame.
+        public static void SetPlace(int place, Transform root)
+        {
+            Place = Mathf.Clamp(place, 0, PlaceCount - 1);
+            if (root == null) return;
+            root.position = Origin;
+            bool tavern = Place == TavernPlace;
+            foreach (var g in tavernOnly) if (g != null) g.SetActive(tavern);
+            foreach (var r in greyWalls) if (r != null) r.enabled = tavern;
+            if (dockLook != null) dockLook.SetActive(!tavern);
+            Physics.SyncTransforms();
+        }
+
+        // The bare dock: a plank pier on piles over the sea in daylight, a rail on three sides and open toward the boat (+x),
+        // posts behind the notice board, an awning over the bar, and a few barrels, crates and rope. Drawn only: the room's
+        // own floor and walls do the colliding. Built from primitives and the tavern's taken-in props.
+        static GameObject BuildDock(Transform root, Material plank, Material timber, Material crate)
+        {
+            var dock = new GameObject("DockLook");
+            dock.transform.SetParent(root, false);
+            float w = HalfWidth, d = HalfDepth;
+            GameObject Piece(string name, Vector3 min, Vector3 max, Material mat)
+            {
+                var g = Box(name, min, max, mat, dock.transform);
+                Object.Destroy(g.GetComponent<Collider>());
+                return g;
+            }
+            // The deck, with a dark line between planks, and the piles under it.
+            Piece("Deck", new Vector3(-w - 0.3f, -0.3f, -d - 0.3f), new Vector3(w + 0.3f, 0f, d + 0.3f), Load("Deck"));
+            for (float z = -d; z <= d + 0.01f; z += 0.5f)
+                Piece("Seam", new Vector3(-w - 0.3f, -0.02f, z - 0.015f), new Vector3(w + 0.3f, 0.004f, z + 0.015f), timber);
+            for (int ix = -2; ix <= 2; ix++)
+                for (int iz = -1; iz <= 1; iz++)
+                    Piece("Pile", new Vector3(ix * 3.4f - 0.2f, -5f, iz * 4.9f - 0.2f), new Vector3(ix * 3.4f + 0.2f, ix == 2 || ix == -2 || iz != 0 ? 0.9f : -0.3f, iz * 4.9f + 0.2f), timber);
+            // The rail: posts and a top rail along -z, +z and -x; +x is open toward the boat.
+            for (float x = -w; x <= w + 0.01f; x += 2f)
+                foreach (float z in new[] { -d - 0.1f, d + 0.1f })
+                    Piece("RailPost", new Vector3(x - 0.07f, 0f, z - 0.07f), new Vector3(x + 0.07f, 1.05f, z + 0.07f), timber);
+            foreach (float z in new[] { -d - 0.1f, d + 0.1f })
+                Piece("Rail", new Vector3(-w, 0.98f, z - 0.05f), new Vector3(w, 1.08f, z + 0.05f), timber);
+            Piece("RailW", new Vector3(-w - 0.15f, 0.98f, -d), new Vector3(-w - 0.05f, 1.08f, d), timber);
+            // Posts and a backing for the notice board on the -z side.
+            Vector3 board = BoardCentre - Origin;
+            Piece("BoardBack", new Vector3(board.x - 1.0f, 0.75f, -d - 0.12f), new Vector3(board.x + 1.0f, 2.25f, -d - 0.02f), Load("Deck"));
+            foreach (float x in new[] { board.x - 1.0f, board.x + 1.0f })
+                Piece("BoardPost", new Vector3(x - 0.08f, 0f, -d - 0.16f), new Vector3(x + 0.08f, 2.5f, -d), timber);
+            // The awning over the bar: four posts and a sloped red cloth.
+            foreach (float z in new[] { -2.5f, 2.5f })
+            {
+                Piece("AwningPostBack", new Vector3(-w + 0.05f, 0f, z - 0.06f), new Vector3(-w + 0.17f, 3.0f, z + 0.06f), timber);
+                Piece("AwningPostFront", new Vector3(-4.75f, 0f, z - 0.06f), new Vector3(-4.63f, 2.5f, z + 0.06f), timber);
+            }
+            var cloth = Piece("Awning", new Vector3(-1.25f, -0.03f, -2.7f), new Vector3(1.25f, 0.03f, 2.7f), Load("Bung"));
+            cloth.transform.localPosition = new Vector3(-5.8f, 2.78f, 0f);
+            cloth.transform.localRotation = Quaternion.Euler(0f, 0f, -12f);
+            // Dressing from the tavern's props, along the +z rail and by the open side.
+            void Prop(string model, float x, float z, float yaw)
+            {
+                var h = new GameObject(model).transform;
+                h.SetParent(dock.transform, false);
+                h.localPosition = new Vector3(x, 0f, z);
+                h.localRotation = Quaternion.Euler(0f, yaw, 0f);
+                ArtLibrary.Attach(model, h, ownMaterials: true);
+            }
+            Prop(BarrelA, 5.6f, 4.3f, 0f);
+            Prop(BarrelA, 4.8f, 4.4f, 70f);
+            Prop(Crate, 3.7f, 4.3f, 15f);
+            Prop(Crate, 6.3f, -4.2f, 40f);
+            Prop(Rope, 6.4f, 3.2f, 0f);
+            Prop(Rope, 2.6f, 4.4f, 120f);
+            Prop(BarrelA, -2.9f, 4.4f, 30f);
+            foreach (var r in dock.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.On;
+            return dock;
         }
 
         static Material Load(string name) => Resources.Load<Material>("Mats/" + name);

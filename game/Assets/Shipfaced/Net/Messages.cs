@@ -173,7 +173,7 @@ namespace Shipfaced.Net
 
     // Host to all, reliable, on every change, on join, and once a second while a board clock runs: who has signed on, the
     // purse, the voyages done, the board's state (Sign is a SignOnState) and the seconds left on its clock (real seconds).
-    public struct RunStateMsg : IBroadcast { public int[] Ready; public int Purse, Voyages; public byte Sign; public float SignLeft; }
+    public struct RunStateMsg : IBroadcast { public int[] Ready; public int Purse, Voyages; public byte Sign; public float SignLeft; public byte Place; }
 
     // Host to all, reliable: the board said go. Every window fades to black and comes to on the dinghy at the deck point of
     // its own place in Ids (every player id, ascending). Epoch is the host's hull epoch.
@@ -181,7 +181,7 @@ namespace Shipfaced.Net
 
     // Host to all, reliable: Sail Again. Every window puts its fresh hull at the dock (Epoch is the host's hull epoch after
     // the reset, SimSync.ClientResetToDock), then its own player back ashore at their spot, and clears the payout.
-    public struct DockResetMsg : IBroadcast { public int Epoch; }
+    public struct DockResetMsg : IBroadcast { public int Epoch; public byte Place; }
 
     // ---- the shop (Game/Shop.cs) ----
 
