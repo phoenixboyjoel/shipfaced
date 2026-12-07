@@ -95,6 +95,70 @@ def gold_material():
     return m
 
 
+def flat_material(name, colour):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.remove(nt.nodes["Principled BSDF"])
+    em = nt.nodes.new("ShaderNodeEmission")
+    em.inputs[0].default_value = (*colour, 1.0)
+    nt.links.new(em.outputs[0], nt.nodes["Material Output"].inputs[0])
+    return m
+
+
+def plain_material():
+    return flat_material("Plain", (1.0, 0.86, 0.5))   # foam cream, a touch of rum
+
+
+def shape(points, material, collection, z, grow, depth=0.05):
+    """A flat puffy shape from 2D points, as the letters are made."""
+    cu = bpy.data.curves.new("S", "CURVE")
+    cu.dimensions = "2D"
+    cu.fill_mode = "BOTH"
+    sp = cu.splines.new("POLY")
+    sp.points.add(len(points) - 1)
+    for p, (x, y) in zip(sp.points, points):
+        p.co = (x, y, 0.0, 1.0)
+    sp.use_cyclic_u = True
+    cu.extrude = depth
+    cu.bevel_depth = 0.03
+    cu.bevel_resolution = 4
+    cu.offset = grow
+    ob = bpy.data.objects.new("S", cu)
+    collection.objects.link(ob)
+    ob.location = (0.0, 0.0, z)
+    ob.data.materials.append(material)
+    return ob
+
+
+def ship(s, cam, collection, dark):
+    """A small sailing boat, side on, sailing right: hud_ship.png."""
+    hull = flat_material("Hull", (0.55, 0.27, 0.1))
+    sail = flat_material("Sail", (1.0, 0.93, 0.74))
+    flag = flat_material("Flag", (0.85, 0.18, 0.1))
+    parts = [
+        ([(-0.62, 0.02), (0.7, 0.02), (0.46, -0.3), (-0.48, -0.3)], hull),            # the hull
+        ([(-0.03, 0.02), (0.03, 0.02), (0.03, 0.98), (-0.03, 0.98)], hull),            # the mast
+        ([(0.06, 0.1), (0.06, 0.86), (0.6, 0.14)], sail),                              # the mainsail
+        ([(-0.06, 0.14), (-0.06, 0.7), (-0.46, 0.14)], sail),                          # the jib
+        ([(0.03, 0.98), (0.03, 0.84), (-0.24, 0.91)], flag),                           # the flag
+    ]
+    for pts, mat in parts:
+        shape(pts, mat, collection, 0.0, 0.0)
+        shape(pts, dark, collection, -0.2, 0.06, depth=0.02)
+    cam.ortho_scale = 1.9
+    s.camera.location = (0.04, 0.34, 5.0)
+    s.render.resolution_x = s.render.resolution_y = 256
+    s.render.filepath = os.path.join(OUT, "hud_ship.png")
+    bpy.ops.render.render(write_still=True)
+    s.camera.location = (0.0, CENTRE_Y, 5.0)
+    for ob in list(collection.objects):
+        data = ob.data
+        bpy.data.objects.remove(ob, do_unlink=True)
+        if isinstance(data, bpy.types.Curve) and data.users == 0:
+            bpy.data.curves.remove(data)
+
+
 def outline_material():
     m = bpy.data.materials.new("Outline")
     m.use_nodes = True
@@ -106,6 +170,7 @@ def outline_material():
 
 wobble_x = wobble_y = None
 BASE_FONT = None   # a bpy font; None is Blender's own
+PLAIN = False      # the small-text letters: no wandering edge, a heavier outline
 
 
 def letter(char, gold, dark, collection):
@@ -121,9 +186,9 @@ def letter(char, gold, dark, collection):
         cu.align_x = "CENTER"
         cu.size = 1.0
         cu.extrude = 0.03 if outline else 0.07
-        cu.bevel_depth = 0.03 if outline else 0.04
+        cu.bevel_depth = (0.02 if PLAIN else 0.03) if outline else (0.015 if PLAIN else 0.04)
         cu.bevel_resolution = 6
-        cu.offset = 0.06 if outline else 0.0
+        cu.offset = (0.085 if PLAIN else 0.06) if outline else (0.012 if PLAIN else 0.0)
         cu.resolution_u = 24
         curve_ob = bpy.data.objects.new("C", cu)
         collection.objects.link(curve_ob)
@@ -143,7 +208,7 @@ def letter(char, gold, dark, collection):
             mod.texture = tex
             mod.direction = axis
             mod.texture_coords = "GLOBAL"
-            mod.strength = 0.05
+            mod.strength = 0.0 if PLAIN else 0.05
             mod.mid_level = 0.5
         ob.location = (0.0, 0.0, -0.2 if outline else 0.0)
         ob.data.materials.append(dark if outline else gold)
@@ -251,6 +316,48 @@ def sheet(fonts):
     print("FONT_SHEET_DONE %d" % len(fonts))
 
 
+def atlas(name, s, cam, gold, dark, letters, tmp):
+    """Renders every glyph to a tile and packs them: <name>.png and <name>.json in OUT."""
+    s.render.resolution_x = s.render.resolution_y = TILE
+    cam.ortho_scale = SPAN
+    tiles = []
+    for ch in GLYPHS:
+        letter(ch, gold, dark, letters)
+        s.render.filepath = tmp
+        bpy.ops.render.render(write_still=True)
+        px = shave(pixels_of(tmp), 6 if PLAIN else 3)
+        cols = np.where(px[:, :, 3].max(axis=0) > 0.02)[0]
+        x0, x1 = (int(cols[0]), int(cols[-1]) + 1) if len(cols) else (TILE // 2 - 8, TILE // 2 + 8)
+        x0, x1 = max(0, x0 - 2), min(TILE, x1 + 2)
+        tiles.append((ch, px[:, x0:x1, :]))
+        clear_letters(letters)
+    atlas_w = 2048
+    x = y = 0
+    places = []
+    for ch, t in tiles:
+        w = t.shape[1]
+        if x + w > atlas_w:
+            x, y = 0, y + TILE
+        places.append((ch, x, y, w))
+        x += w + 2
+    atlas_h = 1
+    while atlas_h < y + TILE:
+        atlas_h *= 2
+    sheet_px = np.zeros((atlas_h, atlas_w, 4), dtype=np.float32)
+    glyphs = []
+    for (ch, t), (_, gx, gy, w) in zip(tiles, places):
+        sheet_px[gy:gy + TILE, gx:gx + w, :] = t
+        glyphs.append({"c": ch, "x": gx, "y": gy, "w": w, "h": TILE, "adv": round(w * 0.88, 1)})
+    save_pixels(sheet_px, os.path.join(OUT, name + ".png"))
+    # The baseline's height in a tile, from the tile's bottom edge.
+    baseline = (SPAN * 0.5 - CENTRE_Y) / SPAN * TILE
+    with open(os.path.join(OUT, name + ".json"), "w", encoding="utf-8") as f:
+        json.dump({"tile": TILE, "baseline": round(baseline, 1), "space": round(TILE * 0.3, 1),
+                   "atlasW": atlas_w, "atlasH": atlas_h, "glyphs": glyphs}, f, indent=1)
+
+    return len(glyphs), atlas_w, atlas_h
+
+
 def main():
     global BASE_FONT
     if "--sheet" in sys.argv:
@@ -273,43 +380,18 @@ def main():
     letters = bpy.data.collections.new("Letters")
     s.collection.children.link(letters)
 
-    # ---- the glyph atlas ----
+    count, atlas_w, atlas_h = atlas("menu_font", s, cam, gold, dark, letters, tmp)
+
+    # ---- the same letters plain, for small text: flat cream with a heavy outline, no foam, dents or wandering edge ----
+    global PLAIN
+    PLAIN = True
+    atlas("menu_font_small", s, cam, plain_material(), dark, letters, tmp)
+    PLAIN = False
+
+    # ---- the ship for the voyage's track ----
+    ship(s, cam, letters, dark)
     s.render.resolution_x = s.render.resolution_y = TILE
     cam.ortho_scale = SPAN
-    tiles = []
-    for ch in GLYPHS:
-        letter(ch, gold, dark, letters)
-        s.render.filepath = tmp
-        bpy.ops.render.render(write_still=True)
-        px = shave(pixels_of(tmp), 3)
-        cols = np.where(px[:, :, 3].max(axis=0) > 0.02)[0]
-        x0, x1 = (int(cols[0]), int(cols[-1]) + 1) if len(cols) else (TILE // 2 - 8, TILE // 2 + 8)
-        x0, x1 = max(0, x0 - 2), min(TILE, x1 + 2)
-        tiles.append((ch, px[:, x0:x1, :]))
-        clear_letters(letters)
-    atlas_w = 2048
-    x = y = 0
-    places = []
-    for ch, t in tiles:
-        w = t.shape[1]
-        if x + w > atlas_w:
-            x, y = 0, y + TILE
-        places.append((ch, x, y, w))
-        x += w + 2
-    atlas_h = 1
-    while atlas_h < y + TILE:
-        atlas_h *= 2
-    atlas = np.zeros((atlas_h, atlas_w, 4), dtype=np.float32)
-    glyphs = []
-    for (ch, t), (_, gx, gy, w) in zip(tiles, places):
-        atlas[gy:gy + TILE, gx:gx + w, :] = t
-        glyphs.append({"c": ch, "x": gx, "y": gy, "w": w, "h": TILE, "adv": round(w * 0.88, 1)})
-    save_pixels(atlas, os.path.join(OUT, "menu_font.png"))
-    # The baseline's height in a tile, from the tile's bottom edge.
-    baseline = (SPAN * 0.5 - CENTRE_Y) / SPAN * TILE
-    with open(os.path.join(OUT, "menu_font.json"), "w", encoding="utf-8") as f:
-        json.dump({"tile": TILE, "baseline": round(baseline, 1), "space": round(TILE * 0.3, 1),
-                   "atlasW": atlas_w, "atlasH": atlas_h, "glyphs": glyphs}, f, indent=1)
 
     # ---- the title, each letter a little off true ----
     rng = random.Random(5)
@@ -334,7 +416,7 @@ def main():
     save_pixels(shave(pixels_of(logo_path), 6), logo_path)
     if os.path.exists(tmp):
         os.remove(tmp)
-    print("MENU_FONT_DONE glyphs=%d atlas=%dx%d logo=%dx%d" % (len(glyphs), atlas_w, atlas_h, s.render.resolution_x, s.render.resolution_y))
+    print("MENU_FONT_DONE glyphs=%d atlas=%dx%d logo=%dx%d" % (count, atlas_w, atlas_h, s.render.resolution_x, s.render.resolution_y))
 
 
 main()

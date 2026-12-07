@@ -234,7 +234,17 @@ namespace Shipfaced.Game
             var track = new Rect(cx, top + Ui.S(42f), cw, Ui.S(18f));
             Ui.Bar(track, DisplayedProgress, false);
             float at = track.x + track.width * Mathf.Clamp01(DisplayedProgress);
-            Ui.Marker(new Rect(at - Ui.S(7f), track.y - Ui.S(7f), Ui.S(14f), track.height + Ui.S(14f)));
+            // The boat rides the track, bobbing and rocking; a plain upright stands in when its picture is missing.
+            if (MenuFont.Ship != null)
+            {
+                float size = Ui.S(56f), bob = Ui.S(3.5f) * Mathf.Sin(Time.time * 2.3f);
+                var boat = new Rect(at - size * 0.5f, track.y + track.height * 0.5f - size * 0.72f + bob, size, size);
+                Matrix4x4 was = GUI.matrix;
+                GUIUtility.RotateAroundPivot(7f * Mathf.Sin(Time.time * 1.7f + 0.6f), new Vector2(boat.center.x, boat.yMax));
+                GUI.DrawTexture(boat, MenuFont.Ship);
+                GUI.matrix = was;
+            }
+            else Ui.Marker(new Rect(at - Ui.S(7f), track.y - Ui.S(7f), Ui.S(14f), track.height + Ui.S(14f)));
             bool past = sim.Hull.PastTheLine;
             float fw = cw * 0.6f, fx = (W - fw) * 0.5f;
             Ui.Bar(new Rect(fx, top + Ui.S(76f), fw, Ui.S(12f)), sim.Hull.Flood01, true);

@@ -239,53 +239,78 @@ namespace Shipfaced.Game
         [System.Serializable] sealed class Glyph { public string c; public int x, y, w, h; public float adv; }
         [System.Serializable] sealed class Table { public int tile; public float baseline, space; public int atlasW, atlasH; public Glyph[] glyphs; }
 
-        static Texture2D atlas, logo;
-        static Table table;
-        static readonly System.Collections.Generic.Dictionary<char, Glyph> glyphs = new System.Collections.Generic.Dictionary<char, Glyph>();
+        // One rendered set of the letters: the showy one (foam, dents) and the plain one for small text.
+        sealed class Face
+        {
+            public Texture2D Atlas;
+            public Table Table;
+            public readonly System.Collections.Generic.Dictionary<char, Glyph> Glyphs = new System.Collections.Generic.Dictionary<char, Glyph>();
+
+            public static Face Load(string name)
+            {
+                var atlas = Resources.Load<Texture2D>("Ui/" + name);
+                var text = Resources.Load<TextAsset>("Ui/" + name);
+                if (atlas == null || text == null) return null;
+                var table = JsonUtility.FromJson<Table>(text.text);
+                if (table == null || table.glyphs == null || table.tile <= 0) return null;
+                var face = new Face { Atlas = atlas, Table = table };
+                foreach (var g in table.glyphs) if (!string.IsNullOrEmpty(g.c)) face.Glyphs[g.c[0]] = g;
+                return face;
+            }
+        }
+
+        // Tiles shorter than this many pixels are drawn with the plain letters.
+        const float SmallBelow = 84f;
+
+        static Face big, small;
+        static Texture2D logo, ship;
         static bool tried;
 
         static void Load()
         {
             if (tried) return;
             tried = true;
-            atlas = Resources.Load<Texture2D>("Ui/menu_font");
+            big = Face.Load("menu_font");
+            small = Face.Load("menu_font_small");
             logo = Resources.Load<Texture2D>("Ui/menu_logo");
-            var text = Resources.Load<TextAsset>("Ui/menu_font");
-            if (atlas == null || text == null) { atlas = null; return; }
-            table = JsonUtility.FromJson<Table>(text.text);
-            if (table == null || table.glyphs == null || table.tile <= 0) { atlas = null; return; }
-            foreach (var g in table.glyphs) if (!string.IsNullOrEmpty(g.c)) glyphs[g.c[0]] = g;
+            ship = Resources.Load<Texture2D>("Ui/hud_ship");
         }
 
-        public static bool Ready { get { Load(); return atlas != null; } }
+        static Face For(float tall) => tall < SmallBelow && small != null ? small : big;
+
+        public static bool Ready { get { Load(); return big != null; } }
         public static Texture2D Logo { get { Load(); return logo; } }
+        public static Texture2D Ship { get { Load(); return ship; } }
 
         // How wide the text draws when a tile is `tall` pixels high.
         public static float Width(string text, float tall)
         {
             Load();
-            if (atlas == null) return 0f;
-            float k = tall / table.tile, wide = 0f;
-            foreach (char ch in text) wide += (glyphs.TryGetValue(ch, out Glyph g) ? g.adv : table.space) * k;
+            Face f = For(tall);
+            if (f == null) return 0f;
+            float k = tall / f.Table.tile, wide = 0f;
+            foreach (char ch in text) wide += (f.Glyphs.TryGetValue(ch, out Glyph g) ? g.adv : f.Table.space) * k;
             return wide + 0.12f * tall;
         }
 
-        // The text from x, its tiles' top at top. Each letter leans its own way; with a time given they also rock.
+        // The text from x, its tiles' top at top. Big letters each lean their own way; with a time given they also rock.
         public static void Draw(float x, float top, float tall, string text, float rockTime)
         {
             Load();
-            if (atlas == null) return;
-            float k = tall / table.tile;
+            Face f = For(tall);
+            if (f == null) return;
+            float k = tall / f.Table.tile;
+            bool plain = f == small;
             Matrix4x4 m = GUI.matrix;
             for (int i = 0; i < text.Length; i++)
             {
-                if (!glyphs.TryGetValue(text[i], out Glyph g)) { x += table.space * k; continue; }
-                float lean = Mathf.Sin(i * 12.9898f + text[i] * 0.37f) * 5f * Mathf.Clamp01(tall / 120f);
-                float lift = Mathf.Sin(i * 78.233f + text[i] * 0.11f) * 0.018f * tall;
+                if (!f.Glyphs.TryGetValue(text[i], out Glyph g)) { x += f.Table.space * k; continue; }
+                float lean = plain ? 0f : Mathf.Sin(i * 12.9898f + text[i] * 0.37f) * 5f * Mathf.Clamp01(tall / 120f);
+                float lift = plain ? 0f : Mathf.Sin(i * 78.233f + text[i] * 0.11f) * 0.018f * tall;
                 if (rockTime > 0f) lean += 4f * Mathf.Sin(rockTime * 8f + i * 0.9f);
                 var r = new Rect(x, top + lift, g.w * k, g.h * k);
-                GUIUtility.RotateAroundPivot(lean, r.center);
-                GUI.DrawTextureWithTexCoords(r, atlas, new Rect(g.x / (float)table.atlasW, g.y / (float)table.atlasH, g.w / (float)table.atlasW, g.h / (float)table.atlasH));
+                if (lean != 0f) GUIUtility.RotateAroundPivot(lean, r.center);
+                GUI.DrawTextureWithTexCoords(r, f.Atlas, new Rect(g.x / (float)f.Table.atlasW, g.y / (float)f.Table.atlasH, g.w / (float)f.Table.atlasW, g.h / (float)f.Table.atlasH));
                 GUI.matrix = m;
                 x += g.adv * k;
             }
@@ -361,7 +386,7 @@ namespace Shipfaced.Game
             if (string.IsNullOrEmpty(text)) return;
             if (!MenuFont.Ready) { GUI.Label(r, text, style); return; }
             string word = text.ToUpperInvariant();
-            float tall = style.fontSize * 2.0f, wide = MenuFont.Width(word, tall);
+            float tall = style.fontSize * 2.2f, wide = MenuFont.Width(word, tall);
             if (wide > r.width && wide > 0f) { tall *= r.width / wide; wide = r.width; }
             TextAnchor a = style.alignment;
             bool centred = a == TextAnchor.UpperCenter || a == TextAnchor.MiddleCenter || a == TextAnchor.LowerCenter;
