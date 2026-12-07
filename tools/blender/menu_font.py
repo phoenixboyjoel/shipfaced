@@ -2,8 +2,8 @@
 #   blender -b --factory-startup -P tools/blender/menu_font.py -- <out dir>
 # Writes menu_font.png (an atlas of A-Z, 0-9 and a few marks, every tile the same height so the baseline is shared),
 # menu_font.json (where each glyph sits in the atlas and how far to step after it) and menu_logo.png (the title, each
-# letter knocked a little off true). The letter shapes start from Blender's own built-in font and are fattened, rounded
-# and lit here; nothing is downloaded.
+# letter knocked a little off true). The letter shapes start from a base font and are fattened, rounded
+# and lit here. The base font is Trade Winds, kept beside this script with its licence.
 import bpy, sys, os, json, math, random
 import numpy as np
 
@@ -105,6 +105,7 @@ def outline_material():
 
 
 wobble_x = wobble_y = None
+BASE_FONT = None   # a bpy font; None is Blender's own
 
 
 def letter(char, gold, dark, collection):
@@ -115,12 +116,14 @@ def letter(char, gold, dark, collection):
     for outline in (False, True):
         cu = bpy.data.curves.new("T", "FONT")
         cu.body = char
+        if BASE_FONT is not None:
+            cu.font = BASE_FONT
         cu.align_x = "CENTER"
         cu.size = 1.0
         cu.extrude = 0.03 if outline else 0.07
-        cu.bevel_depth = 0.04 if outline else 0.055
+        cu.bevel_depth = 0.03 if outline else 0.04
         cu.bevel_resolution = 6
-        cu.offset = 0.07 if outline else 0.008
+        cu.offset = 0.06 if outline else 0.0
         cu.resolution_u = 24
         curve_ob = bpy.data.objects.new("C", cu)
         collection.objects.link(curve_ob)
@@ -166,6 +169,23 @@ def pixels_of(path):
     return px
 
 
+def shave(px, radius):
+    """Takes hairline spikes off a rendered letter: anything thinner than about twice the radius loses its alpha."""
+    a = px[:, :, 3]
+    pad = np.pad(a, radius, mode="constant")
+    h, w = a.shape
+    offsets = [(dy, dx) for dy in range(-radius, radius + 1) for dx in range(-radius, radius + 1) if dy * dy + dx * dx <= radius * radius]
+    eroded = np.ones_like(a)
+    for dy, dx in offsets:
+        eroded = np.minimum(eroded, pad[radius + dy:radius + dy + h, radius + dx:radius + dx + w])
+    pad = np.pad(eroded, radius, mode="constant")
+    opened = np.zeros_like(a)
+    for dy, dx in offsets:
+        opened = np.maximum(opened, pad[radius + dy:radius + dy + h, radius + dx:radius + dx + w])
+    px[:, :, 3] = np.minimum(a, opened)
+    return px
+
+
 def save_pixels(px, path):
     h, w, _ = px.shape
     img = bpy.data.images.new("out", w, h, alpha=True)
@@ -176,10 +196,74 @@ def save_pixels(px, path):
     bpy.data.images.remove(img)
 
 
+def strip(text, s, cam, gold, dark, letters, path, rng):
+    """One line of text, each letter a little off true, rendered to path. Returns its pixels."""
+    cursor, made = 0.0, []
+    for ch in text:
+        if ch == " ":
+            cursor += 0.45
+            continue
+        root, width = letter(ch, gold, dark, letters)
+        scale = rng.uniform(0.96, 1.1)
+        root.scale = (scale, scale, scale)
+        root.location = (cursor + width * scale * 0.5, rng.uniform(-0.05, 0.05), 0.0)
+        root.rotation_euler = (0.0, 0.0, math.radians(rng.uniform(-6.0, 6.0)))
+        cursor += width * scale * 0.93
+        made.append(root)
+    for root in made:
+        root.location.x -= cursor * 0.5
+    cam.ortho_scale = 22.0
+    s.render.resolution_x = 2600
+    s.render.resolution_y = int(2600 * 1.7 / 22.0)
+    s.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    px = pixels_of(path)
+    clear_letters(letters)
+    return px
+
+
+def sheet(fonts):
+    """A comparison sheet: one strip per font file, top to bottom in the order given."""
+    global wobble_x, wobble_y, BASE_FONT
+    os.makedirs(OUT, exist_ok=True)
+    s, cam, _ = scene_setup()
+    gold, dark = gold_material(), outline_material()
+    wobble_x = bpy.data.textures.new("WobbleX", "CLOUDS")
+    wobble_x.noise_scale = 0.45
+    wobble_y = bpy.data.textures.new("WobbleY", "CLOUDS")
+    wobble_y.noise_scale = 0.38
+    letters = bpy.data.collections.new("Letters")
+    s.collection.children.link(letters)
+    tmp = os.path.join(OUT, "_strip_tmp.png")
+    rows = []
+    for i, path in enumerate(fonts):
+        BASE_FONT = bpy.data.fonts.load(path)
+        rows.append(strip("%d  SHIPFACED  HOST JOIN SETTINGS" % (i + 1), s, cam, gold, dark, letters, tmp, random.Random(5)))
+    rows.reverse()   # pixel rows run bottom-up
+    out = np.concatenate(rows, axis=0)
+    back = np.zeros_like(out)
+    back[:, :, :3] = (0.16, 0.09, 0.05)
+    back[:, :, 3] = 1.0
+    a = out[:, :, 3:4]
+    back[:, :, :3] = out[:, :, :3] * a + back[:, :, :3] * (1.0 - a)
+    save_pixels(back, os.path.join(OUT, "font_sheet.png"))
+    os.remove(tmp)
+    print("FONT_SHEET_DONE %d" % len(fonts))
+
+
 def main():
+    global BASE_FONT
+    if "--sheet" in sys.argv:
+        sheet(sys.argv[sys.argv.index("--sheet") + 1:])
+        return
+    # The base letter shapes: Trade Winds (SIL Open Font License 1.1, tools/blender/fonts/tradewinds/OFL.txt) unless
+    # another font file is named with --font.
+    here = os.path.dirname(os.path.abspath(__file__))
+    font_path = sys.argv[sys.argv.index("--font") + 1] if "--font" in sys.argv else os.path.join(here, "fonts", "tradewinds", "TradeWinds-Regular.ttf")
     os.makedirs(OUT, exist_ok=True)
     tmp = os.path.join(OUT, "_glyph_tmp.png")
     s, cam, _ = scene_setup()
+    BASE_FONT = bpy.data.fonts.load(font_path)   # after the reset, which clears loaded fonts
     gold, dark = gold_material(), outline_material()
     global wobble_x, wobble_y
     wobble_x = bpy.data.textures.new("WobbleX", "CLOUDS")
@@ -197,7 +281,7 @@ def main():
         letter(ch, gold, dark, letters)
         s.render.filepath = tmp
         bpy.ops.render.render(write_still=True)
-        px = pixels_of(tmp)
+        px = shave(pixels_of(tmp), 3)
         cols = np.where(px[:, :, 3].max(axis=0) > 0.02)[0]
         x0, x1 = (int(cols[0]), int(cols[-1]) + 1) if len(cols) else (TILE // 2 - 8, TILE // 2 + 8)
         x0, x1 = max(0, x0 - 2), min(TILE, x1 + 2)
@@ -246,6 +330,8 @@ def main():
     s.render.resolution_y = int(2048 * 1.75 / (total + 0.3))
     s.render.filepath = os.path.join(OUT, "menu_logo.png")
     bpy.ops.render.render(write_still=True)
+    logo_path = os.path.join(OUT, "menu_logo.png")
+    save_pixels(shave(pixels_of(logo_path), 6), logo_path)
     if os.path.exists(tmp):
         os.remove(tmp)
     print("MENU_FONT_DONE glyphs=%d atlas=%dx%d logo=%dx%d" % (len(glyphs), atlas_w, atlas_h, s.render.resolution_x, s.render.resolution_y))
