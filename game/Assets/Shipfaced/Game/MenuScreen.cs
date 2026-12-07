@@ -92,7 +92,6 @@ namespace Shipfaced.Game
                 Ui.Shadowed(titleAt, Copy.GameTitle, Ui.BigTitle, Ui.S(5f));
                 GUI.matrix = m;
             }
-            Ui.Text(new Rect(left, Ui.S(214f), w, Ui.S(30f)), Copy.Tagline, Ui.Small);
             string problem = Run.EndReasonText != "" ? Run.EndReasonText : FailureText != "" ? FailureText : Run.NoticeText;
             Ui.Text(new Rect(left, Ui.S(246f), w, Ui.S(50f)), problem, Ui.WarningLeft);
 
@@ -295,9 +294,10 @@ namespace Shipfaced.Game
 
     internal static class Ui
     {
-        static Texture2D panelTex, shadeTex, barBack, barFill, barWarn;
+        static Texture2D panelTex, shadeTex, barBack, barFill, barWarn, panelWhite;
         static int builtForHeight;
         public static GUIStyle Panel, Title, Heading, Body, Small, Warning, Button, Field, BigWarning, BigTitle, BigButton, WarningLeft;
+        public static GUIStyle HudMid, HudMidCentre, HudMidRight, HudSmallCentre, HudSmallRight, HudWarnCentre;
 
         public static float Scale => Mathf.Max(0.5f, Screen.height / 900f);
         public static float S(float px) => px * Scale;
@@ -324,6 +324,7 @@ namespace Shipfaced.Game
             {
                 panelTex = Tex(new Color(0.17f, 0.085f, 0.04f, 0.9f));   // dark timber
                 shadeTex = Tex(new Color(0f, 0f, 0f, 0.35f));
+                panelWhite = Tex(Color.white);
                 barBack = Tex(new Color(0f, 0f, 0f, 0.6f));
                 barFill = Tex(new Color(1f, 0.66f, 0.12f, 1f));   // rum amber
                 barWarn = Tex(new Color(1f, 0.25f, 0.2f, 1f));
@@ -338,6 +339,12 @@ namespace Shipfaced.Game
             Body = Text(21, Color.white);
             Small = Text(17, new Color(0.8f, 0.86f, 0.92f));
             Warning = Text(19, new Color(1f, 0.5f, 0.4f), TextAnchor.UpperCenter, FontStyle.Bold);
+            HudMid = Text(26, Color.white);
+            HudMidCentre = Text(26, Color.white, TextAnchor.UpperCenter);
+            HudMidRight = Text(26, Color.white, TextAnchor.UpperRight);
+            HudSmallCentre = Text(20, Color.white, TextAnchor.UpperCenter);
+            HudSmallRight = Text(20, Color.white, TextAnchor.UpperRight);
+            HudWarnCentre = Text(22, new Color(1f, 0.5f, 0.4f), TextAnchor.UpperCenter);
             BigTitle = Text(96, new Color(1f, 0.85f, 0.35f), TextAnchor.MiddleLeft, FontStyle.Bold);
             BigButton = Text(58, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
             WarningLeft = Text(19, new Color(1f, 0.5f, 0.4f), TextAnchor.UpperLeft, FontStyle.Bold);
@@ -359,7 +366,8 @@ namespace Shipfaced.Game
             TextAnchor a = style.alignment;
             bool centred = a == TextAnchor.UpperCenter || a == TextAnchor.MiddleCenter || a == TextAnchor.LowerCenter;
             bool middle = a == TextAnchor.MiddleLeft || a == TextAnchor.MiddleCenter || a == TextAnchor.MiddleRight;
-            float x = centred ? r.x + (r.width - wide) * 0.5f : r.x;
+            bool right = a == TextAnchor.UpperRight || a == TextAnchor.MiddleRight || a == TextAnchor.LowerRight;
+            float x = centred ? r.x + (r.width - wide) * 0.5f : right ? r.xMax - wide : r.x;
             float top = middle ? r.center.y - tall * 0.5f : r.y + style.fontSize * 0.62f - tall * 0.5f;
             Color was = GUI.color;
             GUI.color = was * style.normal.textColor;
@@ -374,6 +382,33 @@ namespace Shipfaced.Game
             Text(r, text, style);
         }
 
+        // A dark shade along the top of the screen, fading out downward, behind the voyage HUD.
+        public static void TopShade(float tall)
+        {
+            const int strips = 16;
+            Color was = GUI.color;
+            for (int i = 0; i < strips; i++)
+            {
+                GUI.color = new Color(1f, 1f, 1f, 1f - i / (float)strips);
+                float y0 = Mathf.Round(tall * i / strips), y1 = Mathf.Round(tall * (i + 1) / strips);
+                var strip = new Rect(0f, y0, Screen.width, y1 - y0);
+                GUI.DrawTexture(strip, shadeTex);
+                GUI.DrawTexture(strip, shadeTex);
+            }
+            GUI.color = was;
+        }
+
+        // The boat's place on the voyage's track: a pale upright with a dark edge.
+        public static void Marker(Rect r)
+        {
+            GUI.DrawTexture(r, barBack);
+            float inset = Mathf.Max(1f, r.width * 0.2f);
+            Color was = GUI.color;
+            GUI.color = new Color(1f, 0.95f, 0.8f, 1f);
+            GUI.DrawTexture(new Rect(r.x + inset, r.y + inset, r.width - 2f * inset, r.height - 2f * inset), panelWhite);
+            GUI.color = was;
+        }
+
         // A dark band down the left of the screen, so the menu's words read over the room behind.
         public static void Band(Rect r)
         {
@@ -383,7 +418,8 @@ namespace Shipfaced.Game
             for (int i = 0; i < strips; i++)
             {
                 GUI.color = new Color(1f, 1f, 1f, 1f - i / (float)strips);
-                var strip = new Rect(r.x + r.width * i / strips, r.y, r.width / strips + 1f, r.height);
+                float x0 = Mathf.Round(r.x + r.width * i / strips), x1 = Mathf.Round(r.x + r.width * (i + 1) / strips);
+                var strip = new Rect(x0, r.y, x1 - x0, r.height);
                 GUI.DrawTexture(strip, shadeTex);
                 GUI.DrawTexture(strip, shadeTex);
             }

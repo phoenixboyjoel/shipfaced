@@ -176,7 +176,7 @@ namespace Shipfaced.Game
             bool steamHost = Session.IsHost && Session.OnSteam;
             int players = Mathf.Max(1, ids.Count);
             float w = Ui.S(steamHost ? 760f : 560f), h = Ui.S(32f + 24f * players + 34f + 30f + 30f + (steamHost ? 84f : 0f));
-            GUILayout.BeginArea(new Rect(Ui.S(16f), Ui.S(100f), w, h), Ui.Panel);
+            GUILayout.BeginArea(new Rect((Screen.width - w) * 0.5f, Ui.S(18f), w, h), Ui.Panel);
             Ui.Line(DockLine ?? "", Ui.Small);
             Ui.Line(HintShown, Ui.Body);
             Ui.Line(ClockLineShown, Ui.Body);
@@ -216,32 +216,47 @@ namespace Shipfaced.Game
             GUILayout.EndHorizontal();
         }
 
+        // The voyage HUD, across the top of the screen: health at the left; in the middle the voyage's track with a marker
+        // for the boat, and under it how flooded the hull is; at the right the purse, the crates aboard and the crew.
         void DrawVoyage(bool sunk)
         {
             var sim = Sim;
-            float w = Ui.S(PanelWidth), h = Ui.S(226f), x = Ui.S(16f), y = Ui.S(16f);
-            GUI.Box(new Rect(x, y, w, h), GUIContent.none, Ui.Panel);
-            float ix = x + Ui.S(PanelInset), iw = w - Ui.S(2f * PanelInset);
-            Ui.Text(new Rect(ix, y + Ui.S(10f), iw, Ui.S(28f)), Copy.VoyageLabel, Ui.Body);
-            Ui.Bar(new Rect(ix, y + Ui.S(42f), iw, Ui.S(16f)), DisplayedProgress, false);
+            float W = Screen.width, m = Ui.S(28f), top = Ui.S(14f);
+            Ui.TopShade(Ui.S(150f));
+
+            // Left: health.
+            Ui.Text(new Rect(m, top, Ui.S(300f), Ui.S(40f)), Copy.HealthLabel, Ui.HudMid);
+            DrawPips(m, top + Ui.S(46f));
+
+            // Middle: the voyage and the flood.
+            float cw = Mathf.Min(W * 0.42f, Ui.S(760f)), cx = (W - cw) * 0.5f;
+            Ui.Text(new Rect(cx, top - Ui.S(4f), cw, Ui.S(40f)), Copy.VoyageLabel, Ui.HudMidCentre);
+            var track = new Rect(cx, top + Ui.S(42f), cw, Ui.S(18f));
+            Ui.Bar(track, DisplayedProgress, false);
+            float at = track.x + track.width * Mathf.Clamp01(DisplayedProgress);
+            Ui.Marker(new Rect(at - Ui.S(7f), track.y - Ui.S(7f), Ui.S(14f), track.height + Ui.S(14f)));
             bool past = sim.Hull.PastTheLine;
-            Ui.Text(new Rect(ix, y + Ui.S(64f), iw, Ui.S(28f)), Copy.Flood(Mathf.RoundToInt(sim.Hull.Flood01 * 100f)), past ? Ui.Warning : Ui.Body);
-            Ui.Text(new Rect(ix, y + Ui.S(94f), iw, Ui.S(26f)), Copy.PurseLine(Run.Purse), Ui.Small);
-            Ui.Text(new Rect(ix, y + Ui.S(120f), iw, Ui.S(26f)), crewRow, Ui.Small);
-            Ui.Text(new Rect(ix, y + Ui.S(146f), iw, Ui.S(26f)), cratesRow, Ui.Small);
-            DrawPips(ix, y + Ui.S(176f), iw);
+            float fw = cw * 0.6f, fx = (W - fw) * 0.5f;
+            Ui.Bar(new Rect(fx, top + Ui.S(76f), fw, Ui.S(12f)), sim.Hull.Flood01, true);
+            Ui.Text(new Rect(cx, top + Ui.S(92f), cw, Ui.S(34f)), Copy.Flood(Mathf.RoundToInt(sim.Hull.Flood01 * 100f)), past ? Ui.HudWarnCentre : Ui.HudSmallCentre);
+
+            // Right: the purse, then the crates and the crew.
+            float rw = Ui.S(520f), rx = W - m - rw;
+            Ui.Text(new Rect(rx, top, rw, Ui.S(40f)), Copy.PurseLine(Run.Purse), Ui.HudMidRight);
+            Ui.Text(new Rect(rx, top + Ui.S(44f), rw, Ui.S(30f)), cratesRow, Ui.HudSmallRight);
+            Ui.Text(new Rect(rx, top + Ui.S(76f), rw, Ui.S(30f)), crewRow, Ui.HudSmallRight);
+
             if (past || sunk)
-                Ui.Text(new Rect(0f, Ui.S(110f), Screen.width, Ui.S(48f)), sunk ? Copy.Sinking : Copy.PastTheLine, Ui.BigWarning);
+                Ui.Text(new Rect(0f, Ui.S(170f), Screen.width, Ui.S(48f)), sunk ? Copy.Sinking : Copy.PastTheLine, Ui.BigWarning);
         }
 
-        // The health row: the label and VitalsRules.MaxHealth small squares, the first HealthOf(this player) filled.
-        void DrawPips(float ix, float rowY, float iw)
+        // The health pips: VitalsRules.MaxHealth squares from x, the first HealthOf(this player) filled.
+        void DrawPips(float x, float rowY)
         {
             if (Vitals == null) return;
             int filled = Mathf.Clamp(Vitals.HealthOf(Session.LocalId), 0, VitalsRules.MaxHealth);
-            Ui.Text(new Rect(ix, rowY - Ui.S(4f), Ui.S(PipsLabelWidth), Ui.S(26f)), Copy.HealthLabel, Ui.Small);
-            float size = Ui.S(PipSize), gap = Ui.S(PipGap), px = ix + Ui.S(PipsLabelWidth);
-            for (int i = 0; i < VitalsRules.MaxHealth; i++) Ui.Pip(new Rect(px + i * (size + gap), rowY, size, size), i < filled);
+            float size = Ui.S(PipSize * 1.6f), gap = Ui.S(PipGap * 1.4f);
+            for (int i = 0; i < VitalsRules.MaxHealth; i++) Ui.Pip(new Rect(x + i * (size + gap), rowY, size, size), i < filled);
             PipsShown = filled;
             pipsDrawnFrame = Time.frameCount;
         }
