@@ -367,8 +367,8 @@ namespace Shipfaced.Game
         }
 
         // The bare dock: a plank pier on piles over the sea in daylight, a rail on three sides and open toward the boat (+x),
-        // posts behind the notice board, an awning over the bar, and a few barrels, crates and rope. Drawn only: the room's
-        // own floor and walls do the colliding. Built from primitives and the tavern's taken-in props.
+        // posts behind the notice board, an awning over the bar, and a few barrels, crates and rope. The room's own floor and
+        // walls do the colliding, and so do the dock's barrels, crates, table, stools, lamp posts and bollards. Built from primitives and the tavern's taken-in props.
         static GameObject BuildDock(Transform root, Material plank, Material timber, Material crate)
         {
             var dock = new GameObject("DockLook");
@@ -416,7 +416,18 @@ namespace Shipfaced.Game
                 h.localPosition = new Vector3(x, y, z);
                 h.localRotation = Quaternion.Euler(0f, yaw, 0f);
                 ArtLibrary.Attach(model, h, ownMaterials: own);
+                // The big things stand in the way (a box as big as the tavern's body for the same model); only where the
+                // model is drawn, so grey box has no unseen obstacles.
+                if ((model == BarrelA || model == Crate || model == Table || model == StoolA || model == StoolB) && ArtLibrary.Has(model))
+                {
+                    Vector3 size = BodySize(model);
+                    if (BodyShape(model) == PrimitiveType.Cylinder) { size.x *= 0.85f; size.z *= 0.85f; }
+                    var box = h.gameObject.AddComponent<BoxCollider>();
+                    box.size = size;
+                    box.center = Vector3.up * (size.y * 0.5f);
+                }
             }
+            GameObject Solid(string name, Vector3 min, Vector3 max, Material mat) => Box(name, min, max, mat, dock.transform);
             Prop(BarrelA, 5.6f, 4.3f, 0f);
             Prop(BarrelA, 4.8f, 4.4f, 70f);
             Prop(Crate, 3.7f, 4.3f, 15f);
@@ -449,13 +460,13 @@ namespace Shipfaced.Game
             // Lamp posts at the two seaward corners, a lantern on each (unlit: it is daylight).
             foreach (float z in new[] { -4.5f, 4.5f })
             {
-                Piece("LampPost", new Vector3(6.55f, 0f, z - 0.06f), new Vector3(6.67f, 1.9f, z + 0.06f), timber);
+                Solid("LampPost", new Vector3(6.55f, 0f, z - 0.06f), new Vector3(6.67f, 1.9f, z + 0.06f), timber);
                 Prop("tavern_lantern", 6.61f, z, 0f, 1.9f, own: false);   // the lantern is painted from the shared palette
             }
             // Bollards with a rope coil each on the open side.
             foreach (float z in new[] { -2.2f, 2.2f })
             {
-                Piece("Bollard", new Vector3(6.75f, 0f, z - 0.14f), new Vector3(7.03f, 0.55f, z + 0.14f), timber);
+                Solid("Bollard", new Vector3(6.75f, 0f, z - 0.14f), new Vector3(7.03f, 0.55f, z + 0.14f), timber);
                 Piece("BollardCap", new Vector3(6.71f, 0.55f, z - 0.18f), new Vector3(7.07f, 0.63f, z + 0.18f), timber);
                 Prop(Rope, 6.3f, z + 0.45f, z * 40f);
             }
