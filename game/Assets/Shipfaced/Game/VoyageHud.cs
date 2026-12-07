@@ -266,7 +266,10 @@ namespace Shipfaced.Game
 
             // Right: the purse, then the crates and the crew.
             float rw = Ui.S(520f), rx = W - m - rw;
-            Ui.Text(new Rect(rx, top, rw, Ui.S(40f)), Copy.PurseLine(Run.Purse), Ui.HudMidRight);
+            // The purse, with a coin at its right end when there is a picture of one.
+            float coin = MenuFont.Coin != null ? Ui.S(40f) : 0f;
+            if (coin > 0f) GUI.DrawTexture(new Rect(W - m - coin, top - Ui.S(2f), coin, coin), MenuFont.Coin);
+            Ui.Text(new Rect(rx, top, rw - coin - (coin > 0f ? Ui.S(6f) : 0f), Ui.S(40f)), Copy.PurseLine(Run.Purse), Ui.HudMidRight);
             Ui.Text(new Rect(rx, top + Ui.S(44f), rw, Ui.S(30f)), cratesRow, Ui.HudSmallRight);
             Ui.Text(new Rect(rx, top + Ui.S(76f), rw, Ui.S(30f)), crewRow, Ui.HudSmallRight);
 
@@ -280,7 +283,20 @@ namespace Shipfaced.Game
             if (Vitals == null) return;
             int filled = Mathf.Clamp(Vitals.HealthOf(Session.LocalId), 0, VitalsRules.MaxHealth);
             float size = Ui.S(PipSize * 1.6f), gap = Ui.S(PipGap * 1.4f);
-            for (int i = 0; i < VitalsRules.MaxHealth; i++) Ui.Pip(new Rect(x + i * (size + gap), rowY, size, size), i < filled);
+            // A tankard a point: full ones bright, spent ones dark and faint. Squares when the picture is missing.
+            Texture2D mug = MenuFont.Tankard;
+            if (mug != null)
+            {
+                float big = Ui.S(44f), step = Ui.S(40f);
+                Color was = GUI.color;
+                for (int i = 0; i < VitalsRules.MaxHealth; i++)
+                {
+                    GUI.color = i < filled ? was : new Color(0.22f, 0.17f, 0.14f, 0.6f);
+                    GUI.DrawTexture(new Rect(x - Ui.S(4f) + i * step, rowY - Ui.S(8f), big, big), mug);
+                }
+                GUI.color = was;
+            }
+            else for (int i = 0; i < VitalsRules.MaxHealth; i++) Ui.Pip(new Rect(x + i * (size + gap), rowY, size, size), i < filled);
             PipsShown = filled;
             pipsDrawnFrame = Time.frameCount;
         }

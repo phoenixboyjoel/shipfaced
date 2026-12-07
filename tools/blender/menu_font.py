@@ -132,7 +132,7 @@ def shape(points, material, collection, z, grow, depth=0.05):
 
 
 def ship(s, cam, collection, dark):
-    """A small sailing boat, side on, sailing right: hud_ship.png."""
+    """The HUD's pictures: a small sailing boat, a tankard and a coin."""
     hull = flat_material("Hull", (0.55, 0.27, 0.1))
     sail = flat_material("Sail", (1.0, 0.93, 0.74))
     flag = flat_material("Flag", (0.85, 0.18, 0.1))
@@ -143,15 +143,38 @@ def ship(s, cam, collection, dark):
         ([(-0.06, 0.14), (-0.06, 0.7), (-0.46, 0.14)], sail),                          # the jib
         ([(0.03, 0.98), (0.03, 0.84), (-0.24, 0.91)], flag),                           # the flag
     ]
-    for pts, mat in parts:
-        shape(pts, mat, collection, 0.0, 0.0)
-        shape(pts, dark, collection, -0.2, 0.06, depth=0.02)
-    cam.ortho_scale = 1.9
-    s.camera.location = (0.04, 0.34, 5.0)
-    s.render.resolution_x = s.render.resolution_y = 256
-    s.render.filepath = os.path.join(OUT, "hud_ship.png")
-    bpy.ops.render.render(write_still=True)
+    picture("hud_ship", parts, s, cam, collection, dark, 1.9, (0.04, 0.34))
+
+    # A tankard with a head of foam, for a point of health.
+    wood = flat_material("Tankard", (0.62, 0.33, 0.12))
+    ale = flat_material("Ale", (1.0, 0.66, 0.12))
+    parts = [
+        ([(0.3, 0.15), (0.64, 0.15), (0.64, -0.3), (0.3, -0.3), (0.3, -0.17), (0.5, -0.17), (0.5, 0.02), (0.3, 0.02)], wood),   # the handle
+        ([(-0.36, -0.46), (0.31, -0.46), (0.35, 0.3), (-0.4, 0.3)], wood),                                                    # the body
+        ([(-0.27, -0.33), (0.22, -0.33), (0.25, 0.22), (-0.3, 0.22)], ale),                                                   # what is in it
+        ([(-0.46, 0.24), (-0.42, 0.5), (-0.2, 0.6), (0.0, 0.52), (0.2, 0.62), (0.39, 0.5), (0.42, 0.24)], sail),              # the foam
+    ]
+    picture("hud_tankard", parts, s, cam, collection, dark, 1.5, (0.08, 0.07))
+
+    # A coin, for the purse.
+    gold = flat_material("Coin", (1.0, 0.74, 0.16))
+    pale = flat_material("CoinFace", (1.0, 0.9, 0.5))
+    ring = lambda r: [(r * math.cos(2 * math.pi * i / 28), r * math.sin(2 * math.pi * i / 28)) for i in range(28)]
+    parts = [(ring(0.5), gold), (ring(0.33), pale)]
+    picture("hud_coin", parts, s, cam, collection, dark, 1.4, (0.0, 0.0))
     s.camera.location = (0.0, CENTRE_Y, 5.0)
+
+
+def picture(name, parts, s, cam, collection, dark, span, centre):
+    """Renders flat puffy shapes, each over its dark outline, later ones in front: <name>.png, 256 pixels square."""
+    for i, (pts, mat) in enumerate(parts):
+        shape(pts, mat, collection, 0.04 * i, 0.0)
+        shape(pts, dark, collection, -0.3, 0.06, depth=0.02)
+    cam.ortho_scale = span
+    s.camera.location = (centre[0], centre[1], 5.0)
+    s.render.resolution_x = s.render.resolution_y = 256
+    s.render.filepath = os.path.join(OUT, name + ".png")
+    bpy.ops.render.render(write_still=True)
     for ob in list(collection.objects):
         data = ob.data
         bpy.data.objects.remove(ob, do_unlink=True)

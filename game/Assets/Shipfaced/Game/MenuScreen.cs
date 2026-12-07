@@ -263,7 +263,7 @@ namespace Shipfaced.Game
         const float SmallBelow = 84f;
 
         static Face big, small;
-        static Texture2D logo, ship;
+        static Texture2D logo, ship, tankard, coin;
         static bool tried;
 
         static void Load()
@@ -274,6 +274,8 @@ namespace Shipfaced.Game
             small = Face.Load("menu_font_small");
             logo = Resources.Load<Texture2D>("Ui/menu_logo");
             ship = Resources.Load<Texture2D>("Ui/hud_ship");
+            tankard = Resources.Load<Texture2D>("Ui/hud_tankard");
+            coin = Resources.Load<Texture2D>("Ui/hud_coin");
         }
 
         static Face For(float tall) => tall < SmallBelow && small != null ? small : big;
@@ -281,6 +283,8 @@ namespace Shipfaced.Game
         public static bool Ready { get { Load(); return big != null; } }
         public static Texture2D Logo { get { Load(); return logo; } }
         public static Texture2D Ship { get { Load(); return ship; } }
+        public static Texture2D Tankard { get { Load(); return tankard; } }
+        public static Texture2D Coin { get { Load(); return coin; } }
 
         // How wide the text draws when a tile is `tall` pixels high.
         public static float Width(string text, float tall)
