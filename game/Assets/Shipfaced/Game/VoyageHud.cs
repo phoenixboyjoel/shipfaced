@@ -168,7 +168,7 @@ namespace Shipfaced.Game
             if (v == RunFlow.View.Dock) DrawDock();
             else if (v == RunFlow.View.Sailing || v == RunFlow.View.Sinking) DrawVoyage(v == RunFlow.View.Sinking);
             string notice = Run.NoticeText;
-            if (notice != "") GUI.Label(new Rect(0f, Screen.height - Ui.S(90f), Screen.width, Ui.S(40f)), notice, Ui.Warning);
+            if (notice != "") Ui.Text(new Rect(0f, Screen.height - Ui.S(90f), Screen.width, Ui.S(40f)), notice, Ui.Warning);
         }
 
         void DrawDock()
@@ -177,16 +177,16 @@ namespace Shipfaced.Game
             int players = Mathf.Max(1, ids.Count);
             float w = Ui.S(steamHost ? 760f : 560f), h = Ui.S(32f + 24f * players + 34f + 30f + 30f + (steamHost ? 84f : 0f));
             GUILayout.BeginArea(new Rect(Ui.S(16f), Ui.S(100f), w, h), Ui.Panel);
-            GUILayout.Label(DockLine ?? "", Ui.Small);
-            GUILayout.Label(HintShown, Ui.Body);
-            GUILayout.Label(ClockLineShown, Ui.Body);
+            Ui.Line(DockLine ?? "", Ui.Small);
+            Ui.Line(HintShown, Ui.Body);
+            Ui.Line(ClockLineShown, Ui.Body);
             GUILayout.BeginHorizontal();
             if (Session.IsHost && !Session.OnSteam && lanAddress != null)
             {
                 AddressShown = Copy.HostAddress(lanAddress);
-                GUILayout.Label(AddressShown, Ui.Small);
+                Ui.Line(AddressShown, Ui.Small);
             }
-            GUILayout.Label(Copy.SettingsKeyHint(Copy.Key(RunFlow.SettingsKey)), Ui.Small);
+            Ui.Line(Copy.SettingsKeyHint(Copy.Key(RunFlow.SettingsKey)), Ui.Small);
             GUILayout.EndHorizontal();
             if (steamHost) DrawSteamInvites();
             GUILayout.EndArea();
@@ -204,12 +204,12 @@ namespace Shipfaced.Game
             if (hasLobby)
             {
                 if (GUILayout.Button(Copy.InviteFriendsButton, Ui.Button, GUILayout.Width(Ui.S(260f)))) lobby.OpenInviteOverlay();
-                GUILayout.Label(Copy.LobbyMembers(lobby.MemberCount, Session.MaxPlayers), Ui.Body);
+                Ui.Line(Copy.LobbyMembers(lobby.MemberCount, Session.MaxPlayers), Ui.Body);
             }
-            else GUILayout.Label(InvitesUnavailableShown ? Copy.InvitesUnavailable : Copy.SettingUpInvites, Ui.Small);
+            else Ui.Line(InvitesUnavailableShown ? Copy.InvitesUnavailable : Copy.SettingUpInvites, Ui.Small);
             GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
-            GUILayout.Label(Copy.SteamIdLine(id), Ui.Body);
+            Ui.Line(Copy.SteamIdLine(id), Ui.Body);
             SteamIdShown = id;
             CopyButtonShown = true;
             if (GUILayout.Button(Copy.CopyButton, Ui.Button, GUILayout.Width(Ui.S(120f)))) GUIUtility.systemCopyBuffer = id;
@@ -222,16 +222,16 @@ namespace Shipfaced.Game
             float w = Ui.S(PanelWidth), h = Ui.S(226f), x = Ui.S(16f), y = Ui.S(16f);
             GUI.Box(new Rect(x, y, w, h), GUIContent.none, Ui.Panel);
             float ix = x + Ui.S(PanelInset), iw = w - Ui.S(2f * PanelInset);
-            GUI.Label(new Rect(ix, y + Ui.S(10f), iw, Ui.S(28f)), Copy.VoyageLabel, Ui.Body);
+            Ui.Text(new Rect(ix, y + Ui.S(10f), iw, Ui.S(28f)), Copy.VoyageLabel, Ui.Body);
             Ui.Bar(new Rect(ix, y + Ui.S(42f), iw, Ui.S(16f)), DisplayedProgress, false);
             bool past = sim.Hull.PastTheLine;
-            GUI.Label(new Rect(ix, y + Ui.S(64f), iw, Ui.S(28f)), Copy.Flood(Mathf.RoundToInt(sim.Hull.Flood01 * 100f)), past ? Ui.Warning : Ui.Body);
-            GUI.Label(new Rect(ix, y + Ui.S(94f), iw, Ui.S(26f)), Copy.PurseLine(Run.Purse), Ui.Small);
-            GUI.Label(new Rect(ix, y + Ui.S(120f), iw, Ui.S(26f)), crewRow, Ui.Small);
-            GUI.Label(new Rect(ix, y + Ui.S(146f), iw, Ui.S(26f)), cratesRow, Ui.Small);
+            Ui.Text(new Rect(ix, y + Ui.S(64f), iw, Ui.S(28f)), Copy.Flood(Mathf.RoundToInt(sim.Hull.Flood01 * 100f)), past ? Ui.Warning : Ui.Body);
+            Ui.Text(new Rect(ix, y + Ui.S(94f), iw, Ui.S(26f)), Copy.PurseLine(Run.Purse), Ui.Small);
+            Ui.Text(new Rect(ix, y + Ui.S(120f), iw, Ui.S(26f)), crewRow, Ui.Small);
+            Ui.Text(new Rect(ix, y + Ui.S(146f), iw, Ui.S(26f)), cratesRow, Ui.Small);
             DrawPips(ix, y + Ui.S(176f), iw);
             if (past || sunk)
-                GUI.Label(new Rect(0f, Ui.S(110f), Screen.width, Ui.S(48f)), sunk ? Copy.Sinking : Copy.PastTheLine, Ui.BigWarning);
+                Ui.Text(new Rect(0f, Ui.S(110f), Screen.width, Ui.S(48f)), sunk ? Copy.Sinking : Copy.PastTheLine, Ui.BigWarning);
         }
 
         // The health row: the label and VitalsRules.MaxHealth small squares, the first HealthOf(this player) filled.
@@ -239,7 +239,7 @@ namespace Shipfaced.Game
         {
             if (Vitals == null) return;
             int filled = Mathf.Clamp(Vitals.HealthOf(Session.LocalId), 0, VitalsRules.MaxHealth);
-            GUI.Label(new Rect(ix, rowY - Ui.S(4f), Ui.S(PipsLabelWidth), Ui.S(26f)), Copy.HealthLabel, Ui.Small);
+            Ui.Text(new Rect(ix, rowY - Ui.S(4f), Ui.S(PipsLabelWidth), Ui.S(26f)), Copy.HealthLabel, Ui.Small);
             float size = Ui.S(PipSize), gap = Ui.S(PipGap), px = ix + Ui.S(PipsLabelWidth);
             for (int i = 0; i < VitalsRules.MaxHealth; i++) Ui.Pip(new Rect(px + i * (size + gap), rowY, size, size), i < filled);
             PipsShown = filled;

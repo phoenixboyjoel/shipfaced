@@ -92,9 +92,9 @@ namespace Shipfaced.Game
                 Ui.Shadowed(titleAt, Copy.GameTitle, Ui.BigTitle, Ui.S(5f));
                 GUI.matrix = m;
             }
-            GUI.Label(new Rect(left, Ui.S(214f), w, Ui.S(30f)), Copy.Tagline, Ui.Small);
+            Ui.Text(new Rect(left, Ui.S(214f), w, Ui.S(30f)), Copy.Tagline, Ui.Small);
             string problem = Run.EndReasonText != "" ? Run.EndReasonText : FailureText != "" ? FailureText : Run.NoticeText;
-            GUI.Label(new Rect(left, Ui.S(246f), w, Ui.S(50f)), problem, Ui.WarningLeft);
+            Ui.Text(new Rect(left, Ui.S(246f), w, Ui.S(50f)), problem, Ui.WarningLeft);
 
             float y = Ui.S(300f), row = Ui.S(84f);
             bool steam = SteamButtonsEnabled;
@@ -105,12 +105,12 @@ namespace Shipfaced.Game
 
             if (Run.Current == RunFlow.View.Joining)
             {
-                GUI.Label(new Rect(left, y, w, Ui.S(40f)), Session.OnSteam ? Copy.JoiningFriend : Copy.Joining(Address), Ui.Body);
+                Ui.Text(new Rect(left, y, w, Ui.S(40f)), Session.OnSteam ? Copy.JoiningFriend : Copy.Joining(Address), Ui.Body);
                 if (Big(new Rect(left, y + Ui.S(50f), w, row), Copy.CancelButton, true, 0)) Session.Leave();
                 EndHover();
                 return;
             }
-            if (answering) { GUI.Label(new Rect(left, y, w, Ui.S(34f)), Copy.AnsweringInvite, Ui.Body); y += Ui.S(40f); }
+            if (answering) { Ui.Text(new Rect(left, y, w, Ui.S(34f)), Copy.AnsweringInvite, Ui.Body); y += Ui.S(40f); }
 
             switch (page)
             {
@@ -122,20 +122,20 @@ namespace Shipfaced.Game
                     break;
                 case Page.Host:
                     if (Big(new Rect(left, y, w, row), Copy.HostButton, can, 0)) { page = Page.Front; Host(); }
-                    GUI.Label(new Rect(left, y + row - Ui.S(10f), w, Ui.S(28f)), Copy.HostHint, Ui.Small);
+                    Ui.Text(new Rect(left, y + row - Ui.S(10f), w, Ui.S(28f)), Copy.HostHint, Ui.Small);
                     y += row + Ui.S(26f);
                     if (Big(new Rect(left, y, w, row), Copy.HostSteamButton, can && steam, 1)) { page = Page.Front; HostSteam(); }
-                    if (!steam) GUI.Label(new Rect(left, y + row - Ui.S(10f), w, Ui.S(28f)), Copy.SteamNotRunning, Ui.WarningLeft);
+                    if (!steam) Ui.Text(new Rect(left, y + row - Ui.S(10f), w, Ui.S(28f)), Copy.SteamNotRunning, Ui.WarningLeft);
                     y += row + Ui.S(26f);
                     if (Big(new Rect(left, y, w, row), Copy.BackButton, true, 2)) page = Page.Front;
                     break;
                 default:
-                    GUI.Label(new Rect(left, y, w, Ui.S(28f)), Copy.JoinHint, Ui.Small);
+                    Ui.Text(new Rect(left, y, w, Ui.S(28f)), Copy.JoinHint, Ui.Small);
                     Address = GUI.TextField(new Rect(left, y + Ui.S(30f), Ui.S(380f), Ui.S(44f)), Address, 64, Ui.Field);
                     y += Ui.S(80f);
                     if (Big(new Rect(left, y, w, row), Copy.JoinButton, can, 0)) { page = Page.Front; Join(Address.Trim()); }
                     y += row + Ui.S(10f);
-                    GUI.Label(new Rect(left, y, w, Ui.S(28f)), steam ? Copy.JoinSteamHint : Copy.SteamNotRunning, steam ? Ui.Small : Ui.WarningLeft);
+                    Ui.Text(new Rect(left, y, w, Ui.S(28f)), steam ? Copy.JoinSteamHint : Copy.SteamNotRunning, steam ? Ui.Small : Ui.WarningLeft);
                     bool was = GUI.enabled;
                     GUI.enabled = can && steam;
                     SteamId = GUI.TextField(new Rect(left, y + Ui.S(30f), Ui.S(380f), Ui.S(44f)), SteamId, 24, Ui.Field);
@@ -204,19 +204,19 @@ namespace Shipfaced.Game
             Ui.Shade();
             float w = Ui.S(640f), h = Ui.S(570f);   // 520, and 50 for the wobble button and the space above it
             GUILayout.BeginArea(new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h), Ui.Panel);
-            GUILayout.Label(Copy.SettingsTitle, Ui.Heading);
+            Ui.Line(Copy.SettingsTitle, Ui.Heading);
             GUILayout.Space(Ui.S(8f));
 
             int lockPct = Mathf.RoundToInt(GameSettings.HorizonLock01 * 100f);
-            GUILayout.Label(Copy.HorizonLock(lockPct), Ui.Body);
+            Ui.Line(Copy.HorizonLock(lockPct), Ui.Body);
             GameSettings.HorizonLock01 = Mathf.Round(GUILayout.HorizontalSlider(lockPct, 0f, 100f)) / 100f;
             GUILayout.Space(Ui.S(10f));
 
-            GUILayout.Label(Copy.SloshOnMe(GameSettings.SloshExaggeration), Ui.Body);
+            Ui.Line(Copy.SloshOnMe(GameSettings.SloshExaggeration), Ui.Body);
             GameSettings.SloshExaggeration = Mathf.Round(GUILayout.HorizontalSlider(GameSettings.SloshExaggeration, 0f, 3f) * 10f) / 10f;
             GUILayout.Space(Ui.S(10f));
 
-            GUILayout.Label(Copy.FieldOfView(Mathf.RoundToInt(GameSettings.Fov)), Ui.Body);
+            Ui.Line(Copy.FieldOfView(Mathf.RoundToInt(GameSettings.Fov)), Ui.Body);
             GameSettings.Fov = Mathf.Round(GUILayout.HorizontalSlider(GameSettings.Fov, 50f, 110f));
             GUILayout.Space(Ui.S(10f));
 
@@ -281,7 +281,7 @@ namespace Shipfaced.Game
             for (int i = 0; i < text.Length; i++)
             {
                 if (!glyphs.TryGetValue(text[i], out Glyph g)) { x += table.space * k; continue; }
-                float lean = Mathf.Sin(i * 12.9898f + text[i] * 0.37f) * 5f;
+                float lean = Mathf.Sin(i * 12.9898f + text[i] * 0.37f) * 5f * Mathf.Clamp01(tall / 120f);
                 float lift = Mathf.Sin(i * 78.233f + text[i] * 0.11f) * 0.018f * tall;
                 if (rockTime > 0f) lean += 4f * Mathf.Sin(rockTime * 8f + i * 0.9f);
                 var r = new Rect(x, top + lift, g.w * k, g.h * k);
@@ -322,10 +322,10 @@ namespace Shipfaced.Game
         {
             if (panelTex == null)
             {
-                panelTex = Tex(new Color(0.06f, 0.09f, 0.13f, 0.88f));
+                panelTex = Tex(new Color(0.17f, 0.085f, 0.04f, 0.9f));   // dark timber
                 shadeTex = Tex(new Color(0f, 0f, 0f, 0.35f));
                 barBack = Tex(new Color(0f, 0f, 0f, 0.6f));
-                barFill = Tex(new Color(0.35f, 0.8f, 1f, 1f));
+                barFill = Tex(new Color(1f, 0.66f, 0.12f, 1f));   // rum amber
                 barWarn = Tex(new Color(1f, 0.25f, 0.2f, 1f));
             }
             if (Panel != null && builtForHeight == Screen.height) return;
@@ -347,6 +347,33 @@ namespace Shipfaced.Game
         }
 
         // Dims the game behind a full screen.
+        // A line of text in the game's own lettering (MenuFont), where the style's label would be: the same rectangle, the
+        // style's colour as a tint, capitals only, shrunk to fit the rectangle's width. Plain text when the atlas is missing.
+        public static void Text(Rect r, string text, GUIStyle style)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            if (!MenuFont.Ready) { GUI.Label(r, text, style); return; }
+            string word = text.ToUpperInvariant();
+            float tall = style.fontSize * 2.0f, wide = MenuFont.Width(word, tall);
+            if (wide > r.width && wide > 0f) { tall *= r.width / wide; wide = r.width; }
+            TextAnchor a = style.alignment;
+            bool centred = a == TextAnchor.UpperCenter || a == TextAnchor.MiddleCenter || a == TextAnchor.LowerCenter;
+            bool middle = a == TextAnchor.MiddleLeft || a == TextAnchor.MiddleCenter || a == TextAnchor.MiddleRight;
+            float x = centred ? r.x + (r.width - wide) * 0.5f : r.x;
+            float top = middle ? r.center.y - tall * 0.5f : r.y + style.fontSize * 0.62f - tall * 0.5f;
+            Color was = GUI.color;
+            GUI.color = was * style.normal.textColor;
+            MenuFont.Draw(x, top, tall, word, 0f);
+            GUI.color = was;
+        }
+
+        // The same inside a GUILayout group: it takes the room the style's label would.
+        public static void Line(string text, GUIStyle style, params GUILayoutOption[] options)
+        {
+            Rect r = GUILayoutUtility.GetRect(new GUIContent(text ?? ""), style, options);
+            Text(r, text, style);
+        }
+
         // A dark band down the left of the screen, so the menu's words read over the room behind.
         public static void Band(Rect r)
         {

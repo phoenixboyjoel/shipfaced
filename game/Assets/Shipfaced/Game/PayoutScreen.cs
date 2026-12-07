@@ -87,22 +87,22 @@ namespace Shipfaced.Game
             Ui.Shade();
             float w = Ui.S(620f), h = Ui.S(744f);   // one total line more than before the crates line, so Leave is not cut off
             GUILayout.BeginArea(new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h), Ui.Panel);
-            GUILayout.Label(title, Ui.Title);
-            GUILayout.Label(Copy.ConditionReportTitle, Ui.Small);
+            Ui.Line(title, Ui.Title);
+            Ui.Line(Copy.ConditionReportTitle, Ui.Small);
             GUILayout.Space(Ui.S(6f));
             int items = 8;
             for (int i = 0; i < Lines.Length; i++)
             {
                 if (i == items) GUILayout.Space(Ui.S(10f));
                 bool total = i >= items;
-                GUILayout.Label(Lines[i], total ? Ui.Heading : Ui.Body);
+                Ui.Line(Lines[i], total ? Ui.Heading : Ui.Body);
             }
             GUILayout.FlexibleSpace();
             if (Session.IsHost)
             {
                 if (GUILayout.Button(Copy.SailAgainButton(Copy.Key(RunFlow.SailAgainKey)), Ui.Button)) Run.HostSailAgain();
             }
-            else GUILayout.Label(Copy.WaitingForSailAgain, Ui.Body);
+            else Ui.Line(Copy.WaitingForSailAgain, Ui.Body);
             if (GUILayout.Button(Copy.LeaveButton, Ui.Button)) Run.Leave();
             GUILayout.EndArea();
         }

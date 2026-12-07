@@ -8,7 +8,7 @@ import bpy, sys, os, json, math, random
 import numpy as np
 
 OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else os.getcwd()
-GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,'!?:->&"
+GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,'!?:->&%/+()=\""
 TILE = 256            # pixels, tile height and width before trimming
 SPAN = 1.6            # metres a tile covers
 CENTRE_Y = 0.35       # the camera's height above the baseline

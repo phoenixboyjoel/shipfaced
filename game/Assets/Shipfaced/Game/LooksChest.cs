@@ -261,9 +261,9 @@ namespace Shipfaced.Game
             float x = Screen.width - w - Ui.S(24f), y = Ui.S(100f);
             GUI.Box(new Rect(x, y, w, h), GUIContent.none, Ui.Panel);
             float ix = x + pad, iy = y + pad, iw = w - pad * 2f;
-            GUI.Label(new Rect(ix, iy, iw, line), Copy.ChestTitle, Ui.Heading);
+            Ui.Text(new Rect(ix, iy, iw, line), Copy.ChestTitle, Ui.Heading);
             iy += line * 1.3f;
-            GUI.Label(new Rect(ix, iy, iw, line), Copy.ColourHeading, Ui.Small);
+            Ui.Text(new Rect(ix, iy, iw, line), Copy.ColourHeading, Ui.Small);
             iy += line * 0.7f;
 
             Color was = GUI.color;
@@ -287,7 +287,7 @@ namespace Shipfaced.Game
             }
             iy += (square + gap) * 2f;
 
-            GUI.Label(new Rect(ix, iy, iw, line), Copy.HatHeading, Ui.Small);
+            Ui.Text(new Rect(ix, iy, iw, line), Copy.HatHeading, Ui.Small);
             iy += line * 0.8f;
             float bw = (iw - gap) * 0.5f;
             for (int i = 0; i < Looks.Hats; i++)
@@ -298,7 +298,7 @@ namespace Shipfaced.Game
                 GUI.color = was;
             }
             iy += (button + Ui.S(8f)) * 3f + Ui.S(6f);
-            GUI.Label(new Rect(ix, iy, iw, line), Copy.CloseChestHint, Ui.Small);
+            Ui.Text(new Rect(ix, iy, iw, line), Copy.CloseChestHint, Ui.Small);
         }
     }
 }
