@@ -192,7 +192,15 @@ namespace Shipfaced.Game
             if (site >= 0 && SiteHasUse(sim.Hull.Sites[site])) AddUse(UseKind.Site, site, sim.Hull.Sites[site].LocalPos);
 
             // With empty hands, each cargo barrel lying free, full or empty, in reach and in view, at its position.
-            if (Held == null && Props != null)
+            // With the keg (Keg.On) instead: only the keg, and only with a mug in hand that is not full.
+            Mug heldMug = HeldMug;
+            if (Keg.On)
+            {
+                NetProp keg = heldMug != null && !heldMug.Full && Props != null ? Props.ById(Keg.KegProp) : null;
+                if (keg != null && keg.Mode == PropMode.Free && keg.Holder == -1
+                    && UseRules.InView(body, eye, look, keg.Body.position, UseRules.BarrelReachM, UseRules.ConeDeg)) AddUse(UseKind.Barrel, Keg.KegProp, keg.Body.position);
+            }
+            else if (Held == null && Props != null)
                 for (int b = 0; b < DinghyBuilder.CargoCount; b++)
                 {
                     NetProp p = Props.ById(b);
@@ -225,6 +233,27 @@ namespace Shipfaced.Game
             return useKinds[k];
         }
 
+        // The mug in this window's hands, or null.
+        Mug HeldMug => Held != null && Vitals != null ? Vitals.MugOf(Held.Id) : null;
+
+        // With empty hands (and the keg in play): the keg lying free, in reach and in view.
+        bool KegAimedEmptyHanded()
+        {
+            if (!Keg.On || Held != null || Props == null || player.Swimming) return false;
+            NetProp keg = Props.ById(Keg.KegProp);
+            return keg != null && keg.Mode == PropMode.Free && keg.Holder == -1
+                && UseRules.InView(transform.position, player.Eye, player.LookDirection, keg.Body.position, UseRules.BarrelReachM, UseRules.ConeDeg);
+        }
+
+        // Use with a mug in hand, away from the keg and from any hole: drink it if it is full.
+        bool PressUseWithMug()
+        {
+            Mug mug = HeldMug;
+            if (mug == null || !mug.Full) return false;
+            Vitals.RequestMug(Held.Id, false);
+            return true;
+        }
+
         void AddUse(UseKind kind, int id, Vector3 at)
         {
             useKinds.Add(kind);
@@ -246,8 +275,8 @@ namespace Shipfaced.Game
             {
                 case UseKind.Sailor: return true;
                 case UseKind.Barrel: return PressUseOnBarrel(id);
-                case UseKind.Site: return PressUseOnSite() || PressUseWithBucket();
-                default: return PressUseWithBucket();
+                case UseKind.Site: return PressUseOnSite() || PressUseWithBucket() || PressUseWithMug();
+                default: return PressUseWithBucket() || PressUseWithMug();
             }
         }
 
@@ -255,6 +284,17 @@ namespace Shipfaced.Game
         // window last asked; true either way (the press is spent on the barrel, so it hooks nothing).
         bool PressUseOnBarrel(int barrel)
         {
+            if (Keg.On)
+            {
+                // The keg: the held mug starts filling (the host times it; this window only words the prompt).
+                Mug mug = HeldMug;
+                if (mug != null && !mug.Full && Time.time >= mug.FillingUntil)
+                {
+                    mug.FillingUntil = Time.time + Keg.FillSeconds + 0.3f;
+                    Vitals.RequestMug(Held.Id, true);
+                }
+                return true;
+            }
             if (Vitals != null && Time.time - lastSwigAt >= WobbleRules.SwigGapSeconds)
             {
                 lastSwigAt = Time.time;
@@ -336,9 +376,14 @@ namespace Shipfaced.Game
         {
             UseKind kind = AimedUse(out int id);
             if (kind == UseKind.Sailor) return Copy.BringRound;
+            if (kind == UseKind.Barrel && Keg.On) { Mug filling = HeldMug; return filling != null && Time.time < filling.FillingUntil ? Copy.MugFilling : Copy.MugFill; }
             if (kind == UseKind.Barrel) return Vitals != null && Vitals.SwigsLeft(id) == 0 ? Copy.BarrelEmpty : Copy.Swig;
             string site = SitePrompt();
-            return site != "" ? site : BucketPrompt();
+            if (site != "") return site;
+            Mug mug = HeldMug;
+            if (mug != null) return mug.Full ? Copy.MugDrink : Copy.MugEmpty;
+            if (KegAimedEmptyHanded()) return Copy.MugNeeded;
+            return BucketPrompt();
         }
 
         // What Use does with the bucket in hand, by this window's own view of the bucket and the hull (the host decides).

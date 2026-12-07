@@ -59,6 +59,10 @@ namespace Shipfaced.Net
     public struct SwiggedMsg : IBroadcast { public int Player, Prop; public byte Left; public bool Gave; }
     // Host to all, reliable, at cast-off and on a reset: the swigs in each barrel, by prop id 0, 1, 2.
     public struct BarrelsMsg : IBroadcast { public byte[] Left; }
+    // Client to host, reliable: with this mug in hand, fill it at the keg (Fill) or drink it.
+    public struct MugRequestMsg : IBroadcast { public int Prop; public bool Fill; }
+    // Host to all, reliable: whether this mug is full now; Drinker is who just drank it (-1: nobody, it was filled or reset).
+    public struct MugStateMsg : IBroadcast { public int Prop; public bool Full; public int Drinker; }
 
     // ---- looks (LookSync) ----
 

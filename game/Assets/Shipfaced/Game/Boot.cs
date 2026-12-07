@@ -266,7 +266,14 @@ namespace Shipfaced.Game
             // A used-up tool is built again, with its old id, when the scene is reset (Sail Again, or the session ending);
             // the loose list keeps pointing at the live prop. Loose prop i has prop id i (registered first, in order).
             props.Rebuild = id => id >= 0 && id < DinghyBuilder.LooseCount ? DinghyBuilder.MakeLoose(id, slippery)
-                : id >= DinghyBuilder.ExtraFirstId ? DinghyBuilder.MakeExtra(id - DinghyBuilder.ExtraFirstId, slippery) : null;
+                : Keg.IsMugId(id) ? DinghyBuilder.MakeMug(id - Keg.MugFirstId, slippery)
+                : id >= DinghyBuilder.ExtraFirstId && id < DinghyBuilder.ExtraFirstId + DinghyBuilder.ExtraMax ? DinghyBuilder.MakeExtra(id - DinghyBuilder.ExtraFirstId, slippery) : null;
+            // The mugs (Keg): scene props with ids of their own, the same in every window; not there under -autotest.
+            for (int k = 0; k < Keg.Mugs; k++)
+            {
+                Rigidbody mug = DinghyBuilder.MakeMug(k, slippery);
+                if (mug != null && props.RegisterScene(mug, Keg.MugFirstId + k) == null) Destroy(mug.gameObject);
+            }
             // A change of boat: a new hull, and the loose things' spawns moved to their places on it.
             var scenePropsNow = props;
             var sessionNow = session;

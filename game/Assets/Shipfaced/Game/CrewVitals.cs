@@ -92,6 +92,9 @@ namespace Shipfaced.Game
             Session.OnHost<SwigRequestMsg>(HostOnSwig);
             Session.OnClient<SwiggedMsg>(OnSwigged);
             Session.OnClient<BarrelsMsg>(OnBarrels);
+            Session.OnHost<MugRequestMsg>(HostOnMug);
+            Session.OnClient<MugStateMsg>(OnMugState);
+            Session.SessionEnded += _ => { fills.Clear(); for (int k = 0; k < Keg.Mugs; k++) { Mug m = MugOf(Keg.MugFirstId + k); if (m != null) m.Full = false; } };
             Session.PlayerLeft += Forget;
             Session.SessionEnded += _ => ForgetAll();
             var sim = SimSync.Instance;
@@ -278,10 +281,113 @@ namespace Shipfaced.Game
             return w;
         }
 
+        // ---- the keg and the mugs (Keg) ------------------------------------------------------------
+
+        readonly Dictionary<int, Mug> mugs = new Dictionary<int, Mug>();
+        struct Fill { public int Player; public float DoneAt; }
+        readonly Dictionary<int, Fill> fills = new Dictionary<int, Fill>();   // host: mug prop id -> who is filling it, until when
+        readonly List<int> fillsDone = new List<int>();
+
+        // Every window: the mug with this prop id, or null.
+        public Mug MugOf(int prop)
+        {
+            if (!Keg.IsMugId(prop)) return null;
+            if (mugs.TryGetValue(prop, out Mug m) && m != null) return m;
+            NetProp p = Props != null ? Props.ById(prop) : null;
+            m = p != null ? p.GetComponent<Mug>() : null;
+            mugs[prop] = m;
+            return m;
+        }
+
+        // With this mug in hand: fill it at the keg, or drink it. The host decides.
+        public void RequestMug(int prop, bool fill)
+        {
+            if (Session == null || !Session.InSession || !Keg.On) return;
+            Session.ToHost(new MugRequestMsg { Prop = prop, Fill = fill }, true);
+        }
+
+        // The sender awake, on deck, not swimming, with this mug in its hands.
+        bool HoldsMug(int sender, int prop, out Mug mug, out Vector3 from)
+        {
+            mug = null;
+            from = default;
+            if (!Keg.On || Players == null || Props == null || !InSession(sender)) return false;
+            if (vitals.TryGetValue(sender, out Vitals v) && v.OutCold) return false;
+            if (!Players.TryGetLastState(sender, out from, out _, out bool swimming) || swimming || !Dinghy.InFootprint(from)) return false;
+            NetProp held = Props.HeldBy(sender);
+            if (held == null || held.Id != prop) return false;
+            mug = MugOf(prop);
+            return mug != null;
+        }
+
+        // The keg lying free, held by nobody, within the host's reach of this point.
+        bool KegInReach(Vector3 from)
+        {
+            NetProp keg = Props.ById(Keg.KegProp);
+            return keg != null && keg.Mode == PropMode.Free && keg.Holder == -1 && Vector3.Distance(from, keg.Body.position) <= UseRules.HostReachM;
+        }
+
+        void HostOnMug(int sender, MugRequestMsg m)
+        {
+            if (!Hosting || !HoldsMug(sender, m.Prop, out Mug mug, out Vector3 from)) return;
+            if (m.Fill)
+            {
+                // A fill takes Keg.FillSeconds by the keg (Update finishes it, or drops it if the holder left).
+                if (mug.Full || fills.ContainsKey(m.Prop) || !KegInReach(from)) return;
+                fills[m.Prop] = new Fill { Player = sender, DoneAt = Time.time + Keg.FillSeconds };
+                return;
+            }
+            if (!mug.Full) return;
+            Get(sender).Heal(Keg.MugHeal);
+            GetWobble(sender).Swig();
+            HostSwigs++;
+            HostSend(sender);
+            HostSendMug(m.Prop, false, sender);
+        }
+
+        void Update()
+        {
+            if (!Hosting || fills.Count == 0) return;
+            fillsDone.Clear();
+            foreach (var kv in fills) if (Time.time >= kv.Value.DoneAt) fillsDone.Add(kv.Key);
+            for (int i = 0; i < fillsDone.Count; i++)
+            {
+                int prop = fillsDone[i];
+                Fill f = fills[prop];
+                fills.Remove(prop);
+                if (HoldsMug(f.Player, prop, out Mug mug, out Vector3 from) && !mug.Full && KegInReach(from)) HostSendMug(prop, true, -1);
+            }
+        }
+
+        // The host applies its own at once and tells the joiners; its own copy is ignored.
+        void HostSendMug(int prop, bool full, int drinker)
+        {
+            var m = new MugStateMsg { Prop = prop, Full = full, Drinker = drinker };
+            ApplyMug(m);
+            Session.ToAll(m, true);
+        }
+
+        void OnMugState(MugStateMsg m)
+        {
+            if (Hosting) return;
+            ApplyMug(m);
+        }
+
+        void ApplyMug(MugStateMsg m)
+        {
+            Mug mug = MugOf(m.Prop);
+            if (mug == null) return;
+            mug.Full = m.Full;
+            mug.FillingUntil = 0f;
+            if (m.Drinker >= 0) Swigged?.Invoke(m.Drinker, m.Prop, true);
+        }
+
         // At cast-off: everyone full, awake and without a wobble, every barrel full, every window told.
         public void HostBeginVoyage()
         {
             if (!Hosting) return;
+            fills.Clear();
+            if (Keg.On) for (int k = 0; k < Keg.Mugs; k++) HostSendMug(Keg.MugFirstId + k, false, -1);
             foreach (var kv in wobbles) kv.Value.Clear();
             for (int i = 0; i < barrels.Length; i++) barrels[i] = WobbleRules.SwigsPerBarrel;
             Session.ToAll(new BarrelsMsg { Left = (byte[])barrels.Clone() }, true);
@@ -395,6 +501,7 @@ namespace Shipfaced.Game
         void HostOnSwig(int sender, SwigRequestMsg m)
         {
             if (!Hosting) return;
+            if (Keg.On) return;   // the keg gives only into a mug
             if (!CanSwig(sender, m.Prop))
             {
                 HostSwigsRefused++;

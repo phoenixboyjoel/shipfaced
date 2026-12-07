@@ -40,7 +40,15 @@ namespace Shipfaced.Game
         public static void Relayout(PropSync props)
         {
             for (int i = 0; i < LooseProps.Length; i++) props.MoveSpawn(i, Placed(LooseProps[i].At));
+            if (Keg.On) for (int k = 0; k < Keg.Mugs; k++) props.MoveSpawn(Keg.MugFirstId + k, Placed(MugAt(k)));
         }
+
+        // The mugs (Keg): in a row aft of the keg, clear of the hole sites. A small drum, drawn as the tavern's tankard.
+        static Vector3 MugAt(int k) => new Vector3(-0.45f + 0.25f * k, 0.09f, 1.8f);
+        static Loose MugLoose(int k) => new Loose { Name = "Mug", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.14f, 0.16f, 0.14f), Mass = 0.4f, Mat = "Plank",
+            Model = "tavern_tankard_a", Own = true, Mug = true, At = MugAt(k) };
+        // A fresh body for mug k at its place on deck, or null for no such mug; not registered.
+        public static Rigidbody MakeMug(int k, PhysicsMaterial material) => Keg.On && k >= 0 && k < Keg.Mugs ? Make(MugLoose(k), "Mug" + k, material) : null;
 
         public static Transform Build()
         {
@@ -86,7 +94,7 @@ namespace Shipfaced.Game
 
         // Fit: a model drawn in its own materials, scaled evenly by FitScale, standing on the body's base (its pivot is at
         // its base centre); otherwise drawn at real size in the palette, centred on the body.
-        struct Loose { public bool Fixed; public string Name; public PrimitiveType Shape; public Vector3 Size; public float Mass; public string Mat; public ToolKind Tool; public Vector3 At; public bool Bail; public string Model; public GadgetKind Gadget; public bool Fit; }
+        struct Loose { public bool Fixed; public string Name; public PrimitiveType Shape; public Vector3 Size; public float Mass; public string Mat; public ToolKind Tool; public Vector3 At; public bool Bail; public string Model; public GadgetKind Gadget; public bool Fit; public bool Own; public bool Mug; }
 
         // The cargo is drawn as the tavern's barrel A (at "review", not approved), 0.62 x 0.9 x 0.62 m with its pivot at the
         // base (tools/blender/models.json, bounds_m): its height sets the one even scale that keeps all of it inside the
@@ -208,7 +216,11 @@ namespace Shipfaced.Game
             var l = LooseProps[i];
             int k = 0;
             for (int j = 0; j < i; j++) if (LooseProps[j].Name == l.Name) k++;
-            return Make(l, l.Name + k, material);
+            // With the keg, only cargo prop 0 is a barrel (it gets a tap); the other two are drawn as plain crates.
+            if (Keg.On && IsCargo(i) && i != Keg.KegProp) { l.Model = "tavern_crate"; l.Fit = false; l.Own = true; }
+            Rigidbody rb = Make(l, l.Name + k, material);
+            if (Keg.On && i == Keg.KegProp) AddTap(rb.transform);
+            return rb;
         }
 
         static Rigidbody Make(Loose l, string name, PhysicsMaterial material)
@@ -228,10 +240,12 @@ namespace Shipfaced.Game
             g.GetComponent<Collider>().sharedMaterial = material;
             // A model, where there is one, hangs under the body (at real size, or fitted) and the primitive stops drawing.
             // The body itself (name, scale, collider) is the same either way.
-            Transform model = ArtLibrary.Attach(l.Model, g.transform, ownMaterials: l.Fit);
+            Transform model = ArtLibrary.Attach(l.Model, g.transform, ownMaterials: l.Fit || l.Own);
             if (model != null)
             {
                 g.GetComponent<Renderer>().enabled = false;
+                // A tavern model's pivot is at its base: down to the base of the body (a cylinder primitive is 2 tall).
+                if (l.Own) model.localPosition = Vector3.down * (l.Shape == PrimitiveType.Cylinder ? 1f : 0.5f);
                 if (l.Fit)
                 {
                     model.localScale *= FitScale;
@@ -255,12 +269,31 @@ namespace Shipfaced.Game
                 g.AddComponent<Bucket>();
                 g.AddComponent<BucketView>();
             }
+            if (l.Mug) g.AddComponent<Mug>();
             if (l.Gadget != GadgetKind.None)
             {
                 g.AddComponent<GadgetItem>().Kind = l.Gadget;
                 AddPoint(g.transform, l.Size);
             }
             return rb;
+        }
+
+        // The keg's tap: a grey spout and a red handle low on its aft face, drawn only.
+        static void AddTap(Transform keg)
+        {
+            void Part(string name, Vector3 at, Vector3 size, string mat)
+            {
+                var p = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                p.name = name;
+                Object.DestroyImmediate(p.GetComponent<Collider>());
+                p.transform.SetParent(keg, false);
+                p.transform.localPosition = at;
+                p.transform.localScale = size;
+                p.GetComponent<Renderer>().sharedMaterial = Load(mat);
+            }
+            // In the body's own units (a 0.6 m cube scaled from 1): the barrel drawn inside it is about 0.41 m across.
+            Part("Tap", new Vector3(0f, -0.2f, -0.42f), new Vector3(0.1f, 0.1f, 0.3f), "Tool");
+            Part("TapHandle", new Vector3(0f, -0.08f, -0.5f), new Vector3(0.06f, 0.18f, 0.06f), "Bung");
         }
 
         // A gadget's point: a small grey block at the +z end of the pole, drawn only (no collider), the same with art and in

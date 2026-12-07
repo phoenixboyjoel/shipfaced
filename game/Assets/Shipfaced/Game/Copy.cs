@@ -45,6 +45,12 @@ namespace Shipfaced.Game
         public const string Swig = "E: take a swig";
         // TODO(joel): placeholder word, the agent's: the prompt on an empty barrel.
         public const string BarrelEmpty = "Empty";
+        // TODO(joel): stand-in words for the keg and the mugs.
+        public const string MugFill = "E: fill the mug";
+        public const string MugFilling = "Filling ... stay by the keg";
+        public const string MugDrink = "E: drink";
+        public const string MugEmpty = "Empty mug: fill it at the keg";
+        public const string MugNeeded = "Bring a mug to the keg";
         public static string FixIt(ToolKind tool) => "Hold E: fix it (" + tool + ")";
         // TODO(joel): placeholder
         public static string StowIt(string key) => key + ": stow the harpoon";
