@@ -18,9 +18,34 @@ namespace Shipfaced.Game
         const float CapDepth = 0.05f;
         const float StripeHalfHeight = 0.025f;
 
+        static Transform built;
+
+        // Tears the hull down and builds it again for the boat now in use (Boat.Current).
+        public static Transform Rebuild()
+        {
+            if (built != null) Object.Destroy(built.gameObject);
+            return Build();
+        }
+
+        // Where a thing laid out for the dinghy lies on the boat in use: things along a side keep their distance from that
+        // side, things in the middle spread with the beam, and everything spreads with the length.
+        public static Vector3 Placed(Vector3 at)
+        {
+            float b = Dinghy.HalfBeam, l = Dinghy.HalfLength;
+            float x = Mathf.Abs(at.x) > 0.75f ? Mathf.Sign(at.x) * (Mathf.Abs(at.x) + b - 1.5f) : at.x * b / 1.5f;
+            return new Vector3(x, at.y, at.z * l / 3f);
+        }
+
+        // Every loose scene prop's spawn moves to its place on the boat in use (the next scene reset puts them there).
+        public static void Relayout(PropSync props)
+        {
+            for (int i = 0; i < LooseProps.Length; i++) props.MoveSpawn(i, Placed(LooseProps[i].At));
+        }
+
         public static Transform Build()
         {
             var root = new GameObject("Dinghy").transform;
+            built = root;
             Material deck = Load("Deck"), hull = Load("Hull"), rail = Load("Rail"), stripe = Load("Stripe"), marker = Load("Marker");
             float b = Dinghy.HalfBeam, l = Dinghy.HalfLength, g = Dinghy.Gunwale, w = WallThickness, top = g - CapDepth;
 
@@ -118,7 +143,7 @@ namespace Shipfaced.Game
             for (int i = 0; i < LooseProps.Length; i++)
             {
                 spawned.Add(props.Register(MakeLoose(i, material)));
-                spawns.Add(LooseProps[i].At);
+                spawns.Add(Placed(LooseProps[i].At));
             }
         }
 
@@ -152,7 +177,7 @@ namespace Shipfaced.Game
         {
             var g = GameObject.CreatePrimitive(l.Shape);
             g.name = name;
-            g.transform.position = l.At;
+            g.transform.position = Placed(l.At);
             // Size is the real extent; the cylinder primitive is 2 units tall.
             g.transform.localScale = l.Shape == PrimitiveType.Cylinder ? new Vector3(l.Size.x, l.Size.y * 0.5f, l.Size.z) : l.Size;
             g.GetComponent<Renderer>().sharedMaterial = Load(l.Mat);

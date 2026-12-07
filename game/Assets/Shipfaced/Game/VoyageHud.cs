@@ -184,6 +184,8 @@ namespace Shipfaced.Game
             for (int i = 0; i < crew.Length; i++)
                 Ui.Text(new Rect(m, top + Ui.S(30f) * i, Ui.S(460f), Ui.S(30f)), crew[i], Ui.HudSmall);
 
+            Ui.Text(new Rect(m, top + Ui.S(30f) * crew.Length + Ui.S(6f), Ui.S(560f), Ui.S(30f)), Copy.ShipLine(Boat.Current.Name, Copy.Key(RunFlow.ShipKey)), Ui.HudSmall);
+
             // Middle: the hint, and under it the clock line, larger.
             float cw = Mathf.Min(W * 0.30f, Ui.S(540f)), cx = (W - cw) * 0.5f;
             Ui.Text(new Rect(cx, top, cw, Ui.S(40f)), HintShown, Ui.HudMidCentre);

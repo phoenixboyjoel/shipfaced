@@ -90,6 +90,7 @@ namespace Shipfaced.Game
             AutoTest.Register("menu-look", Scene, t => get().MenuLook(t), runFlow: true);
             AutoTest.Register("shop", Scene, t => get().ShopCheck(t), runFlow: true);
             AutoTest.Register("places", Scene, t => get().PlacesCheck(t), runFlow: true);
+            AutoTest.Register("sloop", Scene, t => get().SloopCheck(t), runFlow: true);
             RegisterArmVoyage(get);   // in RunScenarios.ArmVoyage.cs
         }
 
@@ -1255,6 +1256,61 @@ namespace Shipfaced.Game
             player.LookAt(TavernBuilder.BoardCentre);
             yield return new WaitForSeconds(0.4f);
             run.RequestSign(true);
+        }
+
+        // sloop (selftest, run flow): the crew takes the sloop at the dock; the hull, the loose things and the hole sites are
+        // the sloop's; a voyage on it sails and pays; taking the dinghy again puts everything back.
+        IEnumerator SloopCheck(AutoTest t)
+        {
+            RunFlow.FastVoyage = true;
+            menu.Host();
+            yield return AutoTest.Until(() => session.InSession, 5f);
+            t.Report("hosting", session.InSession);
+            if (!session.InSession) yield break;
+            yield return new WaitForSeconds(0.5f);
+            t.Report("startsWithTheDinghy", Boat.Current == BoatSpec.DinghySpec && run.Ship == 0);
+            Vector3 crateWas = props.ById(0).Body.position;
+            run.HostSetShip(1);
+            yield return new WaitForSeconds(0.8f);
+            t.Report("sloopTaken", run.Ship == 1 && Boat.Current == Boats.Sloop);
+            GameObject wall = GameObject.Find("WallStarboard");
+            t.Report("hullWallAtM", wall != null ? wall.transform.position.x : float.NaN, Boats.Sloop.HalfBeam - 0.11f, Boats.Sloop.HalfBeam);
+            t.Report("oneHullOnly", GameObject.FindObjectsByType<HoleView>(FindObjectsSortMode.None).Length == Boats.Sloop.HoleSites.Length);
+            NetProp crate = props.ById(0);
+            t.Report("crateMovedForwardM", crate != null ? crate.Body.position.z - crateWas.z : float.NaN, 0.8f, 3f);
+            bool allAboard = true;
+            foreach (var p in props.All) if (p.Respawns && !Dinghy.InFootprint(p.Body.position)) allAboard = false;
+            t.Report("looseThingsAboard", allAboard);
+            yield return SignAtTheBoardHere();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 15f);
+            yield return new WaitForSeconds(1f);
+            t.Report("playerAboardTheSloop", Dinghy.InFootprint(player.transform.position) && player.transform.position.y < 0.6f);
+            player.TeleportToDeck(new Vector3(0f, 0f, -3.9f));
+            player.LookAt(new Vector3(0f, 0.2f, 2.5f));
+            yield return new WaitForSeconds(0.5f);
+            yield return t.Shot("sloop-from-the-stern");
+            player.TeleportToDeck(new Vector3(1.6f, 0f, 3.6f));
+            player.LookAt(new Vector3(-1.2f, 0.1f, -2.5f));
+            yield return new WaitForSeconds(0.5f);
+            yield return t.Shot("sloop-from-the-bow");
+            // Two hits open a hole (the first only cracks the spot).
+            Sim.HostHit(0);
+            Sim.HostHit(0);
+            Sim.HostHit(3);
+            Sim.HostHit(3);
+            yield return new WaitForSeconds(1f);
+            t.Report("holesOpenOnTheSloop", Sim.Hull.Sites[0].IsHole && Sim.Hull.Sites[3].IsHole);
+            yield return AutoTest.Until(() => payout.Visible, 60f);
+            t.Report("voyagePays", payout.Visible);
+            run.HostSailAgain();
+            yield return AutoTest.Until(() => Phase == VoyagePhase.Dock && Tavern.Instance != null && Tavern.Instance.Ashore, 8f);
+            yield return new WaitForSeconds(0.5f);
+            run.HostSetShip(0);
+            yield return new WaitForSeconds(0.8f);
+            wall = GameObject.Find("WallStarboard");
+            crate = props.ById(0);
+            t.Report("backToTheDinghy", Boat.Current == BoatSpec.DinghySpec && wall != null && wall.transform.position.x < 1.5f
+                && crate != null && Vector3.Distance(crate.Body.position, crateWas) < 0.05f);
         }
     }
 }

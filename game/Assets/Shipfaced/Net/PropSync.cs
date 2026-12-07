@@ -121,6 +121,15 @@ namespace Shipfaced.Net
             sceneSpawns[p.Id] = at;
         }
 
+        // A scene prop's spawn moves (the boat changed): the next scene reset puts it there, as it was turned before.
+        public void MoveSpawn(int id, Vector3 position)
+        {
+            if (!sceneSpawns.TryGetValue(id, out Pose was)) return;
+            var at = new Pose(position, was.rotation);
+            sceneSpawns[id] = at;
+            if (byId.TryGetValue(id, out var p)) { p.SpawnPos = at.position; p.SpawnRot = at.rotation; }
+        }
+
         // Registers with an id the caller chose, the same in every window (props the host spawns at run time, such as
         // Nibblers, take ids from their own range well above the scene's props). Null if the id is taken.
         public NetProp Register(Rigidbody rb, int id)

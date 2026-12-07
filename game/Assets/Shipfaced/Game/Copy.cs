@@ -74,6 +74,8 @@ namespace Shipfaced.Game
         public const string ShopClose = "E or Esc: close";
         public const string ShopBought = "Bought";
         public static readonly string[] ShopItems = { "Spare tape roll", "Spare paste tub", "Spare bucket", "Bag of bungs", "Second harpoon", "Hearty meal" };
+        // TODO(joel): stand-in words for the ship line on the tavern's HUD.
+        public static string ShipLine(string ship, string key) => "Ship: " + ship + "   " + key + " at the board: change";
         public const string BackButton = "Back";   // TODO(joel): a stand-in word for the menu's step back
         public const string CancelButton = "Cancel";
         public static string Joining(string address) => "Joining " + address + " ...";

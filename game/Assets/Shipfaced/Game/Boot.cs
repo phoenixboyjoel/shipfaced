@@ -266,6 +266,9 @@ namespace Shipfaced.Game
             // A used-up tool is built again, with its old id, when the scene is reset (Sail Again, or the session ending);
             // the loose list keeps pointing at the live prop. Loose prop i has prop id i (registered first, in order).
             props.Rebuild = id => id >= 0 && id < DinghyBuilder.LooseCount ? DinghyBuilder.MakeLoose(id, slippery) : null;
+            // A change of boat: a new hull, and the loose things' spawns moved to their places on it.
+            var scenePropsNow = props;
+            Boat.Changed += () => { if (scenePropsNow != null) { DinghyBuilder.Rebuild(); DinghyBuilder.Relayout(scenePropsNow); } };
             props.Rebuilt += p => { if (p.Id >= 0 && p.Id < crates.Count) crates[p.Id] = p; };
             var vitals = DinghyBuilder.AddVitals(session.gameObject, props, players);   // each player's health, kept by the host
             var crew = DinghyBuilder.AddNibblers(session.gameObject, props, floaters, fixes, slippery, crates, players, vitals);

@@ -117,6 +117,7 @@ $AllScenarios = @(
     @{ N = 'controller-gaps'; M = 'selftest'; A = @{ TimeoutSec = 150 } }
     @{ N = 'shop'; M = 'selftest'; A = @{ TimeoutSec = 200 } }
     @{ N = 'places'; M = 'selftest'; A = @{ TimeoutSec = 240 } }
+    @{ N = 'sloop'; M = 'selftest'; A = @{ TimeoutSec = 200 } }
 )
 
 $EditorTimeoutMs = 15 * 60 * 1000

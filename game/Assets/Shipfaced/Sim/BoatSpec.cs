@@ -34,13 +34,32 @@ namespace Shipfaced.Sim
         };
     }
 
+    // Every kind of boat, by its number (RunFlow.Ship; sent between windows).
+    public static class Boats
+    {
+        // A sloop for three or four: half as long again and half as wide again as the dinghy, a little higher in the side
+        // and steadier in a swell. First pass: its hole sites, ladder and spawn are the dinghy's, scaled to its deck.
+        public static readonly BoatSpec Sloop = new BoatSpec
+        {
+            Name = "Sloop", MinCrew = 3, MaxCrew = 4,
+            HalfBeam = 2.2f, HalfLength = 4.5f, Gunwale = 0.9f, WallThickness = 0.1f,
+            HoleSites = new[] { new Vector3(-1.05f, 0, 1.8f), new Vector3(1.05f, 0, -1.8f), new Vector3(-2.2f, 0.1f, -0.75f), new Vector3(2.2f, 0.1f, 1.2f) },
+            LadderOutside = new Vector3(-2.6f, 0, -3.6f), LadderTop = new Vector3(-1.6f, 0.1f, -3.6f), Spawn = new Vector3(0, 0.1f, -3f),
+            SeaResponse = new SeaResponse { Roll = 0.45f, Pitch = 0.3f, Heave = 0.25f },
+            PropSlosh = 2f, CruiseSpeed = 2.5f, SwimmerDriftFactor = 0.6f, SwimmerRescueDistance = 40f,
+        };
+        public static readonly BoatSpec[] All = { BoatSpec.DinghySpec, Sloop };
+        public static BoatSpec At(int index) => All[index < 0 ? 0 : index >= All.Length ? All.Length - 1 : index];
+        public static int IndexOf(BoatSpec spec) { for (int i = 0; i < All.Length; i++) if (All[i] == spec) return i; return 0; }
+    }
+
     // The boat in use. One at a time: the ship never moves and there is one hull in the world.
     public static class Boat
     {
         public static BoatSpec Current { get; private set; } = BoatSpec.DinghySpec;
         public static event Action Changed;
 
-        // Nothing rebuilds the hull, the props or the sea's cut-out on a change yet: only the dinghy is ever set.
+        // Changed tells the scene to rebuild the hull, the sea's cut-out and where the loose things lie (Boot, OceanRig).
         public static void Set(BoatSpec spec)
         {
             if (spec == null || spec == Current) return;

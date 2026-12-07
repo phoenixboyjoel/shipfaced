@@ -11,7 +11,10 @@ namespace Shipfaced.Sim
         public const float SlamScatterM = 0.6f, ScatterSpeed = 3f, ScatterUp = 2f;   // (plan's choice) loose things near the slam
         public const int PlaceCount = 4, PunchPointCount = 4, MaxAtOnce = 2;
 
-        static readonly float RailX = Dinghy.HalfBeam, RailY = Dinghy.Gunwale;   // the dinghy's, as the places below are
+        static float RailX => Dinghy.HalfBeam;
+        static float RailY => Dinghy.Gunwale;
+        // The places along the rail are the dinghy's, stretched to the boat's length.
+        static float Z(int place) => PlaceZ[Clamp(place)] * Dinghy.HalfLength / 3f;
         const float HalfStripZ = AcrossM / 2f;
         static readonly float[] PlaceZ = { 1.9f, -1.2f, 1.5f, -1.9f };
         static readonly bool[] PlaceStarboard = { false, false, true, true };
@@ -24,7 +27,7 @@ namespace Shipfaced.Sim
 
         public static int PointsFor(int players) => Mathf.Min(MaxPoints, BasePoints + PointsPerPlayer * Mathf.Max(1, players));
 
-        public static Vector3 RailPoint(int place) { place = Clamp(place); return new Vector3(PlaceStarboard[place] ? RailX : -RailX, RailY, PlaceZ[place]); }
+        public static Vector3 RailPoint(int place) { place = Clamp(place); return new Vector3(PlaceStarboard[place] ? RailX : -RailX, RailY, Z(place)); }
         public static bool Starboard(int place) => PlaceStarboard[Clamp(place)];
         public static int SiteOf(int place) => Sites[Clamp(place)];          // the hull spot it squeezes
         public static int Opposite(int place) => Opposites[Clamp(place)];    // the second arm's place in a two-arm visit
@@ -38,7 +41,7 @@ namespace Shipfaced.Sim
         static bool InStrip(int place, Vector3 p, float growAlongRail)
         {
             float d = Inboard(place, p);
-            return d >= 0f && d <= LieInM && Mathf.Abs(p.z - PlaceZ[Clamp(place)]) <= HalfStripZ + growAlongRail;
+            return d >= 0f && d <= LieInM && Mathf.Abs(p.z - Z(place)) <= HalfStripZ + growAlongRail;
         }
 
         public static bool InSweep(int place, Vector3 p) => PunchRules.FlatDistance(RailPoint(place), p) <= SweepReachM && Dinghy.InFootprint(p);
@@ -46,7 +49,7 @@ namespace Shipfaced.Sim
         // Along the rail, away from the arm's centre line. A body exactly on the place's z goes toward z = 0 (+z if the place is at 0).
         static float AlongSign(int place, float bodyZ)
         {
-            float z0 = PlaceZ[Clamp(place)], dz = bodyZ - z0;
+            float z0 = Z(place), dz = bodyZ - z0;
             if (Mathf.Abs(dz) < 1e-4f) return z0 > 0f ? -1f : 1f;
             return dz > 0f ? 1f : -1f;
         }
@@ -60,7 +63,7 @@ namespace Shipfaced.Sim
         {
             place = Clamp(place); i = Mathf.Clamp(i, 0, PunchPointCount - 1);
             float x = PlaceStarboard[place] ? RailX - PunchInM[i] : -RailX + PunchInM[i];
-            return new Vector3(x, PunchHeight[i], PlaceZ[place]);
+            return new Vector3(x, PunchHeight[i], Z(place));
         }
     }
 }

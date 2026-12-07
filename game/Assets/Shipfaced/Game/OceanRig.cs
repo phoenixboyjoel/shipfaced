@@ -23,7 +23,7 @@ namespace Shipfaced.Game
         // Art look only: how far the sea pattern has slid aft (metres sailed) and how strong the wake is (0 at rest).
         internal float Scroll { get; private set; }
         internal float Wake { get; private set; }
-        Material seaArt;
+        Material seaArt, seaMat, bilgeMat;
         static readonly int ScrollId = Shader.PropertyToID("_Scroll"), WakeId = Shader.PropertyToID("_Wake");
 
         void Awake()
@@ -93,11 +93,24 @@ namespace Shipfaced.Game
             return g;
         }
 
+        // The boat changed: the sea's cut-out and the bilge take the new hull's size.
+        void Refit()
+        {
+            float wall = DinghyBuilder.WallThickness;
+            if (seaMat != null) seaMat.SetVector("_Clip", new Vector4(Dinghy.HalfBeam, Dinghy.HalfLength, Dinghy.Gunwale, 0f));
+            if (bilgeMat != null) bilgeMat.SetVector("_Interior", new Vector4(Dinghy.HalfBeam - wall, Dinghy.HalfLength - wall, Dinghy.Gunwale, 0f));
+            if (Bilge != null) Bilge.GetComponent<MeshFilter>().sharedMesh = Grid(Dinghy.HalfBeam + 0.5f, Dinghy.HalfLength + 0.5f, 20, 35);
+        }
+
+        void OnEnable() => Boat.Changed += Refit;
+        void OnDisable() => Boat.Changed -= Refit;
+
         void BuildSea()
         {
             var mat = Instance(SceneLook.Art ? "OceanArt" : "Ocean");
             // The shader hides the sea inside the hull footprint below the gunwale, in world space.
             mat.SetVector("_Clip", new Vector4(Dinghy.HalfBeam, Dinghy.HalfLength, Dinghy.Gunwale, 0f));
+            seaMat = mat;
             if (SceneLook.Art)
             {
                 mat.SetVector("_SunDir", TowardSun);
@@ -111,6 +124,7 @@ namespace Shipfaced.Game
             var mat = Instance("Bilge");
             float wall = DinghyBuilder.WallThickness;
             mat.SetVector("_Interior", new Vector4(Dinghy.HalfBeam - wall, Dinghy.HalfLength - wall, Dinghy.Gunwale, 0f));
+            bilgeMat = mat;
             // Larger than the interior so it still covers it when tilted; the shader clips the rest. A grid rather than
             // two triangles, so the shader's cap at the gunwale folds the surface cleanly.
             var g = MeshObject("Bilge", Grid(Dinghy.HalfBeam + 0.5f, Dinghy.HalfLength + 0.5f, 20, 35), mat, transform);

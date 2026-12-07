@@ -70,6 +70,9 @@ namespace Shipfaced.Game
         // on, each voyage ends at the other place; off (automated runs, unless a scenario turns it on), always the tavern.
         public int Place { get; private set; }
         public static bool Places = AutoTest.Arg("-autotest") == null;
+        // The ship for the next voyage (Boats.All index): host state, synced; every window's Boat.Current follows it.
+        public int Ship { get; private set; }
+        public const KeyCode ShipKey = KeyCode.Q;
         // The last voyage's result as the host sent it; null from Sail Again until the next voyage ends.
         public PayoutMsg? Payout { get; private set; }
         // Why the last session ended, for the menu, when it was not this player's own choice; "" otherwise.
@@ -149,6 +152,11 @@ namespace Shipfaced.Game
         void Start()
         {
             Session.OnHost<ReadyMsg>(HostOnSign);
+            Session.OnHost<ShipMsg>((sender, m) =>
+            {
+                if (!Active || Sim.Clock.Phase != VoyagePhase.Dock || Departing || !AtBoard(sender) || m.Ship >= Boats.All.Length) return;
+                HostSetShip(m.Ship);
+            });
             Session.OnClient<RunStateMsg>(OnRunState);
             Session.OnClient<PayoutMsg>(OnPayout);
             Session.OnClient<DockResetMsg>(OnDockReset);
@@ -278,7 +286,7 @@ namespace Shipfaced.Game
             payoutSent = false;
             payoutSeenAt = -1f;
             Place = Places && VoyagesDone % 2 == 1 ? TavernBuilder.DockPlace : TavernBuilder.TavernPlace;
-            Session.ToAll(new DockResetMsg { Epoch = sim.Epoch, Place = (byte)Place }, true);
+            Session.ToAll(new DockResetMsg { Epoch = sim.Epoch, Place = (byte)Place, Ship = (byte)Ship }, true);
             SendState();
         }
 
@@ -289,6 +297,30 @@ namespace Shipfaced.Game
         {
             if (!Active || Sim.Clock.Phase != VoyagePhase.Dock || Departing || !AtBoard(sender)) return;
             if (m.Ready ? signed.Add(sender) : signed.Remove(sender)) SendState();
+        }
+
+        // Host, at the dock before the departure: the crew takes another ship. Every window rebuilds its hull for it and
+        // gets a fresh hull model; whoever had signed must sign again.
+        public void HostSetShip(int ship)
+        {
+            var sim = Sim;
+            if (!Active || !Session.IsHost || !Session.InSession || sim.Clock.Phase != VoyagePhase.Dock || Departing) return;
+            ship = Mathf.Clamp(ship, 0, Boats.All.Length - 1);
+            if (ship == Ship) return;
+            ApplyShip(ship);
+            signed.Clear();
+            signOn.Reset();
+            sim.HostReset();
+            sim.HostSetSeaIntensity(DockIntensity);
+            Session.ToAll(new DockResetMsg { Epoch = sim.Epoch, Place = (byte)Place, Ship = (byte)Ship, Refit = true }, true);
+            Props.HostResetScene();
+            SendState();
+        }
+
+        void ApplyShip(int ship)
+        {
+            Ship = Mathf.Clamp(ship, 0, Boats.All.Length - 1);
+            Boat.Set(Boats.At(Ship));
         }
 
         // Host: takes the cost from the purse if it covers it, and tells every window.
@@ -320,7 +352,7 @@ namespace Shipfaced.Game
             nextSignSend = Time.unscaledTime + SignSendSeconds;
             Session.ToAll(new RunStateMsg
             {
-                Ready = ids, Purse = Purse, Voyages = VoyagesDone, Sign = (byte)signOn.State, SignLeft = signOn.SecondsLeft / SignSpeed, Place = (byte)Place,
+                Ready = ids, Purse = Purse, Voyages = VoyagesDone, Sign = (byte)signOn.State, SignLeft = signOn.SecondsLeft / SignSpeed, Place = (byte)Place, Ship = (byte)Ship,
             }, true);
         }
 
@@ -415,6 +447,7 @@ namespace Shipfaced.Game
             if (Session.IsHost) return;
             Purse = m.Purse;
             VoyagesDone = m.Voyages;
+            if (m.Ship != Ship) ApplyShip(m.Ship);   // a joiner learns the ship here
             // A joiner learns the place here; if it is already ashore somewhere else, it is taken to the right one.
             int place = Mathf.Min(m.Place, TavernBuilder.PlaceCount - 1);
             if (place != Place)
@@ -459,7 +492,9 @@ namespace Shipfaced.Game
         {
             // The fresh hull first (a joiner's copy may still be the sunk one: the host's next snapshot can arrive after
             // this message), so nothing reads the old hull's water while the player goes back ashore.
+            if (m.Ship != Ship) ApplyShip(m.Ship);   // before the fresh hull, which is made for the boat in use
             Sim.ClientResetToDock(m.Epoch);
+            if (m.Refit) return;   // only the ship changed: nobody is moved
             Payout = null;
             sunkSeenAt = -1f;
             payoutSeenAt = -1f;
@@ -520,6 +555,7 @@ namespace Shipfaced.Game
             Purse = 0;
             VoyagesDone = 0;
             Place = TavernBuilder.TavernPlace;
+            ApplyShip(0);
             signed.Clear();
             shownSigned.Clear();
             signOn.Reset();
@@ -554,6 +590,10 @@ namespace Shipfaced.Game
         {
             if (!Session.InSession) return;
             if (Input.GetKeyDown(SettingsKey)) SettingsOpen = !SettingsOpen;
+            // At the board, Q asks the host for the next ship.
+            if (Input.GetKeyDown(ShipKey) && ShopOpenForBusiness && !SettingsOpen && Player != null && Player.InputEnabled
+                && NoticeBoard.Instance != null && NoticeBoard.Instance.InReach(Player))
+                Session.ToHost(new ShipMsg { Ship = (byte)((Ship + 1) % Boats.All.Length) }, true);
             if (SettingsOpen) return;
             if (Current == View.Payout && Input.GetKeyDown(SailAgainKey)) HostSailAgain();
         }
