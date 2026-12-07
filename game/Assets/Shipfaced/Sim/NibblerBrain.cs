@@ -75,8 +75,9 @@ namespace Shipfaced.Sim
         public static void RestRange(int voyage, out float min, out float max)
         {
             int later = System.Math.Max(1, voyage) - 1;
-            min = System.Math.Max(RestFloorMin, RestMin - RestStepPerVoyage * later);
-            max = System.Math.Max(RestFloorMax, RestMax - RestStepPerVoyage * later);
+            bool p = Pressure.On;
+            min = System.Math.Max(p ? Pressure.RestFloorMin : RestFloorMin, (p ? Pressure.RestMin : RestMin) - RestStepPerVoyage * later);
+            max = System.Math.Max(p ? Pressure.RestFloorMax : RestFloorMax, (p ? Pressure.RestMax : RestMax) - RestStepPerVoyage * later);
         }
 
         // The next rest between punches: uniform in RestRange(voyage), or exactly FastRestSeconds when fast (which draws
@@ -95,7 +96,8 @@ namespace Shipfaced.Sim
             int n = (players + 1) / 2;
             if (voyage >= ExtraFromVoyage) n++;
             if (voyage >= SecondExtraFromVoyage) n++;
-            n = System.Math.Min(n, players + 1);
+            if (Pressure.On) n += Pressure.ExtraNibblers;
+            n = System.Math.Min(n, players + 1 + (Pressure.On ? Pressure.ExtraNibblers : 0));
             n = System.Math.Min(n, MaxCount);
             return System.Math.Max(1, n);
         }
@@ -105,7 +107,7 @@ namespace Shipfaced.Sim
         public const int LungesFromVoyage = 4, LungeOneInOnFour = 5, LungeOneInLater = 3;
 
         // Of its own accord a Nibbler lunges one rest in this many: 0 (never) below voyage 4, 5 on voyage 4, 3 from voyage 5.
-        public static int LungeOneIn(int voyage) => voyage < LungesFromVoyage ? 0 : voyage == LungesFromVoyage ? LungeOneInOnFour : LungeOneInLater;
+        public static int LungeOneIn(int voyage) => voyage < LungesFromVoyage ? (Pressure.On ? Pressure.LungeOneIn : 0) : voyage == LungesFromVoyage ? LungeOneInOnFour : LungeOneInLater;
 
         // Draws nothing when LungeOneIn(voyage) is 0.
         public static bool PicksPlayer(System.Random rng, int voyage)

@@ -65,6 +65,7 @@ namespace Shipfaced.Game
         {
             Instance = this;
             Biting = AutoTest.Arg("-autotest") == null;
+            Pressure.On = Biting;   // a person playing gets the harder numbers (Sim/Pressure.cs)
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-fast") >= 0) FastRest = true;
             string seed = AutoTest.Arg("-seed");
             if (seed != null && int.TryParse(seed, out int s)) Seed = s;

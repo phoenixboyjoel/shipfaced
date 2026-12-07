@@ -467,7 +467,7 @@ namespace Shipfaced.Game
                 if (Phase != NibblerPhase.Overboard) { Enter(NibblerPhase.Overboard, -1); timer = 0f; returning = false; }
                 if (Prop.Mode != PropMode.Floating) return; // on its way back aboard
                 if (sailing) timer += dt;
-                if (timer >= NibblerBrain.SwimBackSeconds && !returning)
+                if (timer >= (Pressure.On ? Pressure.SwimBackSeconds : NibblerBrain.SwimBackSeconds) && !returning)
                 {
                     returning = true;
                     crew.Floaters.HostReturnAboard(Prop, Dinghy.LadderTop + Vector3.up * (Height * 0.5f));
@@ -711,6 +711,7 @@ namespace Shipfaced.Game
         {
             Enter(NibblerPhase.Hiding, -1);
             rest = shortRest ? NibblerBrain.FirstRest(rng, NibblerCrew.FastRest) : NibblerBrain.NextRest(rng, NibblerCrew.FastRest, crew.Voyage);
+            if (!shortRest && SimSync.Instance != null) rest = Pressure.RestAt(rest, SimSync.Instance.Clock.Progress01);
             hideAt = crew.HidingSpotNear(body.position, this);
             bestDist = Flat(hideAt - body.position);
             sinceProgress = 0f;

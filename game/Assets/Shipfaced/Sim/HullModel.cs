@@ -139,7 +139,7 @@ namespace Shipfaced.Sim
                 bool wet = underWater(s);
                 sum += s.State == HoleState.Large ? (wet ? 5f : 1.25f) : (wet ? 2f : 0.5f);
             }
-            return sum;
+            return sum * Pressure.LeakScale;
         }
 
         public void Tick(float dt, Func<HoleSite, bool> underWater)

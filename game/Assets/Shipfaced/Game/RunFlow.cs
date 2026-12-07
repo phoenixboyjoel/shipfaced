@@ -369,7 +369,7 @@ namespace Shipfaced.Game
                     else HostTickBoard();
                     break;
                 case VoyagePhase.Sailing:
-                    sim.HostSetSeaIntensity(Mathf.Lerp(CastOffIntensity, ArrivalIntensity, sim.Clock.Progress01));
+                    sim.HostSetSeaIntensity(Mathf.Lerp(CastOffIntensity, Pressure.On ? Pressure.ArrivalIntensity : ArrivalIntensity, sim.Clock.Progress01));
                     Session.HostSetAcceptingJoins(false);
                     break;
                 default:
