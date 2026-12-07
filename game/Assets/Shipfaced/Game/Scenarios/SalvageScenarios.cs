@@ -613,7 +613,7 @@ namespace Shipfaced.Game
             // sooner: as soon as its centre crossed the side, with half of it still over the gunwale (it tipped back into the
             // sea); while it was still swinging through the host's own body (it was thrown out over the far side); and on reaching
             // the hold point still moving at about 2.7 m/s (it flew on over the port gunwale).
-            const float clearX = Dinghy.HalfBeam - Dinghy.WallThickness - SalvageRules.CrateSizeM * 0.5f;
+            float clearX = Dinghy.HalfBeam - Dinghy.WallThickness - SalvageRules.CrateSizeM * 0.5f;
             float liftFrom = Time.realtimeSinceStartup, liftSeconds = float.NaN, clearSeconds = float.NaN, settleSeconds = float.NaN;
             float atRailSeconds = 0f, liftTopY = float.NegativeInfinity;
             for (float end = liftFrom + HandsLiftSeconds, last = liftFrom; liftHeld && Time.realtimeSinceStartup < end;)

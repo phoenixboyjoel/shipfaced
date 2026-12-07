@@ -13,7 +13,7 @@ namespace Shipfaced.Game
     // AddNibblers puts the Nibbler crew beside them: 1 Nibbler, spawned by the host once it is hosting (Game/Nibbler.cs).
     public static class DinghyBuilder
     {
-        public const float WallThickness = Dinghy.WallThickness;
+        public static float WallThickness => Dinghy.WallThickness;
         const float Bottom = -0.2f;   // underside of the floor; the calm sea (y = 0.25) stands above the floor top
         const float CapDepth = 0.05f;
         const float StripeHalfHeight = 0.025f;

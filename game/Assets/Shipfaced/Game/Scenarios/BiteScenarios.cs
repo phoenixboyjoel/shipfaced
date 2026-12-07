@@ -594,7 +594,7 @@ namespace Shipfaced.Game
         static float BiteModel(ref Vector2 p, ref Vector2 v, Vector2 target)
         {
             const float dt = 0.02f, gain = 10f, friction = 1.18f;
-            const float inX = Dinghy.HalfBeam - Dinghy.WallThickness - Nibbler.Radius, inZ = Dinghy.HalfLength - Dinghy.WallThickness - Nibbler.Radius;
+            float inX = Dinghy.HalfBeam - Dinghy.WallThickness - Nibbler.Radius, inZ = Dinghy.HalfLength - Dinghy.WallThickness - Nibbler.Radius;
             float nearest = float.MaxValue;
             for (float k = 0f; k < BiteHopSeconds; k += dt)
             {

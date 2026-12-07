@@ -11,7 +11,7 @@ namespace Shipfaced.Sim
         public const float SlamScatterM = 0.6f, ScatterSpeed = 3f, ScatterUp = 2f;   // (plan's choice) loose things near the slam
         public const int PlaceCount = 4, PunchPointCount = 4, MaxAtOnce = 2;
 
-        const float RailX = Dinghy.HalfBeam, RailY = Dinghy.Gunwale;
+        static readonly float RailX = Dinghy.HalfBeam, RailY = Dinghy.Gunwale;   // the dinghy's, as the places below are
         const float HalfStripZ = AcrossM / 2f;
         static readonly float[] PlaceZ = { 1.9f, -1.2f, 1.5f, -1.9f };
         static readonly bool[] PlaceStarboard = { false, false, true, true };

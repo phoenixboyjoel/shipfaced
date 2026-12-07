@@ -2,34 +2,39 @@ using UnityEngine;
 
 namespace Shipfaced.Sim
 {
-    // The M1 dinghy, in ship space: static at the world origin, +z is the bow, +x is starboard.
+    // The boat in use, in ship space: static at the world origin, +z is the bow, +x is starboard. Every value is read from
+    // Boat.Current (a BoatSpec; today always the dinghy), under the names the rest of the game has always used.
     // Lives in Sim so the host's hull model (Net) and the scene builder (Game) read one set of numbers.
     public static class Dinghy
     {
-        public const float HalfBeam = 1.5f, HalfLength = 3f, Gunwale = 0.8f;       // floor top is y = 0
-        public const float WallThickness = 0.1f;                                   // the inner face of a side is this far in from HalfBeam / HalfLength
-        public static readonly Vector3[] HoleSites = { new(-0.7f, 0, 1.2f), new(0.7f, 0, -1.2f), new(-1.5f, 0.1f, -0.5f), new(1.5f, 0.1f, 0.8f) };
-        public static readonly Vector3 LadderOutside = new(-1.9f, 0, -2.4f), LadderTop = new(-0.9f, 0.1f, -2.4f), Spawn = new(0, 0.1f, -2f);
+        public static float HalfBeam => Boat.Current.HalfBeam;                     // floor top is y = 0
+        public static float HalfLength => Boat.Current.HalfLength;
+        public static float Gunwale => Boat.Current.Gunwale;
+        public static float WallThickness => Boat.Current.WallThickness;           // the inner face of a side is this far in from HalfBeam / HalfLength
+        public static Vector3[] HoleSites => Boat.Current.HoleSites;
+        public static Vector3 LadderOutside => Boat.Current.LadderOutside;
+        public static Vector3 LadderTop => Boat.Current.LadderTop;
+        public static Vector3 Spawn => Boat.Current.Spawn;
 
         // Bilge surface height above the floor at the hull centre: 100% flooded sits just below the gunwale.
-        public const float BilgeFullHeight = Gunwale - 0.05f;
+        public static float BilgeFullHeight => Boat.Current.BilgeFullHeight;
         public static float BilgeHeight(float flood01) => Mathf.Min(Mathf.Clamp01(flood01) * BilgeFullHeight, Gunwale);
 
         // A small open boat rides the swell (DinghyTests pins what these must achieve).
-        public static readonly SeaResponse SeaResponse = new SeaResponse { Roll = 0.6f, Pitch = 0.4f, Heave = 0.3f };
+        public static SeaResponse SeaResponse => Boat.Current.SeaResponse;
 
         // Free props slide with this slosh exaggeration on every machine (the host simulates them). A player's own
         // stagger uses the local comfort setting instead.
-        public const float PropSlosh = 2f;
+        public static float PropSlosh => Boat.Current.PropSlosh;
 
         // How fast the boat leaves swimmers and floaters behind while the voyage is under way, m/s.
-        public const float CruiseSpeed = 2.5f;
+        public static float CruiseSpeed => Boat.Current.CruiseSpeed;
 
         // M1 placeholder until a life ring exists: a swimmer is dragged along in the wake, so swimming hard at the boat
         // (2.2 m/s) still closes on it while an idle swimmer falls behind; one left this far from the boat for 3 s is
         // washed back aboard at the ladder top.
-        public const float SwimmerDriftFactor = 0.6f;
-        public const float SwimmerRescueDistance = 40f;
+        public static float SwimmerDriftFactor => Boat.Current.SwimmerDriftFactor;
+        public static float SwimmerRescueDistance => Boat.Current.SwimmerRescueDistance;
 
         public static bool InFootprint(Vector3 p) => Mathf.Abs(p.x) < HalfBeam && Mathf.Abs(p.z) < HalfLength;
 

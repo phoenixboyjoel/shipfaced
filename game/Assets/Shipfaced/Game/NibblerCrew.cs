@@ -55,8 +55,8 @@ namespace Shipfaced.Game
 
         // Where a body centre stands above the floor, and how far in from the walls a Nibbler stays.
         static float StandY => Nibbler.Height * 0.5f + 0.01f;
-        const float InsideX = Dinghy.HalfBeam - Dinghy.WallThickness - Nibbler.Radius - 0.02f;
-        const float InsideZ = Dinghy.HalfLength - Dinghy.WallThickness - Nibbler.Radius - 0.02f;
+        static float InsideX => Dinghy.HalfBeam - Dinghy.WallThickness - Nibbler.Radius - 0.02f;
+        static float InsideZ => Dinghy.HalfLength - Dinghy.WallThickness - Nibbler.Radius - 0.02f;
 
         internal static Vector3 ClampInside(Vector3 p) =>
             new Vector3(Mathf.Clamp(p.x, -InsideX, InsideX), StandY, Mathf.Clamp(p.z, -InsideZ, InsideZ));
