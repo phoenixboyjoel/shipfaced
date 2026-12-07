@@ -54,11 +54,9 @@ namespace Shipfaced.Net
         public static Vector3 SiteNormal(Vector3 site) =>
             Mathf.Abs(site.x) >= Dinghy.HalfBeam - 0.01f ? new Vector3(-Mathf.Sign(site.x), 0f, 0f) : Vector3.up;
 
-        void Awake()
+        // One slot a hole site of the boat in use.
+        void SizeToBoat()
         {
-            session = GetComponent<NetSession>();
-            props = GetComponent<PropSync>();
-            floaters = GetComponent<FloaterSync>();
             int n = Dinghy.HoleSites.Length;
             progress = new float[n];
             fixer = new int[n];
@@ -66,6 +64,22 @@ namespace Shipfaced.Net
             jammed = new int[n];
             fixKind = new FixKind[n];
             ClearAll();
+        }
+
+        void OnBoatChanged()
+        {
+            if (this == null) { Boat.Changed -= OnBoatChanged; return; }
+            SizeToBoat();
+            dirty = true;
+        }
+
+        void Awake()
+        {
+            session = GetComponent<NetSession>();
+            props = GetComponent<PropSync>();
+            floaters = GetComponent<FloaterSync>();
+            SizeToBoat();
+            Boat.Changed += OnBoatChanged;
             session.OnHost<FixHoldMsg>(HostOnHold);
             session.OnHost<SiteUseMsg>(HostOnUse);
             session.OnClient<FixStateMsg>(ClientOnState);

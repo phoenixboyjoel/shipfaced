@@ -1275,6 +1275,15 @@ namespace Shipfaced.Game
             t.Report("sloopTaken", run.Ship == 1 && Boat.Current == Boats.Sloop);
             GameObject wall = GameObject.Find("WallStarboard");
             t.Report("hullWallAtM", wall != null ? wall.transform.position.x : float.NaN, Boats.Sloop.HalfBeam - 0.11f, Boats.Sloop.HalfBeam);
+            t.Report("sixSitesOnTheSloop", Sim.Hull.Sites.Count == 6 && Dinghy.HoleSites.Length == 6);
+            t.Report("holdsMoreWater", Mathf.Approximately(HullModel.CapacityLitres, 700f));
+            bool extras = DinghyBuilder.ExtraCount == 7;
+            for (int k = 0; k < DinghyBuilder.ExtraCount; k++)
+            {
+                NetProp x = props.ById(DinghyBuilder.ExtraFirstId + k);
+                extras &= x != null && Dinghy.InFootprint(x.Body.position);
+            }
+            t.Report("extraToolsAboard", extras);
             t.Report("oneHullOnly", GameObject.FindObjectsByType<HoleView>(FindObjectsSortMode.None).Length == Boats.Sloop.HoleSites.Length);
             NetProp crate = props.ById(0);
             t.Report("crateMovedForwardM", crate != null ? crate.Body.position.z - crateWas.z : float.NaN, 0.8f, 3f);
@@ -1296,12 +1305,13 @@ namespace Shipfaced.Game
             // Two hits open a hole (the first only cracks the spot).
             Sim.HostHit(0);
             Sim.HostHit(0);
-            Sim.HostHit(3);
-            Sim.HostHit(3);
+            Sim.HostHit(5);
+            Sim.HostHit(5);
             yield return new WaitForSeconds(1f);
-            t.Report("holesOpenOnTheSloop", Sim.Hull.Sites[0].IsHole && Sim.Hull.Sites[3].IsHole);
+            t.Report("holesOpenOnTheSloop", Sim.Hull.Sites[0].IsHole && Sim.Hull.Sites[5].IsHole);
             yield return AutoTest.Until(() => payout.Visible, 60f);
             t.Report("voyagePays", payout.Visible);
+            t.Report("sloopFee", run.Payout.HasValue ? run.Payout.Value.Fee : -1, 800f, 800f);
             run.HostSailAgain();
             yield return AutoTest.Until(() => Phase == VoyagePhase.Dock && Tavern.Instance != null && Tavern.Instance.Ashore, 8f);
             yield return new WaitForSeconds(0.5f);
@@ -1311,6 +1321,8 @@ namespace Shipfaced.Game
             crate = props.ById(0);
             t.Report("backToTheDinghy", Boat.Current == BoatSpec.DinghySpec && wall != null && wall.transform.position.x < 1.5f
                 && crate != null && Vector3.Distance(crate.Body.position, crateWas) < 0.05f);
+            t.Report("dinghyIsItselfAgain", Sim.Hull.Sites.Count == 4 && Mathf.Approximately(HullModel.CapacityLitres, 400f)
+                && props.ById(DinghyBuilder.ExtraFirstId) == null && DinghyBuilder.ExtraCount == 0);
         }
     }
 }

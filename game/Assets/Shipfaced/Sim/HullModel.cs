@@ -45,7 +45,9 @@ namespace Shipfaced.Sim
 
     public sealed class HullModel
     {
-        public const float CapacityLitres = 400f, LineAt = 0.70f, SinkSeconds = 25f, TapeLifeSeconds = 90f, JamNibblerSeconds = 20f;
+        // The water the boat in use holds when full (BoatSpec.CapacityLitres; one hull at a time).
+        public static float CapacityLitres => Boat.Current.CapacityLitres;
+        public const float LineAt = 0.70f, SinkSeconds = 25f, TapeLifeSeconds = 90f, JamNibblerSeconds = 20f;
         const double Eps = 1e-9;
 
         readonly HoleSite[] _sites;

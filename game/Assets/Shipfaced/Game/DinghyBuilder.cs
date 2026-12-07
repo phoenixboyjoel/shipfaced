@@ -86,7 +86,7 @@ namespace Shipfaced.Game
 
         // Fit: a model drawn in its own materials, scaled evenly by FitScale, standing on the body's base (its pivot is at
         // its base centre); otherwise drawn at real size in the palette, centred on the body.
-        struct Loose { public string Name; public PrimitiveType Shape; public Vector3 Size; public float Mass; public string Mat; public ToolKind Tool; public Vector3 At; public bool Bail; public string Model; public GadgetKind Gadget; public bool Fit; }
+        struct Loose { public bool Fixed; public string Name; public PrimitiveType Shape; public Vector3 Size; public float Mass; public string Mat; public ToolKind Tool; public Vector3 At; public bool Bail; public string Model; public GadgetKind Gadget; public bool Fit; }
 
         // The cargo is drawn as the tavern's barrel A (at "review", not approved), 0.62 x 0.9 x 0.62 m with its pivot at the
         // base (tools/blender/models.json, bounds_m): its height sets the one even scale that keeps all of it inside the
@@ -136,6 +136,44 @@ namespace Shipfaced.Game
         // A fresh body for spare k at its place on deck; not registered.
         public static Rigidbody MakeSpare(int k, PhysicsMaterial material) => Make(Spares[k], Spares[k].Name, material);
 
+        // More tools aboard a bigger boat, at fixed places on its own deck (not the dinghy's layout stretched). Ids from
+        // ExtraFirstId; scene props like the first fifteen, so a reset brings them back. SyncExtras puts the boat in use's
+        // extras aboard on every window and takes the last boat's off.
+        static readonly Loose[] SloopExtras =
+        {
+            new Loose { Name = "ExtraTape", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.24f, 0.1f, 0.24f), Mass = 0.5f, Mat = "Tape", Tool = ToolKind.TapeRoll, At = new Vector3(-1.85f, 0.07f, 2.3f), Fixed = true },
+            new Loose { Name = "ExtraTape", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.24f, 0.1f, 0.24f), Mass = 0.5f, Mat = "Tape", Tool = ToolKind.TapeRoll, At = new Vector3(-1.85f, 0.07f, 2.65f), Fixed = true },
+            new Loose { Name = "ExtraPaste", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.26f, 0.2f, 0.26f), Mass = 1.5f, Mat = "Paste", Tool = ToolKind.PasteTub, At = new Vector3(-1.85f, 0.12f, 3.05f), Fixed = true },
+            new Loose { Name = "ExtraBung", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.14f, 0.14f, 0.14f), Mass = 0.3f, Mat = "Bung", Tool = ToolKind.Bung, At = new Vector3(-1.85f, 0.09f, 3.45f), Fixed = true },
+            new Loose { Name = "ExtraBung", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.14f, 0.14f, 0.14f), Mass = 0.3f, Mat = "Bung", Tool = ToolKind.Bung, At = new Vector3(-1.5f, 0.09f, 3.45f), Fixed = true },
+            new Loose { Name = "ExtraBucket", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.3f, 0.25f, 0.3f), Mass = 0.8f, Mat = "Bucket", Model = "bucket", Bail = true, At = new Vector3(1.75f, 0.14f, 2.0f), Fixed = true },
+            new Loose { Name = "ExtraPlank", Shape = PrimitiveType.Cube, Size = new Vector3(0.25f, 0.05f, 1.1f), Mass = 4f, Mat = "Plank", Tool = ToolKind.Plank, At = new Vector3(1.2f, 0.045f, -3.4f), Fixed = true },
+        };
+        public const int ExtraFirstId = 600, ExtraMax = 32;
+        static Loose[] ExtrasNow => Boat.Current == Boats.Sloop ? SloopExtras : System.Array.Empty<Loose>();
+        public static int ExtraCount => ExtrasNow.Length;
+        // A fresh body for the boat in use's extra k, or null if it has none; not registered.
+        public static Rigidbody MakeExtra(int k, PhysicsMaterial material) => k >= 0 && k < ExtrasNow.Length ? Make(ExtrasNow[k], ExtrasNow[k].Name + k, material) : null;
+
+        public static void SyncExtras(PropSync props, PhysicsMaterial material, bool simulated)
+        {
+            for (int id = ExtraFirstId; id < ExtraFirstId + ExtraMax; id++)
+            {
+                props.ForgetScene(id);
+                NetProp old = props.ById(id);
+                if (old == null) continue;
+                GameObject g = old.gameObject;
+                props.Unregister(old);
+                Object.Destroy(g);
+            }
+            for (int k = 0; k < ExtrasNow.Length; k++)
+            {
+                Rigidbody rb = MakeExtra(k, material);
+                rb.isKinematic = !simulated;
+                if (props.RegisterScene(rb, ExtraFirstId + k) == null) Object.Destroy(rb.gameObject);
+            }
+        }
+
         // Registers every loose prop with PropSync in a fixed order (prop ids must match in every window): crates first.
         // Adds each to spawned and its start position to spawns.
         public static void SpawnLoose(PropSync props, PhysicsMaterial material, List<NetProp> spawned, List<Vector3> spawns)
@@ -177,7 +215,7 @@ namespace Shipfaced.Game
         {
             var g = GameObject.CreatePrimitive(l.Shape);
             g.name = name;
-            g.transform.position = Placed(l.At);
+            g.transform.position = l.Fixed ? l.At : Placed(l.At);
             // Size is the real extent; the cylinder primitive is 2 units tall.
             g.transform.localScale = l.Shape == PrimitiveType.Cylinder ? new Vector3(l.Size.x, l.Size.y * 0.5f, l.Size.z) : l.Size;
             g.GetComponent<Renderer>().sharedMaterial = Load(l.Mat);

@@ -415,14 +415,15 @@ namespace Shipfaced.Game
             payoutSent = true;
             ConditionReport r = Shipfaced.Sim.Payout.Assess(Sim.Hull);
             int crates = Salvage != null ? Salvage.AboardCount() : 0;
-            int pay = Shipfaced.Sim.Payout.Pay(DeliveryFee, r, sunk, crates, SalvageRules.CrateBonus);
+            int fee = DeliveryFee * Boat.Current.FeePercent / 100;   // a bigger boat is worth more delivered
+            int pay = Shipfaced.Sim.Payout.Pay(fee, r, sunk, crates, SalvageRules.CrateBonus);
             Purse += pay;
             VoyagesDone++;
             Session.ToAll(new PayoutMsg
             {
                 Voyage = VoyagesDone, OpenSmall = r.OpenSmall, OpenLarge = r.OpenLarge, Jammed = r.Jammed, Taped = r.Taped, Pasted = r.Pasted,
                 Bunged = r.Bunged, Planked = r.Planked, FloodPoints = r.FloodPoints, ConditionPct = r.ConditionPct,
-                Fee = DeliveryFee, Crates = crates, CrateBonus = SalvageRules.CrateBonus, Pay = pay, Purse = Purse, Sunk = sunk,
+                Fee = fee, Crates = crates, CrateBonus = SalvageRules.CrateBonus, Pay = pay, Purse = Purse, Sunk = sunk,
             }, true);
             SendState();
         }

@@ -18,6 +18,8 @@ namespace Shipfaced.Sim
         public float PropSlosh;                                    // free props' slosh exaggeration, the same on every machine
         public float CruiseSpeed;                                  // m/s, how fast it leaves swimmers and floaters behind
         public float SwimmerDriftFactor, SwimmerRescueDistance;
+        public float CapacityLitres = 400f;                        // the water the hull holds when full
+        public int FeePercent = 100;                               // of RunFlow.DeliveryFee, for delivering this boat
 
         // Bilge surface height above the floor at the hull centre when full: just below the gunwale.
         public float BilgeFullHeight => Gunwale - 0.05f;
@@ -38,12 +40,15 @@ namespace Shipfaced.Sim
     public static class Boats
     {
         // A sloop for three or four: half as long again and half as wide again as the dinghy, a little higher in the side
-        // and steadier in a swell. First pass: its hole sites, ladder and spawn are the dinghy's, scaled to its deck.
+        // and steadier in a swell. Six hole sites (the first four lie as the dinghy's do, which the arm's places rely on;
+        // two more in the floor), a hull that holds 700 litres, 160% of the fee, and more tools aboard (DinghyBuilder).
         public static readonly BoatSpec Sloop = new BoatSpec
         {
             Name = "Sloop", MinCrew = 3, MaxCrew = 4,
             HalfBeam = 2.2f, HalfLength = 4.5f, Gunwale = 0.9f, WallThickness = 0.1f,
-            HoleSites = new[] { new Vector3(-1.05f, 0, 1.8f), new Vector3(1.05f, 0, -1.8f), new Vector3(-2.2f, 0.1f, -0.75f), new Vector3(2.2f, 0.1f, 1.2f) },
+            HoleSites = new[] { new Vector3(-1.05f, 0, 1.8f), new Vector3(1.05f, 0, -1.8f), new Vector3(-2.2f, 0.1f, -0.75f), new Vector3(2.2f, 0.1f, 1.2f),
+                new Vector3(0.9f, 0, 0.6f), new Vector3(-1.0f, 0, -2.2f) },
+            CapacityLitres = 700f, FeePercent = 160,
             LadderOutside = new Vector3(-2.6f, 0, -3.6f), LadderTop = new Vector3(-1.6f, 0.1f, -3.6f), Spawn = new Vector3(0, 0.1f, -3f),
             SeaResponse = new SeaResponse { Roll = 0.45f, Pitch = 0.3f, Heave = 0.25f },
             PropSlosh = 2f, CruiseSpeed = 2.5f, SwimmerDriftFactor = 0.6f, SwimmerRescueDistance = 40f,

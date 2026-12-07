@@ -82,6 +82,8 @@ namespace Shipfaced.Net
             lastState = new byte[n];
             lastFix = new byte[n];
             lastHits = new byte[n];
+            // A change of boat: a hull with that boat's sites, at once, so nothing reads the old one's.
+            Boat.Changed += OnBoatChanged;
             if (session != null)
             {
                 session.OnClient<SimSnapshot>(OnSnapshot);
@@ -155,6 +157,17 @@ namespace Shipfaced.Net
 
         // True while the boat is under way, so it leaves swimmers and floaters behind.
         public bool Sailing => Clock.Phase == VoyagePhase.Sailing;
+
+        void OnBoatChanged()
+        {
+            if (this == null) { Boat.Changed -= OnBoatChanged; return; }
+            Hull = new HullModel(Dinghy.HoleSites);
+            int n = Hull.Sites.Count;
+            lastState = new byte[n];
+            lastFix = new byte[n];
+            lastHits = new byte[n];
+            dirty = true;
+        }
 
         // A fresh hull and clock; the sea keeps its time and intensity.
         public void HostReset()

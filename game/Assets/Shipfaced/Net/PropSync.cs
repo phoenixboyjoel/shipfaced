@@ -121,6 +121,17 @@ namespace Shipfaced.Net
             sceneSpawns[p.Id] = at;
         }
 
+        // A scene prop with an id the caller chose (a boat's extra tools): it comes back at this pose on every scene reset.
+        public NetProp RegisterScene(Rigidbody rb, int id)
+        {
+            var p = Register(rb, id);
+            if (p != null) MarkSpawn(p, new Pose(rb.transform.position, rb.transform.rotation));
+            return p;
+        }
+
+        // The scene no longer has this prop (the boat changed): a reset does not bring it back.
+        public void ForgetScene(int id) => sceneSpawns.Remove(id);
+
         // A scene prop's spawn moves (the boat changed): the next scene reset puts it there, as it was turned before.
         public void MoveSpawn(int id, Vector3 position)
         {
