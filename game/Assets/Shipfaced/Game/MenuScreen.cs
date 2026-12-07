@@ -5,8 +5,8 @@ namespace Shipfaced.Game
 {
     // The menu (whenever this window is not in a session) and the settings panel (from the menu, or RunFlow.SettingsKey in
     // play). OnGUI, primitives and text only; every word comes from Copy.
-    //   menu      Host (LAN, also how one person plays alone), Join (address field), Host on Steam, Join Steam ID (field),
-    //             Settings, Quit. A reason line says why the last session ended when it was not the player's choice, and a
+    //   menu      Host (on Steam, friends come by invite; on this network when Steam is not there), Join (accept an
+    //             invite, or a Steam ID field), Settings, Quit, and a small LAN (host or join by address, no Steam). A reason line says why the last session ended when it was not the player's choice, and a
     //             failure line says why a button just did nothing. While a join is on its way: "Joining" and Cancel.
     //             Without Steam (not running, failed to start, or -nosteam) the two Steam buttons are disabled and
     //             "Steam is not running" stands in for the Steam ID hint; while an accepted Steam invite is being answered
@@ -68,8 +68,8 @@ namespace Shipfaced.Game
             if (Visible) DrawMenu();
         }
 
-        // The menu's pages: the front (Host, Join, Settings, Quit), and one step further for each of Host and Join.
-        enum Page { Front, Host, Join }
+        // The menu's pages: the front (Host, Join, Settings, Quit, and a small LAN), and one step further for Join and LAN.
+        enum Page { Front, Join, Lan }
         Page page;
         int hovered = -1, hoveredNow;
 
@@ -114,33 +114,36 @@ namespace Shipfaced.Game
             switch (page)
             {
                 case Page.Front:
-                    if (Big(new Rect(left, y, w, row), Copy.HostButton, can, 0)) page = Page.Host;
+                    // Host is Steam's: friends come by invite. Without Steam it hosts on this network, and says so.
+                    if (Big(new Rect(left, y, w, row), Copy.HostButton, can, 0)) { if (steam) HostSteam(); else Host(); }
+                    if (!steam) { Ui.Text(new Rect(left, y + row - Ui.S(10f), w, Ui.S(28f)), Copy.HostWithoutSteam, Ui.WarningLeft); y += Ui.S(22f); }
                     if (Big(new Rect(left, y + row, w, row), Copy.JoinButton, can, 1)) page = Page.Join;
                     if (Big(new Rect(left, y + 2f * row, w, row), Copy.SettingsButton, true, 2)) Run.SettingsOpen = true;
                     if (Big(new Rect(left, y + 3f * row, w, row), Copy.QuitButton, true, 3)) Application.Quit();
+                    if (Big(new Rect(left, y + 4f * row + Ui.S(10f), w, Ui.S(50f)), Copy.LanButton, can, 4, 66f)) page = Page.Lan;
                     break;
-                case Page.Host:
-                    if (Big(new Rect(left, y, w, row), Copy.HostButton, can, 0)) { page = Page.Front; Host(); }
-                    Ui.Text(new Rect(left, y + row - Ui.S(10f), w, Ui.S(28f)), Copy.HostHint, Ui.Small);
-                    y += row + Ui.S(26f);
-                    if (Big(new Rect(left, y, w, row), Copy.HostSteamButton, can && steam, 1)) { page = Page.Front; HostSteam(); }
-                    if (!steam) Ui.Text(new Rect(left, y + row - Ui.S(10f), w, Ui.S(28f)), Copy.SteamNotRunning, Ui.WarningLeft);
-                    y += row + Ui.S(26f);
-                    if (Big(new Rect(left, y, w, row), Copy.BackButton, true, 2)) page = Page.Front;
-                    break;
-                default:
-                    Ui.Text(new Rect(left, y, w, Ui.S(28f)), Copy.JoinHint, Ui.Small);
-                    Address = GUI.TextField(new Rect(left, y + Ui.S(30f), Ui.S(380f), Ui.S(44f)), Address, 64, Ui.Field);
-                    y += Ui.S(80f);
-                    if (Big(new Rect(left, y, w, row), Copy.JoinButton, can, 0)) { page = Page.Front; Join(Address.Trim()); }
-                    y += row + Ui.S(10f);
-                    Ui.Text(new Rect(left, y, w, Ui.S(28f)), steam ? Copy.JoinSteamHint : Copy.SteamNotRunning, steam ? Ui.Small : Ui.WarningLeft);
+                case Page.Join:
+                    Ui.Text(new Rect(left, y, w, Ui.S(34f)), steam ? Copy.JoinByInvite : Copy.SteamNotRunning, steam ? Ui.Body : Ui.WarningLeft);
+                    y += Ui.S(56f);
+                    Ui.Text(new Rect(left, y, w, Ui.S(28f)), Copy.JoinSteamHint, Ui.Small);
                     bool was = GUI.enabled;
                     GUI.enabled = can && steam;
                     SteamId = GUI.TextField(new Rect(left, y + Ui.S(30f), Ui.S(380f), Ui.S(44f)), SteamId, 24, Ui.Field);
                     GUI.enabled = was;
                     y += Ui.S(80f);
-                    if (Big(new Rect(left, y, w, row), Copy.JoinSteamButton, can && steam, 1)) { page = Page.Front; JoinSteam(SteamId.Trim()); }
+                    if (Big(new Rect(left, y, w, row), Copy.JoinSteamButton, can && steam, 0)) { page = Page.Front; JoinSteam(SteamId.Trim()); }
+                    y += row + Ui.S(10f);
+                    if (Big(new Rect(left, y, w, row), Copy.BackButton, true, 1)) page = Page.Front;
+                    break;
+                default:
+                    // The same network, by address: no Steam needed.
+                    if (Big(new Rect(left, y, w, row), Copy.HostButton, can, 0)) { page = Page.Front; Host(); }
+                    Ui.Text(new Rect(left, y + row - Ui.S(10f), w, Ui.S(28f)), Copy.HostHint, Ui.Small);
+                    y += row + Ui.S(36f);
+                    Ui.Text(new Rect(left, y, w, Ui.S(28f)), Copy.JoinHint, Ui.Small);
+                    Address = GUI.TextField(new Rect(left, y + Ui.S(30f), Ui.S(380f), Ui.S(44f)), Address, 64, Ui.Field);
+                    y += Ui.S(80f);
+                    if (Big(new Rect(left, y, w, row), Copy.JoinButton, can, 1)) { page = Page.Front; Join(Address.Trim()); }
                     y += row + Ui.S(10f);
                     if (Big(new Rect(left, y, w, row), Copy.BackButton, true, 2)) page = Page.Front;
                     break;
@@ -158,11 +161,11 @@ namespace Shipfaced.Game
         }
 
         // One big word of the menu: it grows, tilts and brightens under the pointer, and a click on it returns true.
-        bool Big(Rect r, string text, bool enabled, int id)
+        bool Big(Rect r, string text, bool enabled, int id, float size = 128f)
         {
             Event e = Event.current;
             bool drawn = MenuFont.Ready;
-            float tall = Ui.S(128f);
+            float tall = Ui.S(size);
             string word = drawn ? text.ToUpperInvariant() : text;
             float wide = drawn ? MenuFont.Width(word, tall) : Ui.BigButton.CalcSize(new GUIContent(text)).x + Ui.S(30f);
             var hit = new Rect(r.x, r.y, Mathf.Min(r.width, wide), r.height);

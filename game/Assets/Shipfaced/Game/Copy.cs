@@ -82,6 +82,10 @@ namespace Shipfaced.Game
         public const string JoiningFriend = "Joining your friend's crew on Steam ...";
         public const string AnsweringInvite = "Answering the Steam invite ...";
         public const string SteamNotRunning = "Steam is not running";
+        // TODO(joel): stand-in words for the menu with Steam as the main way in.
+        public const string LanButton = "LAN";
+        public const string HostWithoutSteam = "Steam is not running: Host starts a crew on this network";
+        public const string JoinByInvite = "Ask your host for a Steam invite, and accept it here.";
 
         // ---- Steam invites (MenuScreen, VoyageHud) --------------------------------------------------
 
