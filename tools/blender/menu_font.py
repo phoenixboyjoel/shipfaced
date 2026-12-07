@@ -1,0 +1,254 @@
+# Makes the menu's lettering: puffy, hammered, rum-gold letters with a dark outline, rendered in headless Blender.
+#   blender -b --factory-startup -P tools/blender/menu_font.py -- <out dir>
+# Writes menu_font.png (an atlas of A-Z, 0-9 and a few marks, every tile the same height so the baseline is shared),
+# menu_font.json (where each glyph sits in the atlas and how far to step after it) and menu_logo.png (the title, each
+# letter knocked a little off true). The letter shapes start from Blender's own built-in font and are fattened, rounded
+# and lit here; nothing is downloaded.
+import bpy, sys, os, json, math, random
+import numpy as np
+
+OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else os.getcwd()
+GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,'!?:->&"
+TILE = 256            # pixels, tile height and width before trimming
+SPAN = 1.6            # metres a tile covers
+CENTRE_Y = 0.35       # the camera's height above the baseline
+TITLE = "SHIPFACED"
+
+
+def scene_setup():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    s = bpy.context.scene
+    for engine in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT"):
+        try:
+            s.render.engine = engine
+            break
+        except TypeError:
+            continue
+    s.render.film_transparent = True
+    s.render.image_settings.file_format = "PNG"
+    s.render.image_settings.color_mode = "RGBA"
+    s.view_settings.view_transform = "Standard"
+    world = bpy.data.worlds.new("W")
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs[0].default_value = (1.0, 0.92, 0.8, 1.0)
+    world.node_tree.nodes["Background"].inputs[1].default_value = 0.32
+    s.world = world
+    cam = bpy.data.cameras.new("Cam")
+    cam.type = "ORTHO"
+    cam_obj = bpy.data.objects.new("Cam", cam)
+    s.collection.objects.link(cam_obj)
+    cam_obj.location = (0.0, CENTRE_Y, 5.0)
+    s.camera = cam_obj
+    sun = bpy.data.lights.new("Sun", "SUN")
+    sun.energy = 2.1
+    sun_obj = bpy.data.objects.new("Sun", sun)
+    sun_obj.rotation_euler = (math.radians(-38), math.radians(-28), 0.0)   # from above and the left
+    s.collection.objects.link(sun_obj)
+    rim = bpy.data.lights.new("Rim", "SUN")
+    rim.energy = 1.0
+    rim.color = (1.0, 0.7, 0.45)
+    rim_obj = bpy.data.objects.new("Rim", rim)
+    rim_obj.rotation_euler = (math.radians(50), math.radians(30), 0.0)
+    s.collection.objects.link(rim_obj)
+    return s, cam, cam_obj
+
+
+def gold_material():
+    m = bpy.data.materials.new("RumGold")
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    coord = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    # A pint: dark rum at the foot, amber up the glass, and a cream head of foam with a wavering edge.
+    e = ramp.color_ramp.elements
+    e[0].position, e[0].color = 0.05, (0.36, 0.07, 0.015, 1.0)
+    e[1].position, e[1].color = 0.82, (1.0, 0.93, 0.74, 1.0)
+    for pos, col in ((0.42, (0.85, 0.33, 0.03, 1.0)), (0.76, (1.0, 0.62, 0.08, 1.0)), (0.78, (1.0, 0.93, 0.74, 1.0))):
+        e.new(pos).color = col
+    wave = nt.nodes.new("ShaderNodeTexNoise")
+    wave.inputs["Scale"].default_value = 5.0
+    add = nt.nodes.new("ShaderNodeMath")
+    add.operation = "MULTIPLY_ADD"
+    add.inputs[1].default_value = 0.16
+    nt.links.new(coord.outputs["Object"], wave.inputs["Vector"])
+    nt.links.new(coord.outputs["Generated"], sep.inputs[0])
+    nt.links.new(wave.outputs[0], add.inputs[0])
+    nt.links.new(sep.outputs["Y"], add.inputs[2])
+    sub = nt.nodes.new("ShaderNodeMath")
+    sub.operation = "SUBTRACT"
+    sub.inputs[1].default_value = 0.08
+    nt.links.new(add.outputs[0], sub.inputs[0])
+    nt.links.new(sub.outputs[0], ramp.inputs[0])
+    nt.links.new(ramp.outputs[0], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 0.22
+    # Hammered, like beaten metal: a coarse noise as a bump.
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 6.0
+    noise.inputs["Detail"].default_value = 1.0
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.9
+    nt.links.new(coord.outputs["Object"], noise.inputs["Vector"])
+    nt.links.new(noise.outputs[0], bump.inputs["Height"])
+    nt.links.new(bump.outputs[0], bsdf.inputs["Normal"])
+    return m
+
+
+def outline_material():
+    m = bpy.data.materials.new("Outline")
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (0.09, 0.035, 0.015, 1.0)
+    bsdf.inputs["Roughness"].default_value = 1.0
+    return m
+
+
+wobble_x = wobble_y = None
+
+
+def letter(char, gold, dark, collection):
+    """A puffy letter with its outline behind it, both under one empty. Returns (empty, width)."""
+    root = bpy.data.objects.new("L_" + char, None)
+    collection.objects.link(root)
+    width = 0.0
+    for outline in (False, True):
+        cu = bpy.data.curves.new("T", "FONT")
+        cu.body = char
+        cu.align_x = "CENTER"
+        cu.size = 1.0
+        cu.extrude = 0.03 if outline else 0.07
+        cu.bevel_depth = 0.04 if outline else 0.055
+        cu.bevel_resolution = 6
+        cu.offset = 0.07 if outline else 0.008
+        cu.resolution_u = 24
+        curve_ob = bpy.data.objects.new("C", cu)
+        collection.objects.link(curve_ob)
+        bpy.context.view_layer.update()
+        # A displacement needs a mesh, so the text is turned into one.
+        mesh = bpy.data.meshes.new_from_object(curve_ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        bpy.data.objects.remove(curve_ob, do_unlink=True)
+        bpy.data.curves.remove(cu)
+        ob = bpy.data.objects.new("T", mesh)
+        collection.objects.link(ob)
+        ob.parent = root
+        for poly in mesh.polygons:
+            poly.use_smooth = True
+        # Hand-cut: the edge wanders a little, the same way for the letter and its outline.
+        for axis, tex in (("X", wobble_x), ("Y", wobble_y)):
+            mod = ob.modifiers.new("Wobble" + axis, "DISPLACE")
+            mod.texture = tex
+            mod.direction = axis
+            mod.texture_coords = "GLOBAL"
+            mod.strength = 0.05
+            mod.mid_level = 0.5
+        ob.location = (0.0, 0.0, -0.2 if outline else 0.0)
+        ob.data.materials.append(dark if outline else gold)
+        if outline:
+            bpy.context.view_layer.update()
+            width = ob.dimensions.x
+    return root, width
+
+
+def clear_letters(collection):
+    for ob in list(collection.objects):
+        data = ob.data
+        bpy.data.objects.remove(ob, do_unlink=True)
+        if data is not None and data.users == 0 and isinstance(data, bpy.types.Mesh):
+            bpy.data.meshes.remove(data)
+
+
+def pixels_of(path):
+    img = bpy.data.images.load(path)
+    w, h = img.size
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    bpy.data.images.remove(img)
+    return px
+
+
+def save_pixels(px, path):
+    h, w, _ = px.shape
+    img = bpy.data.images.new("out", w, h, alpha=True)
+    img.pixels = px.ravel().tolist()
+    img.filepath_raw = path
+    img.file_format = "PNG"
+    img.save()
+    bpy.data.images.remove(img)
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    tmp = os.path.join(OUT, "_glyph_tmp.png")
+    s, cam, _ = scene_setup()
+    gold, dark = gold_material(), outline_material()
+    global wobble_x, wobble_y
+    wobble_x = bpy.data.textures.new("WobbleX", "CLOUDS")
+    wobble_x.noise_scale = 0.45
+    wobble_y = bpy.data.textures.new("WobbleY", "CLOUDS")
+    wobble_y.noise_scale = 0.38
+    letters = bpy.data.collections.new("Letters")
+    s.collection.children.link(letters)
+
+    # ---- the glyph atlas ----
+    s.render.resolution_x = s.render.resolution_y = TILE
+    cam.ortho_scale = SPAN
+    tiles = []
+    for ch in GLYPHS:
+        letter(ch, gold, dark, letters)
+        s.render.filepath = tmp
+        bpy.ops.render.render(write_still=True)
+        px = pixels_of(tmp)
+        cols = np.where(px[:, :, 3].max(axis=0) > 0.02)[0]
+        x0, x1 = (int(cols[0]), int(cols[-1]) + 1) if len(cols) else (TILE // 2 - 8, TILE // 2 + 8)
+        x0, x1 = max(0, x0 - 2), min(TILE, x1 + 2)
+        tiles.append((ch, px[:, x0:x1, :]))
+        clear_letters(letters)
+    atlas_w = 2048
+    x = y = 0
+    places = []
+    for ch, t in tiles:
+        w = t.shape[1]
+        if x + w > atlas_w:
+            x, y = 0, y + TILE
+        places.append((ch, x, y, w))
+        x += w + 2
+    atlas_h = 1
+    while atlas_h < y + TILE:
+        atlas_h *= 2
+    atlas = np.zeros((atlas_h, atlas_w, 4), dtype=np.float32)
+    glyphs = []
+    for (ch, t), (_, gx, gy, w) in zip(tiles, places):
+        atlas[gy:gy + TILE, gx:gx + w, :] = t
+        glyphs.append({"c": ch, "x": gx, "y": gy, "w": w, "h": TILE, "adv": round(w * 0.88, 1)})
+    save_pixels(atlas, os.path.join(OUT, "menu_font.png"))
+    # The baseline's height in a tile, from the tile's bottom edge.
+    baseline = (SPAN * 0.5 - CENTRE_Y) / SPAN * TILE
+    with open(os.path.join(OUT, "menu_font.json"), "w", encoding="utf-8") as f:
+        json.dump({"tile": TILE, "baseline": round(baseline, 1), "space": round(TILE * 0.3, 1),
+                   "atlasW": atlas_w, "atlasH": atlas_h, "glyphs": glyphs}, f, indent=1)
+
+    # ---- the title, each letter a little off true ----
+    rng = random.Random(5)
+    cursor, made = 0.0, []
+    for ch in TITLE:
+        root, width = letter(ch, gold, dark, letters)
+        scale = rng.uniform(0.94, 1.14)
+        root.scale = (scale, scale, scale)
+        root.location = (cursor + width * scale * 0.5, rng.uniform(-0.07, 0.07), 0.0)
+        root.rotation_euler = (0.0, 0.0, math.radians(rng.uniform(-8.0, 8.0)))
+        cursor += width * scale * 0.93
+        made.append(root)
+    total = cursor + 0.2
+    for root in made:
+        root.location.x -= total * 0.5 - 0.1
+    cam.ortho_scale = total + 0.3
+    s.render.resolution_x = 2048
+    s.render.resolution_y = int(2048 * 1.75 / (total + 0.3))
+    s.render.filepath = os.path.join(OUT, "menu_logo.png")
+    bpy.ops.render.render(write_still=True)
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    print("MENU_FONT_DONE glyphs=%d atlas=%dx%d logo=%dx%d" % (len(glyphs), atlas_w, atlas_h, s.render.resolution_x, s.render.resolution_y))
+
+
+main()

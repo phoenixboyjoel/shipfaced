@@ -78,15 +78,23 @@ namespace Shipfaced.Game
             if (Event.current.type == EventType.Repaint) hoveredNow = -1;
             float left = Ui.S(90f), w = Ui.S(640f);
             Ui.Band(new Rect(0f, 0f, left + w + Ui.S(60f), Screen.height));
-            // The title, tilted, with a hard shadow.
-            var titleAt = new Rect(left, Ui.S(70f), Ui.S(1000f), Ui.S(120f));
-            Matrix4x4 m = GUI.matrix;
-            GUIUtility.RotateAroundPivot(-3f, new Vector2(titleAt.x, titleAt.center.y));
-            Ui.Shadowed(titleAt, Copy.GameTitle, Ui.BigTitle, Ui.S(5f));
-            GUI.matrix = m;
-            GUI.Label(new Rect(left, Ui.S(196f), w, Ui.S(30f)), Copy.Tagline, Ui.Small);
+            // The title: the drawn logo when there is one, else tilted text with a hard shadow.
+            if (MenuFont.Logo != null)
+            {
+                float lw = Ui.S(720f);
+                GUI.DrawTexture(new Rect(left - Ui.S(40f), Ui.S(30f), lw, lw * MenuFont.Logo.height / MenuFont.Logo.width), MenuFont.Logo);
+            }
+            else
+            {
+                var titleAt = new Rect(left, Ui.S(70f), Ui.S(1000f), Ui.S(120f));
+                Matrix4x4 m = GUI.matrix;
+                GUIUtility.RotateAroundPivot(-3f, new Vector2(titleAt.x, titleAt.center.y));
+                Ui.Shadowed(titleAt, Copy.GameTitle, Ui.BigTitle, Ui.S(5f));
+                GUI.matrix = m;
+            }
+            GUI.Label(new Rect(left, Ui.S(214f), w, Ui.S(30f)), Copy.Tagline, Ui.Small);
             string problem = Run.EndReasonText != "" ? Run.EndReasonText : FailureText != "" ? FailureText : Run.NoticeText;
-            GUI.Label(new Rect(left, Ui.S(232f), w, Ui.S(56f)), problem, Ui.WarningLeft);
+            GUI.Label(new Rect(left, Ui.S(246f), w, Ui.S(50f)), problem, Ui.WarningLeft);
 
             float y = Ui.S(300f), row = Ui.S(84f);
             bool steam = SteamButtonsEnabled;
@@ -154,20 +162,33 @@ namespace Shipfaced.Game
         bool Big(Rect r, string text, bool enabled, int id)
         {
             Event e = Event.current;
-            var hit = new Rect(r.x, r.y, Mathf.Min(r.width, Ui.BigButton.CalcSize(new GUIContent(text)).x + Ui.S(30f)), r.height);
+            bool drawn = MenuFont.Ready;
+            float tall = Ui.S(128f);
+            string word = drawn ? text.ToUpperInvariant() : text;
+            float wide = drawn ? MenuFont.Width(word, tall) : Ui.BigButton.CalcSize(new GUIContent(text)).x + Ui.S(30f);
+            var hit = new Rect(r.x, r.y, Mathf.Min(r.width, wide), r.height);
             bool over = enabled && hit.Contains(e.mousePosition);
             if (over && e.type == EventType.Repaint) hoveredNow = id;
             Matrix4x4 m = GUI.matrix;
-            Color colour = GUI.contentColor;
+            Color content = GUI.contentColor, colour = GUI.color;
             if (over)
             {
                 var pivot = new Vector2(r.x, r.center.y);
-                GUIUtility.ScaleAroundPivot(Vector2.one * 1.12f, pivot);
+                GUIUtility.ScaleAroundPivot(Vector2.one * 1.14f, pivot);
                 GUIUtility.RotateAroundPivot(2.5f * Mathf.Sin(Time.unscaledTime * 9f) - 1.5f, pivot);
             }
-            GUI.contentColor = !enabled ? new Color(1f, 1f, 1f, 0.35f) : over ? new Color(1f, 0.85f, 0.35f) : Color.white;
-            Ui.Shadowed(r, over ? "> " + text : text, Ui.BigButton, Ui.S(3f));
-            GUI.contentColor = colour;
+            if (drawn)
+            {
+                GUI.color = !enabled ? new Color(1f, 1f, 1f, 0.35f) : over ? Color.white : new Color(0.86f, 0.86f, 0.86f, 1f);
+                MenuFont.Draw(r.x, r.center.y - tall * 0.5f, tall, word, over ? Time.unscaledTime : 0f);
+            }
+            else
+            {
+                GUI.contentColor = !enabled ? new Color(1f, 1f, 1f, 0.35f) : over ? new Color(1f, 0.85f, 0.35f) : Color.white;
+                Ui.Shadowed(r, over ? "> " + text : text, Ui.BigButton, Ui.S(3f));
+            }
+            GUI.contentColor = content;
+            GUI.color = colour;
             GUI.matrix = m;
             if (over && e.type == EventType.MouseDown && e.button == 0)
             {
@@ -211,6 +232,67 @@ namespace Shipfaced.Game
     }
 
     // The look every screen shares: a dark translucent panel, white text, sizes scaled to the window (1600 x 900 is 1:1).
+    // The menu's own lettering: an atlas of puffy letters made in Blender (tools/blender/menu_font.py), drawn glyph by
+    // glyph, each a little off true. Capitals, digits and a few marks only; anything else is skipped. Not ready (and the
+    // menu falls back to plain text) when the atlas or its table is missing.
+    internal static class MenuFont
+    {
+        [System.Serializable] sealed class Glyph { public string c; public int x, y, w, h; public float adv; }
+        [System.Serializable] sealed class Table { public int tile; public float baseline, space; public int atlasW, atlasH; public Glyph[] glyphs; }
+
+        static Texture2D atlas, logo;
+        static Table table;
+        static readonly System.Collections.Generic.Dictionary<char, Glyph> glyphs = new System.Collections.Generic.Dictionary<char, Glyph>();
+        static bool tried;
+
+        static void Load()
+        {
+            if (tried) return;
+            tried = true;
+            atlas = Resources.Load<Texture2D>("Ui/menu_font");
+            logo = Resources.Load<Texture2D>("Ui/menu_logo");
+            var text = Resources.Load<TextAsset>("Ui/menu_font");
+            if (atlas == null || text == null) { atlas = null; return; }
+            table = JsonUtility.FromJson<Table>(text.text);
+            if (table == null || table.glyphs == null || table.tile <= 0) { atlas = null; return; }
+            foreach (var g in table.glyphs) if (!string.IsNullOrEmpty(g.c)) glyphs[g.c[0]] = g;
+        }
+
+        public static bool Ready { get { Load(); return atlas != null; } }
+        public static Texture2D Logo { get { Load(); return logo; } }
+
+        // How wide the text draws when a tile is `tall` pixels high.
+        public static float Width(string text, float tall)
+        {
+            Load();
+            if (atlas == null) return 0f;
+            float k = tall / table.tile, wide = 0f;
+            foreach (char ch in text) wide += (glyphs.TryGetValue(ch, out Glyph g) ? g.adv : table.space) * k;
+            return wide + 0.12f * tall;
+        }
+
+        // The text from x, its tiles' top at top. Each letter leans its own way; with a time given they also rock.
+        public static void Draw(float x, float top, float tall, string text, float rockTime)
+        {
+            Load();
+            if (atlas == null) return;
+            float k = tall / table.tile;
+            Matrix4x4 m = GUI.matrix;
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (!glyphs.TryGetValue(text[i], out Glyph g)) { x += table.space * k; continue; }
+                float lean = Mathf.Sin(i * 12.9898f + text[i] * 0.37f) * 5f;
+                float lift = Mathf.Sin(i * 78.233f + text[i] * 0.11f) * 0.018f * tall;
+                if (rockTime > 0f) lean += 4f * Mathf.Sin(rockTime * 8f + i * 0.9f);
+                var r = new Rect(x, top + lift, g.w * k, g.h * k);
+                GUIUtility.RotateAroundPivot(lean, r.center);
+                GUI.DrawTextureWithTexCoords(r, atlas, new Rect(g.x / (float)table.atlasW, g.y / (float)table.atlasH, g.w / (float)table.atlasW, g.h / (float)table.atlasH));
+                GUI.matrix = m;
+                x += g.adv * k;
+            }
+        }
+    }
+
     internal static class Ui
     {
         static Texture2D panelTex, shadeTex, barBack, barFill, barWarn;
