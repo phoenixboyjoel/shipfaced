@@ -26,7 +26,7 @@ namespace Shipfaced.Game
         const float KnifeLengthM = 0.31f;                  // tavern.py KNIFE_L
         static readonly float[] SlotX = { -0.135f, -0.045f, 0.045f, 0.135f };   // across the 0.42 m poster
         static readonly float[] SlotY = { 0.07f, -0.04f };                         // between its title and its boat
-        static readonly Vector3 ClockAt = new Vector3(0.52f, 0.12f, 0.012f);       // on the right-hand pale space
+        static readonly Vector3 ClockAt = new Vector3(0.52f, -0.08f, 0.02f);      // on the clock's note, under its heading
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
 
         public static NoticeBoard Instance { get; private set; }
@@ -58,15 +58,23 @@ namespace Shipfaced.Game
             holder.SetParent(transform.parent, false);
             holder.SetPositionAndRotation(PosterCentre, transform.rotation);
 
+            // The papers: the crew-wanted poster over the model's own, the clock's note and the bar's note either side.
+            Pin("board_poster", new Vector3(0f, 0f, 0.016f), 0.47f, 0.65f);   // proud of the model's own poster shapes
+            Pin("board_clock", new Vector3(0.52f, 0f, 0.004f), 0.39f, 0.57f);
+            Pin("board_bar", new Vector3(-0.52f, 0f, 0.004f), 0.39f, 0.57f);
+
             var text = new GameObject("Clock");
             text.transform.SetParent(holder, false);
             text.transform.localPosition = ClockAt;
             text.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);   // read from the room, looking along -z
             clock = text.AddComponent<TextMesh>();
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            // The game's own lettering (Trade Winds, Resources/Fonts) when it is there, else the built-in font.
+            Font font = Resources.Load<Font>("Fonts/TradeWinds-Regular");
+            bool own = font != null;
+            if (!own) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             clock.font = font;
-            clock.fontSize = 64;
-            clock.characterSize = 0.012f;
+            clock.fontSize = 96;
+            clock.characterSize = own ? 0.016f : 0.012f;
             clock.anchor = TextAnchor.MiddleCenter;
             clock.alignment = TextAlignment.Center;
             clock.color = new Color(0.12f, 0.08f, 0.05f);
@@ -87,6 +95,29 @@ namespace Shipfaced.Game
                 Debug.LogWarning("NoticeBoard: Mats/BoardText missing, the clock draws with the font's own material");
                 if (font != null) clockRenderer.sharedMaterial = font.material;
             }
+        }
+
+        // A sheet of paper pinned to the board: a picture (Resources/Ui) on a quad just proud of the board's face, facing the
+        // room. Art look only; nothing is added in grey box or when the picture is missing.
+        void Pin(string picture, Vector3 at, float wide, float tall)
+        {
+            if (ArtLibrary.Greybox) return;
+            var tex = Resources.Load<Texture2D>("Ui/" + picture);
+            var shader = Shader.Find("Sprites/Default");
+            if (tex == null || shader == null) return;
+            var g = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            g.name = picture;
+            Destroy(g.GetComponent<Collider>());
+            g.transform.SetParent(holder, false);
+            g.transform.localPosition = at;
+            g.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            g.transform.localScale = new Vector3(wide, tall, 1f);
+            var r = g.GetComponent<MeshRenderer>();
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            // Unlit, so it is toned down to sit in the lantern light.
+            r.sharedMaterial = new Material(shader) { name = picture, mainTexture = tex, color = new Color(0.72f, 0.62f, 0.5f, 1f) };
+            r.sharedMaterial.renderQueue = 2450;   // before the clock's text, which is drawn over its note
         }
 
         void OnFontRebuilt(Font f)

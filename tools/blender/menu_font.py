@@ -182,6 +182,115 @@ def picture(name, parts, s, cam, collection, dark, span, centre):
             bpy.data.curves.remove(data)
 
 
+def wipe(collection):
+    for ob in list(collection.objects):
+        data = ob.data
+        bpy.data.objects.remove(ob, do_unlink=True)
+        if isinstance(data, bpy.types.Curve) and data.users == 0:
+            bpy.data.curves.remove(data)
+
+
+def ragged(w, h, rng, per_side=9, jitter=0.07):
+    """The outline of a sheet w by h with a hand-torn edge, counter-clockwise from the bottom left."""
+    hw, hh = w * 0.5, h * 0.5
+    corners = [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)]
+    pts = []
+    for i in range(4):
+        (x0, y0), (x1, y1) = corners[i], corners[(i + 1) % 4]
+        for k in range(per_side):
+            u = k / per_side
+            pts.append((x0 + (x1 - x0) * u + rng.uniform(-jitter, jitter), y0 + (y1 - y0) * u + rng.uniform(-jitter, jitter)))
+    return pts
+
+
+def words(text, size, y, material, collection, x=0.0):
+    """One centred line of flat lettering in the base font."""
+    cu = bpy.data.curves.new("W", "FONT")
+    cu.body = text
+    if BASE_FONT is not None:
+        cu.font = BASE_FONT
+    cu.align_x = "CENTER"
+    cu.size = size
+    ob = bpy.data.objects.new("W", cu)
+    collection.objects.link(ob)
+    ob.location = (x, y, 0.1)
+    ob.data.materials.append(material)
+    return ob
+
+
+def moved(points, scale, dx, dy):
+    return [(x * scale + dx, y * scale + dy) for x, y in points]
+
+
+def sheet_render(name, w, h, s, cam, collection):
+    cam.ortho_scale = max(w, h) + 0.3
+    s.camera.location = (0.0, 0.0, 5.0)
+    px = 160
+    s.render.resolution_x = int((w + 0.3) * px)
+    s.render.resolution_y = int((h + 0.3) * px)
+    cam.sensor_fit = "AUTO"
+    s.render.filepath = os.path.join(OUT, name + ".png")
+    bpy.ops.render.render(write_still=True)
+    wipe(collection)
+
+
+def board_papers(s, cam, collection):
+    """What is pinned to the tavern's notice board: the crew-wanted poster and the two notes beside it."""
+    rng = random.Random(11)
+    paper = flat_material("Paper", (0.9, 0.78, 0.55))
+    edge = flat_material("PaperEdge", (0.45, 0.3, 0.15))
+    ink = flat_material("Ink", (0.2, 0.09, 0.04))
+    red = flat_material("RedInk", (0.62, 0.1, 0.06))
+    hull = flat_material("PHull", (0.5, 0.25, 0.1))
+    sail = flat_material("PSail", (0.98, 0.93, 0.8))
+    sea = flat_material("PSea", (0.2, 0.42, 0.6))
+
+    def sheet(w, h):
+        pts = ragged(w, h, rng)
+        shape(pts, edge, collection, -0.05, 0.05, depth=0.0)
+        shape(pts, paper, collection, 0.0, 0.0, depth=0.0)
+
+    # The poster, 4.6 by 6.4: the title, a band left clear for the knives with a mark at each knife's place, the boat.
+    sheet(4.6, 6.4)
+    words("CREW", 1.25, 2.05, red, collection)
+    words("WANTED", 0.92, 1.2, red, collection)
+    for sx in (-1.35, -0.45, 0.45, 1.35):
+        for sy in (0.7, -0.4):
+            words("X", 0.26, sy - 0.1, ink, collection, x=sx)
+    words("SIGN WITH YOUR KNIFE", 0.24, -0.88, ink, collection)
+    wave = [(-2.0, -2.95), (2.0, -2.95), (2.0, -2.45), (1.5, -2.32), (1.0, -2.45), (0.5, -2.32), (0.0, -2.45), (-0.5, -2.32), (-1.0, -2.45), (-1.5, -2.32), (-2.0, -2.45)]
+    boat = [
+        ([(-0.62, 0.02), (0.7, 0.02), (0.46, -0.3), (-0.48, -0.3)], hull),
+        ([(-0.03, 0.02), (0.03, 0.02), (0.03, 0.98), (-0.03, 0.98)], hull),
+        ([(0.06, 0.1), (0.06, 0.86), (0.6, 0.14)], sail),
+        ([(-0.06, 0.14), (-0.06, 0.7), (-0.46, 0.14)], sail),
+        ([(0.03, 0.98), (0.03, 0.84), (-0.24, 0.91)], red),
+    ]
+    for i, (pts, mat) in enumerate(boat):
+        place = moved(pts, 1.0, 0.0, -2.2)
+        shape(place, ink, collection, 0.1, 0.035, depth=0.0)
+        shape(place, mat, collection, 0.14 + 0.01 * i, 0.0, depth=0.0)
+    shape(wave, sea, collection, 0.2, 0.0, depth=0.0)
+    sheet_render("board_poster", 4.6, 6.4, s, cam, collection)
+
+    # The clock's note, 3.8 by 5.6: a heading, and room under it for the time.
+    sheet(3.8, 5.6)
+    words("SAILING", 0.72, 1.7, ink, collection)
+    words("IN", 0.72, 0.9, ink, collection)
+    sheet_render("board_clock", 3.8, 5.6, s, cam, collection)
+
+    # The bar's note, 3.8 by 5.6.
+    sheet(3.8, 5.6)
+    words("THE BAR", 0.62, 1.75, red, collection)
+    words("SELLS", 0.62, 1.0, red, collection)
+    words("TAPE  PASTE", 0.3, 0.2, ink, collection)
+    words("BUNGS  BUCKETS", 0.3, -0.25, ink, collection)
+    words("HARPOONS", 0.3, -0.7, ink, collection)
+    words("HOT MEALS", 0.3, -1.15, ink, collection)
+    sheet_render("board_bar", 3.8, 5.6, s, cam, collection)
+    s.camera.location = (0.0, CENTRE_Y, 5.0)
+
+
 def outline_material():
     m = bpy.data.materials.new("Outline")
     m.use_nodes = True
@@ -413,6 +522,7 @@ def main():
 
     # ---- the ship for the voyage's track ----
     ship(s, cam, letters, dark)
+    board_papers(s, cam, letters)
     s.render.resolution_x = s.render.resolution_y = TILE
     cam.ortho_scale = SPAN
 
