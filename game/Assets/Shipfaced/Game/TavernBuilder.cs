@@ -409,13 +409,13 @@ namespace Shipfaced.Game
             cloth.transform.localPosition = new Vector3(-5.8f, 2.78f, 0f);
             cloth.transform.localRotation = Quaternion.Euler(0f, 0f, -12f);
             // Dressing from the tavern's props, along the +z rail and by the open side.
-            void Prop(string model, float x, float z, float yaw)
+            void Prop(string model, float x, float z, float yaw, float y = 0f, bool own = true)
             {
                 var h = new GameObject(model).transform;
                 h.SetParent(dock.transform, false);
-                h.localPosition = new Vector3(x, 0f, z);
+                h.localPosition = new Vector3(x, y, z);
                 h.localRotation = Quaternion.Euler(0f, yaw, 0f);
-                ArtLibrary.Attach(model, h, ownMaterials: true);
+                ArtLibrary.Attach(model, h, ownMaterials: own);
             }
             Prop(BarrelA, 5.6f, 4.3f, 0f);
             Prop(BarrelA, 4.8f, 4.4f, 70f);
@@ -424,6 +424,41 @@ namespace Shipfaced.Game
             Prop(Rope, 6.4f, 3.2f, 0f);
             Prop(Rope, 2.6f, 4.4f, 120f);
             Prop(BarrelA, -2.9f, 4.4f, 30f);
+            // The bar is stocked: bottles and tankards along the counter's top, a crate of bottles at its end.
+            const float counterTop = 1.1f;
+            Prop(BottleA, -5.7f, -1.7f, 20f, counterTop);
+            Prop(BottleC, -5.85f, -1.35f, 80f, counterTop);
+            Prop(TankardA, -5.6f, -0.7f, 30f, counterTop);
+            Prop(BottleB, -5.8f, 0.2f, 140f, counterTop);
+            Prop(TankardB, -5.6f, 0.9f, 200f, counterTop);
+            Prop(BottleA, -5.85f, 1.5f, 60f, counterTop);
+            Prop(TankardA, -5.65f, 1.95f, 310f, counterTop);
+            Prop(Crate, -4.6f, 3.1f, 10f);
+            Prop(BottleC, -4.7f, 3.05f, 0f, 0.6f);
+            Prop(BottleB, -4.5f, 3.2f, 90f, 0.6f);
+            // A stack by the board, and a table to sit at.
+            Prop(Crate, 2.4f, -4.3f, 5f);
+            Prop(Crate, 3.05f, -4.35f, 80f);
+            Prop(Crate, 2.7f, -4.3f, 30f, 0.6f);
+            Prop(BarrelA, 3.9f, -4.4f, 0f);
+            Prop(Table, 3.6f, 1.6f, 0f);
+            Prop(StoolA, 2.75f, 1.6f, 90f);
+            Prop(StoolB, 4.45f, 1.6f, -80f);
+            Prop(TankardB, 3.5f, 1.5f, 40f, 0.75f);
+            Prop(BottleA, 3.8f, 1.75f, 10f, 0.75f);
+            // Lamp posts at the two seaward corners, a lantern on each (unlit: it is daylight).
+            foreach (float z in new[] { -4.5f, 4.5f })
+            {
+                Piece("LampPost", new Vector3(6.55f, 0f, z - 0.06f), new Vector3(6.67f, 1.9f, z + 0.06f), timber);
+                Prop("tavern_lantern", 6.61f, z, 0f, 1.9f, own: false);   // the lantern is painted from the shared palette
+            }
+            // Bollards with a rope coil each on the open side.
+            foreach (float z in new[] { -2.2f, 2.2f })
+            {
+                Piece("Bollard", new Vector3(6.75f, 0f, z - 0.14f), new Vector3(7.03f, 0.55f, z + 0.14f), timber);
+                Piece("BollardCap", new Vector3(6.71f, 0.55f, z - 0.18f), new Vector3(7.07f, 0.63f, z + 0.18f), timber);
+                Prop(Rope, 6.3f, z + 0.45f, z * 40f);
+            }
             foreach (var r in dock.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.On;
             return dock;
         }
