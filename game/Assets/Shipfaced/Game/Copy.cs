@@ -67,6 +67,7 @@ namespace Shipfaced.Game
         public const string JoinSteamHint = "Host's Steam ID:";
         public const string SettingsButton = "Settings";
         public const string QuitButton = "Quit";
+        public const string BackButton = "Back";   // TODO(joel): a stand-in word for the menu's step back
         public const string CancelButton = "Cancel";
         public static string Joining(string address) => "Joining " + address + " ...";
         public const string JoiningFriend = "Joining your friend's crew on Steam ...";

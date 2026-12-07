@@ -56,6 +56,7 @@ namespace Shipfaced.Game
         void Update()
         {
             if (Visible) SteamLobby.MenuInit(SteamLobby.Automated);
+            else page = Page.Front;
         }
 
         void OnGUI()
@@ -67,64 +68,114 @@ namespace Shipfaced.Game
             if (Visible) DrawMenu();
         }
 
+        // The menu's pages: the front (Host, Join, Settings, Quit), and one step further for each of Host and Join.
+        enum Page { Front, Host, Join }
+        Page page;
+        int hovered = -1, hoveredNow;
+
         void DrawMenu()
         {
-            Ui.Shade();
-            float w = Ui.S(620f), h = Ui.S(580f);
-            GUILayout.BeginArea(new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h), Ui.Panel);
-            GUILayout.Label(Copy.GameTitle, Ui.Title);
-            GUILayout.Label(Copy.Tagline, Ui.Small);
+            if (Event.current.type == EventType.Repaint) hoveredNow = -1;
+            float left = Ui.S(90f), w = Ui.S(640f);
+            Ui.Band(new Rect(0f, 0f, left + w + Ui.S(60f), Screen.height));
+            // The title, tilted, with a hard shadow.
+            var titleAt = new Rect(left, Ui.S(70f), Ui.S(1000f), Ui.S(120f));
+            Matrix4x4 m = GUI.matrix;
+            GUIUtility.RotateAroundPivot(-3f, new Vector2(titleAt.x, titleAt.center.y));
+            Ui.Shadowed(titleAt, Copy.GameTitle, Ui.BigTitle, Ui.S(5f));
+            GUI.matrix = m;
+            GUI.Label(new Rect(left, Ui.S(196f), w, Ui.S(30f)), Copy.Tagline, Ui.Small);
             string problem = Run.EndReasonText != "" ? Run.EndReasonText : FailureText != "" ? FailureText : Run.NoticeText;
-            GUILayout.Label(problem, Ui.Warning);
-            GUILayout.Space(Ui.S(6f));
+            GUI.Label(new Rect(left, Ui.S(232f), w, Ui.S(56f)), problem, Ui.WarningLeft);
+
+            float y = Ui.S(300f), row = Ui.S(84f);
+            bool steam = SteamButtonsEnabled;
+            bool answering = SteamLobby.Instance != null && SteamLobby.Instance.JoiningFromInvite;
+            bool can = GUI.enabled && !answering;
+            SteamButtonsDrawnEnabled = can && steam;
+            SteamNoticeShown = steam ? "" : Copy.SteamNotRunning;
 
             if (Run.Current == RunFlow.View.Joining)
             {
-                GUILayout.Label(Session.OnSteam ? Copy.JoiningFriend : Copy.Joining(Address), Ui.Body);
-                if (GUILayout.Button(Copy.CancelButton, Ui.Button)) Session.Leave();
-                GUILayout.EndArea();
+                GUI.Label(new Rect(left, y, w, Ui.S(40f)), Session.OnSteam ? Copy.JoiningFriend : Copy.Joining(Address), Ui.Body);
+                if (Big(new Rect(left, y + Ui.S(50f), w, row), Copy.CancelButton, true, 0)) Session.Leave();
+                EndHover();
                 return;
             }
+            if (answering) { GUI.Label(new Rect(left, y, w, Ui.S(34f)), Copy.AnsweringInvite, Ui.Body); y += Ui.S(40f); }
 
-            bool answering = SteamLobby.Instance != null && SteamLobby.Instance.JoiningFromInvite;
-            if (answering) GUILayout.Label(Copy.AnsweringInvite, Ui.Body);
-            bool wasEnabled = GUI.enabled;
-            GUI.enabled = wasEnabled && !answering;
-            if (GUILayout.Button(Copy.HostButton, Ui.Button)) Host();
-            GUILayout.Label(Copy.HostHint, Ui.Small);
-            GUILayout.Space(Ui.S(8f));
-
-            GUILayout.Label(Copy.JoinHint, Ui.Small);
-            GUILayout.BeginHorizontal();
-            Address = GUILayout.TextField(Address, 64, Ui.Field, GUILayout.Width(Ui.S(380f)));
-            if (GUILayout.Button(Copy.JoinButton, Ui.Button)) Join(Address.Trim());
-            GUILayout.EndHorizontal();
-            GUILayout.Space(Ui.S(14f));
-
-            bool steam = SteamButtonsEnabled;
-            GUI.enabled = wasEnabled && !answering && steam;
-            SteamButtonsDrawnEnabled = GUI.enabled;
-            if (GUILayout.Button(Copy.HostSteamButton, Ui.Button)) HostSteam();
-            SteamNoticeShown = steam ? "" : Copy.SteamNotRunning;
-            if (steam) GUILayout.Label(Copy.JoinSteamHint, Ui.Small);
-            else
+            switch (page)
             {
-                GUI.enabled = wasEnabled;   // the message itself at full strength
-                GUILayout.Label(Copy.SteamNotRunning, Ui.Warning);
-                GUI.enabled = false;
+                case Page.Front:
+                    if (Big(new Rect(left, y, w, row), Copy.HostButton, can, 0)) page = Page.Host;
+                    if (Big(new Rect(left, y + row, w, row), Copy.JoinButton, can, 1)) page = Page.Join;
+                    if (Big(new Rect(left, y + 2f * row, w, row), Copy.SettingsButton, true, 2)) Run.SettingsOpen = true;
+                    if (Big(new Rect(left, y + 3f * row, w, row), Copy.QuitButton, true, 3)) Application.Quit();
+                    break;
+                case Page.Host:
+                    if (Big(new Rect(left, y, w, row), Copy.HostButton, can, 0)) { page = Page.Front; Host(); }
+                    GUI.Label(new Rect(left, y + row - Ui.S(10f), w, Ui.S(28f)), Copy.HostHint, Ui.Small);
+                    y += row + Ui.S(26f);
+                    if (Big(new Rect(left, y, w, row), Copy.HostSteamButton, can && steam, 1)) { page = Page.Front; HostSteam(); }
+                    if (!steam) GUI.Label(new Rect(left, y + row - Ui.S(10f), w, Ui.S(28f)), Copy.SteamNotRunning, Ui.WarningLeft);
+                    y += row + Ui.S(26f);
+                    if (Big(new Rect(left, y, w, row), Copy.BackButton, true, 2)) page = Page.Front;
+                    break;
+                default:
+                    GUI.Label(new Rect(left, y, w, Ui.S(28f)), Copy.JoinHint, Ui.Small);
+                    Address = GUI.TextField(new Rect(left, y + Ui.S(30f), Ui.S(380f), Ui.S(44f)), Address, 64, Ui.Field);
+                    y += Ui.S(80f);
+                    if (Big(new Rect(left, y, w, row), Copy.JoinButton, can, 0)) { page = Page.Front; Join(Address.Trim()); }
+                    y += row + Ui.S(10f);
+                    GUI.Label(new Rect(left, y, w, Ui.S(28f)), steam ? Copy.JoinSteamHint : Copy.SteamNotRunning, steam ? Ui.Small : Ui.WarningLeft);
+                    bool was = GUI.enabled;
+                    GUI.enabled = can && steam;
+                    SteamId = GUI.TextField(new Rect(left, y + Ui.S(30f), Ui.S(380f), Ui.S(44f)), SteamId, 24, Ui.Field);
+                    GUI.enabled = was;
+                    y += Ui.S(80f);
+                    if (Big(new Rect(left, y, w, row), Copy.JoinSteamButton, can && steam, 1)) { page = Page.Front; JoinSteam(SteamId.Trim()); }
+                    y += row + Ui.S(10f);
+                    if (Big(new Rect(left, y, w, row), Copy.BackButton, true, 2)) page = Page.Front;
+                    break;
             }
-            GUILayout.BeginHorizontal();
-            SteamId = GUILayout.TextField(SteamId, 24, Ui.Field, GUILayout.Width(Ui.S(380f)));
-            if (GUILayout.Button(Copy.JoinSteamButton, Ui.Button)) JoinSteam(SteamId.Trim());
-            GUILayout.EndHorizontal();
-            GUI.enabled = wasEnabled;
-            GUILayout.Space(Ui.S(14f));
+            EndHover();
+        }
 
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button(Copy.SettingsButton, Ui.Button)) Run.SettingsOpen = true;
-            if (GUILayout.Button(Copy.QuitButton, Ui.Button)) Application.Quit();
-            GUILayout.EndHorizontal();
-            GUILayout.EndArea();
+        // A tick when the pointer moves onto another word.
+        void EndHover()
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            if (hoveredNow != hovered && hoveredNow >= 0 && Camera.main != null)
+                CodeSounds.PlayAt(CodeSounds.Hollow, Camera.main.transform.position, 0.12f);
+            hovered = hoveredNow;
+        }
+
+        // One big word of the menu: it grows, tilts and brightens under the pointer, and a click on it returns true.
+        bool Big(Rect r, string text, bool enabled, int id)
+        {
+            Event e = Event.current;
+            var hit = new Rect(r.x, r.y, Mathf.Min(r.width, Ui.BigButton.CalcSize(new GUIContent(text)).x + Ui.S(30f)), r.height);
+            bool over = enabled && hit.Contains(e.mousePosition);
+            if (over && e.type == EventType.Repaint) hoveredNow = id;
+            Matrix4x4 m = GUI.matrix;
+            Color colour = GUI.contentColor;
+            if (over)
+            {
+                var pivot = new Vector2(r.x, r.center.y);
+                GUIUtility.ScaleAroundPivot(Vector2.one * 1.12f, pivot);
+                GUIUtility.RotateAroundPivot(2.5f * Mathf.Sin(Time.unscaledTime * 9f) - 1.5f, pivot);
+            }
+            GUI.contentColor = !enabled ? new Color(1f, 1f, 1f, 0.35f) : over ? new Color(1f, 0.85f, 0.35f) : Color.white;
+            Ui.Shadowed(r, over ? "> " + text : text, Ui.BigButton, Ui.S(3f));
+            GUI.contentColor = colour;
+            GUI.matrix = m;
+            if (over && e.type == EventType.MouseDown && e.button == 0)
+            {
+                e.Use();
+                if (Camera.main != null) CodeSounds.PlayAt(CodeSounds.Thump, Camera.main.transform.position, 0.3f);
+                return true;
+            }
+            return false;
         }
 
         void DrawSettings()
@@ -164,7 +215,7 @@ namespace Shipfaced.Game
     {
         static Texture2D panelTex, shadeTex, barBack, barFill, barWarn;
         static int builtForHeight;
-        public static GUIStyle Panel, Title, Heading, Body, Small, Warning, Button, Field, BigWarning;
+        public static GUIStyle Panel, Title, Heading, Body, Small, Warning, Button, Field, BigWarning, BigTitle, BigButton, WarningLeft;
 
         public static float Scale => Mathf.Max(0.5f, Screen.height / 900f);
         public static float S(float px) => px * Scale;
@@ -205,12 +256,44 @@ namespace Shipfaced.Game
             Body = Text(21, Color.white);
             Small = Text(17, new Color(0.8f, 0.86f, 0.92f));
             Warning = Text(19, new Color(1f, 0.5f, 0.4f), TextAnchor.UpperCenter, FontStyle.Bold);
+            BigTitle = Text(96, new Color(1f, 0.85f, 0.35f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            BigButton = Text(58, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
+            WarningLeft = Text(19, new Color(1f, 0.5f, 0.4f), TextAnchor.UpperLeft, FontStyle.Bold);
             BigWarning = Text(30, new Color(1f, 0.3f, 0.25f), TextAnchor.MiddleCenter, FontStyle.Bold);
             Button = new GUIStyle(GUI.skin.button) { fontSize = Mathf.RoundToInt(S(22f)), fixedHeight = S(44f) };
             Field = new GUIStyle(GUI.skin.textField) { fontSize = Mathf.RoundToInt(S(21f)), fixedHeight = S(40f), alignment = TextAnchor.MiddleLeft };
         }
 
         // Dims the game behind a full screen.
+        // A dark band down the left of the screen, so the menu's words read over the room behind.
+        public static void Band(Rect r)
+        {
+            // Darkest at the left edge, fading out to nothing at its right.
+            const int strips = 24;
+            Color was = GUI.color;
+            for (int i = 0; i < strips; i++)
+            {
+                GUI.color = new Color(1f, 1f, 1f, 1f - i / (float)strips);
+                var strip = new Rect(r.x + r.width * i / strips, r.y, r.width / strips + 1f, r.height);
+                GUI.DrawTexture(strip, shadeTex);
+                GUI.DrawTexture(strip, shadeTex);
+            }
+            GUI.color = was;
+        }
+
+        // Text with a hard dark copy under it, offset down and right. Its colour follows GUI.contentColor.
+        public static void Shadowed(Rect r, string text, GUIStyle style, float offset)
+        {
+            Color was = GUI.contentColor;
+            GUI.contentColor = new Color(0f, 0f, 0f, 0.85f * was.a);
+            Color textWas = style.normal.textColor;
+            style.normal.textColor = Color.white;
+            GUI.Label(new Rect(r.x + offset, r.y + offset, r.width, r.height), text, style);
+            GUI.contentColor = was;
+            style.normal.textColor = textWas;
+            GUI.Label(r, text, style);
+        }
+
         public static void Shade() => GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), shadeTex);
 
         public static void Bar(Rect r, float fill01, bool warn)

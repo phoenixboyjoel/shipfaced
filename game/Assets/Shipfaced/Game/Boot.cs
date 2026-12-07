@@ -331,6 +331,10 @@ namespace Shipfaced.Game
                 tavern.Session = session;
                 tavern.Player = player;
                 tavern.Rig = rig;
+                // What plays behind the main menu: the tavern with puppet sailors.
+                var stage = flow.AddComponent<MenuStage>();
+                stage.Run = run;
+                stage.Rig = rig;
             }
 
             dinghyScenarios = new DinghyScenarios(ocean, rig, session, player);
