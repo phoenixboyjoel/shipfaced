@@ -8,7 +8,8 @@ namespace Shipfaced.Game
     // Grab, hold, drop and throw shared props, and hook floaters back aboard. Everything is a request: a grab goes through
     // PropSync.RequestGrab and the prop moves only once the host has granted it; drop and throw are release requests
     // carrying a velocity; a hook is FloaterSync.RequestHook, which the host checks and flies. A swimmer cannot grab or
-    // hook, and going overboard drops what was held. With input enabled: left mouse grabs or drops, right mouse throws (E, routed
+    // hook, and going overboard drops what was held. The harpoon is aimed and fired from the hands (left mouse or E on a
+    // floater under the crosshair), or from its slot as before. With input enabled: left mouse grabs or drops, right mouse throws (E, routed
     // through PlayerController, hooks). Left mouse with empty hands and no prop under the crosshair takes a floater within
     // hand reach out of the sea (AimedHandFloater, FloaterSync.RequestHandGrab), which the host checks again.
     // Use on a hole site (within FixSync.ClientReachM of the body and FixSync.ClientConeDeg of the view) comes before the hook.
@@ -68,6 +69,7 @@ namespace Shipfaced.Game
         public NetProp Held => Props != null ? Props.HeldByLocal : null;
         public Vector3 HoldPoint => player.Eye + player.LookDirection * HoldDistanceM;
         public string Prompt { get; private set; } = "";
+        static readonly string HarpoonAimPrompt = Copy.HarpoonAim(Copy.Key(GadgetKey));
         static readonly string StowPrompt = Copy.StowIt(Copy.Key(GadgetKey)), StowedPrompt = Copy.GadgetStowed(Copy.Key(GadgetKey));
 
         PlayerController player;
@@ -141,10 +143,14 @@ namespace Shipfaced.Game
         // the harpoon stowed, AimedFloater). False when there is none.
         public bool TryHook()
         {
-            if (Props == null || Floaters == null || player.Swimming || player.OutCold || Held != null) return false;
+            if (Props == null || Floaters == null || player.Swimming || player.OutCold || (Held != null && !HarpoonInHand)) return false;
             NetProp f = AimedFloater();
             if (f == null) return false;
             Floaters.RequestHook(f);
+            // The harpoon's line, in this window: from the hands to what it took, while it flies in.
+            lineTo = f;
+            lineUntil = Time.time + LineWaitSeconds;
+            if (Camera.main != null) CodeSounds.PlayAt(CodeSounds.Whoosh, Camera.main.transform.position, 0.5f);
             return true;
         }
 
@@ -421,13 +427,45 @@ namespace Shipfaced.Game
         }
 
         bool HarpoonStowed => Gadgets != null && Gadgets.Local == GadgetKind.Harpoon;
+        // The harpoon in this window's hands: aimed and fired from there (left mouse or E), no stowing needed.
+        public bool HarpoonInHand => Held != null && Held.Gadget != null && Held.Gadget.Kind == GadgetKind.Harpoon;
+        bool HarpoonReady => HarpoonStowed || HarpoonInHand;
+
+        // The line from the hands to the thing just harpooned, drawn in this window only while it flies aboard.
+        const float LineWaitSeconds = 0.6f;   // how long to wait for the host to start the flight
+        NetProp lineTo;
+        float lineUntil;
+        LineRenderer line;
+
+        void LateUpdate()
+        {
+            bool show = lineTo != null && (lineTo.Mode == PropMode.Hooking || (lineTo.Floating && Time.time < lineUntil));
+            if (!show)
+            {
+                lineTo = null;
+                if (line != null && line.enabled) line.enabled = false;
+                return;
+            }
+            if (line == null)
+            {
+                var g = new GameObject("HarpoonLine");
+                line = g.AddComponent<LineRenderer>();
+                line.sharedMaterial = Resources.Load<Material>("Mats/Tool");
+                line.positionCount = 2;
+                line.startWidth = line.endWidth = 0.03f;
+                line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            line.enabled = true;
+            line.SetPosition(0, Held != null ? Held.Body.position : player.Eye + Vector3.down * 0.4f);
+            line.SetPosition(1, lineTo.Body.position);
+        }
 
         // A salvage crate is the only floater aimed at, and no harpoon is stowed (so E would hook nothing).
         public bool AimedCrateNeedsHarpoon
         {
             get
             {
-                if (Props == null || HarpoonStowed || AimedFloater(false) != null) return false;
+                if (Props == null || HarpoonReady || AimedFloater(false) != null) return false;
                 NetProp any = AimedFloater(true);
                 return any != null && SalvageCrew.IsSalvageId(any.Id);
             }
@@ -435,7 +473,7 @@ namespace Shipfaced.Game
 
         // The floater E hooks: with the harpoon stowed, any; without it, salvage crates are left out (the host would refuse
         // them), so the crew's own gear wins the aim.
-        NetProp AimedFloater() => AimedFloater(HarpoonStowed);
+        NetProp AimedFloater() => AimedFloater(HarpoonReady);
 
         // The floater nearest the crosshair within HookRangeM and HookConeDeg; salvage crates only when `crates`.
         NetProp AimedFloater(bool crates)
@@ -502,13 +540,20 @@ namespace Shipfaced.Game
             bool emptyOnDeck = !player.Swimming && Held == null;
             bool slotEmpty = Gadgets == null || Gadgets.Local == GadgetKind.None;
             Prompt = use != "" ? use
+                : HarpoonInHand && !player.Swimming ? (AimedFloater() != null ? Copy.HarpoonFire : HarpoonAimPrompt)
                 : Held != null && Held.Gadget != null && slotEmpty && Gadgets != null ? StowPrompt
                 : emptyOnDeck && AimedHandFloater() != null ? Copy.TakeFromSea
                 : emptyOnDeck && AimedFloater() != null ? Copy.HookAboard
                 : emptyOnDeck && AimedCrateNeedsHarpoon ? Copy.NeedsHarpoon
                 : emptyOnDeck && !slotEmpty ? StowedPrompt : "";
             if (!player.InputEnabled || Cursor.lockState != CursorLockMode.Locked || player.CursorJustLocked) return;
-            if (Input.GetMouseButtonDown(0)) { if (Held != null) Drop(); else TryGrab(); }
+            if (Input.GetMouseButtonDown(0))
+            {
+                // With the harpoon in hand and something in the sea under the crosshair, the click fires it; else it lets go.
+                if (HarpoonInHand && !player.Swimming && AimedFloater() != null) TryHook();
+                else if (Held != null) Drop();
+                else TryGrab();
+            }
             if (Input.GetMouseButtonDown(1)) Throw();
             if (Input.GetKeyDown(GadgetKey)) ToggleGadget();
         }

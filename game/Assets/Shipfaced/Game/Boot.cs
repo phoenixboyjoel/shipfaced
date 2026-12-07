@@ -124,6 +124,13 @@ namespace Shipfaced.Game
             cube.GetComponent<Renderer>().sharedMaterial = crate;
         }
 
+        // Host: the player has the harpoon in its hands (it hooks a salvage crate from there, as from its slot).
+        static bool HoldsHarpoon(PropSync props, int player)
+        {
+            NetProp held = props != null ? props.HeldBy(player) : null;
+            return held != null && held.Gadget != null && held.Gadget.Kind == GadgetKind.Harpoon;
+        }
+
         static void AddSun()
         {
             var sun = new GameObject("Sun").AddComponent<Light>();
@@ -296,7 +303,7 @@ namespace Shipfaced.Game
             // is angry, and nothing to a player out cold.
             props.GrabAllowed = (player, p) => !crew.IsDazed(p) && !crew.IsAngry(p) && !vitals.IsOutCold(player);
             // Only a player with the harpoon stowed hooks a salvage crate; anything else hooks as before; nobody out cold hooks.
-            floaters.HookAllowed = (player, p) => (!SalvageCrew.IsSalvageId(p.Id) || gadgets.Of(player) == GadgetKind.Harpoon) && !vitals.IsOutCold(player);
+            floaters.HookAllowed = (player, p) => (!SalvageCrew.IsSalvageId(p.Id) || gadgets.Of(player) == GadgetKind.Harpoon || HoldsHarpoon(props, player)) && !vitals.IsOutCold(player);
             if (fixes != null) fixes.CanAct = id => !vitals.IsOutCold(id);   // nobody out cold fixes, helps, jams or pulls out
             fists.Vitals = vitals;   // the host refuses an out-cold puncher
             carry.Vitals = vitals;   // E aimed at an out-cold crew member brings them round

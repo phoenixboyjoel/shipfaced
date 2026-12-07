@@ -39,6 +39,9 @@ namespace Shipfaced.Game
         public const string TakeFromSea = "Click: take it out of the water";
         // TODO(joel): placeholder
         public const string NeedsHarpoon = "Needs the harpoon";
+        // TODO(joel): stand-in words for the harpoon fired from the hands.
+        public const string HarpoonFire = "Click: harpoon it";
+        public static string HarpoonAim(string key) => "Aim at a crate in the sea and click.  " + key + ": stow";
         // TODO(joel): placeholder words, the agent's.
         public const string BringRound = "Hold E: bring them round";
         // TODO(joel): placeholder words, the agent's. The drink has no name.
