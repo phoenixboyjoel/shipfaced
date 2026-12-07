@@ -322,7 +322,7 @@ namespace Shipfaced.Game
         static Texture2D panelTex, shadeTex, barBack, barFill, barWarn, panelWhite;
         static int builtForHeight;
         public static GUIStyle Panel, Title, Heading, Body, Small, Warning, Button, Field, BigWarning, BigTitle, BigButton, WarningLeft;
-        public static GUIStyle HudMid, HudMidCentre, HudMidRight, HudSmallCentre, HudSmallRight, HudWarnCentre;
+        public static GUIStyle HudSmall, HudBigCentre, HudMid, HudMidCentre, HudMidRight, HudSmallCentre, HudSmallRight, HudWarnCentre;
 
         public static float Scale => Mathf.Max(0.5f, Screen.height / 900f);
         public static float S(float px) => px * Scale;
@@ -364,6 +364,8 @@ namespace Shipfaced.Game
             Body = Text(21, Color.white);
             Small = Text(17, new Color(0.8f, 0.86f, 0.92f));
             Warning = Text(19, new Color(1f, 0.5f, 0.4f), TextAnchor.UpperCenter, FontStyle.Bold);
+            HudSmall = Text(20, Color.white);
+            HudBigCentre = Text(34, new Color(1f, 0.9f, 0.6f), TextAnchor.UpperCenter);
             HudMid = Text(26, Color.white);
             HudMidCentre = Text(26, Color.white, TextAnchor.UpperCenter);
             HudMidRight = Text(26, Color.white, TextAnchor.UpperRight);

@@ -171,25 +171,39 @@ namespace Shipfaced.Game
             if (notice != "") Ui.Text(new Rect(0f, Screen.height - Ui.S(90f), Screen.width, Ui.S(40f)), notice, Ui.Warning);
         }
 
+        // The tavern's HUD, across the top like the voyage's: the crew and who has signed at the left; in the middle what
+        // to do and the countdown; at the right how friends join, the settings key and, for a Steam host, the invites.
         void DrawDock()
         {
             bool steamHost = Session.IsHost && Session.OnSteam;
-            int players = Mathf.Max(1, ids.Count);
-            float w = Ui.S(steamHost ? 760f : 560f), h = Ui.S(32f + 24f * players + 34f + 30f + 30f + (steamHost ? 84f : 0f));
-            GUILayout.BeginArea(new Rect((Screen.width - w) * 0.5f, Ui.S(18f), w, h), Ui.Panel);
-            Ui.Line(DockLine ?? "", Ui.Small);
-            Ui.Line(HintShown, Ui.Body);
-            Ui.Line(ClockLineShown, Ui.Body);
-            GUILayout.BeginHorizontal();
+            float W = Screen.width, m = Ui.S(28f), top = Ui.S(14f);
+            Ui.TopShade(Ui.S(steamHost ? 210f : 150f));
+
+            // Left: one line a player.
+            string[] crew = (DockLine ?? "").Split((char)10);   // one player a line
+            for (int i = 0; i < crew.Length; i++)
+                Ui.Text(new Rect(m, top + Ui.S(30f) * i, Ui.S(460f), Ui.S(30f)), crew[i], Ui.HudSmall);
+
+            // Middle: the hint, and under it the clock line, larger.
+            float cw = Mathf.Min(W * 0.36f, Ui.S(640f)), cx = (W - cw) * 0.5f;
+            Ui.Text(new Rect(cx, top, cw, Ui.S(40f)), HintShown, Ui.HudMidCentre);
+            Ui.Text(new Rect(cx, top + Ui.S(48f), cw, Ui.S(44f)), ClockLineShown, Ui.HudBigCentre);
+
+            // Right: the address for friends on this network, and the settings key.
+            float rw = Ui.S(520f), rx = W - m - rw, ry = top;
             if (Session.IsHost && !Session.OnSteam && lanAddress != null)
             {
                 AddressShown = Copy.HostAddress(lanAddress);
-                Ui.Line(AddressShown, Ui.Small);
+                Ui.Text(new Rect(rx, ry, rw, Ui.S(30f)), AddressShown, Ui.HudSmallRight);
+                ry += Ui.S(32f);
             }
-            Ui.Line(Copy.SettingsKeyHint(Copy.Key(RunFlow.SettingsKey)), Ui.Small);
-            GUILayout.EndHorizontal();
-            if (steamHost) DrawSteamInvites();
-            GUILayout.EndArea();
+            Ui.Text(new Rect(rx, ry, rw, Ui.S(30f)), Copy.SettingsKeyHint(Copy.Key(RunFlow.SettingsKey)), Ui.HudSmallRight);
+            if (steamHost)
+            {
+                GUILayout.BeginArea(new Rect(W - m - Ui.S(700f), ry + Ui.S(36f), Ui.S(700f), Ui.S(120f)));
+                DrawSteamInvites();
+                GUILayout.EndArea();
+            }
         }
 
         void DrawSteamInvites()
