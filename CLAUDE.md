@@ -50,7 +50,9 @@ prices are stand-ins). Two places to stop: the tavern and a bare dock; each voya
 `TavernBuilder.SetPlace`: one set of working parts moves between sites and swaps its look). Two ships: the dinghy and a sloop (`Sim/BoatSpec.cs`;
 Q at the board changes ship; `Dinghy.*` reads the boat in use, and the hull, sea cut-out and deck layout rebuild on
 a change). The sloop has six hole sites, a 700 litre hull, 160% of the fee and seven extra tools (`DinghyBuilder.SloopExtras`);
-the numbers are stand-ins. Art direction B look, with `-greybox` as the primitive fallback. The drink has no name: never name it.
+the numbers are stand-ins. A person playing sees the rigged sailor (`Game/SailorRig.cs`, `pwsh tools/art.ps1 rig`: the same sailor on a
+skeleton with 24 clips from the Quaternius library, and your own body when you look down); automated runs keep the
+thirteen-part sailor, so no scenario covers the rigged one (`selftest own-body -ExtraArgs '-rig'` takes pictures). Art direction B look, with `-greybox` as the primitive fallback. The drink has no name: never name it.
 
 ### What is not known
 

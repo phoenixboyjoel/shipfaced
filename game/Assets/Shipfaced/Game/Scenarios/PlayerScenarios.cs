@@ -53,6 +53,7 @@ namespace Shipfaced.Game
             AutoTest.Register("slosh", Scene, t => get().Slosh(t));
             AutoTest.Register("input-idle", Scene, t => get().InputIdle(t));
             AutoTest.Register("shove", Scene, t => get().Shove(t));
+            AutoTest.Register("own-body", Scene, t => get().OwnBody(t));
         }
 
         static SimSync Sim => SimSync.Instance;
@@ -496,6 +497,31 @@ namespace Shipfaced.Game
         // ---- input-idle ----------------------------------------------------------------------
         // The real input path (legacy Input polling, cursor handling, OnGUI) runs for 4 s with nobody touching anything.
         // Keyboard and mouse are not pressed: this proves the path executes cleanly, not that the controls feel right.
+
+        // Pictures only, for a person to judge (run with -rig: `selftest own-body -ExtraArgs '-rig'`; not one of the rows of
+        // `all`): this window's own rigged sailor seen from its own eyes, looking down standing, walking and running, then
+        // level. rigDrawn says whether the rigged sailor is what is drawn (false without -rig: the parts sailor stays hidden).
+        IEnumerator OwnBody(AutoTest t)
+        {
+            Sim.HostSetSeaIntensity(0f);
+            player.TeleportToDeck(new Vector3(0f, 0.1f, -1.5f));
+            player.Yaw = 0f;
+            player.Pitch = 70f;
+            yield return new WaitForSeconds(1f);
+            yield return t.Shot("own-body-standing");
+            player.MoveInput = Vector3.forward;
+            yield return new WaitForSeconds(0.45f);
+            yield return t.Shot("own-body-walking");
+            player.Pitch = 45f;
+            yield return new WaitForSeconds(0.2f);
+            yield return t.Shot("own-body-walking-45");
+            player.MoveInput = Vector3.zero;
+            player.Pitch = 0f;
+            yield return new WaitForSeconds(0.6f);
+            yield return t.Shot("own-body-level");
+            var sailors = Sailors.Instance;
+            t.Report("rigDrawn", sailors != null && sailors.RigOf(session.LocalId) != null);
+        }
 
         IEnumerator InputIdle(AutoTest t)
         {

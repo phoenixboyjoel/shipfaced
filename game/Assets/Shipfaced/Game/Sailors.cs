@@ -157,6 +157,8 @@ namespace Shipfaced.Game
             public Renderer SwayRenderer;
             public Vector3 HatRest;
             public bool HatMoved;
+            // The rigged sailor drawn in place of the parts (SailorRig), null when the parts are drawn.
+            public SailorRig Rig;
         }
 
         readonly Dictionary<int, Sailor> sailors = new Dictionary<int, Sailor>();
@@ -193,6 +195,8 @@ namespace Shipfaced.Game
             }
             if (Looks != null) Looks.Changed -= OnLooksChanged;
             if (Instance == this) Instance = null;
+            foreach (var s in sailors.Values) s.Rig?.Dispose();
+            local?.Rig?.Dispose();
         }
 
         // ---- queries --------------------------------------------------------------------------
@@ -243,7 +247,15 @@ namespace Shipfaced.Game
         // Shown again, its motion starts from where it is now and at rest, not from where it was last drawn.
         internal void ShowLocal(bool show)
         {
-            if (local == null || local.Root.gameObject.activeSelf == show) return;
+            if (local == null) return;
+            if (local.Rig != null)
+            {
+                // Rigged, this window's own sailor is always drawn: headless in first person, whole while shown.
+                local.Rig.HideHead = !show;
+                ShadowOnlyHat(local);
+                return;
+            }
+            if (local.Root.gameObject.activeSelf == show) return;
             if (show)
             {
                 local.LastPos = local.Root.position;
@@ -503,7 +515,15 @@ namespace Shipfaced.Game
             if (s == null) return;
             s.SwingAt = Time.time;
             s.Swings++;
+            // This window's own punch is the first-person fist's to show.
+            if (s.Rig != null && s != local) s.Rig.Shot("Punch_Jab");
         }
+
+        // Plays one of SailorRig.Shots once on this player's rigged sailor (VitalsView: a hit, a drink). Nothing for the parts sailor.
+        internal void Shot(int id, string clip) => Find(id)?.Rig?.Shot(clip);
+
+        // The rigged sailor drawn for this player, null when its parts are drawn.
+        internal SailorRig RigOf(int id) => Find(id)?.Rig;
 
         // Swings started for this player in this window.
         internal int SwingsOf(int id) => Find(id)?.Swings ?? 0;
@@ -567,7 +587,11 @@ namespace Shipfaced.Game
             if (wobbles.TryGetValue(id, out int level)) ApplyWobble(s, level);
         }
 
-        void OnAvatarRemoved(int id) => sailors.Remove(id);
+        void OnAvatarRemoved(int id)
+        {
+            if (sailors.TryGetValue(id, out var s)) s.Rig?.Dispose();
+            sailors.Remove(id);
+        }
 
         void OnLooksChanged()
         {
@@ -598,7 +622,12 @@ namespace Shipfaced.Game
             ApplyLook(local, Looks != null && Session != null ? Looks.LookOf(Session.LocalId) : default);
             if (Session != null && lying.Contains(Session.LocalId)) { local.Lying = true; ShowLying(local); }
             if (Session != null && wobbles.TryGetValue(Session.LocalId, out int level)) { ApplyWobble(local, level); localWobbleAs = Session.LocalId; }
-            anchor.gameObject.SetActive(false);
+            if (local.Rig != null)
+            {
+                local.Rig.HideHead = true;
+                ShadowOnlyHat(local);
+            }
+            else anchor.gameObject.SetActive(false);
         }
 
         void Build(Sailor s)
@@ -664,6 +693,19 @@ namespace Shipfaced.Game
             }
             s.SailorFilters = s.Filters.Count;
             FindHandMesh(s, m);
+            s.Rig = SailorRig.Build(m);
+            if (s.Rig != null)
+            {
+                // The parts stay, unseen; the rigged body wears the crew's colour as they do.
+                foreach (var r in s.Painted) r.enabled = false;
+                s.Painted.Add(s.Rig.Body);
+                s.Imported.Add(s.Rig.Body.sharedMaterials);
+                if (s.Rig.BodyFP != null)
+                {
+                    s.Painted.Add(s.Rig.BodyFP);
+                    s.Imported.Add(s.Rig.BodyFP.sharedMaterials);
+                }
+            }
             if (s.Capsule != null) s.Capsule.enabled = false;
         }
 
@@ -750,6 +792,14 @@ namespace Shipfaced.Game
             }
         }
 
+        // A rigged sailor whose head is hidden (this window's own, in first person) keeps its hat's shadow and nothing else of it.
+        static void ShadowOnlyHat(Sailor s)
+        {
+            if (s.Rig == null || s.Hat == null) return;
+            var mode = s.Rig.HideHead ? UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly : UnityEngine.Rendering.ShadowCastingMode.On;
+            foreach (var r in s.Hat.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = mode;
+        }
+
         // Grey-box hats, one primitive each, standing on the capsule's top: shape and size in metres.
         static readonly PrimitiveType[] GreyHatShape = { PrimitiveType.Sphere, PrimitiveType.Sphere, PrimitiveType.Cylinder, PrimitiveType.Sphere, PrimitiveType.Cylinder, PrimitiveType.Cube };
         static readonly Vector3[] GreyHatSize = { Vector3.zero, new(0.4f, 0.22f, 0.4f), new(0.5f, 0.05f, 0.5f), new(0.36f, 0.3f, 0.36f), new(0.4f, 0.1f, 0.4f), new(0.3f, 0.3f, 0.3f) };
@@ -767,7 +817,7 @@ namespace Shipfaced.Game
             if (hat <= 0) return;
             if (s.Model != null)
             {
-                Transform h = ArtLibrary.Attach(HatModels[hat], s.HatSocket);
+                Transform h = ArtLibrary.Attach(HatModels[hat], s.Rig != null ? s.Rig.HatSocket : s.HatSocket);
                 if (h == null) return;
                 h.name = HatModels[hat];
                 h.localScale *= HatScale;   // the hats were made for the old, smaller head
@@ -777,6 +827,7 @@ namespace Shipfaced.Game
                     s.Sources.Add(f.sharedMesh);
                 }
                 s.Hat = h;
+                ShadowOnlyHat(s);
                 return;
             }
             // Grey box: a primitive on the capsule's top (or where it would be, for the local anchor).
@@ -822,6 +873,12 @@ namespace Shipfaced.Game
             {
                 ShowGreySway(s, sway, hop);
                 return;
+            }
+            if (s.Rig != null)
+            {
+                bool carrying = false;
+                if (Players != null) Players.TryGetShown(id, out _, out carrying);
+                s.Rig.Step(dt, new Vector2(s.Vel.x, s.Vel.z).magnitude, Players != null && Players.IsSwimming(id), carrying, s.Lying);
             }
             if (s.Lying)
             {

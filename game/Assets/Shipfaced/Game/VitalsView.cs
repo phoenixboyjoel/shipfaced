@@ -76,6 +76,7 @@ namespace Shipfaced.Game
             NetProp p = Vitals.Props != null ? Vitals.Props.ById(barrel) : null;
             Vector3 at = p != null ? p.Body.position : transform.position;
             CodeSounds.PlayAt(gave ? CodeSounds.Gulp : CodeSounds.Hollow, at, SwigVolume);
+            if (gave && Sailors.Instance != null) Sailors.Instance.Shot(player, "Consume");
         }
 
         void OnWobbleChanged(int player, int before, int after)
@@ -86,6 +87,7 @@ namespace Shipfaced.Game
 
         void OnHealthChanged(int player, int before, int after)
         {
+            if (after < before && Sailors.Instance != null) Sailors.Instance.Shot(player, "Hit_Chest");
             if (Session == null || player != Session.LocalId || after >= before) return;
             Flashes++;
             flashAt = Time.time;
