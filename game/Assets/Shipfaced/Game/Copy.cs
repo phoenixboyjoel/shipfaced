@@ -54,7 +54,8 @@ namespace Shipfaced.Game
         public const string MugDrink = "E: drink";
         public const string MugEmpty = "Empty mug: fill it at the keg";
         public const string MugNeeded = "Bring a mug to the keg";
-        public static string FixIt(ToolKind tool) => "Hold E: fix it (" + tool + ")";
+        public static string FixIt(ToolKind tool) => "Hold E: fix it (" + ToolName(tool) + ")";
+        static string ToolName(ToolKind t) => t == ToolKind.TapeRoll ? "tape" : t == ToolKind.PasteTub ? "paste" : t.ToString().ToLowerInvariant();
         // TODO(joel): placeholder
         public static string StowIt(string key) => key + ": stow the harpoon";
         // TODO(joel): placeholder
