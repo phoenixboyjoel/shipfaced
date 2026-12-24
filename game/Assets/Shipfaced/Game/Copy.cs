@@ -72,8 +72,12 @@ namespace Shipfaced.Game
         public const string JoinButton = "Join";
         public const string JoinHint = "Host's address:";
         public const string HostSteamButton = "Host on Steam";
-        public const string JoinSteamButton = "Join Steam ID";
-        public const string JoinSteamHint = "Host's Steam ID:";
+        // TODO(joel): stand-in words for joining by code.
+        public const string JoinCodeHint = "Type the code your host gave you:";
+        public const string JoinCodeNote = "Five letters and numbers. A Steam invite works too: accept it here.";
+        public static string LookingFor(string code) => "Looking for boat " + code + " ...";
+        public static string WaitingForPort(string code) => code == "" ? "Found them, and they're at sea!" : "Found boat " + code + ", and it's at sea!";
+        public const string WaitingForPortNote = "You climb aboard at their next port. Leave this open.";
         public const string SettingsButton = "Settings";
         public const string QuitButton = "Quit";
         // ---- the shop (Shop) -----------------------------------------------------------------------
@@ -88,41 +92,52 @@ namespace Shipfaced.Game
         public const string BackButton = "Back";   // TODO(joel): a stand-in word for the menu's step back
         public const string CancelButton = "Cancel";
         public static string Joining(string address) => "Joining " + address + " ...";
-        public const string JoiningFriend = "Joining your friend's crew on Steam ...";
+        public const string JoiningFriend = "Found them. Climbing aboard ...";
         public const string AnsweringInvite = "Answering the Steam invite ...";
         public const string SteamNotRunning = "Steam is not running";
         // TODO(joel): stand-in words for the menu with Steam as the main way in.
         public const string LanButton = "LAN";
         public const string CastingOff = "Casting off ...";   // TODO(joel): a stand-in word for the loading card
         public const string HostWithoutSteam = "Steam is not running: Host starts a crew on this network";
-        public const string JoinByInvite = "Ask your host for a Steam invite, and accept it here.";
 
         // ---- Steam invites (MenuScreen, VoyageHud) --------------------------------------------------
 
         public const string InviteFriendsButton = "Invite Friends";
         public const string CopyButton = "Copy";
+        // TODO(joel): stand-in words for the code.
+        public static string CodeLine(string code) => "Boat code: " + code;
+        public const string CodeHidden = "?????";
+        public static string CopyCodeHint(string key, bool copied) => copied ? "Copied! Send it to your friends" : key + ": copy the code for your friends";
+        public static string FriendsWaiting(int n) => n == 1 ? "1 friend is waiting for the next port" : n + " friends are waiting for the next port";
+        public static string ShowCode(bool on) => "Boat code on screen: " + (on ? "shown" : "hidden") + "  (click to change)";
         public static string SteamIdLine(string id) => "Your Steam ID: " + id;
-        public const string InvitesUnavailable = "Steam invites are unavailable. Share your Steam ID instead.";
-        public const string SettingUpInvites = "Setting up Steam invites ...";
-        public static string LobbyMembers(int members, int max) => "In the Steam lobby: " + members + " / " + max;
+        public const string InvitesUnavailable = "No boat code from Steam yet. Trying again; your Steam ID works too.";
+        public const string SettingUpInvites = "Getting a boat code from Steam ...";
         public const string LeaveSessionFirst = "Leave this session first to answer that Steam invite.";
 
-        public static string InviteProblem(SteamLobby.InviteProblem why)
+        public static string InviteProblem(SteamLobby.InviteProblem why, SteamLobby lobby)
         {
             switch (why)
             {
                 case SteamLobby.InviteProblem.AlreadyInSession: return LeaveSessionFirst;
-                case SteamLobby.InviteProblem.NoHostId: return "That invite has no host to join.";
-                default: return "Could not answer that invite. It may have expired, or the crew is at sea.";
+                case SteamLobby.InviteProblem.NoHostId: return "That boat has no host to join.";
+                case SteamLobby.InviteProblem.BadCode: return "A code is five letters and numbers, like K7MQX.";
+                case SteamLobby.InviteProblem.CodeNotFound: return "No boat with that code. Check it with your host.";
+                case SteamLobby.InviteProblem.SteamOffline: return "Steam is not running, or it is offline.";
+                case SteamLobby.InviteProblem.OtherBuild: return "Different versions: you " + SteamLobby.Build + ", them " + lobby.TheirBuild + ". Get the same one.";
+                case SteamLobby.InviteProblem.CrewFull: return "That crew is full.";
+                case SteamLobby.InviteProblem.HostGone: return "That boat has gone. Ask for a new code.";
+                default: return "Steam would not let you in. Try the code again.";
             }
         }
 
-        public static string EndReason(NetSession.EndKind kind)
+        public static string EndReason(NetSession.EndKind kind, bool onSteam = false)
         {
             switch (kind)
             {
                 case NetSession.EndKind.HostStopped: return "The session stopped.";
                 case NetSession.EndKind.Disconnected: return "Lost the host. The session is over.";
+                case NetSession.EndKind.CouldNotJoin when onSteam: return "Found the boat, but could not reach your host. Try again.";
                 case NetSession.EndKind.CouldNotJoin: return "Could not reach the host. Check the address and that they are hosting.";
                 case NetSession.EndKind.RefusedFull: return "That crew is full.";
                 case NetSession.EndKind.RefusedVoyage: return "Voyage under way, try again at the dock.";
@@ -153,6 +168,21 @@ namespace Shipfaced.Game
         public static string WobbleSetting(WobbleComfort c) => "Wobble: " + (c == WobbleComfort.Full ? "full" : c == WobbleComfort.Reduced ? "reduced" : "off") + "  (click to change)";
         public const string LeaveButton = "Leave the session";
         public static string CloseSettings(string key) => "Close (" + key + ")";
+
+        // ---- voice (VoicePanel) --------------------------------------------------------------------
+        // TODO(joel): stand-in words, the agent's.
+
+        public const string VoiceTitle = "Voice";
+        public static string MicName(string device) => "Mic: " + (device == "" ? "Windows default" : device.Length > 28 ? device.Substring(0, 28) : device);
+        public static string MicFine(bool talking) => talking ? "Talking: the crew can hear this" : "Say something: the bar should move";
+        public const string NoMic = "No microphone found";
+        public const string MicBlocked = "Silent mic: check it is on, and allowed in Windows privacy settings";
+        public static string MicOff(string key) => "Your mic is off. " + key + ": turn it on";
+        public static string TryMyself(bool on) => "Hear myself: " + (on ? "on" : "off");
+        public static string TalkMode(bool push, string key) => push ? "Talk: hold " + key : "Talk: just speak";
+        public static string VoiceVolume(int pct) => "Voices: " + pct + "%";
+        public static string PlayerVolume(string name, int pct) => name + ": " + pct + "%";
+        public static string TalkingLine(string names) => "Talking: " + names;
 
         // ---- ashore (VoyageHud, NoticeBoard) --------------------------------------------------------
 

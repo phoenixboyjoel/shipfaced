@@ -18,34 +18,18 @@ From the design (`docs/superpowers/specs/2026-11-22-shipfaced-design.md`, sectio
 | Testers | `TODO(joel): the four players` (four people, including the host) |
 | Observer | `TODO(joel): who observes`. If nobody is free, the observer counts from the recording afterwards. |
 | Length | 30 minutes of play |
-| Voice | Discord voice, everyone in one channel |
+| Voice | The game's own, with Discord ready as a fallback (and for the recording) |
 | Recording | Screen recording on the host's PC, with Discord audio, for the whole 30 minutes |
 | Build | `game/Builds/shipfaced-m1-<yyyyMMdd>.zip`, made by `pwsh tools/package-playtest.ps1` |
-| How to connect | Steam (Host on Steam, Invite Friends). Fallback: LAN, only if everyone is on one network |
+| How to connect | Steam (Host, then the boat code). Fallback: LAN, only if everyone is on one network |
 
 Send testers the zip with `HOW-TO-PLAY.txt` inside it. That file covers unzipping, the Windows
 warning, Steam and the firewall, and hosting and joining. It says nothing about controls on purpose.
 
 ## Before the session (the owner, once, alone)
 
-Four remote friends can only connect through Steam, and the Steam path has never been run by a
-person. Run it yourself first, with two Steam accounts on two PCs, using the same zip the testers get.
-
-- [ ] Steam running and signed in on both PCs, a different account on each.
-- [ ] PC 1: start the game, click **Host on Steam**. You arrive at the dock.
-- [ ] PC 2: start the game and leave it at the main menu.
-- [ ] PC 1: press Esc to free the mouse, click **Invite Friends**, invite the PC 2 account.
-- [ ] PC 2: accept the invite in Steam while the game sits at the menu. The menu should say it is
-      answering the invite, then put you at the dock with PC 1.
-- [ ] Both: walk around, pick up the same crate together, carry it somewhere. Fix one hole together.
-- [ ] Both ready up, PC 1 casts off. Play a minute of the voyage.
-- [ ] During the voyage, have a third account (or PC 2 after leaving) try a late invite. It must be
-      refused with a message, not dropped into the boat mid-voyage.
-- [ ] PC 1 quits the game. PC 2 must land back at the menu with a line saying why ("Lost the host.").
-- [ ] Note whether Steam shows both accounts as playing "Spacewar". That is expected: the build
-      borrows Valve's test app id 480 until Shipfaced has its own.
-- [ ] Write what happened into `docs/playtests/<yyyy-mm-dd>-steam-relay.md` (the M1 plan asks for
-      this note; it is the first record of the Steam relay path ever being run).
+Four remote friends can only connect through Steam, and the Steam path has never been run by a person. Run
+[two-pc-join-and-voice.md](two-pc-join-and-voice.md) first, using the same zip the testers get.
 
 Also try, and write down what happens:
 

@@ -5,6 +5,8 @@
         "Shipfaced.Sim",
         "Shipfaced.Net",
         "FishNet.Runtime",
+        "MetaVoiceChat",
+        "UniVoiceVad",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime"
     ],

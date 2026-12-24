@@ -14,8 +14,10 @@ namespace Shipfaced.Game
     //            reach (LooksChest.InReach); else GoToBoardHint), the last-call or countdown line with the board's clock
     //            (NoticeBoard.ClockText; empty while waiting), and the settings key. A LAN host also sees the address
     //            friends join at (AddressShown).
-    //            Hosting on Steam adds: Invite Friends (the Steam invite overlay for the lobby) and the lobby member count
-    //            when there is a lobby, else "invites unavailable"; and always the host's Steam ID with a Copy button.
+    //            On Steam everyone aboard sees the boat's code (CodeShown), copied with CopyCodeKey (hidden as question
+    //            marks with GameSettings.ShowCode off, and still copied); the host also gets Invite Friends (the Steam overlay).
+    //            Without a lobby the host sees that Steam gave no code, and its Steam ID with a Copy button instead.
+    //            At sea the host sees how many friends wait for the next port.
     //   voyage   a corner panel: a voyage progress bar from Clock.Progress01, the flood percent (a large red warning once
     //            past the line, and when the boat has gone under), the purse, the crew and the Nibblers aboard, and on its own row
     //            the salvage crates aboard (Copy.CrewLine, SalvageCrew.AboardCount), and at the bottom the health row
@@ -39,6 +41,8 @@ namespace Shipfaced.Game
         public string AddressShown { get; private set; } = "";
         // What the last drawn dock showed of the Steam part ("" and false when it was not drawn).
         public string SteamIdShown { get; private set; } = "";
+        public string CodeShown { get; private set; } = "";
+        internal static string CodeForPicture;     // the join-look scenario: a code to draw without a lobby
         public bool CopyButtonShown { get; private set; }
         public bool InviteButtonShown { get; private set; }
         public bool InvitesUnavailableShown { get; private set; }
@@ -54,6 +58,8 @@ namespace Shipfaced.Game
         const float PipsLabelWidth = 84f, PipSize = 18f, PipGap = 6f;
         int pipsDrawnFrame = -1;
 
+        public const KeyCode CopyCodeKey = KeyCode.C;
+        float copiedUntil = -1f;
         string lanAddress;
         const string CrewRowSeparator = "   ";   // between the parts of Copy.CrewLine
         string crewRow = "", cratesRow = "";
@@ -98,6 +104,13 @@ namespace Shipfaced.Game
             HintShown = dock ? BuildHint() : "";
             ClockLineShown = dock ? BuildClockLine() : "";
             if (!dock || !Session.IsHost || Session.OnSteam) AddressShown = "";
+            var lobby = SteamLobby.Instance;
+            CodeShown = !dock ? "" : CodeForPicture ?? (Session.OnSteam && lobby != null ? lobby.Code : "");
+            if (CodeShown != "" && Run.HumanInput && !Run.SettingsOpen && Input.GetKeyDown(CopyCodeKey))
+            {
+                GUIUtility.systemCopyBuffer = CodeShown;
+                copiedUntil = Time.unscaledTime + 3f;
+            }
             if (!dock || !Session.IsHost || !Session.OnSteam)
             {
                 SteamIdShown = "";
@@ -175,9 +188,9 @@ namespace Shipfaced.Game
         // to do and the countdown; at the right how friends join, the settings key and, for a Steam host, the invites.
         void DrawDock()
         {
-            bool steamHost = Session.IsHost && Session.OnSteam;
+            bool steamHost = Session.IsHost && Session.OnSteam, code = CodeShown != "";
             float W = Screen.width, m = Ui.S(28f), top = Ui.S(14f);
-            Ui.TopShade(Ui.S(steamHost ? 210f : 150f));
+            Ui.TopShade(Ui.S(steamHost || code ? 210f : 150f));
 
             // Left: one line a player.
             string[] crew = (DockLine ?? "").Split((char)10);   // one player a line
@@ -204,30 +217,35 @@ namespace Shipfaced.Game
                 ry += Ui.S(32f);
             }
             Ui.Text(new Rect(rx, ry, rw, Ui.S(30f)), Copy.SettingsKeyHint(Copy.Key(RunFlow.SettingsKey)), Ui.HudSmallRight);
-            if (steamHost)
+            if (code)
+            {
+                Ui.Text(new Rect(rx, ry + Ui.S(32f), rw, Ui.S(44f)), Copy.CodeLine(GameSettings.ShowCode ? CodeShown : Copy.CodeHidden), Ui.HudBigRight);
+                Ui.Text(new Rect(rx, ry + Ui.S(80f), rw, Ui.S(30f)), Copy.CopyCodeHint(Copy.Key(CopyCodeKey), Time.unscaledTime < copiedUntil), Ui.HudSmallRight);
+                if (steamHost)
+                {
+                    InviteButtonShown = true;
+                    InvitesUnavailableShown = CopyButtonShown = false;
+                    SteamIdShown = "";
+                    if (GUI.Button(new Rect(W - m - Ui.S(260f), ry + Ui.S(114f), Ui.S(260f), Ui.S(44f)), Copy.InviteFriendsButton, Ui.Button)) SteamLobby.Instance.OpenInviteOverlay();
+                }
+            }
+            else if (steamHost)
             {
                 GUILayout.BeginArea(new Rect(W - m - Ui.S(700f), ry + Ui.S(36f), Ui.S(700f), Ui.S(120f)));
-                DrawSteamInvites();
+                DrawNoCode();
                 GUILayout.EndArea();
             }
         }
 
-        void DrawSteamInvites()
+        // Hosting on Steam with no code (yet): why, and the Steam ID a friend can type in the same field.
+        void DrawNoCode()
         {
             var lobby = SteamLobby.Instance;
             string id = lobby != null ? lobby.LocalSteamId : "";
             GUILayout.Space(Ui.S(6f));
-            GUILayout.BeginHorizontal();
-            bool hasLobby = lobby != null && lobby.HasLobby;
-            InviteButtonShown = hasLobby;
-            InvitesUnavailableShown = !hasLobby && (lobby == null || !lobby.Creating);
-            if (hasLobby)
-            {
-                if (GUILayout.Button(Copy.InviteFriendsButton, Ui.Button, GUILayout.Width(Ui.S(260f)))) lobby.OpenInviteOverlay();
-                Ui.Line(Copy.LobbyMembers(lobby.MemberCount, Session.MaxPlayers), Ui.Body);
-            }
-            else Ui.Line(InvitesUnavailableShown ? Copy.InvitesUnavailable : Copy.SettingUpInvites, Ui.Small);
-            GUILayout.EndHorizontal();
+            InviteButtonShown = false;
+            InvitesUnavailableShown = lobby == null || !lobby.Creating;
+            Ui.Line(InvitesUnavailableShown ? Copy.InvitesUnavailable : Copy.SettingUpInvites, Ui.Small);
             GUILayout.BeginHorizontal();
             Ui.Line(Copy.SteamIdLine(id), Ui.Body);
             SteamIdShown = id;
@@ -278,6 +296,9 @@ namespace Shipfaced.Game
             Ui.Text(new Rect(rx, top, rw - coin - (coin > 0f ? Ui.S(6f) : 0f), Ui.S(40f)), Copy.PurseLine(Run.Purse), Ui.HudMidRight);
             Ui.Text(new Rect(rx, top + Ui.S(44f), rw, Ui.S(30f)), cratesRow, Ui.HudSmallRight);
             Ui.Text(new Rect(rx, top + Ui.S(76f), rw, Ui.S(30f)), crewRow, Ui.HudSmallRight);
+
+            int friends = Session.IsHost && SteamLobby.Instance != null ? SteamLobby.Instance.WaitingFriends : 0;
+            if (friends > 0) Ui.Text(new Rect(rx, top + Ui.S(108f), rw, Ui.S(30f)), Copy.FriendsWaiting(friends), Ui.HudSmallRight);
 
             if (past || sunk)
                 Ui.Text(new Rect(0f, Ui.S(170f), Screen.width, Ui.S(48f)), sunk ? Copy.Sinking : Copy.PastTheLine, Ui.BigWarning);

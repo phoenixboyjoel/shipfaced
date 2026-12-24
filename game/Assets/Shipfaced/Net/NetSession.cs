@@ -41,6 +41,7 @@ namespace Shipfaced.Net
         // Why the last session ended (None before any has). The menu words it; the SessionEnded text is for logs.
         public enum EndKind : byte { None, Left, HostStopped, Disconnected, CouldNotJoin, RefusedFull, RefusedVoyage }
         public EndKind LastEnd { get; private set; }
+        public bool LastEndOnSteam { get; private set; }
         // Why the last HostLan / JoinLan / HostSteam / JoinSteam returned false (None when it did not). The menu words it.
         public enum StartFailure : byte { None, AlreadyInSession, NotASteamId, SteamUnavailable, CouldNotStart }
         public StartFailure LastStartFailure { get; private set; }
@@ -225,6 +226,7 @@ namespace Shipfaced.Net
         {
             if (!IsHost && !IsClient) return;
             LastEnd = kind;
+            LastEndOnSteam = OnSteam;
             AcceptingJoins = true;
             IsHost = IsClient = InSession = OnSteam = false;
             LocalId = -1;

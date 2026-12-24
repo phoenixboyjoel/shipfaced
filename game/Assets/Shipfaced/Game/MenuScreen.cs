@@ -1,16 +1,18 @@
 using Shipfaced.Net;
+using Shipfaced.Sim;
 using UnityEngine;
 
 namespace Shipfaced.Game
 {
     // The menu (whenever this window is not in a session) and the settings panel (from the menu, or RunFlow.SettingsKey in
     // play). OnGUI, primitives and text only; every word comes from Copy.
-    //   menu      Host (on Steam, friends come by invite; on this network when Steam is not there), Join (accept an
-    //             invite, or a Steam ID field), Settings, Quit, and a small LAN (host or join by address, no Steam). A reason line says why the last session ended when it was not the player's choice, and a
-    //             failure line says why a button just did nothing. While a join is on its way: "Joining" and Cancel.
-    //             Without Steam (not running, failed to start, or -nosteam) the two Steam buttons are disabled and
-    //             "Steam is not running" stands in for the Steam ID hint; while an accepted Steam invite is being answered
-    //             every start button is disabled.
+    //   menu      Host (on Steam, friends come by the boat's code or an invite; on this network when Steam is not there), Join
+    //             (one field for the host's five-character code; a Steam ID is taken too), Settings and Quit. LAN (host or
+    //             join by address) shows only without Steam or with -lan, so nobody with Steam ever meets an address. A
+    //             reason line says why the last session ended when it was not the player's choice, and a
+    //             failure line says why a button just did nothing. While a join is on its way (looking for the code, answering
+    //             an invite, connecting) or waiting for a crew at sea to reach port: a line saying which, and Cancel.
+    //             Without Steam (not running, failed to start, or -nosteam) the code field is disabled and says so.
     //   settings  horizon lock 0 to 100, slosh on me (the local stagger scale), field of view, camera shake and the wobble's
     //             comfort (full, reduced, off: GameSettings.StepWobble), applied
     //             live (GameSettings is read every frame) and saved when the panel closes; in a session also Leave.
@@ -22,6 +24,7 @@ namespace Shipfaced.Game
 
         public string Address = "127.0.0.1";
         public string SteamId = "";
+        public string TypedCode = "";      // the code field; starts as the last code that worked, to get back in after a crash
         // Why the last button press did nothing; "" when it worked.
         public string FailureText { get; private set; } = "";
         // Whether the Steam buttons can work (SteamLobby.SteamAvailable), and what the last drawn menu actually showed.
@@ -38,7 +41,15 @@ namespace Shipfaced.Game
         {
             bool ok = Session.HostSteam();
             Started(ok);
-            if (ok) Run.SteamHostStarted();
+        }
+        // What was typed in the join field: a code, or (the fallback the host's screen offers) a Steam ID.
+        public void JoinTyped(string typed)
+        {
+            if (JoinCode.IsSteamId(typed)) { JoinSteam(typed.Trim()); return; }
+            Run.ClearEndReason();
+            FailureText = "";
+            if (JoinCode.TryRead(typed, out string code)) GameSettings.LastCode = code;
+            SteamLobby.Instance.JoinByCode(typed);
         }
         public void JoinSteam(string steamId) { SteamId = steamId; Started(Session.JoinSteam(steamId)); }
 
@@ -53,6 +64,8 @@ namespace Shipfaced.Game
         // client check itself runs every few seconds, Steam already up or an init that failed answers at once, and
         // automated runs and -nosteam always say no). Launching straight into an invite (+connect_lobby on the command
         // line) is deferred until the game has its own Steam app id.
+        void Start() => TypedCode = GameSettings.LastCode;
+
         void Update()
         {
             if (Visible) SteamLobby.MenuInit(SteamLobby.Automated);
@@ -71,6 +84,10 @@ namespace Shipfaced.Game
         // The menu's pages: the front (Host, Join, Settings, Quit, and a small LAN), and one step further for Join and LAN.
         enum Page { Front, Join, Lan }
         Page page;
+        const string CodeField = "code";
+        bool focusCode;
+        static bool? lanArg;
+        static bool LanArg => lanArg ??= System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-lan") >= 0;
         int hovered = -1, hoveredNow;
 
         void DrawMenu()
@@ -97,7 +114,8 @@ namespace Shipfaced.Game
 
             float y = Ui.S(300f), row = Ui.S(84f);
             bool steam = SteamButtonsEnabled;
-            bool answering = SteamLobby.Instance != null && SteamLobby.Instance.JoiningFromInvite;
+            var lobby = SteamLobby.Instance;
+            bool answering = lobby != null && lobby.JoiningFromInvite, waiting = lobby != null && lobby.Waiting;
             bool can = GUI.enabled && !answering;
             SteamButtonsDrawnEnabled = can && steam;
             SteamNoticeShown = steam ? "" : Copy.SteamNotRunning;
@@ -109,29 +127,41 @@ namespace Shipfaced.Game
                 EndHover();
                 return;
             }
-            if (answering) { Ui.Text(new Rect(left, y, w, Ui.S(34f)), Copy.AnsweringInvite, Ui.Body); y += Ui.S(40f); }
+            if (answering || waiting)
+            {
+                string line = waiting ? Copy.WaitingForPort(lobby.Code) : lobby.SearchingCode != "" ? Copy.LookingFor(lobby.SearchingCode) : Copy.AnsweringInvite;
+                Ui.Text(new Rect(left, y, w, Ui.S(40f)), line, Ui.Body);
+                if (waiting) { Ui.Text(new Rect(left, y + Ui.S(40f), w, Ui.S(34f)), Copy.WaitingForPortNote, Ui.Small); y += Ui.S(36f); }
+                if (Big(new Rect(left, y + Ui.S(50f), w, row), Copy.CancelButton, true, 0)) lobby.CancelJoin();
+                EndHover();
+                return;
+            }
 
             switch (page)
             {
                 case Page.Front:
-                    // Host is Steam's: friends come by invite. Without Steam it hosts on this network, and says so.
+                    // Host is Steam's: friends come by the boat's code. Without Steam it hosts on this network, and says so.
                     if (Big(new Rect(left, y, w, row), Copy.HostButton, can, 0)) { if (steam) HostSteam(); else Host(); }
                     if (!steam) { Ui.Text(new Rect(left, y + row - Ui.S(10f), w, Ui.S(28f)), Copy.HostWithoutSteam, Ui.WarningLeft); y += Ui.S(22f); }
-                    if (Big(new Rect(left, y + row, w, row), Copy.JoinButton, can, 1)) page = Page.Join;
+                    if (Big(new Rect(left, y + row, w, row), Copy.JoinButton, can, 1)) { page = Page.Join; focusCode = true; }
                     if (Big(new Rect(left, y + 2f * row, w, row), Copy.SettingsButton, true, 2)) Run.SettingsOpen = true;
                     if (Big(new Rect(left, y + 3f * row, w, row), Copy.QuitButton, true, 3)) Application.Quit();
-                    if (Big(new Rect(left, y + 4f * row + Ui.S(10f), w, Ui.S(50f)), Copy.LanButton, can, 4, 66f)) page = Page.Lan;
+                    if ((!steam || LanArg) && Big(new Rect(left, y + 4f * row + Ui.S(10f), w, Ui.S(50f)), Copy.LanButton, can, 4, 66f)) page = Page.Lan;
                     break;
                 case Page.Join:
-                    Ui.Text(new Rect(left, y, w, Ui.S(34f)), steam ? Copy.JoinByInvite : Copy.SteamNotRunning, steam ? Ui.Body : Ui.WarningLeft);
-                    y += Ui.S(56f);
-                    Ui.Text(new Rect(left, y, w, Ui.S(28f)), Copy.JoinSteamHint, Ui.Small);
+                    Ui.Text(new Rect(left, y, w, Ui.S(34f)), steam ? Copy.JoinCodeHint : Copy.SteamNotRunning, steam ? Ui.Body : Ui.WarningLeft);
                     bool was = GUI.enabled;
+                    // Enter joins; read before the field, which would take the key.
+                    bool enter = Event.current.type == EventType.KeyDown && (Event.current.keyCode == KeyCode.Return || Event.current.keyCode == KeyCode.KeypadEnter);
+                    if (enter) Event.current.Use();
                     GUI.enabled = can && steam;
-                    SteamId = GUI.TextField(new Rect(left, y + Ui.S(30f), Ui.S(380f), Ui.S(44f)), SteamId, 24, Ui.Field);
+                    GUI.SetNextControlName(CodeField);
+                    TypedCode = GUI.TextField(new Rect(left, y + Ui.S(44f), Ui.S(330f), Ui.S(76f)), TypedCode, 24, Ui.CodeField).ToUpperInvariant();
+                    if (focusCode && Event.current.type == EventType.Repaint) { GUI.FocusControl(CodeField); focusCode = false; }
                     GUI.enabled = was;
-                    y += Ui.S(80f);
-                    if (Big(new Rect(left, y, w, row), Copy.JoinSteamButton, can && steam, 0)) { page = Page.Front; JoinSteam(SteamId.Trim()); }
+                    Ui.Text(new Rect(left, y + Ui.S(128f), w, Ui.S(28f)), Copy.JoinCodeNote, Ui.Small);
+                    y += Ui.S(166f);
+                    if ((Big(new Rect(left, y, w, row), Copy.JoinButton, can && steam, 0) || enter) && can && steam) JoinTyped(TypedCode);
                     y += row + Ui.S(10f);
                     if (Big(new Rect(left, y, w, row), Copy.BackButton, true, 1)) page = Page.Front;
                     break;
@@ -150,6 +180,9 @@ namespace Shipfaced.Game
             }
             EndHover();
         }
+
+        // The join page with a code in its field, as drawn with Steam running (the join-look scenario).
+        internal void ShowJoinPageForPicture(string code) { page = Page.Join; TypedCode = code; }
 
         // A tick when the pointer moves onto another word.
         void EndHover()
@@ -201,11 +234,15 @@ namespace Shipfaced.Game
             return false;
         }
 
+        // The settings panel, with room at its right for the voice panel (VoicePanel).
+        internal const float SettingsWidth = 640f;
+        internal static float SettingsLeft => (Screen.width - Ui.S(SettingsWidth + 20f + VoicePanel.Width)) * 0.5f;
+
         void DrawSettings()
         {
             Ui.Shade();
-            float w = Ui.S(640f), h = Ui.S(570f);   // 520, and 50 for the wobble button and the space above it
-            GUILayout.BeginArea(new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h), Ui.Panel);
+            float w = Ui.S(SettingsWidth), h = Ui.S(570f);   // 520, and 50 for the wobble button and the space above it
+            GUILayout.BeginArea(new Rect(SettingsLeft, (Screen.height - h) * 0.5f, w, h), Ui.Panel);
             Ui.Line(Copy.SettingsTitle, Ui.Heading);
             GUILayout.Space(Ui.S(8f));
 
@@ -328,8 +365,8 @@ namespace Shipfaced.Game
     {
         static Texture2D panelTex, shadeTex, barBack, barFill, barWarn, panelWhite;
         static int builtForHeight;
-        public static GUIStyle Panel, Title, Heading, Body, Small, Warning, Button, Field, BigWarning, BigTitle, BigButton, WarningLeft;
-        public static GUIStyle HudSmall, HudBigCentre, HudMid, HudMidCentre, HudMidRight, HudSmallCentre, HudSmallRight, HudWarnCentre;
+        public static GUIStyle Panel, Title, Heading, Body, Small, Warning, Button, Field, CodeField, BigWarning, BigTitle, BigButton, WarningLeft;
+        public static GUIStyle HudSmall, HudBigCentre, HudBigRight, HudMid, HudMidCentre, HudMidRight, HudSmallCentre, HudSmallRight, HudWarnCentre;
 
         public static float Scale => Mathf.Max(0.5f, Screen.height / 900f);
         public static float S(float px) => px * Scale;
@@ -373,6 +410,7 @@ namespace Shipfaced.Game
             Warning = Text(19, new Color(1f, 0.5f, 0.4f), TextAnchor.UpperCenter, FontStyle.Bold);
             HudSmall = Text(20, Color.white);
             HudBigCentre = Text(34, new Color(1f, 0.9f, 0.6f), TextAnchor.UpperCenter);
+            HudBigRight = Text(34, new Color(1f, 0.9f, 0.6f), TextAnchor.UpperRight);
             HudMid = Text(26, Color.white);
             HudMidCentre = Text(26, Color.white, TextAnchor.UpperCenter);
             HudMidRight = Text(26, Color.white, TextAnchor.UpperRight);
@@ -384,6 +422,7 @@ namespace Shipfaced.Game
             WarningLeft = Text(19, new Color(1f, 0.5f, 0.4f), TextAnchor.UpperLeft, FontStyle.Bold);
             BigWarning = Text(30, new Color(1f, 0.3f, 0.25f), TextAnchor.MiddleCenter, FontStyle.Bold);
             Button = new GUIStyle(GUI.skin.button) { fontSize = Mathf.RoundToInt(S(22f)), fixedHeight = S(44f) };
+            CodeField = new GUIStyle(GUI.skin.textField) { fontSize = Mathf.RoundToInt(S(48f)), fixedHeight = S(72f), alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
             Field = new GUIStyle(GUI.skin.textField) { fontSize = Mathf.RoundToInt(S(21f)), fixedHeight = S(40f), alignment = TextAnchor.MiddleLeft };
         }
 

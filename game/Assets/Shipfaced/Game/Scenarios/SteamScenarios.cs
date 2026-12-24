@@ -8,7 +8,7 @@ namespace Shipfaced.Game
 {
     // Task 12 scenarios. No scenario here may create a Steam lobby, open the Steam overlay, send or accept an invite or set
     // rich presence: SteamLobby.AllowLobbies stays off under -autotest (RunFlow only sets it for a person playing), the
-    // scenarios never call CreateFriendsLobby or OpenInviteOverlay, and SteamLobby refuses both under -autotest anyway.
+    // scenarios never call CreateCrewLobby or OpenInviteOverlay, and SteamLobby refuses both under -autotest anyway.
     //   steam-init (single window, dinghy, run flow). Run twice:
     //     both runs: the menu's own start-Steam call (SteamLobby.MenuInit with automated = true, as this launch made it)
     //       left Steam alone, though the menu asked every frame it was up.

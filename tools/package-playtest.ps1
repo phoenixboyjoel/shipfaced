@@ -75,26 +75,27 @@ This is an early test build. It is grey boxes and placeholder text.
    While the game is open and Steam is running, Steam will probably show you as playing
    "Spacewar", even in a home network game. This test build borrows Valve's test app, so that
    is expected (nobody has checked it yet).
-   - The host clicks "Host on Steam". At the dock there is an "Invite Friends" button.
-   - Friends: start the game and wait at the main menu, then accept the invite in Steam.
-     If the invite does not arrive, the host's dock screen shows "Your Steam ID" with a Copy
-     button. The host sends that number, you paste it under "Host's Steam ID:" and click
-     "Join Steam ID".
+   - Everyone needs this same zip. A different build is turned away and told so.
+   - The host clicks "Host". The dock shows a boat code, five letters and numbers.
+     C copies it. Send it to your friends.
+   - Friends click "Join", type the code and press Enter.
+   - Talking: just speak. Tab opens the settings, with the microphone, "Hear myself" and
+     how loud each player is. M turns your mic off. Headphones stop echoes.
 
 4. PLAY TOGETHER ON ONE NETWORK (same house, same router)
-   - The host clicks "Host". The first time, Windows Firewall may ask whether Shipfaced can use
+   - Close Steam first, or start the game with -lan. The host clicks "LAN", then "Host". The first time, Windows Firewall may ask whether Shipfaced can use
      the network. Allow it on private networks, or nobody can join.
    - The host's dock screen shows "Friends join at:" and an address.
-   - Friends type that address under "Host's address:" and click "Join".
+   - Friends click "LAN", type that address under "Host's address:" and click "Join".
 
 5. GOOD TO KNOW
-   - Join while the crew is at the dock. A crew that is already out at sea should turn new
-     players away (expected; not yet tried over Steam).
+   - A crew that is already out at sea takes you aboard at its next port. Leave the game open.
    - Up to six players in one crew.
    - There is no host migration: if the host quits, everyone goes back to the menu.
    - Everything else you need is on screen.
 '@
 Set-Content -Path (Join-Path $Dest 'HOW-TO-PLAY.txt') -Value $HowTo -Encoding utf8
+Copy-Item (Join-Path $RepoRoot 'game\Assets\ThirdParty\NOTICES.txt') -Destination (Join-Path $Dest 'THIRD-PARTY-NOTICES.txt')
 
 Write-Host "zip $Zip"
 Compress-Archive -Path $Dest -DestinationPath $Zip -CompressionLevel Optimal

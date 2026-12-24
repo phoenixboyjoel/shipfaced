@@ -11,7 +11,7 @@ The ten-second clip: a friend grabs a screaming Nibbler and jams it into the hol
 Early prototype, in active development. There is no public build; `game/Builds/` is not in the repository.
 
 - It has not been through a playtest with real players. Almost every run so far is an automated scenario driving the game from inside.
-- The Steam lobby and invite path has been read and exercised by automation, but not yet run by people on two machines.
+- Joining by five-character code, Steam invites and voice chat are written, but not yet run by people on two machines.
 - Every model is at "review" and every sound is synthesized in code. On-screen text is placeholder.
 - Prices, hull sizes and fees are stand-in numbers.
 
@@ -39,6 +39,9 @@ The first milestone only passes when four people play for 30 minutes, laugh with
 | E | Use: hold on a hole to fix it, jam a crate in or pull it out, hook a floater, scoop or tip the bucket, swig from a barrel, bring a crewmate round |
 | F | Punch (empty hands) |
 | G | Stow or take out the harpoon |
+| V, M | Hold to talk (with push to talk on), mic off and on |
+| C | Copy the boat's code, at the dock |
+| Tab | Settings and voice |
 | Esc | Free the mouse |
 
 ## How it is built
@@ -61,6 +64,8 @@ The full reasoning, including what was rejected, is in the [design document](doc
 | Netcode | FishNet 4.7.2; one player hosts |
 | Transport | Steam relay through Facepunch.Steamworks, with a LAN fallback |
 | Art | Models are Python scripts run in headless Blender; `-greybox` swaps in primitives |
+| Joining | A public Steam lobby carries a five-character code (`Net/SteamLobby.cs`); no server of our own |
+| Voice | MetaVoiceChat (microphone, Opus coding) carried by our own messages through the host (`Net/VoiceSync.cs`, `Game/Voice/`) |
 | Audio | Synthesized in code |
 
 Steam builds borrow Valve's test app id (480, "Spacewar") until the game has its own.
@@ -105,6 +110,6 @@ Known flakiness: a few two-window scenarios (`net-carry`, `overboard`, `salvage-
 
 ## Licence
 
-The game's own code is MIT; see [LICENSE](LICENSE). FishNet is vendored under its own licence, which is in its package folder. Facepunch.Steamworks and the Steamworks runtime in `game/Assets/Plugins/` are third-party binaries and keep their own terms.
+The game's own code is MIT; see [LICENSE](LICENSE). FishNet is vendored under its own licence, which is in its package folder. The voice packs in `game/Assets/ThirdParty/` are MIT and BSD, see its [NOTICES.txt](game/Assets/ThirdParty/NOTICES.txt). Facepunch.Steamworks and the Steamworks runtime in `game/Assets/Plugins/` are third-party binaries and keep their own terms.
 
 Phoenix Feather Studios

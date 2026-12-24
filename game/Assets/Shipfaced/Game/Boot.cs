@@ -32,7 +32,9 @@ namespace Shipfaced.Game
         SteamScenarios steamScenarios;
         ArtScenarios artScenarios;
         TavernScenarios tavernScenarios;
+        VoiceScenarios voiceScenarios;
 
+        CrewVoice voice;
         PlayerSync players;
         GadgetSync gadgets;
         PropSync props;
@@ -68,6 +70,7 @@ namespace Shipfaced.Game
             SteamScenarios.Register(() => steamScenarios);
             ArtScenarios.Register(() => artScenarios);
             TavernScenarios.Register(() => tavernScenarios);
+            VoiceScenarios.Register(() => voiceScenarios);
             AutoTest.Register("boot", "boot", BootScenario);
 
             string scene = AutoTest.SceneToBuild(DinghyScenarios.Scene);
@@ -81,6 +84,7 @@ namespace Shipfaced.Game
                     BuildNetLab();
                     netScenarios = new NetScenarios(player, carry, session, players, props, crates);
                     steamScenarios = new SteamScenarios(session, player, props, crates, null, null, null);
+                    voiceScenarios = new VoiceScenarios(session, null, null);
                     break;
                 default:
                     if (scene != DinghyScenarios.Scene) Debug.LogWarning("Boot: no scene named " + scene + ", building the dinghy");
@@ -157,6 +161,10 @@ namespace Shipfaced.Game
             players = net.AddComponent<PlayerSync>();
             gadgets = net.AddComponent<GadgetSync>();
             net.AddComponent<LookSync>();
+            net.AddComponent<VoiceSync>();
+            voice = net.AddComponent<CrewVoice>();
+            voice.Session = session;
+            voice.Players = players;
             if (withSea) fixes = net.AddComponent<FixSync>();
             if (withSea) net.AddComponent<BailSync>();
         }
@@ -345,6 +353,11 @@ namespace Shipfaced.Game
             run.Arms = fists.Arms;   // the arm's plan, drawn at each cast-off
             run.Vitals = hud.Vitals = vitals;   // everyone full at each cast-off; the pips
             run.Lobby = SteamLobby.Instance;
+            voice.Run = run;
+            var voicePanel = flow.AddComponent<VoicePanel>();
+            voicePanel.Session = session;
+            voicePanel.Run = run;
+            voicePanel.Voice = voice;
             flow.AddComponent<ScreenFade>();   // the departure's fade to black and back, over everything
             if (run.Active) crew.InitialCount = 0;
 
@@ -375,6 +388,7 @@ namespace Shipfaced.Game
             fixScenarios = new FixScenarios(player, carry, session, players, props, crates, crateSpawns);
             runScenarios = new RunScenarios(fixScenarios, player, carry, session, players, props, crates, crateSpawns, run, menu, hud, payout, crew);
             steamScenarios = new SteamScenarios(session, player, props, crates, run, menu, hud);
+            voiceScenarios = new VoiceScenarios(session, run, menu);
             artScenarios = new ArtScenarios(session, player, ocean, crates);
             tavernScenarios = new TavernScenarios(session, player, players, carry, fixScenarios, menu, run, crew);
         }
