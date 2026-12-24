@@ -177,7 +177,7 @@ namespace Shipfaced.Game
         // Hung from a beam by its top, with a warm light: the hold is lit by these and by the hatch.
         static void Lantern(Transform root, HoldRig rig, Vector3 beam)
         {
-            const float Tall = 0.42f;
+            const float Tall = 0.26f;   // up among the beams: a sailor is 1.7 m and the deck is 2.08 m overhead
             var hook = new GameObject("HoldLantern").transform;
             hook.SetParent(root, false);
             hook.localPosition = beam;
