@@ -24,6 +24,10 @@ namespace Shipfaced.Game
         internal float Scroll { get; private set; }
         internal float Wake { get; private set; }
         Material seaArt, seaMat, bilgeMat;
+        // What the weather changes (RampView): the art look's sea and sky, null in grey box, and the sunlight.
+        internal Material SeaArt => seaArt;
+        internal Material SkyArt { get; private set; }
+        internal Light Sun { get; private set; }
         static readonly int ScrollId = Shader.PropertyToID("_Scroll"), WakeId = Shader.PropertyToID("_Wake");
 
         void Awake()
@@ -134,7 +138,11 @@ namespace Shipfaced.Game
         void BuildSky()
         {
             Material sky = SceneLook.Art ? Instance("SkyArt") : Resources.Load<Material>("Mats/Sky");
-            if (SceneLook.Art) sky.SetVector("_SunDir", TowardSun);
+            if (SceneLook.Art)
+            {
+                sky.SetVector("_SunDir", TowardSun);
+                SkyArt = sky;
+            }
             MeshObject("Sky", SkyDome(32, 16), sky, Root).transform.localScale = Vector3.one * SkyRadius;
 
             var sun = new GameObject("Sun");
@@ -145,6 +153,7 @@ namespace Shipfaced.Game
             light.intensity = SceneLook.Art ? SceneLook.SunIntensity : 1.2f;
             light.color = SceneLook.Art ? SceneLook.SunColour : new Color(1f, 0.97f, 0.92f);
             light.shadows = LightShadows.Soft;
+            Sun = light;
 
             var cloud = Resources.Load<Material>("Mats/Cloud");
             var rng = new System.Random(7);

@@ -54,7 +54,8 @@ namespace Shipfaced.Game
         public const string MugDrink = "E: drink";
         public const string MugEmpty = "Empty mug: fill it at the keg";
         public const string MugNeeded = "Bring a mug to the keg";
-        public static string FixIt(ToolKind tool) => "Hold E: fix it (" + tool + ")";
+        public static string FixIt(ToolKind tool) => "Hold E: fix it (" + ToolName(tool) + ")";
+        static string ToolName(ToolKind t) => t == ToolKind.TapeRoll ? "tape" : t == ToolKind.PasteTub ? "paste" : t.ToString().ToLowerInvariant();
         // TODO(joel): placeholder
         public static string StowIt(string key) => key + ": stow the harpoon";
         // TODO(joel): placeholder
@@ -189,6 +190,11 @@ namespace Shipfaced.Game
         public static string Flood(int pct) => "Flooded: " + pct + "%";
         public const string PastTheLine = "PAST THE LINE - she's going down!";
         public const string Sinking = "She's gone under. Swim!";
+        // TODO(joel): placeholder words, the agent's: said as each part of the voyage begins (RampView).
+        public const string BusyLine = "Something's giggling...";
+        public const string BraceLine = "BRACE!";
+        public const string BadLine = "It's gone quiet. Too quiet.";
+        public const string SprintLine = "HARBOR AHEAD! Hold her together!";
         public static string PurseLine(int purse) => "Purse: " + purse;
         // TODO(joel): "Nibbler" is your word; the plural "Nibblers" is the agent's.
         // TODO(joel): placeholder words, the agent's ("Crates aboard").

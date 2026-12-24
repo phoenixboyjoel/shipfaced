@@ -326,6 +326,9 @@ namespace Shipfaced.Game
             armView.Arms = fists.Arms;
             armView.Rig = rig;
             armView.Player = player;
+            var rampView = session.gameObject.AddComponent<RampView>();   // the weather, the bell and the harbor light, as the voyage builds
+            rampView.Session = session;
+            rampView.Ocean = ocean;
 
             // The run flow and its screens. Under a scenario that skips straight into a session it stays passive, and the
             // crew is spawned when hosting starts, as before; with the flow, nobody is aboard until cast-off.
@@ -341,6 +344,20 @@ namespace Shipfaced.Game
             run.Player = player;
             run.Carry = carry;
             run.Players = players;
+            rampView.Run = run;
+            var bursts = session.gameObject.AddComponent<SeaBursts>();   // the seas that burst the hull open
+            bursts.Session = session;
+            bursts.Run = run;
+            bursts.Rig = rig;
+            bursts.Player = player;
+            if (run.Active)
+            {
+                var elbows = session.gameObject.AddComponent<ElbowRoom>();   // crewmates up close
+                elbows.Session = session;
+                elbows.Players = players;
+                elbows.Player = player;
+                elbows.Rig = rig;
+            }
             run.Salvage = salvage;   // the crates aboard at the payout, and the HUD's count
             run.Arms = fists.Arms;   // the arm's plan, drawn at each cast-off
             run.Vitals = hud.Vitals = vitals;   // everyone full at each cast-off; the pips

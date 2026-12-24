@@ -130,7 +130,9 @@ namespace Shipfaced.Game
             int seed = Seed ?? (Guid.NewGuid().GetHashCode() & int.MaxValue);   // unpinned: a fresh one every voyage
             SeedInUse = seed;
             plan.Clear();
-            plan.AddRange(ArmPlan.Draw(seed, voyage, players, VoyageClock.Seconds / sim.ClockScale));
+            // A person playing meets it on every voyage, where the ramp wants it.
+            plan.AddRange(Pressure.On && !RunFlow.FastVoyage ? Ramp.ArmVisits(seed, voyage, players)
+                : ArmPlan.Draw(seed, voyage, players, VoyageClock.Seconds / sim.ClockScale));
             PlanVoyage = voyage;
             PlanPlayers = players;
             SailedSeconds = 0f;

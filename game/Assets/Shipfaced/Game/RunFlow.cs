@@ -22,7 +22,9 @@ namespace Shipfaced.Game
     //             ArrivalIntensity at arrival; NibblerBrain.CountFor(players at cast-off, VoyagesDone + 1) Nibblers aboard,
     //             spawned for that voyage (their rests shorten with it); the arm's plan of visits drawn for the same voyage
     //             and crew (ArmCrew.HostDraw). The host's clock
-    //             runs at VoyageClock.Seconds / FastVoyageSeconds with FastVoyage (-fast), else at real time.
+    //             runs at VoyageClock.Seconds / FastVoyageSeconds with FastVoyage (-fast), else at real time. For a person
+    //             playing (Pressure.On) all of that follows Sim/Ramp.cs instead: how long the voyage is, the sea, the leaks,
+    //             the Nibblers' rests and the arm; and a session starts on the bigger boat.
     //   end       the clock reaches Arrived, or the hull sinks and the clock goes to Sunk (the boat goes under as SinkExtra
     //             rises and the crew ends up swimming; the payout appears SunkPayoutDelaySeconds later). At that moment the
     //             host assesses the hull once (Payout.Assess), counts the salvage crates aboard once (SalvageCrew.AboardCount),
@@ -254,13 +256,14 @@ namespace Shipfaced.Game
             Session.HostSetAcceptingJoins(false);
             payoutSent = false;
             sim.ClockScale = ClockScale;
-            sim.HostSetSeaIntensity(CastOffIntensity);
+            if (Pressure.On) HostFollowRamp();
+            else sim.HostSetSeaIntensity(CastOffIntensity);
             sim.HostCastOff();
             int voyage = VoyagesDone + 1;   // the voyage this cast-off starts; the first of a session is 1
             Crew.HostSpawn(NibblerBrain.CountFor(crew, voyage), voyage);
             if (Vitals != null) Vitals.HostBeginVoyage();   // everyone full and awake, every window told
             if (Shop.Instance != null) Shop.Instance.HostCastOff();   // what the crew bought comes aboard
-            if (Arms != null) Arms.HostDraw(voyage, crew);   // the arm's visits for this voyage and crew (none on the first)
+            if (Arms != null) Arms.HostDraw(voyage, crew);   // the arm's visits for this voyage and crew (a person playing meets it from the first, Ramp)
             signed.Clear();
             signOn.Reset();
             Departing = false;
@@ -290,7 +293,19 @@ namespace Shipfaced.Game
             SendState();
         }
 
-        static float ClockScale => FastVoyage ? VoyageClock.Seconds / FastVoyageSeconds : 1f;
+        float ClockScale => FastVoyage ? VoyageClock.Seconds / FastVoyageSeconds
+            : Pressure.On ? VoyageClock.Seconds / Ramp.SecondsFor(VoyagesDone + 1) : 1f;   // a person's first voyage is the short one
+
+        // For a person playing a session starts on the bigger boat, once, by the board's own way of changing it (Q changes it back).
+        const int FirstShip = 1;
+        bool firstShipTaken;
+
+        void HostTakeFirstShip()
+        {
+            if (firstShipTaken || !Pressure.On) return;
+            firstShipTaken = true;
+            HostSetShip(FirstShip);
+        }
 
         // A sign or unsign counts only at the dock, before the departure, from a player standing at the board.
         void HostOnSign(int sender, ReadyMsg m)
@@ -365,11 +380,13 @@ namespace Shipfaced.Game
                 case VoyagePhase.Dock:
                     sim.HostSetSeaIntensity(DockIntensity);
                     Session.HostSetAcceptingJoins(!Departing);
+                    HostTakeFirstShip();
                     if (Departing) HostCastOff();
                     else HostTickBoard();
                     break;
                 case VoyagePhase.Sailing:
-                    sim.HostSetSeaIntensity(Mathf.Lerp(CastOffIntensity, Pressure.On ? Pressure.ArrivalIntensity : ArrivalIntensity, sim.Clock.Progress01));
+                    if (Pressure.On) HostFollowRamp();
+                    else sim.HostSetSeaIntensity(Mathf.Lerp(CastOffIntensity, ArrivalIntensity, sim.Clock.Progress01));
                     Session.HostSetAcceptingJoins(false);
                     break;
                 default:
@@ -377,6 +394,15 @@ namespace Shipfaced.Game
                     HostReturnAfterPayout();
                     break;
             }
+        }
+
+        // Under way, for a person playing: the sea and the leaks as this part of the voyage has them.
+        void HostFollowRamp()
+        {
+            int voyage = VoyagesDone + 1;
+            float p = Sim.Clock.Progress01;
+            Sim.HostSetSeaIntensity(Ramp.Sea(voyage, p));
+            Pressure.LeakNow = Ramp.LeakTimes(voyage, p, Session.PlayerIds.Count);
         }
 
         void HostTickBoard()
@@ -555,6 +581,7 @@ namespace Shipfaced.Game
         {
             Purse = 0;
             VoyagesDone = 0;
+            firstShipTaken = false;
             Place = TavernBuilder.TavernPlace;
             ApplyShip(0);
             signed.Clear();

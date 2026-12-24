@@ -47,7 +47,8 @@ namespace Shipfaced.Game
     // The long ones (the groan, the creak and the whip) play through PlayLongAt, on a ring of their own: a flurry of punches
     // (eight thumps in a few seconds from a crew) would otherwise take the ring's source from under a 3 s groan and cut it off.
     // Warm builds every clip at once; Boot calls it as the scene is built, so no clip is built during play.
-    internal static class CodeSounds
+    // The weather and the harbor bell are in CodeSounds.Weather.cs.
+    internal static partial class CodeSounds
     {
         const int Rate = 44100;
         const int Ring = 8, LongRing = 4;   // LongRing: two arms, each with at most one long sound at a time, and room to spare
@@ -79,7 +80,7 @@ namespace Shipfaced.Game
         const int GrowlSeed = 2449489, ChompSeed = 2645751;
 
         // Every clip this class makes (Warm builds them all).
-        internal const int ClipCount = 15;
+        internal const int ClipCount = 20;
 
         static AudioClip thump, whoosh, groan, slam, creak, squeal, whip, swish, oof, thud, gulp, hollow, hiccup, growl, chomp;
         static AudioSource[] sources, longSources;
@@ -110,7 +111,7 @@ namespace Shipfaced.Game
         internal static double Warm()
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            AudioClip[] all = { Thump, Whoosh, ArmGroan, ArmSlam, ArmCreak, ArmSqueal, ArmWhip, ArmSwish, Oof, Thud, Gulp, Hollow, Hiccup, Growl, Chomp };
+            AudioClip[] all = { Thump, Whoosh, ArmGroan, ArmSlam, ArmCreak, ArmSqueal, ArmWhip, ArmSwish, Oof, Thud, Gulp, Hollow, Hiccup, Growl, Chomp, Bell, Thunder, Wind, Swell, SeaSlam };
             watch.Stop();
             return all.Length == ClipCount ? watch.Elapsed.TotalMilliseconds : double.NaN;
         }

@@ -71,13 +71,12 @@ namespace Shipfaced.Sim
             fast ? FastRestSeconds : FirstRestMin + (float)rng.NextDouble() * (FirstRestMax - FirstRestMin);
 
         // The rest between punches on a voyage (1 is the first of a session; below 1 counts as 1): RestMin..RestMax less
-        // RestStepPerVoyage per voyage after the first, neither end below its floor.
+        // RestStepPerVoyage per voyage after the first, neither end below its floor. A person playing gets Ramp.NextRest instead.
         public static void RestRange(int voyage, out float min, out float max)
         {
             int later = System.Math.Max(1, voyage) - 1;
-            bool p = Pressure.On;
-            min = System.Math.Max(p ? Pressure.RestFloorMin : RestFloorMin, (p ? Pressure.RestMin : RestMin) - RestStepPerVoyage * later);
-            max = System.Math.Max(p ? Pressure.RestFloorMax : RestFloorMax, (p ? Pressure.RestMax : RestMax) - RestStepPerVoyage * later);
+            min = System.Math.Max(RestFloorMin, RestMin - RestStepPerVoyage * later);
+            max = System.Math.Max(RestFloorMax, RestMax - RestStepPerVoyage * later);
         }
 
         // The next rest between punches: uniform in RestRange(voyage), or exactly FastRestSeconds when fast (which draws
@@ -96,8 +95,8 @@ namespace Shipfaced.Sim
             int n = (players + 1) / 2;
             if (voyage >= ExtraFromVoyage) n++;
             if (voyage >= SecondExtraFromVoyage) n++;
-            if (Pressure.On) n += Pressure.ExtraNibblers;
-            n = System.Math.Min(n, players + 1 + (Pressure.On ? Pressure.ExtraNibblers : 0));
+            if (Pressure.On) n += Pressure.ExtraNibblers(players);
+            n = System.Math.Min(n, players + 1 + (Pressure.On ? Pressure.ExtraNibblers(players) : 0));
             n = System.Math.Min(n, MaxCount);
             return System.Math.Max(1, n);
         }

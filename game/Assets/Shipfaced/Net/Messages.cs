@@ -28,6 +28,11 @@ namespace Shipfaced.Net
     // Host to one player, reliable: move. That player's own window applies it to its own movement; nobody else hears it.
     public struct KnockMsg : IBroadcast { public Vector3 Velocity; }
 
+    // ---- the sea (Game/SeaBursts.cs) ----
+
+    // Host to all, reliable: a sea is drawing up; Ramp.BurstTellSeconds from now it bursts the hull open at these hole sites.
+    public struct BurstMsg : IBroadcast { public int[] Sites; }
+
     // ---- fists (Game/Fists.cs) ----
 
     // Client to host, reliable: I threw a punch and my window says it landed on this. Kind is a PunchTarget; Target is a prop id

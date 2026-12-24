@@ -47,6 +47,15 @@ namespace Shipfaced.Game
             RenderSettings.reflectionIntensity = ashore ? 0f : 1f;
         }
 
+        // The art look's fill light at sea, dimmed to this share of itself (RampView, as the weather turns).
+        internal static void DimSea(float share)
+        {
+            RenderSettings.ambientSkyColor = SeaSky * share;
+            RenderSettings.ambientEquatorColor = SeaEquator * share;
+            RenderSettings.ambientGroundColor = SeaGround * share;
+            RenderSettings.reflectionIntensity = Mathf.Clamp01(share);
+        }
+
         // Post-processing on this camera, and the one global volume that grades the picture. Art look only.
         public static void Grade(Camera camera)
         {

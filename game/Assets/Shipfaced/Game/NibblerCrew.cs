@@ -100,7 +100,26 @@ namespace Shipfaced.Game
         {
             if (!Simulating) return;
             float dt = Time.fixedDeltaTime;
+            HostFollowRamp();
             for (int i = 0; i < crew.Count; i++) if (crew[i] != null) crew[i].HostStep(dt);
+        }
+
+        Beat beat;   // host: the part of the voyage the crew was last told of
+
+        // Host, for a person playing: how many are up to something in this part of the voyage, and a rouse as a new one starts.
+        void HostFollowRamp()
+        {
+            var sim = SimSync.Instance;
+            if (!Pressure.On || sim == null || !sim.Sailing) return;
+            Beat now = Ramp.At(Voyage, sim.Clock.Progress01);
+            int awake = Ramp.Awake(now, crew.Count);
+            for (int i = 0; i < crew.Count; i++)
+            {
+                if (crew[i] == null) continue;
+                crew[i].Dozing = i >= awake;
+                if (now != beat && i < awake) crew[i].HostRouse(Ramp.WakeWithin(now, i));
+            }
+            beat = now;
         }
 
         void Update()
@@ -156,6 +175,7 @@ namespace Shipfaced.Game
             if (!Simulating) return;
             count = Mathf.Clamp(n, 0, NibblerBrain.MaxCount);
             Voyage = Mathf.Max(1, voyage);
+            beat = Beat.Calm;
             RemoveAll();
             int seed = Seed ?? (Guid.NewGuid().GetHashCode() & int.MaxValue);   // unpinned: a fresh one every spawn
             SeedInUse = seed;

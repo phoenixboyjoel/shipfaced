@@ -530,9 +530,16 @@ namespace Shipfaced.Game
                 case NibblerPhase.Hiding:
                     if (Flat(hideAt - body.position) > 0.15f && sinceProgress < BlockedSeconds) TrackProgress(hideAt, dt);
                     else Steer(body.position, 0f);
-                    rest -= dt;
+                    if (!Dozing) rest -= dt;
                     if (rest <= 0f)
                     {
+                        // The boat has as much water as this voyage wants for now: at the crew, or a little longer in hiding.
+                        if (Pressure.On && sim.Hull.Flood01 >= Ramp.MercyAt(crew.Voyage, Ramp.At(crew.Voyage, sim.Clock.Progress01)))
+                        {
+                            rest = Ramp.MercyRestSeconds;
+                            if (rng.Next(2) == 0) HostStartLunge(false);
+                            break;
+                        }
                         // Of its own accord, now and then from voyage four (no number drawn with Biting off); with nobody to
                         // lunge at, the hull.
                         if (NibblerCrew.Biting && NibblerBrain.PicksPlayer(rng, crew.Voyage) && HostStartLunge(false)) break;
@@ -607,12 +614,23 @@ namespace Shipfaced.Game
                     timer += dt;
                     if (timer >= NibblerBrain.WindUpSeconds)
                     {
+                        // For a person playing one punch is a hole (a sound spot otherwise takes two): what gets past the crew counts.
+                        if (Pressure.On && sim.Hull.Sites[TargetSite].State == HoleState.Intact) sim.HostHit(TargetSite);
                         sim.HostHit(TargetSite);
                         Punches++;
                         EnterHiding();
                     }
                     break;
             }
+        }
+
+        // Host: hiding with its rest stopped until a later part of the voyage wants it (NibblerCrew, by Ramp.Awake).
+        internal bool Dozing;
+
+        // Host: a new part of the voyage has begun: if it is hiding, it is out again within this many seconds.
+        internal void HostRouse(float within)
+        {
+            if (Phase == NibblerPhase.Hiding) rest = Mathf.Min(rest, within);
         }
 
         // Host: a punch landed on it while it lay free (Fists). It is knocked away at this velocity, a wind-up in progress ends
@@ -710,8 +728,9 @@ namespace Shipfaced.Game
         void EnterHiding(bool shortRest = false)
         {
             Enter(NibblerPhase.Hiding, -1);
-            rest = shortRest ? NibblerBrain.FirstRest(rng, NibblerCrew.FastRest) : NibblerBrain.NextRest(rng, NibblerCrew.FastRest, crew.Voyage);
-            if (!shortRest && SimSync.Instance != null) rest = Pressure.RestAt(rest, SimSync.Instance.Clock.Progress01);
+            if (Pressure.On && !NibblerCrew.FastRest && SimSync.Instance != null)
+                rest = Ramp.NextRest(rng, Ramp.At(crew.Voyage, SimSync.Instance.Clock.Progress01), shortRest);
+            else rest = shortRest ? NibblerBrain.FirstRest(rng, NibblerCrew.FastRest) : NibblerBrain.NextRest(rng, NibblerCrew.FastRest, crew.Voyage);
             hideAt = crew.HidingSpotNear(body.position, this);
             bestDist = Flat(hideAt - body.position);
             sinceProgress = 0f;
