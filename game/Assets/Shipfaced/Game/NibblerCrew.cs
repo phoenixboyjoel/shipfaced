@@ -112,12 +112,14 @@ namespace Shipfaced.Game
             var sim = SimSync.Instance;
             if (!Pressure.On || sim == null || !sim.Sailing) return;
             Beat now = Ramp.At(Voyage, sim.Clock.Progress01);
-            int awake = Ramp.Awake(now, crew.Count);
+            int awake = Take.On ? Take.Awake(sim.Clock.Progress01 * Take.Seconds) : Ramp.Awake(now, crew.Count);
             for (int i = 0; i < crew.Count; i++)
             {
                 if (crew[i] == null) continue;
+                bool due = Take.On && crew[i].Dozing && i < awake;   // a take's come out one by one, on the second
                 crew[i].Dozing = i >= awake;
-                if (now != beat && i < awake) crew[i].HostRouse(Ramp.WakeWithin(now, i));
+                if (due) crew[i].HostRouse(0f);
+                else if (now != beat && i < awake) crew[i].HostRouse(Ramp.WakeWithin(now, i));
             }
             beat = now;
         }
@@ -226,7 +228,8 @@ namespace Shipfaced.Game
             var list = new List<NetProp>();
             if (Crates == null) return list;
             foreach (var p in Crates)
-                if (p != null && p.Tool == null && p.Bucket == null && p.Gadget == null && p.Mode == PropMode.Free && p.Holder == -1 && Dinghy.InFootprint(p.Body.position))
+                if (p != null && p.Tool == null && p.Bucket == null && p.Gadget == null && p.Mode == PropMode.Free && p.Holder == -1 && Dinghy.InFootprint(p.Body.position)
+                    && (!Dinghy.HasHold || Dinghy.Below(p.Body.position)))   // on a boat with a hold they live below
                     list.Add(p);
             return list;
         }

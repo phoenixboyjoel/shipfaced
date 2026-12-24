@@ -38,6 +38,7 @@ namespace Shipfaced.Game
             CrewVitals.Hurting = true;
             if (run.Arms != null) run.Arms.Auto = true;
             if (run.Salvage != null) run.Salvage.Auto = true;
+            Take.Current = int.TryParse(AutoTest.Arg("-take"), out int take) ? take : 0;   // RunScenarios.Takes
         }
 
         IEnumerator RampFilm(AutoTest t)
@@ -54,7 +55,7 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => session.PlayerIds.Count >= want, 60f);
             t.Report("crewAboard", session.PlayerIds.Count, 2, NetSession.DefaultMaxPlayers);
             yield return AutoTest.Until(() => AtTavernSpot(player), 3f);
-            t.Report("onTheBiggerBoat", run.Ship == 1 && Boat.Current == Boats.Sloop);
+            t.Report("onTheBoatWithAHold", Dinghy.HasHold || AutoTest.Arg("-ship") != null);
             yield return SignAtBoard();
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 60f);
             bool sailed = Phase == VoyagePhase.Sailing;
@@ -64,10 +65,11 @@ namespace Shipfaced.Game
 
             var ears = player.Rig.gameObject.AddComponent<EarRecorder>();
             string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "ramp-film");
-            var hand = new DeckHand(player, carry, session, players, props, crew.SeedInUse ?? 1);
+            var hand = new DeckHand(player, carry, session, players, props, crew.SeedInUse ?? 1, DeckHand.Part.Star);
             t.StartCoroutine(hand.Move());
             t.StartCoroutine(hand.Live());
             t.StartCoroutine(RampRecord(dir, ears));
+            if (Take.On) t.StartCoroutine(RunTake());
 
             // What happened, for the report: when each part began, the first leak, the worst water, the most going on at once.
             var arms = run.Arms;
@@ -99,12 +101,14 @@ namespace Shipfaced.Game
             if (arms != null) { arms.Started -= onArm; arms.Landed -= onLanded; }
             bool arrived = Phase == VoyagePhase.Arrived;
             yield return AutoTest.Until(() => payout.Visible, RunFlow.SunkPayoutDelaySeconds + 3f);
-            yield return new WaitForSeconds(4f);   // the payout, long enough to read
+            if (Take.On) yield return AutoTest.Until(() => Time.time - started >= Take.FilmSeconds, Take.FilmSeconds);   // as long as its clip, to the frame
+            else yield return new WaitForSeconds(4f);   // the payout, long enough to read
             hand.Done = true;
             rampFilming = false;
+            if (Take.On) ReportTake(t, hand);
             t.Report("voyageLastedS", lasted, 20f, Ramp.FirstSeconds + 3f);
             t.Report("arrived", arrived ? 1f : 0f);   // a number: a crew may sink, and that is a film too
-            t.Report("busyFromS", began[1]);
+            t.Report("busyFromS", float.IsNaN(began[1]) ? -1f : began[1]);   // take 4 starts past it
             t.Report("badFromS", float.IsNaN(began[2]) ? -1f : began[2]);
             t.Report("sprintFromS", float.IsNaN(began[3]) ? -1f : began[3]);
             t.Report("firstLeakS", float.IsNaN(firstLeak) ? -1f : firstLeak);
@@ -117,6 +121,8 @@ namespace Shipfaced.Game
             t.Report("shareOfTheTimeWithTwoTroubles", twoOrMore / Mathf.Max(1f, lasted));
             t.Report("holesPatchedByTheHost", hand.Patched);
             t.Report("bucketsByTheHost", hand.Bailed);
+            t.Report("turnsAtTheWheelByTheHost", hand.Steered);
+            t.Report("wheelChangedHands", Helm.Instance != null ? Helm.Instance.Grabs : 0);
             t.Report("nibblersThrownByTheHost", hand.Thrown);
             t.Report("punchesByTheHost", hand.Punches);
             t.Report("timesTheHostFellIn", hand.Dunkings);
@@ -139,7 +145,8 @@ namespace Shipfaced.Game
             yield return SignAtBoard();
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 90f);
             t.Report("castOff", Phase == VoyagePhase.Sailing);
-            var hand = new DeckHand(player, carry, session, players, props, 100 + 17 * n + (Environment.TickCount & 0xffff));
+            var hand = new DeckHand(player, carry, session, players, props, 100 + 17 * n + (Environment.TickCount & 0xffff),
+                n == 1 ? DeckHand.Part.Captain : n == 2 ? DeckHand.Part.Diver : n == 3 ? DeckHand.Part.Bailer : DeckHand.Part.Any);
             t.StartCoroutine(hand.Move());
             t.StartCoroutine(hand.Live());
             yield return AutoTest.Until(() => !session.InSession, Ramp.FirstSeconds + 90f);   // the host's window closes at the end

@@ -54,6 +54,9 @@ namespace Shipfaced.Net
         public static Vector3 SiteNormal(Vector3 site) =>
             Mathf.Abs(site.x) >= Dinghy.HalfBeam - 0.01f ? new Vector3(-Mathf.Sign(site.x), 0f, 0f) : Vector3.up;
 
+        // The holes of a boat with a hold are below: nobody mends one through the deck.
+        public static bool ReachesHoles(Vector3 body) => !Dinghy.HasHold || Dinghy.Below(body);
+
         // One slot a hole site of the boat in use.
         void SizeToBoat()
         {
@@ -142,7 +145,7 @@ namespace Shipfaced.Net
         {
             if (CanAct != null && !CanAct(id)) return false;
             if (Players == null || !Players.TryGetLastState(id, out Vector3 body, out _, out bool swimming) || swimming) return false;
-            return PeerInput.Within(body, Dinghy.HoleSites[site], HostReachM);
+            return ReachesHoles(body) && PeerInput.Within(body, Dinghy.HoleSites[site], HostReachM);
         }
 
         bool HoldingFresh(int id, int site) =>

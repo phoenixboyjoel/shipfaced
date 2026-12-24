@@ -32,7 +32,9 @@ namespace Shipfaced.Game
     {
         public const float ReachM = 3.2f, HoldDistanceM = 1.9f, ThrowSpeed = 10f;
         public const float HookRangeM = 16f, HookConeDeg = 9f;
-        public const float HandFloaterReachM = ReachM, HandFloaterConeDeg = HookConeDeg;
+        public const float HandFloaterConeDeg = HookConeDeg;
+        // A little farther from the higher side of a boat with a hold.
+        public static float HandFloaterReachM => Dinghy.HasHold ? ReachM + 0.6f : ReachM;
         const float FixSendInterval = 0.1f;
 
         internal PropSync Props;
@@ -159,7 +161,7 @@ namespace Shipfaced.Game
         public int AimedSite()
         {
             var sim = SimSync.Instance;
-            if (sim == null || player.Swimming) return -1;
+            if (sim == null || player.Swimming || !FixSync.ReachesHoles(transform.position)) return -1;
             int best = -1;
             float bestAngle = FixSync.ClientConeDeg;
             Vector3 eye = player.Eye, look = player.LookDirection, body = transform.position;
@@ -227,7 +229,7 @@ namespace Shipfaced.Game
                     Transform av = vitals.Players.AvatarOf(pid);
                     if (av == null) continue;
                     Vector3 feet = av.position - Vector3.up * AvatarCentreAboveFeetM;
-                    if (!Dinghy.InFootprint(feet) || vitals.Players.IsSwimming(pid)) continue;
+                    if (!Dinghy.InFootprint(feet) || !Dinghy.SameLevel(feet, body) || vitals.Players.IsSwimming(pid)) continue;
                     Vector3 point = feet + Vector3.up * SailorAimAboveFeetM;
                     if (UseRules.InView(body, eye, look, point, UseRules.SailorReachM, UseRules.ConeDeg)) AddUse(UseKind.Sailor, pid, point);
                 }
@@ -376,7 +378,7 @@ namespace Shipfaced.Game
         }
 
         bool StillHoldable(SimSync sim, int site) =>
-            sim.Hull.Sites[site].Leaking && Vector3.Distance(transform.position, sim.Hull.Sites[site].LocalPos) <= FixSync.ClientReachM;
+            sim.Hull.Sites[site].Leaking && FixSync.ReachesHoles(transform.position) && Vector3.Distance(transform.position, sim.Hull.Sites[site].LocalPos) <= FixSync.ClientReachM;
 
         string UsePrompt()
         {

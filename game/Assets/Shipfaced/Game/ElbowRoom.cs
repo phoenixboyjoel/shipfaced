@@ -8,7 +8,7 @@ namespace Shipfaced.Game
     // and a crewmate whose head this window's camera is inside is not drawn until it is out again.
     public sealed class ElbowRoom : MonoBehaviour
     {
-        const float BodiesM = 0.62f, PushSpeed = 2.2f, UnseenWithinM = 0.62f, SeenAgainM = 0.72f, HeadUpM = 0.45f, LevelM = 1.2f;
+        const float BodiesM = 0.62f, RoomyM = 0.9f, PushSpeed = 2.2f, UnseenWithinM = 0.7f, SeenAgainM = 0.8f, HeadUpM = 0.45f, LevelM = 1.2f;
 
         internal NetSession Session;
         internal PlayerSync Players;
@@ -22,6 +22,7 @@ namespace Shipfaced.Game
         {
             if (Player == null || Players == null) return;
             Player.Shoved = Vector3.zero;
+            float bodies = Shipfaced.Sim.Pressure.On && !Shipfaced.Sim.HoldRoute.OnStair(Player.transform.position) ? RoomyM : BodiesM;   // a person playing sees more of a mate a step further off
             if (!Session.InSession) { ShowAll(); return; }
             Vector3 me = Player.transform.position, eye = Rig != null ? Rig.transform.position : Player.Eye;
             foreach (int id in Session.PlayerIds)
@@ -32,10 +33,10 @@ namespace Shipfaced.Game
                 Vector3 d = me + Vector3.up * 0.85f - a.position;   // an avatar's own middle is 0.85 m up
                 float up = Mathf.Abs(d.y);
                 d.y = 0f;
-                if (up < LevelM && d.magnitude < BodiesM && !Players.IsSwimming(id))
+                if (up < LevelM && d.magnitude < bodies && !Players.IsSwimming(id))
                 {
                     Vector3 away = d.sqrMagnitude > 1e-4f ? d.normalized : (Session.LocalId < id ? Vector3.right : Vector3.left);
-                    Player.Shoved += away * (PushSpeed * (1f - d.magnitude / BodiesM));
+                    Player.Shoved += away * (PushSpeed * (1f - d.magnitude / bodies));
                 }
                 // The head is wide and the camera is at its height: the flat distance to its middle decides.
                 Vector3 h = eye - (a.position + Vector3.up * HeadUpM);

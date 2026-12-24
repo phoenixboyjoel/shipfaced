@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Shipfaced.Sim
 {
     // What one kind of boat is, in ship space: static at the world origin, +z is the bow, +x is starboard, the floor's top
-    // at y = 0. The hull is a box with one open deck. Everything that used to be fixed for the dinghy alone is read from
+    // at y = 0. The hull is a box with one open deck, or with a deck over a hold. Everything that used to be fixed for the dinghy alone is read from
     // the boat in use (Boat.Current) through the Dinghy class, which keeps its old names so nothing else had to change.
     public sealed class BoatSpec
     {
@@ -21,8 +21,17 @@ namespace Shipfaced.Sim
         public float CapacityLitres = 400f;                        // the water the hull holds when full
         public int FeePercent = 100;                               // of RunFlow.DeliveryFee, for delivering this boat
 
-        // Bilge surface height above the floor at the hull centre when full: just below the gunwale.
-        public float BilgeFullHeight => Gunwale - 0.05f;
+        // A boat with a hold: DeckY is the top of a second deck over the whole hull (0: an open boat with none), with one hatch
+        // in it (this far each side of the middle, from its aft edge to its forward one) and a stair that climbs aft from
+        // StairFootZ on the floor to the hatch's aft edge. The holes are in the hold; the wheel is on the deck.
+        public float DeckY, HatchHalfX, HatchAftZ, HatchForwardZ, StairFootZ;
+        public Vector3 Wheel;
+        public float BucketWorth = 1f;                             // litres out of the hull for each litre in a bucket
+        public const float DeckThickness = 0.12f;
+        public bool HasHold => DeckY > 0f;
+
+        // Bilge surface height above the floor at the hull centre when full: just below the gunwale, or up at the beams of a hold.
+        public float BilgeFullHeight => HasHold ? DeckY - 0.3f : Gunwale - 0.05f;
 
         // The M1 dinghy: a small open boat for one or two.
         public static readonly BoatSpec DinghySpec = new BoatSpec
@@ -53,7 +62,23 @@ namespace Shipfaced.Sim
             SeaResponse = new SeaResponse { Roll = 0.45f, Pitch = 0.3f, Heave = 0.25f },
             PropSlosh = 2f, CruiseSpeed = 2.5f, SwimmerDriftFactor = 0.6f, SwimmerRescueDistance = 40f,
         };
-        public static readonly BoatSpec[] All = { BoatSpec.DinghySpec, Sloop };
+
+        // A brig for four to six: a deck with the wheel, and a hold under it that fills. Every hole is below, the arm and the
+        // passing crates are above, and the only way between them is one stair, so the crew splits and shouts. A bucket has to
+        // go up the stair and over the rail; each one is worth more here to pay for the walk.
+        public static readonly BoatSpec Brig = new BoatSpec
+        {
+            Name = "Brig", MinCrew = 4, MaxCrew = 6,
+            HalfBeam = 2.3f, HalfLength = 5.2f, Gunwale = 2.85f, WallThickness = 0.1f,
+            DeckY = 2.2f, HatchHalfX = 0.65f, HatchAftZ = -1.5f, HatchForwardZ = 1.8f, StairFootZ = 1.55f, Wheel = new Vector3(0f, 2.2f, -3.7f),
+            HoleSites = new[] { new Vector3(-1.4f, 0, 3.2f), new Vector3(1.4f, 0, -3.0f), new Vector3(-2.3f, 0.5f, -1.4f), new Vector3(2.3f, 0.5f, 1.8f),
+                new Vector3(1.3f, 0, 4.0f), new Vector3(-1.3f, 0, -4.0f) },
+            CapacityLitres = 1450f, FeePercent = 220, BucketWorth = 3f,
+            LadderOutside = new Vector3(-2.7f, 0, -2.7f), LadderTop = new Vector3(-1.75f, 2.3f, -2.7f), Spawn = new Vector3(0, 2.3f, -2.8f),
+            SeaResponse = new SeaResponse { Roll = 0.4f, Pitch = 0.28f, Heave = 0.25f, Rides = 0.95f, Settles = 0.5f },
+            PropSlosh = 2f, CruiseSpeed = 2.5f, SwimmerDriftFactor = 0.6f, SwimmerRescueDistance = 40f,
+        };
+        public static readonly BoatSpec[] All = { BoatSpec.DinghySpec, Sloop, Brig };
         public static BoatSpec At(int index) => All[index < 0 ? 0 : index >= All.Length ? All.Length - 1 : index];
         public static int IndexOf(BoatSpec spec) { for (int i = 0; i < All.Length; i++) if (All[i] == spec) return i; return 0; }
     }

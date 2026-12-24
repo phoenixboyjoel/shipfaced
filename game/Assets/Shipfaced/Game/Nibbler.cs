@@ -54,6 +54,7 @@ namespace Shipfaced.Game
         const float ProgressM = 0.1f;           // closer to the standing point by this much counts as progress
         const float HopSpeed = 3.2f;
         const float ShovedAwayM = 0.5f;          // farther than ReachM + this from its site during a wind-up: no punch
+        const float OneLevelM = 1.3f;            // with a hold: nobody higher up or lower down than this is lunged at
         const float GiggleVolume = 0.35f, GrowlVolume = 0.6f, ChompVolume = 0.8f;
         const float TwinApartM = 0.17f;            // the second "!" of an angry Nibbler, beside the first
         const float AlarmUpM = Height * 0.5f + 0.32f;
@@ -470,7 +471,7 @@ namespace Shipfaced.Game
                 if (timer >= (Pressure.On ? Pressure.SwimBackSeconds : NibblerBrain.SwimBackSeconds) && !returning)
                 {
                     returning = true;
-                    crew.Floaters.HostReturnAboard(Prop, Dinghy.LadderTop + Vector3.up * (Height * 0.5f));
+                    crew.Floaters.HostReturnAboard(Prop, ComesBackAt);
                 }
                 return;
             }
@@ -523,6 +524,17 @@ namespace Shipfaced.Game
             {
                 if (Phase != NibblerPhase.Hiding) EnterHiding();
                 return; // at the dock it stays hidden and still
+            }
+
+            if (Dinghy.HasHold && !Dinghy.Below(body.position) && Phase != NibblerPhase.Lunging && Phase != NibblerPhase.Growling)
+            {
+                // Up on the deck of a boat with a hold: it lives below, so once it is done with whoever is there
+                // it makes for the hatch and drops in.
+                if (Phase != NibblerPhase.Hiding) EnterHiding(shortRest: true);
+                Steer(hideAt, WalkSpeed);
+                bestDist = float.MaxValue;
+                sinceProgress = 0f;
+                return;
             }
 
             switch (Phase)
@@ -682,6 +694,9 @@ namespace Shipfaced.Game
             return true;
         }
 
+        // Where one that swam back comes aboard: over the ladder's top, or, on a boat with a hold, in through the planks of it.
+        static Vector3 ComesBackAt => Dinghy.HasHold ? new Vector3(-Dinghy.HalfBeam + 0.6f, Height, -0.5f) : Dinghy.LadderTop + Vector3.up * (Height * 0.5f);
+
         // Host: back on deck angry: an angry lunge at the nearest it can lunge at; with nobody to lunge at the anger is spent
         // and it takes the short rest (plan's ruling: the design's "it goes to the hull instead" would punish a crew already
         // all in the water or out cold).
@@ -712,7 +727,7 @@ namespace Shipfaced.Game
         {
             at = Vector3.zero;
             if (player < 0 || crew.Players == null || !crew.Players.TryGetLastState(player, out at, out _, out bool swimming)) return false;
-            if (swimming || !Dinghy.InFootprint(at)) return false;
+            if (swimming || !Dinghy.InFootprint(at) || (Dinghy.HasHold && Mathf.Abs(at.y - body.position.y) > OneLevelM)) return false;
             return crew.Vitals == null || !crew.Vitals.IsOutCold(player);
         }
 
@@ -771,6 +786,7 @@ namespace Shipfaced.Game
         void Steer(Vector3 target, float speed)
         {
             if (body.isKinematic) return;
+            if (speed > 0f && Dinghy.HasHold) target = HoldRoute.Next(body.position + Vector3.down * (Height * 0.5f), target, jump: true);
             Vector3 to = target - body.position;
             to.y = 0f;
             Vector3 want = speed > 0f && to.magnitude > 0.05f ? to.normalized * Mathf.Min(speed, to.magnitude * 4f) : Vector3.zero;

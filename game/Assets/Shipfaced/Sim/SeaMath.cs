@@ -37,6 +37,7 @@ namespace Shipfaced.Sim
     public struct SeaResponse
     {
         public float Roll, Pitch, Heave;
+        public float Rides, Settles;   // metres more of the hull under water than Water0 when dry, and than DraftPerFlood when full
         public static readonly SeaResponse Full = new SeaResponse { Roll = 1f, Pitch = 1f, Heave = 1f };
     }
 
@@ -78,7 +79,7 @@ namespace Shipfaced.Sim
                 Heave = heave,
                 TiltInv = tiltInv,
                 OceanUp = tiltInv * Vector3.up,
-                WaterY = Water0 + i.Flood01 * DraftPerFlood + i.SinkExtra - heave,
+                WaterY = Water0 + r.Rides + i.Flood01 * (DraftPerFlood + r.Settles) + i.SinkExtra - heave,
             };
         }
     }

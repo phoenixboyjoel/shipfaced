@@ -48,6 +48,7 @@ namespace Shipfaced.Game
         public const float DockIntensity = 0.4f, CastOffIntensity = 1f, ArrivalIntensity = 2f;
         public const float FastVoyageSeconds = 40f;
         public const float SunkPayoutDelaySeconds = 5f;
+        public const float HarborPayoutDelaySeconds = 3.6f;   // a person playing sees the boat come in first (Harbor)
         public const float BoardReachM = 2.2f, HostBoardSlackM = 1.5f;
         public const float FadeOutSeconds = 0.6f, BlackSeconds = 0.5f, FadeInSeconds = 0.8f, ReturnAfterPayoutSeconds = 15f;
         public const KeyCode SailAgainKey = KeyCode.Return, SettingsKey = KeyCode.Tab;
@@ -106,6 +107,7 @@ namespace Shipfaced.Game
         internal SalvageCrew Salvage;
         internal ArmCrew Arms;
         internal CrewVitals Vitals;
+        internal Helm Wheel;
 
         // The board's state as the host last sent it; the host's own state on the host.
         public SignOnState Sign => Session.IsHost ? signOn.State : shownSign;
@@ -130,7 +132,7 @@ namespace Shipfaced.Game
         // the first frame in a session the clock reads Dock and nobody is departing (not just the frame it arrived).
         bool arrivalDue = true;
         bool settingsOpen, payoutSent;
-        float sunkSeenAt = -1f;
+        float sunkSeenAt = -1f, arrivedSeenAt = float.NegativeInfinity;
         string notice = "";
         float noticeUntil = -1f;
 
@@ -185,7 +187,8 @@ namespace Shipfaced.Game
                 switch (Sim.Clock.Phase)
                 {
                     case VoyagePhase.Dock: return View.Dock;
-                    case VoyagePhase.Arrived: return Payout.HasValue ? View.Payout : View.Sailing;
+                    case VoyagePhase.Arrived:
+                        return Payout.HasValue && Time.time - arrivedSeenAt >= HarborPayoutDelaySeconds ? View.Payout : View.Sailing;
                     case VoyagePhase.Sunk:
                         return Payout.HasValue && sunkSeenAt >= 0f && Time.time - sunkSeenAt >= SunkPayoutDelaySeconds ? View.Payout : View.Sinking;
                     default: return View.Sailing;
@@ -296,8 +299,9 @@ namespace Shipfaced.Game
         float ClockScale => FastVoyage ? VoyageClock.Seconds / FastVoyageSeconds
             : Pressure.On ? VoyageClock.Seconds / Ramp.SecondsFor(VoyagesDone + 1) : 1f;   // a person's first voyage is the short one
 
-        // For a person playing a session starts on the bigger boat, once, by the board's own way of changing it (Q changes it back).
-        const int FirstShip = 1;
+        // For a person playing a session starts on the boat with a hold, once, by the board's own way of changing it (Q changes it).
+        // -ship n on the command line starts on another.
+        static readonly int FirstShip = int.TryParse(AutoTest.Arg("-ship"), out int n) ? n : Boats.IndexOf(Boats.Brig);
         bool firstShipTaken;
 
         void HostTakeFirstShip()
@@ -374,7 +378,7 @@ namespace Shipfaced.Game
         void HostUpdate()
         {
             var sim = Sim;
-            sim.ClockScale = ClockScale;
+            sim.ClockScale = ClockScale * (Wheel != null ? Wheel.Pace : 1f);
             switch (sim.Clock.Phase)
             {
                 case VoyagePhase.Dock:
@@ -401,7 +405,7 @@ namespace Shipfaced.Game
         {
             int voyage = VoyagesDone + 1;
             float p = Sim.Clock.Progress01;
-            Sim.HostSetSeaIntensity(Ramp.Sea(voyage, p));
+            Sim.HostSetSeaIntensity(Ramp.Sea(voyage, p) + (Wheel != null ? Wheel.Swell : 0f));
             Pressure.LeakNow = Ramp.LeakTimes(voyage, p, Session.PlayerIds.Count);
         }
 
@@ -460,7 +464,8 @@ namespace Shipfaced.Game
         {
             if (!Active) return;
             if (phase == VoyagePhase.Sunk) sunkSeenAt = Time.time;
-            if (phase == VoyagePhase.Dock) sunkSeenAt = -1f;
+            if (phase == VoyagePhase.Arrived && Pressure.On) arrivedSeenAt = Time.time;
+            if (phase == VoyagePhase.Dock) { sunkSeenAt = -1f; arrivedSeenAt = float.NegativeInfinity; }
             bool ended = phase == VoyagePhase.Arrived || phase == VoyagePhase.Sunk;
             if (ended && !payoutSent && Session.IsHost && Session.InSession) HostPayout(phase == VoyagePhase.Sunk);
         }
@@ -511,7 +516,8 @@ namespace Shipfaced.Game
             int p = Mathf.Max(0, place);
             int col = p % DeckAcross, row = p / DeckAcross;
             float side = col == 0 ? 0f : col == 1 ? DeckStepM : -DeckStepM;
-            float forwardRoom = Dinghy.HalfLength - Dinghy.WallThickness - 0.3f - Dinghy.Spawn.z;
+            // On a boat with a hold, short of the hatch.
+            float forwardRoom = (Dinghy.HasHold ? Boat.Current.HatchAftZ - 0.45f : Dinghy.HalfLength - Dinghy.WallThickness - 0.3f) - Dinghy.Spawn.z;
             return Dinghy.Spawn + new Vector3(side, 0f, Mathf.Min(row * DeckRowM, forwardRoom));
         }
 

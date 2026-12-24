@@ -31,7 +31,8 @@ namespace Shipfaced.Net
     // ---- the sea (Game/SeaBursts.cs) ----
 
     // Host to all, reliable: a sea is drawing up; Ramp.BurstTellSeconds from now it bursts the hull open at these hole sites.
-    public struct BurstMsg : IBroadcast { public int[] Sites; }
+    // Rock: a rock is coming up instead, on the first site's side, and hits in Ramp.RockTellSeconds.
+    public struct BurstMsg : IBroadcast { public int[] Sites; public bool Rock; }
 
     // ---- fists (Game/Fists.cs) ----
 
@@ -47,6 +48,9 @@ namespace Shipfaced.Net
     // Host to all, reliable, whenever an arm starts, loses a point or lets go. StartedAt and EndedAt are the host's sea time
     // (SimSync.SeaTime); every window works the phase out from its own copy of that clock. End is an ArmEnd.
     public struct ArmStateMsg : IBroadcast { public int Id; public byte Place; public float StartedAt; public byte Points, MaxPoints; public byte End; public float EndedAt; }
+    // Host to all, reliable (Game/Snatch.cs): this arm has this player round the middle from At, in the host's sea time; Over: it
+    // will throw them over the side.
+    public struct ArmSnatchMsg : IBroadcast { public int Arm, Player; public float At; public bool Over; }
 
     // ---- health (Game/CrewVitals.cs) ----
 
@@ -187,6 +191,13 @@ namespace Shipfaced.Net
     // Client to host, reliable: take this ship (Boats.All index) for the next voyage. Only at the dock, before the
     // departure, from a player the host has standing at the board; it clears who has signed.
     public struct ShipMsg : IBroadcast { public byte Ship; }
+
+    // ---- the wheel (Game/Helm.cs) ----
+
+    // Client to host, reliable: I take the wheel (Hold), with the sail let right out or not (Fast), or let go of it.
+    public struct HelmMsg : IBroadcast { public bool Hold, Fast; }
+    // Host to all, reliable, on every change: who has the wheel (-1 for nobody) and whether they are pushing it.
+    public struct HelmStateMsg : IBroadcast { public int Player; public bool Fast; }
 
     // Host to all, reliable: the board said go. Every window fades to black and comes to on the dinghy at the deck point of
     // its own place in Ids (every player id, ascending). Epoch is the host's hull epoch.

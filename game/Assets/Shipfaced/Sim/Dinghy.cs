@@ -18,7 +18,7 @@ namespace Shipfaced.Sim
 
         // Bilge surface height above the floor at the hull centre: 100% flooded sits just below the gunwale.
         public static float BilgeFullHeight => Boat.Current.BilgeFullHeight;
-        public static float BilgeHeight(float flood01) => Mathf.Min(Mathf.Clamp01(flood01) * BilgeFullHeight, Gunwale);
+        public static float BilgeHeight(float flood01) => Mathf.Min(Mathf.Clamp01(flood01) * BilgeFullHeight, WaterCeiling);
 
         // A small open boat rides the swell (DinghyTests pins what these must achieve).
         public static SeaResponse SeaResponse => Boat.Current.SeaResponse;
@@ -35,6 +35,20 @@ namespace Shipfaced.Sim
         // washed back aboard at the ladder top.
         public static float SwimmerDriftFactor => Boat.Current.SwimmerDriftFactor;
         public static float SwimmerRescueDistance => Boat.Current.SwimmerRescueDistance;
+
+        // The deck over a hold (BoatSpec.DeckY; 0 on an open boat, whose one deck is the floor).
+        public static bool HasHold => Boat.Current.HasHold;
+        public static float DeckY => Boat.Current.DeckY;
+        const float LevelSlackM = 0.4f;   // something this far under the deck's top, on the stair's last steps, still counts as up there
+
+        // Aboard and under the deck: always false on an open boat.
+        public static bool Below(Vector3 p) => HasHold && InFootprint(p) && p.y < DeckY - LevelSlackM;
+        // Nothing but the stair joins the two: what is on one level neither reaches nor sees the other. Always true on an open boat.
+        public static bool SameLevel(Vector3 a, Vector3 b) => !HasHold || Below(a) == Below(b);
+        // A point on the highest deck at this height above it (the floor of an open boat).
+        public static Vector3 OnTop(Vector3 p, float above) => new Vector3(p.x, DeckY + above, p.z);
+        // How high water in the hull can stand: the rim, or the underside of the deck.
+        public static float WaterCeiling => HasHold ? DeckY - BoatSpec.DeckThickness - 0.02f : Gunwale;
 
         public static bool InFootprint(Vector3 p) => Mathf.Abs(p.x) < HalfBeam && Mathf.Abs(p.z) < HalfLength;
 

@@ -22,6 +22,9 @@ namespace Shipfaced.Game
         public bool LockToHorizon;   // forces lock 1: a swimmer always sees a level sea
         public bool Ashore;          // HorizonRotation is identity while true
         public Vector3? OrbitTarget; // when set, the camera stands PullBackM in front of this point looking at it
+        // When set (Tumble, Harbor; aboard only) the camera leaves the eye for a moment and watches At from Eye: this window's own
+        // player being thrown about, or the boat ramming the harbor. The shake still rolls it, and what is aimed at does not change.
+        public (Vector3 Eye, Vector3 At)? Outside;
 
         public Camera Camera { get; private set; }
 
@@ -77,6 +80,7 @@ namespace Shipfaced.Game
             Camera.clearFlags = CameraClearFlags.SolidColor;
             Camera.backgroundColor = new Color(0.50f, 0.74f, 0.95f);
             gameObject.AddComponent<AudioListener>();
+            gameObject.AddComponent<SoundLift>();
         }
 
         // The horizon-lock part of the camera rotation, from the current pose.
@@ -109,6 +113,13 @@ namespace Shipfaced.Game
                 if (Ashore) d = Mathf.Clamp(RoomAhead(target, dir), 0f, d);
                 transform.position = target + dir * d;
                 transform.rotation = Quaternion.LookRotation(-dir, Vector3.up);
+                return;
+            }
+            if (Outside.HasValue && !Ashore)
+            {
+                Vector3 to = Outside.Value.At - Outside.Value.Eye;
+                transform.position = Outside.Value.Eye + Vector3.up * lift;
+                transform.rotation = Quaternion.LookRotation(to.sqrMagnitude > 1e-4f ? to : Vector3.forward, HorizonRotation * Vector3.up) * Quaternion.AngleAxis(ShakeRollDeg, Vector3.forward);
                 return;
             }
             float roll = ShakeRollDeg + LyingRollDeg * Lying01 + WobbleRollDeg;

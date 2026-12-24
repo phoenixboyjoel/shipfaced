@@ -92,6 +92,7 @@ namespace Shipfaced.Game
             AutoTest.Register("places", Scene, t => get().PlacesCheck(t), runFlow: true);
             AutoTest.Register("sloop", Scene, t => get().SloopCheck(t), runFlow: true);
             RegisterArmVoyage(get);   // in RunScenarios.ArmVoyage.cs
+            RegisterHold(get);        // in RunScenarios.Hold.cs
             RegisterRampFilm(get);    // in RunScenarios.RampFilm.cs
         }
 

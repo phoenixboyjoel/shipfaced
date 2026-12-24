@@ -45,8 +45,15 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
 For a person playing (`Pressure.On`, never under `-autotest`) a voyage builds: calm, busy, bad, a sprint for the harbor.
 `Sim/Ramp.cs` holds every number (voyage one is 3 minutes with one arm visit; later ones are longer with less calm), `Game/RampView.cs`
 the darkening sky, thunder, wind, bell and harbor light, `Game/SeaBursts.cs` the big seas that burst the hull open whatever the crew
-does, and a session starts on the sloop. `pwsh tools/film-ramp.ps1` films a
-whole first voyage with sound, played by `Game/Scenarios/DeckHand.cs`; automation otherwise keeps the flat 5-minute voyage.
+does, and a session starts on the brig (`-ship 1` for the sloop). The sprint ends with the boat ramming a harbor town (`Game/Harbor.cs`; the
+town is KayKit's CC0 pack, put together by `tools/harbor_town.py`), and whoever is thrown is shown from outside (`Game/Tumble.cs`). `pwsh tools/film-ramp.ps1` films a
+whole first voyage with sound, played by `Game/Scenarios/DeckHand.cs`; with `-Take 3` or `4` it stages the two clips Joel liked best at
+their own seconds (`Sim/Take.cs`). Automation otherwise keeps the flat 5-minute voyage.
+
+The brig (`Boats.Brig`) has two levels: a deck over a hold (`BoatSpec.DeckY`; the hold's floor is y = 0). Every hole, the water and
+the Nibblers are below; the arm, the sea's crates and the wheel (`Game/Helm.cs`) are above; one stair joins them. Anything that
+chooses by distance must ask `Dinghy.SameLevel` or `Dinghy.Below` first, and the way on foot is `Sim/HoldRoute.cs`.
+`Game/HoldBuilder.cs` builds it; selftest `brig` checks it.
 
 A tavern lobby (sailors in 8 colours and 6 hats, a look chest, start the voyage by stabbing the poster), the dinghy
 voyage (tape, paste, bungs, planks, bailing), Nibblers that punch holes, salvage crates taken by hand or harpoon,

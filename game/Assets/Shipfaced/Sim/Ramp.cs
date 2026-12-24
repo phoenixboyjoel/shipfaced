@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Shipfaced.Sim
 {
     // A sea that slams the hull and opens it up: when, in seconds under way, and at how many spots.
-    public struct Burst { public float AtSeconds; public int Holes; }
+    public struct Burst { public float AtSeconds; public int Holes; public bool Rock; }   // Rock: a rock scraped on the way past, not a wave
 
     // The four parts of a voyage, in order.
     public enum Beat : byte { Calm, Busy, Bad, Sprint }
@@ -36,10 +36,11 @@ namespace Shipfaced.Sim
         static int Row(int voyage) => Math.Min(Math.Max(1, voyage), BusyFrom.Length) - 1;
         static float Clamp01(float v) => v > 0f ? Math.Min(1f, v) : 0f;   // NaN reads as 0
 
-        public static float SecondsFor(int voyage) => Math.Min(MostSeconds, FirstSeconds + LongerEachSeconds * (Math.Max(1, voyage) - 1));
+        public static float SecondsFor(int voyage) => Take.On ? Take.Seconds : Math.Min(MostSeconds, FirstSeconds + LongerEachSeconds * (Math.Max(1, voyage) - 1));
 
         public static float StartOf(Beat beat, int voyage)
         {
+            if (Take.On) return Take.StartOf(beat);
             int r = Row(voyage);
             return beat == Beat.Calm ? 0f : beat == Beat.Busy ? BusyFrom[r] : beat == Beat.Bad ? BadFrom[r] : SprintFrom[r];
         }
@@ -47,12 +48,11 @@ namespace Shipfaced.Sim
         public static Beat At(int voyage, float progress01)
         {
             float p = Clamp01(progress01);
-            int r = Row(voyage);
-            return p >= SprintFrom[r] ? Beat.Sprint : p >= BadFrom[r] ? Beat.Bad : p >= BusyFrom[r] ? Beat.Busy : Beat.Calm;
+            return p >= StartOf(Beat.Sprint, voyage) ? Beat.Sprint : p >= StartOf(Beat.Bad, voyage) ? Beat.Bad : p >= StartOf(Beat.Busy, voyage) ? Beat.Busy : Beat.Calm;
         }
 
         // Times the hull's own leak rates.
-        public static float LeakTimes(int voyage, float progress01, int players) =>
+        public static float LeakTimes(int voyage, float progress01, int players) => Take.On ? Take.Leak :
             Leak[(int)At(voyage, progress01)] * CrewLeak[Math.Min(Math.Max(1, players), CrewLeak.Length) - 1];
 
         public static float Sea(int voyage, float progress01) => Blend(SeaAt, voyage, progress01);
@@ -77,7 +77,7 @@ namespace Shipfaced.Sim
         // The rest between punches in this beat (one draw); after being thrown or punched, half of it.
         public static float NextRest(Random rng, Beat beat, bool shortRest)
         {
-            float rest = RestMin[(int)beat] + (float)rng.NextDouble() * (RestMax[(int)beat] - RestMin[(int)beat]);
+            float rest = Take.On ? 3f + 3f * (float)rng.NextDouble() : RestMin[(int)beat] + (float)rng.NextDouble() * (RestMax[(int)beat] - RestMin[(int)beat]);
             return shortRest ? rest * 0.5f : rest;
         }
 
@@ -90,7 +90,7 @@ namespace Shipfaced.Sim
         public static float MercyAt(int voyage, Beat beat)
         {
             int later = Math.Max(1, voyage) - 1;
-            return later >= 6 ? float.PositiveInfinity : (beat == Beat.Sprint ? 0.55f : 0.40f) + 0.03f * later;
+            return later >= 6 || Take.On ? float.PositiveInfinity : (beat == Beat.Sprint ? 0.55f : 0.40f) + 0.03f * later;
         }
         public const float MercyRestSeconds = 4f;
 
@@ -105,7 +105,7 @@ namespace Shipfaced.Sim
         // out before it lands a punch, and then nothing leaks (the first film, 2026-12-24: one leak at a time, 5% flooded). So the
         // sea itself opens a hole in the calm, then keeps them coming, faster and two at a time as it gets worse, whatever the
         // crew does. A small crew gets fewer, a big one more; the last seconds are left for the run in.
-        public const float FirstBurstShare = 0.13f, BurstTellSeconds = 1.6f, BurstQuietEndSeconds = 6f;
+        public const float FirstBurstShare = 0.13f, BurstTellSeconds = 1.6f, RockTellSeconds = 2.4f, BurstQuietEndSeconds = 6f;
         static readonly float[] BurstEvery = { 60f, 14f, 15f, 11f };
         static readonly int[] BurstHoles = { 1, 1, 2, 2 };
         static readonly float[] CrewBurstGap = { 2.2f, 1.5f, 1.15f, 1f, 0.9f, 0.8f };
@@ -116,11 +116,13 @@ namespace Shipfaced.Sim
             float s = SecondsFor(voyage), last = s - BurstQuietEndSeconds;
             float crew = CrewBurstGap[Math.Min(Math.Max(1, players), CrewBurstGap.Length) - 1];
             var plan = new List<Burst>();
+            if (Take.On) return plan;   // the film's host has its own
             float t = Math.Max(10f, FirstBurstShare * s) + (float)(rng.NextDouble() * 2.0 - 1.0) * 2f;
             while (t < last)
             {
                 Beat beat = At(voyage, t / s);
-                plan.Add(new Burst { AtSeconds = t, Holes = players <= 1 ? 1 : BurstHoles[(int)beat] });
+                // From the busy part on, one in four is a rock.
+                plan.Add(new Burst { AtSeconds = t, Holes = players <= 1 ? 1 : BurstHoles[(int)beat], Rock = beat != Beat.Calm && rng.Next(4) == 0 });
                 float gap = BurstEvery[(int)beat] * crew * (0.8f + 0.4f * (float)rng.NextDouble());
                 // Never across a whole beat: the next beat's first comes soon after it starts.
                 float next = t + gap;
@@ -160,6 +162,7 @@ namespace Shipfaced.Sim
             if (voyage >= 2) at.Add(sprint);
             var rng = new Random(seed);
             var plan = new List<ArmVisit>();
+            if (Take.On) return plan;
             for (int i = 0; i < at.Count; i++)
                 plan.Add(new ArmVisit
                 {

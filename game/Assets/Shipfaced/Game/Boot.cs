@@ -345,11 +345,19 @@ namespace Shipfaced.Game
             run.Carry = carry;
             run.Players = players;
             rampView.Run = run;
+            var helm = session.gameObject.AddComponent<Helm>();   // the wheel, on a boat with a hold
+            helm.Session = session;
+            helm.Players = players;
+            helm.Player = player;
+            helm.Carry = carry;
+            helm.Vitals = vitals;
+            run.Wheel = helm;
             var bursts = session.gameObject.AddComponent<SeaBursts>();   // the seas that burst the hull open
             bursts.Session = session;
             bursts.Run = run;
             bursts.Rig = rig;
             bursts.Player = player;
+            bursts.Ocean = ocean;
             if (run.Active)
             {
                 var elbows = session.gameObject.AddComponent<ElbowRoom>();   // crewmates up close
@@ -357,6 +365,30 @@ namespace Shipfaced.Game
                 elbows.Players = players;
                 elbows.Player = player;
                 elbows.Rig = rig;
+                var tumble = session.gameObject.AddComponent<Tumble>();   // whoever is thrown goes head over heels, seen from outside
+                tumble.Session = session;
+                tumble.Players = players;
+                tumble.Player = player;
+                tumble.Rig = rig;
+                tumble.Arms = fists.Arms;
+                var snatch = session.gameObject.AddComponent<Snatch>();   // the arm takes one of them up with it
+                snatch.Session = session;
+                snatch.Players = players;
+                snatch.Player = player;
+                snatch.Carry = carry;
+                snatch.Vitals = vitals;
+                snatch.Arms = fists.Arms;
+                var harbor = session.gameObject.AddComponent<Harbor>();   // the town at the end of the voyage, and ramming it
+                harbor.Session = session;
+                harbor.Run = run;
+                harbor.Ocean = ocean;
+                harbor.Rig = rig;
+                harbor.Player = player;
+                var reach = rig.gameObject.AddComponent<Reach>();   // this player's own two arms
+                reach.Session = session;
+                reach.Player = player;
+                reach.Carry = carry;
+                reach.Rig = rig;
             }
             run.Salvage = salvage;   // the crates aboard at the payout, and the HUD's count
             run.Arms = fists.Arms;   // the arm's plan, drawn at each cast-off

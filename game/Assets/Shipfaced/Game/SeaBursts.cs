@@ -9,12 +9,13 @@ namespace Shipfaced.Game
     // The seas that slam the hull and burst it open (Ramp.Bursts), on the Net object: the trouble no crew can throw overboard.
     // The host keeps the plan by how far along the voyage is, picks the spots (Ramp.BurstSite) and tells every window
     // Ramp.BurstTellSeconds ahead (BurstMsg); then it hits them (SimSync.HostHit, as a punch does, until each leaks). Every
-    // window hears the sea draw up and sees BRACE!, then the slam: a boom, a shake, water over the side at each spot, and
+    // window hears the sea draw up, sees the wave rise over that side (and the spots below drip) and BRACE!, then the slam: a boom, a shake, water over the side at each spot, and
     // whoever is on deck stumbles. Only for a person playing (Pressure.On), never with -fast. A crew that is losing is let off
-    // (Ramp.BurstMercyAt).
-    public sealed class SeaBursts : MonoBehaviour
+    // (Ramp.BurstMercyAt). Now and then it is a rock instead (Burst.Rock): it comes up ahead, scrapes down that side and throws
+    // everybody on deck off their feet. How both look is in SeaBursts.View.cs.
+    public sealed partial class SeaBursts : MonoBehaviour
     {
-        const float SlamVolume = 1f, SwellVolume = 0.8f, SlamShake = 0.7f, SlamShakeSeconds = 0.55f, StumbleSpeed = 1.7f;
+        const float SlamVolume = 1f, SwellVolume = 0.8f, SlamShake = 0.7f, SlamShakeSeconds = 0.55f, StumbleSpeed = 1.7f, RockThrow = 5f, RockThrowUp = 2f;
         const int Drops = 22;
         const float DropSeconds = 1.1f, Gravity = 9f, DropM = 0.16f;
 
@@ -24,6 +25,7 @@ namespace Shipfaced.Game
         internal RunFlow Run;
         internal CameraRig Rig;
         internal PlayerController Player;
+        internal OceanRig Ocean;
         // A pinned seed (-seed n); null draws a fresh one every voyage.
         public int? Seed;
 
@@ -39,9 +41,9 @@ namespace Shipfaced.Game
         bool underWay;
         int[] sites = Array.Empty<int>();
         float slamAt = float.NegativeInfinity;
-        bool pending;
+        bool pending, rock;
 
-        sealed class Drop { public Transform T; public Vector3 V; public float Born; }
+        sealed class Drop { public Transform T; public Vector3 V; public float Born, Size = DropM; }
         readonly List<Drop> drops = new List<Drop>();
 
         void Awake()
@@ -54,7 +56,7 @@ namespace Shipfaced.Game
 
         void Start()
         {
-            Session.OnClient<BurstMsg>(m => { if (!Session.IsHost) Hear(m.Sites); });
+            Session.OnClient<BurstMsg>(m => { if (!Session.IsHost) Hear(m.Sites, m.Rock); });
             Session.SessionEnded += _ => { pending = false; Slams = 0; };
         }
 
@@ -89,20 +91,29 @@ namespace Shipfaced.Game
                 if (site >= 0) picked.Add(site);
             }
             if (picked.Count == 0) return;
-            int[] chosen = picked.ToArray();
-            Session.ToAll(new BurstMsg { Sites = chosen }, true);
-            Hear(chosen);
+            HostBurst(picked.ToArray(), b.Rock);
+        }
+
+        // Host: at these spots, once it has drawn up. False while another is on its way.
+        internal bool HostBurst(int[] at, bool asRock)
+        {
+            if (!Session.IsHost || pending || at.Length == 0) return false;
+            Session.ToAll(new BurstMsg { Sites = at, Rock = asRock }, true);
+            Hear(at, asRock);
+            return true;
         }
 
         // ---- every window ------------------------------------------------------------------------------
 
-        void Hear(int[] at)
+        void Hear(int[] at, bool asRock)
         {
             if (at == null || at.Length > Dinghy.HoleSites.Length) return;
             foreach (int s in at) if (s < 0 || s >= Dinghy.HoleSites.Length) return;
             sites = at;
             pending = true;
-            slamAt = Time.time + Ramp.BurstTellSeconds;
+            rock = asRock;
+            slamAt = Time.time + (rock ? Ramp.RockTellSeconds : Ramp.BurstTellSeconds);
+            if (at.Length > 0) Draw(Outside(at[0]));
             CodeSounds.PlayLongAt(CodeSounds.Swell, Outside(at.Length > 0 ? at[0] : 0), SwellVolume);
         }
 
@@ -117,6 +128,7 @@ namespace Shipfaced.Game
         void Update()
         {
             Fly();
+            Rise();
             if (!pending || Time.time < slamAt) return;
             pending = false;
             var sim = SimSync.Instance;
@@ -135,14 +147,19 @@ namespace Shipfaced.Game
                     for (int k = 0; k < 6 && !sim.Hull.Sites[s].Leaking; k++) sim.HostHit(s);   // through a mend if there is one
                 LastAt = Dinghy.HoleSites[s];
                 Splash(Outside(s));
+                if (Dinghy.HasHold) Splash(LastAt * 0.85f + Vector3.up * 0.4f);   // and in through the planks below
             }
             if (sites.Length == 0) return;
             Vector3 from = Outside(sites[0]);
             CodeSounds.PlayLongAt(CodeSounds.SeaSlam, from, SlamVolume);
             bool ashore = Player == null || Player.Ashore;
             if (ashore) return;
-            if (!Player.Swimming && !Player.OutCold) Player.Knock(new Vector3(-Mathf.Sign(from.x) * StumbleSpeed, 0f, 0f));
-            if (Rig != null) Rig.Shake(SlamShake, SlamShakeSeconds);   // after the stumble's own, which is weaker
+            float inboard = -Mathf.Sign(from.x);
+            if (rock) CodeSounds.PlayLongAt(CodeSounds.ArmSlam, from, SlamVolume);
+            Vector3 hard = new Vector3(inboard * RockThrow, RockThrowUp, 0f), stumble = new Vector3(inboard * StumbleSpeed, 0f, 0f);
+            if (rock && Tumble.Instance != null) Tumble.Instance.ThrowEverybody(hard);
+            if (!Player.Swimming && !Player.OutCold) Player.Knock(rock && !Dinghy.Below(Player.transform.position) ? hard : stumble);
+            if (Rig != null) Rig.Shake(rock ? 1f : SlamShake, SlamShakeSeconds);   // after the stumble's own, which is weaker
         }
 
         void Splash(Vector3 at)
@@ -171,7 +188,7 @@ namespace Shipfaced.Game
                 }
                 d.V += Vector3.down * (Gravity * Time.deltaTime);
                 d.T.position += d.V * Time.deltaTime;
-                d.T.localScale = Vector3.one * (DropM * (1f - 0.6f * age / DropSeconds));
+                d.T.localScale = Vector3.one * (d.Size * (1f - 0.6f * age / DropSeconds));
             }
         }
 
@@ -179,7 +196,7 @@ namespace Shipfaced.Game
         {
             if (!pending || Player == null || Player.Ashore || Run.SettingsOpen || Run.Current != RunFlow.View.Sailing) return;
             Ui.Begin();
-            Ui.Text(new Rect(0f, Ui.S(286f), Screen.width, Ui.S(48f)), Copy.BraceLine, Ui.HudBigCentre);
+            Ui.Text(new Rect(0f, Ui.S(286f), Screen.width, Ui.S(48f)), rock ? Copy.RockLine : Copy.BraceLine, Ui.HudBigCentre);
         }
     }
 }

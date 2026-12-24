@@ -62,7 +62,7 @@ namespace Shipfaced.Net
 
         // What a scoop takes: 8 * clamp01(0.5 + Flood01) litres, at most what is aboard.
         public static float ScoopLitres(float flood01) =>
-            Mathf.Min(Bucket.Capacity * Mathf.Clamp01(0.5f + flood01), flood01 * HullModel.CapacityLitres);
+            Mathf.Min(Bucket.Capacity * Mathf.Clamp01(0.5f + flood01), flood01 * HullModel.CapacityLitres / Boat.Current.BucketWorth);
 
         // ---- everyone ----------------------------------------------------------------------------
 
@@ -99,7 +99,7 @@ namespace Shipfaced.Net
             if (!InBilge(sim.Pose, hull.Flood01, prop.Body.position)) return;
             float litres = ScoopLitres(hull.Flood01);
             if (!(litres >= MinScoopLitres)) return;
-            sim.HostBail(litres);
+            sim.HostBail(litres * Boat.Current.BucketWorth);
             SetLitres(prop, litres);
         }
 
@@ -111,7 +111,7 @@ namespace Shipfaced.Net
             if (bucket == null || !(bucket.Litres > 0f)) return;
             float litres = bucket.Litres;
             SetLitres(prop, 0f);
-            if (!DumpLosesWater(prop.Body.position)) sim.HostAddWater(litres);
+            if (!DumpLosesWater(prop.Body.position)) sim.HostAddWater(litres * Boat.Current.BucketWorth);
         }
 
         // Test seam for scenarios only, never gameplay: the host sets what a bucket holds outright, so a full bucket can

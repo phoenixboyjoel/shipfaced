@@ -67,7 +67,9 @@ namespace Shipfaced.Game
                 // Under way the sea slides aft at the boat's speed and a wake grows; at rest both ease off.
                 bool sailing = sim != null && sim.Sailing;
                 Wake = Mathf.MoveTowards(Wake, sailing ? 1f : 0f, Time.deltaTime / 2.5f);
-                Scroll = Mathf.Repeat(Scroll + Dinghy.CruiseSpeed * Wake * Time.deltaTime, ScrollWrapM);
+                float pace = Helm.Instance != null ? Helm.Instance.ShownPace : 1f;
+                pace *= Harbor.Rush;   // the run in
+                Scroll = Mathf.Repeat(Scroll + Dinghy.CruiseSpeed * Wake * pace * Time.deltaTime, ScrollWrapM);
                 seaArt.SetFloat(ScrollId, Scroll);
                 seaArt.SetFloat(WakeId, Wake);
             }
@@ -102,7 +104,7 @@ namespace Shipfaced.Game
         {
             float wall = DinghyBuilder.WallThickness;
             if (seaMat != null) seaMat.SetVector("_Clip", new Vector4(Dinghy.HalfBeam, Dinghy.HalfLength, Dinghy.Gunwale, 0f));
-            if (bilgeMat != null) bilgeMat.SetVector("_Interior", new Vector4(Dinghy.HalfBeam - wall, Dinghy.HalfLength - wall, Dinghy.Gunwale, 0f));
+            if (bilgeMat != null) bilgeMat.SetVector("_Interior", new Vector4(Dinghy.HalfBeam - wall, Dinghy.HalfLength - wall, Dinghy.WaterCeiling, 0f));
             if (Bilge != null) Bilge.GetComponent<MeshFilter>().sharedMesh = Grid(Dinghy.HalfBeam + 0.5f, Dinghy.HalfLength + 0.5f, 20, 35);
         }
 
@@ -127,7 +129,7 @@ namespace Shipfaced.Game
         {
             var mat = Instance("Bilge");
             float wall = DinghyBuilder.WallThickness;
-            mat.SetVector("_Interior", new Vector4(Dinghy.HalfBeam - wall, Dinghy.HalfLength - wall, Dinghy.Gunwale, 0f));
+            mat.SetVector("_Interior", new Vector4(Dinghy.HalfBeam - wall, Dinghy.HalfLength - wall, Dinghy.WaterCeiling, 0f));
             bilgeMat = mat;
             // Larger than the interior so it still covers it when tilted; the shader clips the rest. A grid rather than
             // two triangles, so the shader's cap at the gunwale folds the surface cleanly.

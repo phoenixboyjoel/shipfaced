@@ -56,6 +56,10 @@ namespace Shipfaced.Game
         // Out cold (VitalsView sets it): no walking, running, jumping or use, scripted or not; looking, freeing and locking the
         // cursor are left alone, and a knock still moves the player. No crosshair or prompt (VitalsView draws the line).
         internal bool OutCold;
+        // Thrown off its feet (Tumble sets it, for a moment): no walking, running or jumping, scripted or not.
+        internal bool Thrown;
+        // Held up off the deck there (Snatch sets it): nothing else moves the body until it is null again.
+        internal Vector3? Lifted;
         // The wobble's drift (WobbleView sets it): sideways speed as a fraction of the walking speed. While the walking input is not
         // zero, Walk adds DriftFraction times the move's own speed along the player's right; standing still or swimming, nothing.
         internal float DriftFraction;
@@ -188,7 +192,17 @@ namespace Shipfaced.Game
             Vector3 input = MoveInput;
             bool run = RunInput;
             if (InputEnabled) ReadInput(ref input, ref run);
-            if (Frozen || OutCold)
+            if (Lifted.HasValue && !Swimming && !Ashore)
+            {
+                cc.enabled = false;
+                transform.SetPositionAndRotation(Lifted.Value, Quaternion.Euler(0f, Yaw, 0f));
+                cc.enabled = true;
+                stagger = Vector3.zero;
+                vy = knockUp = 0f;
+                jumpRequested = false;
+                return;
+            }
+            if (Frozen || OutCold || Thrown)
             {
                 input = Vector3.zero;
                 run = false;
@@ -252,6 +266,7 @@ namespace Shipfaced.Game
             {
                 if (Swimming) TryClimb();
                 else if (Ashore && AshoreUse != null && AshoreUse(this)) { }
+                else if (!Ashore && Helm.Instance != null && Helm.Instance.Press()) { }
                 else if (Carry != null && !Carry.PressUse()) Carry.TryHook();
             }
             if (Carry != null) Carry.UseHeld = !Swimming && Input.GetKey(KeyCode.E);
@@ -261,6 +276,7 @@ namespace Shipfaced.Game
         {
             Quaternion facing = Quaternion.Euler(0f, Yaw, 0f);
             Vector3 move = facing * input * (run ? RunSpeed : WalkSpeed);
+            move *= Wading;
             if (input.sqrMagnitude > 0f) move += facing * Vector3.right * (DriftFraction * move.magnitude);
             bool grounded = cc.isGrounded;
             if (grounded)
@@ -292,6 +308,20 @@ namespace Shipfaced.Game
                 return;
             }
             if (p.y < RecoverBelowY || Ocean.InSea(p + Vector3.up * ChestHeight, 0f)) EnterSwim();
+        }
+
+        // Down in a hold the water holds the legs back: half speed once it is up to the waist.
+        const float WadeFullM = 1.0f, WadeSlowest = 0.5f, WadeFromM = 0.15f;
+        float Wading
+        {
+            get
+            {
+                var sim = SimSync.Instance;
+                Vector3 feet = transform.position;
+                if (sim == null || Ashore || !Dinghy.Below(feet)) return 1f;
+                float deep = BailSync.BilgeSurfaceY(sim.Pose, sim.Hull.Flood01, feet.x, feet.z) - feet.y;
+                return Mathf.Lerp(1f, WadeSlowest, Mathf.InverseLerp(WadeFromM, WadeFullM, deep));
+            }
         }
 
         void EnterSwim()
@@ -405,7 +435,7 @@ namespace Shipfaced.Game
                 }
                 GUI.Label(new Rect(0f, 16f, Screen.width, hintHeight), hintContent, hintStyle);
             }
-            if (OutCold) return;   // no crosshair or prompt: VitalsView draws the out-cold line
+            if (OutCold || (Rig != null && Rig.Outside.HasValue)) return;   // no crosshair or prompt: out cold (VitalsView draws the line), or seen from outside
             GUI.Label(new Rect(Screen.width / 2f - 10f, Screen.height / 2f - 12f, 20f, 24f), Copy.Crosshair, promptStyle);
             string prompt = CanClimb ? Copy.ClimbLadder : Carry != null ? Carry.Prompt : "";
             if (!string.IsNullOrEmpty(prompt)) GUI.Label(new Rect(0f, Screen.height * 0.62f, Screen.width, 32f), prompt, promptStyle);

@@ -51,6 +51,7 @@ namespace Shipfaced.Game
         const float UnderWaterM = 0.45f;                       // the root joint, below the sea
         const float UpAboveGunwaleM = 2.2f, RiseSeconds = 0.4f, RiseFromM = 3.6f, TipOverSeconds = 0.3f;
         const float TellLiftM = 0.8f, TellCurlM = 0.35f, WhipSeconds = 0.25f, WhipDeg = 70f;
+        const float SnatchUpM = 2.6f;                          // of the tip, above where it crosses the rail
         const float SqueezeThicker = 0.15f, SqueezePressM = 0.02f, SqueezeTrembleM = 0.01f, SqueezeTrembleHz = 30f, SqueezeEaseSeconds = 0.15f;
         // (builder's choice, so the squeeze reads in a picture) bunched toward the rail and flushed toward a hot red
         const float SqueezeDrawIn = 0.25f, SqueezeHumpM = 0.3f, SqueezeFlush = 0.85f;
@@ -105,6 +106,7 @@ namespace Shipfaced.Game
             public ArmPhase Last;
             public float FlinchAt = float.NegativeInfinity;                 // sea time
             public bool Shown = true, PatchShown = true;
+            public Vector3 Tip;
         }
 
         readonly List<Drawn> drawn = new List<Drawn>();
@@ -171,6 +173,14 @@ namespace Shipfaced.Game
         {
             Drawn d = Find(armId);
             return d != null && i >= 0 && i < Segments ? d.Seg[i] : null;
+        }
+
+        // The tip as last drawn; false when that arm is not aboard.
+        internal bool TipOf(int armId, out Vector3 tip)
+        {
+            Drawn d = Find(armId);
+            tip = d != null ? d.Tip : Vector3.zero;
+            return d != null && d.Shown;
         }
 
         // The warning patch; null unless shown.
@@ -246,7 +256,7 @@ namespace Shipfaced.Game
             if (kind == ArmEventKind.Sweep) CodeSounds.PlayAt(CodeSounds.ArmSwish, ArmRules.RailPoint(a.Place), SwishVolume);
             if (kind != ArmEventKind.Slam) return;
             Vector3 strip = ArmRules.RailPoint(a.Place) + In(a.Place) * (ArmRules.LieInM * 0.5f);
-            strip.y = 0.2f;
+            strip.y = Dinghy.DeckY + 0.2f;
             CodeSounds.PlayAt(CodeSounds.ArmSlam, strip, SlamVolume);
             if (Rig != null && Player != null && !Player.Swimming && !Player.Ashore) Rig.Shake(SlamShake01, SlamShakeSeconds);
         }
@@ -367,6 +377,7 @@ namespace Shipfaced.Game
             {
                 GripPose(a.Place, joints);
                 SweepPose(a.Place, t);
+                SnatchPose(a);
                 squeeze = SqueezePose(t);
                 flinch = FlinchPose(d);
                 all = 1f + SqueezeThicker * squeeze;
@@ -375,6 +386,7 @@ namespace Shipfaced.Game
             SetTint(d, squeeze, flinch);
             for (int i = 0; i < Segments; i++) wide[i] = Mathf.Lerp(WideM, TipWideM, i / (Segments - 1f)) * all * (i >= FirstDeckSegment ? deck : 1f);
             PlaceSegments(d, a.Place);
+            d.Tip = joints[Joints - 1];
         }
 
         // When it lets go, in seconds since its warning: as ArmCrew works it out (the host's word when beaten off or removed).
@@ -396,7 +408,7 @@ namespace Shipfaced.Game
         static Vector3 At(int place, Vector3 g)
         {
             Vector3 rail = ArmRules.RailPoint(place);
-            return new Vector3(rail.x, 0f, rail.z) + In(place) * g.x + Vector3.up * g.y + Side(place) * g.z;
+            return new Vector3(rail.x, Dinghy.DeckY, rail.z) + In(place) * g.x + Vector3.up * g.y + Side(place) * g.z;
         }
 
         static void GripPose(int place, Vector3[] o)
@@ -420,7 +432,7 @@ namespace Shipfaced.Game
                 float h = i / (float)(Joints - 1);
                 float d = -PatchOutM + 0.18f * Mathf.Sin(Mathf.PI * h) + 0.35f * h * h + 0.06f * Mathf.Sin(6f * s + 2f * h) * h;
                 float y = Mathf.Lerp(bottom, top, h) - (1f - rise) * RiseFromM;
-                Vector3 column = At(place, new Vector3(d, y, 0f));
+                Vector3 column = At(place, new Vector3(d, y - Dinghy.DeckY, 0f));
                 joints[i] = Vector3.Lerp(column, grip[i], over) + Vector3.up * (0.5f * h * Mathf.Sin(Mathf.PI * over));
             }
         }
@@ -451,6 +463,22 @@ namespace Shipfaced.Game
                     for (int i = FirstDeckSegment + 1; i < Joints; i++) joints[i] = pivot + turn * (joints[i] - pivot);
                     return;
                 }
+            }
+        }
+
+        // Up with a sailor in its tip (Snatch), waving them in and out over the deck and from side to side.
+        void SnatchPose(ArmCrew.Arm a)
+        {
+            var snatch = Snatch.Instance;
+            float since = 0f, k = snatch != null ? snatch.Lift01(a.Id, out since) : 0f;
+            if (k <= 0f) return;
+            float inOut = 1.25f + 0.75f * Mathf.Sin(5.2f * since), side = 1.1f * Mathf.Sin(7.7f * since), up = SnatchUpM + 0.35f * Mathf.Sin(9.1f * since);
+            Vector3 foot = GripJoints[1];
+            for (int i = FirstDeckSegment; i < Joints; i++)
+            {
+                float u = (i - 1) / (float)(Joints - 2);
+                Vector3 g = new Vector3(foot.x + inOut * u * u + 0.45f * Mathf.Sin(Mathf.PI * u), foot.y + up * Mathf.Sin(0.5f * Mathf.PI * u), side * u * u);
+                joints[i] = Vector3.Lerp(joints[i], At(a.Place, g), k);
             }
         }
 

@@ -52,7 +52,7 @@ namespace Shipfaced.Game
         // line against these).
         internal const float PanelWidth = 330f, PanelInset = 16f;
         const float PipsLabelWidth = 84f, PipSize = 18f, PipGap = 6f;
-        int pipsDrawnFrame = -1;
+        int pipsDrawnFrame = -1, cameInWith = -1;
 
         string lanAddress;
         const string CrewRowSeparator = "   ";   // between the parts of Copy.CrewLine
@@ -265,7 +265,7 @@ namespace Shipfaced.Game
                 GUI.matrix = was;
             }
             else Ui.Marker(new Rect(at - Ui.S(7f), track.y - Ui.S(7f), Ui.S(14f), track.height + Ui.S(14f)));
-            bool past = sim.Hull.PastTheLine;
+            bool past = sim.Hull.PastTheLine && sim.Clock.Phase != VoyagePhase.Arrived;   // she made it: nothing left to shout about
             float fw = cw * 0.6f, fx = (W - fw) * 0.5f;
             Ui.Bar(new Rect(fx, top + Ui.S(76f), fw, Ui.S(12f)), sim.Hull.Flood01, true);
             Ui.Text(new Rect(cx, top + Ui.S(92f), cw, Ui.S(34f)), Copy.Flood(Mathf.RoundToInt(sim.Hull.Flood01 * 100f)), past ? Ui.HudWarnCentre : Ui.HudSmallCentre);
@@ -287,7 +287,10 @@ namespace Shipfaced.Game
         void DrawPips(float x, float rowY)
         {
             if (Vitals == null) return;
-            int filled = Mathf.Clamp(Vitals.HealthOf(Session.LocalId), 0, VitalsRules.MaxHealth);
+            // The host makes everybody well again as she comes in; what is shown is how they came in.
+            bool home = Pressure.On && Sim.Clock.Phase == VoyagePhase.Arrived;
+            int filled = home && cameInWith >= 0 ? cameInWith : Mathf.Clamp(Vitals.HealthOf(Session.LocalId), 0, VitalsRules.MaxHealth);
+            if (!home) cameInWith = Sim.Sailing ? filled : -1;
             float size = Ui.S(PipSize * 1.6f), gap = Ui.S(PipGap * 1.4f);
             // A tankard a point: full ones bright, spent ones dark and faint. Squares when the picture is missing.
             Texture2D mug = MenuFont.Tankard;

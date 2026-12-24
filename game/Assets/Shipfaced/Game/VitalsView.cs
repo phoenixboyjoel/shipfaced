@@ -153,7 +153,7 @@ namespace Shipfaced.Game
                     lineStyle = new GUIStyle(GUI.skin.label) { fontSize = 30, alignment = TextAnchor.MiddleCenter };
                     lineStyle.normal.textColor = Color.white;
                 }
-                GUI.Label(new Rect(0f, h * 0.5f - 24f, w, 48f), OutColdLineShown, lineStyle);
+                GUI.Label(new Rect(0f, h * (Rig != null && Rig.Outside.HasValue ? 0.8f : 0.5f) - 24f, w, 48f), OutColdLineShown, lineStyle);   // under the view of it from outside
             }
         }
     }

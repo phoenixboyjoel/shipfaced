@@ -19,7 +19,7 @@ namespace Shipfaced.Game
         const float ThunderEveryMin = 11f, ThunderEveryMax = 19f, ThunderVolume = 0.9f, BellVolume = 0.8f, BellGapSeconds = 1.1f;
         const int BellRings = 4;
         const float WindLow = 0.24f, WindHigh = 0.5f;
-        const float LightFarM = 620f, LightNearM = 40f, LightAsideM = 16f;
+        const float LightAsideM = 50f, LightOffQuayM = -5f;
 
         // What everything is at Storm 1 (at 0 it is the scene's own).
         static readonly Color StormZenith = new Color(0.10f, 0.13f, 0.20f), StormHorizon = new Color(0.36f, 0.40f, 0.46f),
@@ -31,6 +31,9 @@ namespace Shipfaced.Game
         internal OceanRig Ocean;
 
         public float Storm01 { get; private set; }
+        // How far this window's player is into a hold, 0 to 1: the weather is muffled and the light is the lanterns'.
+        public float Under01 { get; private set; }
+        const float UnderFill = 0.45f, UnderWind = 0.35f;
         public string LineShown => Time.time < lineUntil ? line : "";
 
         static readonly int Base = Shader.PropertyToID("_BaseColor"), Horizon = Shader.PropertyToID("_HorizonColor"),
@@ -87,11 +90,12 @@ namespace Shipfaced.Game
             if (sailing) Storm01 = Ramp.Storm(voyage, p);
             else if (!sunk) Storm01 = Session.InSession && sim.Clock.Phase == VoyagePhase.Arrived ? Mathf.MoveTowards(Storm01, 0f, Time.deltaTime / ClearSeconds) : 0f;
 
+            Under01 = Mathf.MoveTowards(Under01, Session.InSession && Dinghy.Below(Ear + Vector3.down * 0.9f) ? 1f : 0f, Time.deltaTime * 3f);
             Ring();
             Thunder(sailing || sunk);
             Blow();
             Paint();
-            ShowHarborLight(sailing && beat == Beat.Sprint, Mathf.InverseLerp(Ramp.StartOf(Beat.Sprint, voyage), 1f, p));
+            ShowHarborLight(Harbor.Instance != null && Harbor.Instance.InSight);
         }
 
         void NewBeat(Beat now)
@@ -125,7 +129,7 @@ namespace Shipfaced.Game
         void Blow()
         {
             bool ashore = Tavern.Instance != null && Tavern.Instance.Ashore;
-            float want = Session.InSession && !ashore ? Mathf.Lerp(WindLow, WindHigh, Storm01) : 0f;
+            float want = Session.InSession && !ashore ? Mathf.Lerp(WindLow, WindHigh, Storm01) * Mathf.Lerp(1f, UnderWind, Under01) : 0f;
             if (wind == null)
             {
                 if (want <= 0f) return;
@@ -136,7 +140,7 @@ namespace Shipfaced.Game
                 wind.volume = 0f;
                 wind.Play();
             }
-            wind.volume = Mathf.MoveTowards(wind.volume, want, Time.deltaTime * 0.25f);
+            wind.volume = Mathf.MoveTowards(wind.volume, want, Time.deltaTime * 0.6f);
             wind.pitch = Mathf.Lerp(0.85f, 1.25f, Storm01);
         }
 
@@ -144,8 +148,8 @@ namespace Shipfaced.Game
         {
             float since = Time.time - flashAt;
             float flash = since >= 0f && since < FlashSeconds ? Mathf.Sin(Mathf.PI * Mathf.Sqrt(since / FlashSeconds)) : 0f;
-            if (Storm01 <= 0f && flash <= 0f && !touched) return;
-            touched = Storm01 > 0f || flash > 0f;   // one last pass at 0 puts everything back
+            if (Storm01 <= 0f && flash <= 0f && Under01 <= 0f && !touched) return;
+            touched = Storm01 > 0f || flash > 0f || Under01 > 0f;   // one last pass at 0 puts everything back
             float s = Storm01, lift = 0.25f * flash;
             if (Ocean.SkyArt != null)
             {
@@ -168,17 +172,17 @@ namespace Shipfaced.Game
                 clouds[i].SetPropertyBlock(block);
             }
             // The fill light is the room's while this window's player is ashore.
-            if (SceneLook.Art && (Tavern.Instance == null || !Tavern.Instance.Ashore)) SceneLook.DimSea(Mathf.Lerp(1f, StormFill, s) + 0.5f * flash);
+            if (SceneLook.Art && (Tavern.Instance == null || !Tavern.Instance.Ashore)) SceneLook.DimSea((Mathf.Lerp(1f, StormFill, s) + 0.5f * flash) * Mathf.Lerp(1f, UnderFill, Under01));
         }
 
-        // A lighthouse off the bow, grown from the horizon to close by over the sprint.
-        void ShowHarborLight(bool show, float near01)
+        // The lighthouse at the end of the harbor's quay, coming up with it (Harbor).
+        void ShowHarborLight(bool show)
         {
             if (!show && harborLight == null) return;
             if (harborLight == null) harborLight = BuildHarborLight();
             if (harborLight.gameObject.activeSelf != show) harborLight.gameObject.SetActive(show);
             if (!show) return;
-            harborLight.localPosition = new Vector3(LightAsideM, 0f, Mathf.Lerp(LightFarM, LightNearM, near01));
+            harborLight.localPosition = new Vector3(LightAsideM, -Harbor.Instance.DownM, Harbor.Instance.QuayZ + LightOffQuayM);
             harborLight.GetChild(0).localScale = Vector3.one * (2.2f + 0.5f * Mathf.Sin(Time.time * 2.4f));
         }
 

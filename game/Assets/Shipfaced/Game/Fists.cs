@@ -106,12 +106,12 @@ namespace Shipfaced.Game
                 for (int k = 0; k < all.Count; k++)
                 {
                     NetProp p = all[k];
-                    if (p == null || p == mine || p.Mode != PropMode.Free || p.Holder != -1) continue;
+                    if (p == null || p == mine || p.Mode != PropMode.Free || p.Holder != -1 || !Dinghy.SameLevel(p.transform.position, player.transform.position)) continue;
                     points.Add(p.transform.position);
                     candidates.Add(p);
                 }
             }
-            if (Arms != null)
+            if (Arms != null && !Dinghy.Below(player.transform.position))   // nobody punches it through the deck
             {
                 var arms = Arms.All;
                 for (int k = 0; k < arms.Count; k++)
