@@ -141,11 +141,43 @@ namespace Shipfaced.Game
                 Vector3 d = a.position - Me;
                 d.y = 0f;
                 float m = d.magnitude;
-                if (m > 1f || m < 0.01f || Vector3.Angle(ahead, d) > 55f) continue;
+                if (m > 1.5f || m < 0.01f || Vector3.Angle(ahead, d) > 50f) continue;
                 float onTheRight = Vector3.Cross(ahead, d).y >= 0f ? 1f : -1f;
-                push += (Vector3.Cross(Vector3.up, ahead) * -onTheRight - ahead * 0.6f) * (1.3f - m);
+                push += (Vector3.Cross(Vector3.up, ahead) * -onTheRight - ahead * 0.6f) * (1.8f - m);
             }
             return Vector3.ClampMagnitude(push, 1f);
+        }
+
+        // From there, is a mate close in front of it: all there would be to see that way is a shirt.
+        bool Blocked(Vector3 from, Vector3 at, float within, float degrees, float beside = 0.5f)
+        {
+            Vector3 ahead = at - from;
+            ahead.y = 0f;
+            foreach (int id in session.PlayerIds)
+            {
+                Transform a = id == session.LocalId ? null : players.AvatarOf(id);
+                if (a == null) continue;
+                Vector3 d = a.position - from;
+                d.y = 0f;
+                float m = d.magnitude;
+                if (m < beside || (m < within && ahead.sqrMagnitude > 0.01f && Vector3.Angle(ahead, d) < degrees)) return true;
+            }
+            return false;
+        }
+
+        // Where to stand that far from it and see it: the usual side if nobody is in the way there, else round it either way.
+        static readonly float[] Round = { 0f, 55f, -55f, 110f, -110f, 180f };
+        Vector3 ClearOf(Vector3 at, Vector3 usual, float reach)
+        {
+            Vector3 flat = new Vector3(at.x, 0f, at.z), dir = usual - flat;
+            dir.y = 0f;
+            dir = dir.sqrMagnitude > 0.01f ? dir.normalized : Vector3.back;
+            foreach (float turn in Round)
+            {
+                Vector3 spot = flat + Quaternion.Euler(0f, turn, 0f) * dir * reach, on = OnDeck(spot);
+                if (Flat(on, spot) < 0.3f && !Blocked(on, flat, 1.5f, 45f, 0.8f)) return on;
+            }
+            return OnDeck(flat + dir * reach);
         }
 
         IEnumerator For(float seconds)
@@ -229,7 +261,7 @@ namespace Shipfaced.Game
             if (now == Beat.Sprint) look = Harbor();   // the bell: where is it
             else if (now == Beat.Bad) { float s = Chance(0.5f) ? 1f : -1f; look = () => new Vector3(s * 9f, 0.4f, Me.z + 2f); }   // what was that
             else look = Mate();
-            yield return For(R(0.5f, 1.1f));
+            yield return For(AnyLeak ? R(0.35f, 0.6f) : R(0.5f, 1.1f));
         }
 
         IEnumerator NextThing()
@@ -238,7 +270,7 @@ namespace Shipfaced.Game
             if (held != null && NibblerCrew.IsNibblerId(held.Id)) { yield return ThrowOver(); yield break; }
             if (NearestSleeper(out int sleeper)) { yield return BringRound(sleeper); yield break; }
             var arm = ArmAboard();
-            if (arm != null && MyTurnAt(ArmRules.RailPoint(arm.Place), 0.6f)) { yield return Fight(arm); yield break; }
+            if (arm != null && MyTurnAt(ArmRules.RailPoint(arm.Place), 0.5f)) { yield return Fight(arm); yield break; }
             int leak = MyLeak();
             if (leak >= 0 && Chance(0.7f)) { yield return Patch(leak); yield break; }   // water first, mostly
             Nibbler rogue = Rogue();
@@ -251,7 +283,8 @@ namespace Shipfaced.Game
         // ---- what it can see --------------------------------------------------------------------------------------
 
         // How many of the others on deck are nearer to it than this one, as a share of the crew: below the share, it is ours.
-        bool MyTurnAt(Vector3 at, float share)
+        // (free: a mate with its hands on a hole does not count, it is not coming.)
+        bool MyTurnAt(Vector3 at, float share, bool free = false)
         {
             int nearer = 0, crew = 0;
             foreach (int id in session.PlayerIds)
@@ -259,9 +292,26 @@ namespace Shipfaced.Game
                 Transform a = players.AvatarOf(id);
                 if (a == null || Vitals.IsOutCold(id) || (id != session.LocalId && players.IsSwimming(id))) continue;
                 crew++;
-                if (id != session.LocalId && Flat(a.position, at) < Flat(Me, at)) nearer++;
+                if (id != session.LocalId && !(free && Mending(id)) && Flat(a.position, at) < Flat(Me, at)) nearer++;
             }
             return nearer < Mathf.Max(1, Mathf.CeilToInt(crew * share));
+        }
+
+        static bool Mending(int id)
+        {
+            foreach (var s in Sim.Hull.Sites) if (s.Leaking && Sim.FixerOf(s.Id) == id) return true;
+            return false;
+        }
+
+        // A mate already standing over it.
+        bool SomebodyAt(Vector3 at)
+        {
+            foreach (int id in session.PlayerIds)
+            {
+                Transform a = id == session.LocalId ? null : players.AvatarOf(id);
+                if (a != null && !Vitals.IsOutCold(id) && Flat(a.position, at) < 1.7f) return true;
+            }
+            return false;
         }
 
         bool NearestSleeper(out int id)
@@ -270,7 +320,7 @@ namespace Shipfaced.Game
             foreach (int s in Vitals.Sleepers)
             {
                 Transform a = players.AvatarOf(s);
-                if (s == session.LocalId || a == null || !Dinghy.InFootprint(a.position) || !MyTurnAt(a.position, 0.4f)) continue;
+                if (s == session.LocalId || a == null || !Dinghy.InFootprint(a.position) || !MyTurnAt(a.position, 0.3f, true)) continue;
                 id = s;
                 return true;
             }
@@ -306,7 +356,8 @@ namespace Shipfaced.Game
             return best;
         }
 
-        // The nearest leak with nobody on it that nobody else is nearer to; failing that, now and then, any leak at all.
+        // The nearest leak with nobody on it that no free hand is nearer to: one hand to a leak, the rest have the water to bail.
+        // Failing that, now and then, a leak nobody is standing over.
         int MyLeak()
         {
             int mine = -1, any = -1;
@@ -316,9 +367,9 @@ namespace Shipfaced.Game
                 if (!s.Leaking) continue;
                 int fixer = Sim.FixerOf(s.Id);
                 if (fixer != -1 && fixer != session.LocalId) continue;
-                any = s.Id;
+                if (!SomebodyAt(s.LocalPos)) any = s.Id;
                 float d = Flat(s.LocalPos, Me);
-                if (d >= bestM || !MyTurnAt(s.LocalPos, 0.3f)) continue;
+                if (d >= bestM || !MyTurnAt(s.LocalPos, 0.25f, true)) continue;
                 bestM = d;
                 mine = s.Id;
             }
@@ -346,11 +397,15 @@ namespace Shipfaced.Game
             {
                 Transform a = id == session.LocalId ? null : players.AvatarOf(id);
                 if (a == null) continue;
-                bool close = Flat(a.position, Me) < 1.3f;   // too near to see more than a shirt
+                bool close = Flat(a.position, Me) < 2.2f;   // too near to see more than a shirt
                 if (best == null || (!close && (bestClose || Chance(0.4f)))) { best = a; bestClose = close; }
             }
-            return best == null ? () => new Vector3(0f, 1.2f, 20f) : () => (best != null ? best.position : Me + Vector3.forward) + Vector3.up * 0.5f;
+            // Everybody on top of it: down the deck instead, the long way.
+            if (best == null || bestClose) { Vector3 along = new Vector3(-Me.x * 0.5f, 0.5f, Me.z > 0f ? 1f - Dinghy.HalfLength : Dinghy.HalfLength - 1f); return () => along; }
+            return () => (best != null ? best.position : Me + Vector3.forward) + Vector3.up * 0.5f;
         }
+
+        static bool HarborUp => GameObject.Find("HarborLight") != null;
 
         // The harbor light once it is up (RampView's, over the sprint), its lamp; before that, the horizon off the bow.
         static Func<Vector3> Harbor()
@@ -393,20 +448,53 @@ namespace Shipfaced.Game
                 yield return Grab(tool);
                 if (carry.Held == null || Helpless) yield break;
             }
-            // Stand off it a little, toward the middle of the boat.
-            Vector3 stand = hole - new Vector3(hole.x, 0f, hole.z).normalized * 0.9f;
+            // Somebody got to it first: lend a hand half the time, from across it where they are not in the way, else leave them to it.
+            int first = Sim.FixerOf(site);
+            bool theirs = first != -1 && first != session.LocalId;
+            if (theirs && Chance(0.5f)) yield break;
+            Transform them = theirs ? players.AvatarOf(first) : null;
+            // Stand off it a little, toward the middle of the boat, where nobody is in the way.
+            Vector3 stand = them != null ? ClearOf(hole, 2f * hole - them.position, 1.45f) : ClearOf(hole, hole - new Vector3(hole.x, 0f, hole.z).normalized, 1.0f);
+            if (theirs && (Blocked(stand, hole, 1.5f, 45f) || (them != null && Flat(stand, them.position) < 1.5f))) yield break;
             look = () => hole;
-            yield return Go(() => stand, 0.35f, 4f);
+            // To the spot; or, held up on the way, wherever it can already be reached and seen from.
+            within = 0.3f;
+            goal = () => stand;
+            float setOff = Time.time;
+            yield return While(() => !Helpless && Flat(stand, Me) > 0.3f
+                && !(!theirs && Time.time - setOff > 1.2f && Flat(hole, Me) < 1.4f && !Blocked(Me, hole, 1.2f, 40f)), 4f);
+            goal = null;
+            if (theirs && Flat(stand, Me) > 0.7f) yield break;
             yield return Aim(() => hole, 8f, 0.8f);
             if (Helpless || !Sim.Hull.Sites[site].Leaking) yield break;
             carry.PressUse();
             carry.UseHeld = true;
-            yield return While(() => !Helpless && Sim.Hull.Sites[site].Leaking && carry.Held != null, 11f);
+            float crowded = 0f, pressed = Time.time;
+            int shuffles = 0;
+            bool gaveWay = false, junk = carry.Held != null && carry.Held.Tool == null;
+            for (float end = Time.time + 11f; Time.time < end && !Helpless && Sim.Hull.Sites[site].Leaking && carry.Held != null && !Done;)
+            {
+                if (junk && Time.time - pressed > 0.7f) break;   // jammed in at once, or it will not go
+                // A back in front of it: a step round, still at it (it only has to stay in reach); a helper twice crowded goes.
+                crowded = Blocked(Me, hole, 1.2f, 40f) ? crowded + Time.deltaTime : 0f;
+                if (crowded > 0.5f)
+                {
+                    int fixer = Sim.FixerOf(site);
+                    if (shuffles >= 2 || (shuffles >= 1 && fixer != -1 && fixer != session.LocalId)) { gaveWay = true; break; }
+                    shuffles++;
+                    crowded = 0f;
+                    Vector3 to = ClearOf(hole, Me, 1.1f);
+                    within = 0.25f;
+                    goal = () => to;
+                }
+                yield return null;
+            }
+            goal = null;
             carry.UseHeld = false;
             yield return For(R(0.2f, 0.4f));
             if (Helpless) yield break;
             if (!Sim.Hull.Sites[site].Leaking) Patched++;
-            else if (carry.Held != null) carry.Throw();   // the wrong thing for it
+            else if (carry.Held != null && !gaveWay) carry.Throw();   // the wrong thing for it
             if (carry.Held != null && Chance(0.4f)) carry.Drop();
         }
 
@@ -427,6 +515,9 @@ namespace Shipfaced.Game
                         float reach = k == 0 && Chance(0.25f) ? R(0.95f, 1.15f) : R(0.45f, 0.7f);
                         Vector3 inboard = new Vector3(-Me.x * 0.5f + R(-0.3f, 0.3f), 0f, (Me.z > 0f ? -1f : 1f) + R(-0.5f, 0.5f)).normalized;
                         Vector3 dip = new Vector3(Me.x, 0f, Me.z) + inboard * reach;
+                        // Not at somebody's feet: the other way along the deck, or straight across.
+                        for (int turn = 0; turn < 2 && Blocked(Me, dip, 1.7f, 45f); turn++)
+                            dip = new Vector3(Me.x, 0f, Me.z) + (turn == 0 ? new Vector3(inboard.x, 0f, -inboard.z) : new Vector3(-Mathf.Sign(Me.x + 0.01f), 0f, 0f)) * reach;
                         yield return Aim(() => dip, 6f, 0.9f);
                         yield return While(() => !Helpless && carry.Prompt != Copy.Scoop, 0.8f);
                         if (carry.Prompt != Copy.Scoop) continue;
@@ -488,6 +579,33 @@ namespace Shipfaced.Game
             yield return For(R(0.5f, 1f));   // and watches it go
         }
 
+        // Round the arm, fore or aft of one of its punch points: wherever the others are furthest off, the nearer the better.
+        Vector3 RoomAt(ArmCrew.Arm arm, out int point)
+        {
+            float best = float.NegativeInfinity;
+            Vector3 bestOff = new Vector3(0f, 0f, 1f);
+            point = 1;
+            for (int i = 1; i < ArmRules.PunchPointCount; i++)
+                for (int k = 0; k < 2; k++)
+                {
+                    Vector3 hit = ArmRules.PunchPoint(arm.Place, i), off = new Vector3(R(-0.3f, 0.3f), 0f, (k == 0 ? 1f : -1f) * R(0.85f, 1.2f));
+                    Vector3 spot = OnDeck(hit + off);
+                    if (Flat(spot, hit + off) > 0.3f) continue;
+                    float room = 4f;
+                    foreach (int id in session.PlayerIds)
+                    {
+                        Transform a = id == session.LocalId ? null : players.AvatarOf(id);
+                        if (a != null) room = Mathf.Min(room, Flat(a.position, spot));
+                    }
+                    room -= 0.2f * Flat(spot, Me);
+                    if (room <= best) continue;
+                    best = room;
+                    bestOff = off;
+                    point = i;
+                }
+            return bestOff;
+        }
+
         IEnumerator Fight(ArmCrew.Arm arm)
         {
             var arms = ArmCrew.Instance;
@@ -503,11 +621,12 @@ namespace Shipfaced.Game
                 yield return For(R(0.1f, 0.6f) * slow);
             }
             if (carry.Held != null) { if (Chance(0.5f)) carry.Throw(); else carry.Drop(); }
-            int point = rng.Next(1, ArmRules.PunchPointCount);
-            Vector3 off = new Vector3(R(-0.35f, 0.35f), 0f, side * R(0.7f, 1.25f));   // its own spot, inside a punch's reach
+            // Its own spot, inside a punch's reach, where there is room; and round to another when somebody crowds in.
+            Vector3 off = RoomAt(arm, out int point);
             look = () => ArmRules.PunchPoint(arm.Place, point);
             for (float end = Time.time + R(5f, 9f); Time.time < end && !Helpless && arms.Punchable(arm);)
             {
+                if (Blocked(Me, ArmRules.PunchPoint(arm.Place, point), 1.6f, 45f, 0.9f)) off = RoomAt(arm, out point);
                 yield return Go(() => ArmRules.PunchPoint(arm.Place, point) + off, 0.4f, 1.2f);
                 yield return Aim(look, 12f, 0.4f);
                 if (Fists.Local.TryPunch()) Punches++;
@@ -522,7 +641,8 @@ namespace Shipfaced.Game
             Func<Vector3> at = () => a != null ? a.position + Vector3.up * (Carry.SailorAimAboveFeetM - 0.85f) : Me;   // an avatar's own middle is 0.85 m up
             hurry = true;
             look = at;
-            yield return Go(at, 1.1f, 3.5f);
+            Vector3 beside = ClearOf(a.position, Me, 1.1f);
+            yield return Go(() => beside, 0.4f, 3.5f);
             yield return Aim(at, 10f, 0.8f);
             carry.PressUse();
             carry.UseHeld = true;
@@ -553,7 +673,7 @@ namespace Shipfaced.Game
             // At something: the harbor, whatever is leaking, whatever is giggling, a mate; the open sea only when all is calm.
             Nibbler near = null;
             foreach (var n in NibblerCrew.Instance.All) if (n != null && Flat(n.transform.position, Me) < 6f && Chance(0.5f)) near = n;
-            if (beat == Beat.Sprint && Chance(0.25f)) look = Harbor();
+            if (beat == Beat.Sprint && HarborUp && Chance(0.3f)) look = Harbor();
             else if (near != null && Chance(0.4f)) look = () => near != null ? near.transform.position : Me + Vector3.forward;
             else if (beat == Beat.Calm && Chance(0.25f)) { Vector3 far = new Vector3(R(-12f, 12f), 1.2f, 30f); look = () => far; }
             else look = Mate();
@@ -565,8 +685,8 @@ namespace Shipfaced.Game
             NetProp crate = PassingCrate();
             int what = rng.Next(10);
             if (Hurt && FanciesADrink) yield return Drink();
-            else if (crate != null && Chance(beat <= Beat.Busy ? 0.7f : 0.3f)) yield return Fish(crate);
-            else if (beat == Beat.Sprint && !AnyLeak && Chance(0.2f)) yield return WatchForHarbor();
+            else if (crate != null && !AnyLeak && Chance(beat <= Beat.Busy ? 0.7f : 0.3f)) yield return Fish(crate);
+            else if (beat == Beat.Sprint && !AnyLeak && HarborUp && Chance(0.2f)) yield return WatchForHarbor();
             else if (WaterToScoop && Bucket() != null && Chance(beat >= Beat.Bad ? 0.6f : 0.3f)) yield return Bail(beat >= Beat.Bad ? 2 : 1);
             else if (what < 2 && FanciesADrink) yield return Drink();
             else if (what >= 2 && what < 4) yield return Bother();
@@ -609,7 +729,7 @@ namespace Shipfaced.Game
         NetProp PassingCrate()
         {
             foreach (var p in SalvageCrew.Instance.All)
-                if (p != null && p.Floating && Mathf.Abs(p.transform.position.x) < Dinghy.HalfBeam + 1.6f && p.transform.position.z > 0f && p.transform.position.z < 14f) return p;
+                if (p != null && p.Floating && Mathf.Abs(p.transform.position.x) < Dinghy.HalfBeam + 1.6f && p.transform.position.z > -1f && p.transform.position.z < 6f) return p;
             return null;
         }
 
@@ -620,7 +740,7 @@ namespace Shipfaced.Game
             float x = Mathf.Sign(crate.transform.position.x) * Dinghy.HalfBeam;
             Func<Vector3> at = () => crate != null ? crate.transform.position : Me;
             look = at;
-            for (float end = Time.time + 7f; Time.time < end && crate != null && crate.Floating && !Helpless && carry.Held == null;)
+            for (float end = Time.time + 3f; Time.time < end && crate != null && crate.Floating && !Helpless && carry.Held == null && !AnyLeak;)
             {
                 goal = () => OnDeck(new Vector3(x, 0f, Mathf.Clamp(at().z, -3.5f, 3f)));
                 within = 0.15f;
@@ -655,6 +775,8 @@ namespace Shipfaced.Game
                 steady = false;
                 if (Chance(0.6f)) look = Mate();
                 else { Vector3 far = Quaternion.Euler(0f, R(-150f, 150f), 0f) * Vector3.forward * 30f + Vector3.up * R(0f, 5f); look = () => far; }
+                yield return While(() => !Helpless && m != null && !m.Full, Mathf.Max(0f, until - Time.time) * R(0.35f, 0.6f));
+                look = Chance(0.5f) ? at : Mate();   // back at the tap, or at somebody else
                 yield return While(() => !Helpless && m != null && !m.Full, Mathf.Max(0f, until - Time.time));
             }
             look = Mate();   // cheers
@@ -669,7 +791,7 @@ namespace Shipfaced.Game
         {
             Func<Vector3> mate = Mate();
             look = mate;
-            yield return Go(mate, 1.6f, 2.5f);
+            yield return Go(mate, 2.3f, 2.5f);
             if (Helpless) yield break;
             if (carry.Held == null && Chance(0.5f)) { if (Fists.Local.TryPunch()) Punches++; }
             else player.Jump();
