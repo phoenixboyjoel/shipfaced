@@ -11,7 +11,8 @@ namespace Shipfaced.Game
     // player through the same calls the keys make. It knows only what its window shows. It notices late, looks before it acts,
     // never holds the mouse quite still, picks up the wrong tool now and then, gets thrown about, falls in and climbs back.
     // In order: a sleeping crewmate, a Nibbler in its hands, the arm, a Nibbler up to something close by, a leak nobody nearer has,
-    // the water; and with nothing to do it looks about, drinks, fishes things out of the sea or bothers a crewmate.
+    // the water; and with nothing to do it looks about, fishes things out of the sea, bothers a crewmate, bails what little water
+    // there is, or has a mug: one when it is hurt, one now and then while the going is easy, never trip after trip to the keg.
     sealed class DeckHand
     {
         readonly PlayerController player;
@@ -24,7 +25,7 @@ namespace Shipfaced.Game
 
         Func<Vector3> look, goal;     // what the eyes follow and where the feet go; null: where it walks, and nowhere
         bool hurry, steady;
-        float within = 0.3f;
+        float within = 0.3f, nextDrink;
         Beat beat;
 
         public bool Done;
@@ -43,6 +44,7 @@ namespace Shipfaced.Game
             this.props = props;
             rng = new System.Random(seed);
             slow = 1f + 0.4f * (float)rng.NextDouble();
+            nextDrink = Time.time + R(5f, 45f);   // not the whole crew at the keg as she casts off
         }
 
         static SimSync Sim => SimSync.Instance;
@@ -52,6 +54,10 @@ namespace Shipfaced.Game
         float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
         bool Chance(float p) => rng.NextDouble() < p;
         static float Flat(Vector3 a, Vector3 b) => PunchRules.FlatDistance(a, b);
+        bool Hurt => Vitals.HealthOf(session.LocalId) < VitalsRules.MaxHealth;
+        bool FanciesADrink => Keg.On && Time.time >= nextDrink && (Hurt || beat <= Beat.Busy);
+        // Water enough to dip a bucket in: its middle is 0.125 m up with the bucket on the floor.
+        static bool WaterToScoop => !Sim.Hull.PastTheLine && Dinghy.BilgeHeight(Sim.Hull.Flood01) + BailSync.BilgeToleranceM > 0.14f;
 
         static Vector3 OnDeck(Vector3 p) => new Vector3(Mathf.Clamp(p.x, 0.55f - Dinghy.HalfBeam, Dinghy.HalfBeam - 0.55f), 0.1f,
             Mathf.Clamp(p.z, 0.55f - Dinghy.HalfLength, Dinghy.HalfLength - 0.55f));
@@ -87,15 +93,16 @@ namespace Shipfaced.Game
                 player.Yaw = Mathf.SmoothDampAngle(yaw, wantYaw, ref yawSpeed, lag, 540f);
                 player.Pitch = Mathf.SmoothDamp(pitch, wantPitch, ref pitchSpeed, lag, 400f);
 
+                Vector3 room = Elbow();
                 if (!walking)
                 {
-                    player.MoveInput = Vector3.zero;
+                    player.MoveInput = Quaternion.Euler(0f, -player.Yaw, 0f) * room * 0.7f;
                     player.RunInput = false;
                     stuckFor = 0f;
                 }
                 else
                 {
-                    Vector3 dir = to.normalized;
+                    Vector3 dir = (to.normalized + room * 0.8f).normalized;
                     if (Time.time < sideUntil) dir = Quaternion.Euler(0f, side, 0f) * dir;
                     player.MoveInput = Quaternion.Euler(0f, -player.Yaw, 0f) * dir * Mathf.Clamp(0.3f + to.magnitude, 0.4f, 1f);
                     player.RunInput = hurry && to.magnitude > 1.8f;
@@ -115,6 +122,29 @@ namespace Shipfaced.Game
             player.MoveInput = Vector3.zero;
             player.RunInput = false;
             carry.UseHeld = false;
+        }
+
+        // A mate's back filling the view: the shuffle aside and back that anyone does to see past it.
+        Vector3 Elbow()
+        {
+            if (carry.UseHeld || player.OutCold || player.Swimming) return Vector3.zero;
+            Vector3 ahead = player.LookDirection;
+            ahead.y = 0f;
+            if (ahead.sqrMagnitude < 0.01f) return Vector3.zero;
+            ahead.Normalize();
+            Vector3 push = Vector3.zero;
+            foreach (int id in session.PlayerIds)
+            {
+                Transform a = id == session.LocalId ? null : players.AvatarOf(id);
+                if (a == null || Vitals.IsOutCold(id)) continue;
+                Vector3 d = a.position - Me;
+                d.y = 0f;
+                float m = d.magnitude;
+                if (m > 1f || m < 0.01f || Vector3.Angle(ahead, d) > 55f) continue;
+                float onTheRight = Vector3.Cross(ahead, d).y >= 0f ? 1f : -1f;
+                push += (Vector3.Cross(Vector3.up, ahead) * -onTheRight - ahead * 0.6f) * (1.3f - m);
+            }
+            return Vector3.ClampMagnitude(push, 1f);
         }
 
         IEnumerator For(float seconds)
@@ -180,7 +210,7 @@ namespace Shipfaced.Game
         IEnumerator Notice(Beat now)
         {
             yield return For(R(0.3f, 0.9f) * slow);
-            if (now == Beat.Sprint) look = () => new Vector3(6f, 2f, 60f);   // the harbor light, off the bow
+            if (now == Beat.Sprint) look = Harbor();   // the bell: where is it
             else if (now == Beat.Bad) { float s = Chance(0.5f) ? 1f : -1f; look = () => new Vector3(s * 9f, 0.4f, Me.z + 2f); }   // what was that
             else look = Mate();
             yield return For(R(0.9f, 1.7f));
@@ -294,12 +324,23 @@ namespace Shipfaced.Game
         Func<Vector3> Mate()
         {
             Transform best = null;
+            bool bestClose = false;
             foreach (int id in session.PlayerIds)
             {
                 Transform a = id == session.LocalId ? null : players.AvatarOf(id);
-                if (a != null && (best == null || Chance(0.4f))) best = a;
+                if (a == null) continue;
+                bool close = Flat(a.position, Me) < 1.3f;   // too near to see more than a shirt
+                if (best == null || (!close && (bestClose || Chance(0.4f)))) { best = a; bestClose = close; }
             }
             return best == null ? () => new Vector3(0f, 1.2f, 20f) : () => (best != null ? best.position : Me + Vector3.forward) + Vector3.up * 0.5f;
+        }
+
+        // The harbor light once it is up (RampView's, over the sprint), its lamp; before that, the horizon off the bow.
+        static Func<Vector3> Harbor()
+        {
+            GameObject light = GameObject.Find("HarborLight");
+            Transform at = light != null ? light.transform : null;
+            return () => at != null && at.gameObject.activeInHierarchy ? at.position + Vector3.up * 16f : new Vector3(16f, 4f, 300f);
         }
 
         // ---- the hands -------------------------------------------------------------------------------------------
@@ -361,14 +402,25 @@ namespace Shipfaced.Game
             {
                 if (bucket.Bucket.Litres <= 0f)
                 {
-                    if (Sim.Hull.Flood01 < 0.05f || Sim.Hull.PastTheLine) yield break;
-                    float turn = R(-0.6f, 0.6f);
-                    yield return Aim(() => new Vector3(Me.x * 0.3f, 0f, Me.z + turn) + (Me.z > 0f ? Vector3.back : Vector3.forward) * 0.8f, 7f, 0.8f);
-                    for (int k = 0; k < 4 && bucket != null && bucket.Bucket.Litres <= 0f && !Helpless; k++)
+                    // Down at the water by its own feet, inboard, until the bucket is on the floor in it (a good 60 degrees down);
+                    // the first go is sometimes short of that. No water in it after a few goes: leaves it.
+                    for (int k = 0; k < 3 && bucket != null && bucket.Bucket.Litres <= 0f && !Helpless && carry.Held == bucket; k++)
                     {
-                        yield return While(() => carry.Prompt != Copy.Scoop, 0.4f);
+                        if (!WaterToScoop) break;
+                        float reach = k == 0 && Chance(0.25f) ? R(0.95f, 1.15f) : R(0.45f, 0.7f);
+                        Vector3 inboard = new Vector3(-Me.x * 0.5f + R(-0.3f, 0.3f), 0f, (Me.z > 0f ? -1f : 1f) + R(-0.5f, 0.5f)).normalized;
+                        Vector3 dip = new Vector3(Me.x, 0f, Me.z) + inboard * reach;
+                        yield return Aim(() => dip, 6f, 0.9f);
+                        yield return While(() => !Helpless && carry.Prompt != Copy.Scoop, 0.8f);
+                        if (carry.Prompt != Copy.Scoop) continue;
+                        yield return For(R(0.05f, 0.2f) * slow);
                         carry.PressUse();
-                        yield return While(() => bucket != null && bucket.Bucket.Litres <= 0f, 0.3f);
+                        yield return While(() => bucket != null && bucket.Bucket.Litres <= 0f, 0.4f);
+                    }
+                    if (bucket == null || bucket.Bucket.Litres <= 0f)
+                    {
+                        if (carry.Held == bucket && !Helpless) carry.Drop();
+                        yield break;
                     }
                 }
                 if (Helpless || carry.Held != bucket) yield break;
@@ -435,10 +487,11 @@ namespace Shipfaced.Game
             }
             if (carry.Held != null) { if (Chance(0.5f)) carry.Throw(); else carry.Drop(); }
             int point = rng.Next(1, ArmRules.PunchPointCount);
+            Vector3 off = new Vector3(R(-0.35f, 0.35f), 0f, side * R(0.7f, 1.25f));   // its own spot, inside a punch's reach
             look = () => ArmRules.PunchPoint(arm.Place, point);
             for (float end = Time.time + R(5f, 9f); Time.time < end && !Helpless && arms.Punchable(arm);)
             {
-                yield return Go(() => ArmRules.PunchPoint(arm.Place, point) + new Vector3(0f, 0f, side * 1.0f), 0.4f, 1.2f);
+                yield return Go(() => ArmRules.PunchPoint(arm.Place, point) + off, 0.4f, 1.2f);
                 yield return Aim(look, 12f, 0.4f);
                 if (Fists.Local.TryPunch()) Punches++;
                 yield return For(R(0.72f, 0.95f));
@@ -480,7 +533,8 @@ namespace Shipfaced.Game
         {
             goal = null;
             steady = false;
-            if (Chance(0.5f)) look = Mate();
+            if (beat == Beat.Sprint && Chance(0.4f)) look = Harbor();
+            else if (Chance(0.5f)) look = Mate();
             else { Vector3 far = Quaternion.Euler(0f, R(-120f, 120f), 0f) * Vector3.forward * 30f + Vector3.up * R(0f, 4f); look = () => far; }
             yield return For(R(0.4f, 1.0f));
         }
@@ -489,10 +543,13 @@ namespace Shipfaced.Game
         {
             NetProp crate = PassingCrate();
             int what = rng.Next(10);
-            if (crate != null && Chance(0.7f)) yield return Fish(crate);
-            else if (what < 3) yield return Drink();
-            else if (what < 5) yield return Bother();
-            else if (what < 7)
+            if (Hurt && FanciesADrink) yield return Drink();
+            else if (crate != null && Chance(0.7f)) yield return Fish(crate);
+            else if (beat == Beat.Sprint && Chance(0.4f)) yield return WatchForHarbor();
+            else if (WaterToScoop && Bucket() != null && Chance(beat >= Beat.Bad ? 0.6f : 0.3f)) yield return Bail(beat >= Beat.Bad ? 2 : 1);
+            else if (what < 2 && FanciesADrink) yield return Drink();
+            else if (what >= 2 && what < 4) yield return Bother();
+            else if (what >= 4 && what < 7)
             {
                 // Has a look at a crack, or at wherever the giggling comes from.
                 Nibbler hiding = null;
@@ -505,13 +562,27 @@ namespace Shipfaced.Game
             }
             else
             {
-                // A stroll to the side and a look at the sea.
+                // A stroll to the side and a look at the sea: ahead, back along the wake, or up at the weather once it turns.
                 float x = Chance(0.5f) ? 1.4f : -1.4f, z = R(-3f, 3.4f);
                 yield return Go(() => new Vector3(x, 0f, z), 0.4f, 3f);
-                look = () => new Vector3(x * 12f, 0.5f, z + 8f);
+                Vector3 away = beat >= Beat.Bad && Chance(0.4f) ? new Vector3(x * 20f, R(14f, 26f), z + R(-10f, 25f))
+                    : Chance(0.3f) ? new Vector3(x * 5f, 0.3f, z - 14f) : new Vector3(x * 12f, 0.5f, z + 8f);
+                look = () => away;
                 yield return For(R(0.6f, 1.6f));
                 if (Chance(0.3f)) player.Jump();
             }
+        }
+
+        // Up to the bow for a look at the harbor light coming up; a hop when it is close.
+        IEnumerator WatchForHarbor()
+        {
+            float x = R(-0.8f, 1.4f), z = Dinghy.HalfLength - R(0.7f, 1.6f);
+            look = Harbor();
+            yield return Go(() => new Vector3(x, 0f, z), 0.5f, 3f);
+            if (Helpless) yield break;
+            steady = true;
+            yield return For(R(1.0f, 2.2f));
+            if (Sim.Clock.Progress01 > 0.93f && Chance(0.5f)) player.Jump();
         }
 
         NetProp PassingCrate()
@@ -546,6 +617,7 @@ namespace Shipfaced.Game
         {
             NetProp mug = carry.Held != null && Keg.IsMugId(carry.Held.Id) ? carry.Held : Nearest(p => Keg.IsMugId(p.Id)), keg = props.ById(Keg.KegProp);
             if (!Keg.On || mug == null || keg == null || keg.Mode != PropMode.Free || keg.Holder != -1) { yield return Bother(); yield break; }
+            nextDrink = Time.time + (Hurt ? R(6f, 12f) : R(50f, 90f));
             yield return Grab(mug);
             if (carry.Held != mug || Helpless) yield break;
             Func<Vector3> at = () => keg != null ? keg.transform.position : Me;
@@ -556,7 +628,13 @@ namespace Shipfaced.Game
                 yield return Go(at, 1.2f, 3f);
                 yield return Aim(at, 8f, 0.8f);
                 carry.PressUse();
-                yield return While(() => !Helpless && m != null && !m.Full, Keg.FillSeconds + 0.6f);
+                // Watches the tap a moment, then looks about while it runs (it only has to stay by the keg).
+                float until = Time.time + Keg.FillSeconds + 0.6f;
+                yield return While(() => !Helpless && m != null && !m.Full, R(0.4f, 0.9f));
+                steady = false;
+                if (Chance(0.6f)) look = Mate();
+                else { Vector3 far = Quaternion.Euler(0f, R(-150f, 150f), 0f) * Vector3.forward * 30f + Vector3.up * R(0f, 5f); look = () => far; }
+                yield return While(() => !Helpless && m != null && !m.Full, Mathf.Max(0f, until - Time.time));
             }
             look = Mate();   // cheers
             yield return For(R(0.5f, 0.9f));
