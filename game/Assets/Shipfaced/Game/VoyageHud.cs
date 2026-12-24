@@ -103,7 +103,7 @@ namespace Shipfaced.Game
             DockLine = dock ? BuildDockLine() : null;
             HintShown = dock ? BuildHint() : "";
             ClockLineShown = dock ? BuildClockLine() : "";
-            if (!dock || !Session.IsHost || Session.OnSteam) AddressShown = "";
+            if (!dock || !Session.IsHost || Session.OnSteam || CodeForPicture != null) AddressShown = "";
             var lobby = SteamLobby.Instance;
             CodeShown = !dock ? "" : CodeForPicture ?? (Session.OnSteam && lobby != null ? lobby.Code : "");
             if (CodeShown != "" && Run.HumanInput && !Run.SettingsOpen && Input.GetKeyDown(CopyCodeKey))
@@ -210,7 +210,8 @@ namespace Shipfaced.Game
             if (coin > 0f) GUI.DrawTexture(new Rect(W - m - coin, top - Ui.S(2f), coin, coin), MenuFont.Coin);
             Ui.Text(new Rect(rx, top, rw - coin - (coin > 0f ? Ui.S(6f) : 0f), Ui.S(40f)), Copy.PurseLine(Run.Purse), Ui.HudMidRight);
             ry += Ui.S(44f);
-            if (Session.IsHost && !Session.OnSteam && lanAddress != null)
+            // A boat with a code is on Steam and shows no address, so the join-look picture leaves it out too.
+            if (Session.IsHost && !Session.OnSteam && lanAddress != null && CodeForPicture == null)
             {
                 AddressShown = Copy.HostAddress(lanAddress);
                 Ui.Text(new Rect(rx, ry, rw, Ui.S(30f)), AddressShown, Ui.HudSmallRight);

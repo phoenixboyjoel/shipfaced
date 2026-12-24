@@ -152,12 +152,14 @@ namespace Shipfaced.Game
                     if ((!steam || LanArg) && Big(new Rect(left, y + 4f * row + Ui.S(10f), w, Ui.S(50f)), Copy.LanButton, can, 4, 66f)) page = Page.Lan;
                     break;
                 case Page.Join:
-                    Ui.Text(new Rect(left, y, w, Ui.S(34f)), steam ? Copy.JoinCodeHint : Copy.SteamNotRunning, steam ? Ui.Body : Ui.WarningLeft);
+                    // join-look draws the page as it looks with Steam running; joining still needs Steam itself.
+                    bool drawSteam = steam || joinPageForPicture;
+                    Ui.Text(new Rect(left, y, w, Ui.S(34f)), drawSteam ? Copy.JoinCodeHint : Copy.SteamNotRunning, drawSteam ? Ui.Body : Ui.WarningLeft);
                     bool was = GUI.enabled;
                     // Enter joins; read before the field, which would take the key.
                     bool enter = Event.current.type == EventType.KeyDown && (Event.current.keyCode == KeyCode.Return || Event.current.keyCode == KeyCode.KeypadEnter);
                     if (enter) Event.current.Use();
-                    GUI.enabled = can && steam;
+                    GUI.enabled = can && drawSteam;
                     GUI.SetNextControlName(CodeField);
                     TypedCode = GUI.TextField(new Rect(left, y + Ui.S(44f), Ui.S(330f), Ui.S(76f)), TypedCode, 24, Ui.CodeField).ToUpperInvariant();
                     // Ready to type, with the old code selected so typing replaces it.
@@ -169,7 +171,7 @@ namespace Shipfaced.Game
                     GUI.enabled = was;
                     Ui.Text(new Rect(left, y + Ui.S(128f), w, Ui.S(28f)), Copy.JoinCodeNote, Ui.Small);
                     y += Ui.S(166f);
-                    if ((Big(new Rect(left, y, w, row), Copy.JoinButton, can && steam, 0) || enter) && can && steam) JoinTyped(TypedCode);
+                    if ((Big(new Rect(left, y, w, row), Copy.JoinButton, can && drawSteam, 0) || enter) && can && steam) JoinTyped(TypedCode);
                     y += row + Ui.S(10f);
                     if (Big(new Rect(left, y, w, row), Copy.BackButton, true, 1)) page = Page.Front;
                     break;
@@ -190,7 +192,8 @@ namespace Shipfaced.Game
         }
 
         // The join page with a code in its field, as drawn with Steam running (the join-look scenario).
-        internal void ShowJoinPageForPicture(string code) { page = Page.Join; TypedCode = code; }
+        internal void ShowJoinPageForPicture(string code) { page = Page.Join; TypedCode = code; joinPageForPicture = true; }
+        bool joinPageForPicture;
 
         // A tick when the pointer moves onto another word.
         void EndHover()
