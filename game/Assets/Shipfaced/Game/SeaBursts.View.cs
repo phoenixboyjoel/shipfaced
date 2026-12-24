@@ -112,7 +112,7 @@ namespace Shipfaced.Game
             var points = new Vector3[(WaveAlong + 1) * across];
             for (int i = 0; i <= WaveAlong; i++)
             {
-                float v = 2f * i / WaveAlong - 1f, share = Mathf.Pow(Mathf.Cos(v * Mathf.PI * 0.5f), 0.7f);
+                float v = 2f * i / WaveAlong - 1f, share = Mathf.Pow(Mathf.Max(0f, Mathf.Cos(v * Mathf.PI * 0.5f)), 0.7f);   // at the ends the cosine is a hair under 0, and its power no number
                 float ragged = 1f + 0.05f * Mathf.Sin(i * 2.4f) + 0.04f * Mathf.Sin(i * 5.1f);
                 for (int k = 0; k < across; k++)
                     points[i * across + k] = new Vector3(Outline[k].x * WaveHighM * (0.35f + 0.65f * share), Outline[k].y * WaveHighM * share * ragged, v * WaveHalfLongM);
