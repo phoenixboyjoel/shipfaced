@@ -93,6 +93,7 @@ namespace Shipfaced.Game
             t.StartCoroutine(FilmEyes());
             yield return new WaitForSeconds(1f);   // the hurt's own flinch is over
 
+            float standingBox = sailors.LowestDrawnM(joiner);
             string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "knockout", rig.CanFall ? "after" : "before");
             t.StartCoroutine(Record(dir));
             Signal(t, "walk");
@@ -124,7 +125,8 @@ namespace Shipfaced.Game
                 yield return AutoTest.UntilGameTime(() => { watch(); return Time.time >= wokeAt + 4f; }, 5f);
             }
             t.Report("holdingEWakesThem", wokeAt > 0f);
-            t.Report("lowestDrawnM", lowest);        // the deck is 0; well below it is a body sunk into the planks
+            t.Report("lowestBoxM", lowest);          // well below standingBoxM is a body sunk into the planks; the film decides
+            t.Report("standingBoxM", standingBox);
             t.Report("leanLyingDeg", lean);
             t.Report("leanAfterDeg", sailors.TiltFromUprightDeg(joiner));
             filming = false;

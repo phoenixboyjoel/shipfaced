@@ -33,7 +33,8 @@ namespace Shipfaced.Game
         static readonly string[] Moving = { "Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Swim_Idle_Loop", "Swim_Fwd_Loop" };
         const string Carry = "Walk_Carry_Loop";
         const string FallClip = "Hit_Knockback", RiseClip = "LayToIdle";
-        const float DownIn = 0.08f, DownOut = 0.2f, FallToRise = 0.2f, SlideSeconds = 0.3f, AheadM = 0.55f, UpAndAwaySpeed = 0.6f;
+        const float DownIn = 0.08f, DownOut = 0.2f, FallToRise = 0.2f, SlideSeconds = 0.3f, AheadM = 0.55f;
+        const float UpAndAwaySpeed = 1.2f;         // m/s: walking off; a rough sea staggers someone standing still by less
         // How far below the feet the body reaches at even steps through each clip, metres (measured on the model's skin).
         static readonly float[] FallLift = { 0.188f, 0.035f, 0f, 0.036f, 0.209f, 0.375f, 0.389f, 0.360f, 0.343f, 0.319f, 0.315f, 0.333f, 0.365f, 0.405f, 0.405f, 0.405f, 0.405f };
         static readonly float[] RiseLift = { 0.394f, 0.389f, 0.372f, 0.353f, 0.323f, 0.264f, 0.198f, 0.176f, 0.150f, 0.151f, 0.107f, 0.091f, 0.070f, 0.056f, 0.026f, 0.010f, 0.006f };
@@ -286,6 +287,9 @@ namespace Shipfaced.Game
 
         // Falling, lying or getting up: anything but standing as usual.
         internal bool Down => cold || downWeight > 0f;
+
+        // How much of the drawn pose is down's, 0 to 1.
+        internal float DownShare => downWeight;
 
         // The lean of the drawn body from upright, degrees: from the pelvis to the head.
         internal float LeanDeg => pelvis != null ? Vector3.Angle(Head.position - pelvis.position, Vector3.up) : float.NaN;

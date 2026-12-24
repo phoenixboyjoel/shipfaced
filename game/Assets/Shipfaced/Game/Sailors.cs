@@ -147,6 +147,7 @@ namespace Shipfaced.Game
             // Lying flat (out cold, SetLying): the model turned onto its back, or in grey box the stand-in capsule drawn lying.
             public bool Lying;
             public bool Falls;             // down by the rig's own clips (SailorRig, "down"), the model left standing
+            public float FallSwayDeg;      // the wobble's sway as it went down, faded out by the fall
             public Vector3 ModelScale;     // the model's local scale standing (ArtLibrary's real size)
             public float BackM;            // how far the model's back lies behind its origin, metres
             public Transform Lain;         // grey box: the lying stand-in, made when first needed
@@ -312,7 +313,8 @@ namespace Shipfaced.Game
             return Vector3.Angle(drawn.TransformVector(Vector3.up), Vector3.up);
         }
 
-        // The lowest point of the drawn rigged sailor above the deck, metres; NaN without one.
+        // The bottom of the box Unity keeps round the drawn rigged sailor, metres above the deck; NaN without one. The box can
+        // reach some way below the skin, so compare it with the same sailor standing.
         internal float LowestDrawnM(int id)
         {
             Sailor s = Find(id);
@@ -327,7 +329,11 @@ namespace Shipfaced.Game
             {
                 // Under the root's scale S, a turn R about x with local scale M draws S R M; with M = (1/Sx, 1/Sz, 1/Sy) that is
                 // exactly R (the turn swaps which of S's axes lies along y and z).
-                if (s.Lying) s.Falls = s.Rig != null && s.Rig.CanFall && s != local;
+                if (s.Lying)
+                {
+                    s.Falls = s.Rig != null && s.Rig.CanFall && s != local;
+                    s.FallSwayDeg = s.SwayDeg;
+                }
                 bool turned = s.Lying && !s.Falls;
                 s.Model.localRotation = turned ? Quaternion.Euler(LyingTurnDeg, 0f, 0f) : Quaternion.identity;
                 s.Model.localScale = turned ? new Vector3(1f / k.x, 1f / k.z, 1f / k.y) : s.ModelScale;
@@ -899,7 +905,13 @@ namespace Shipfaced.Game
                 bool carrying = false;
                 if (Players != null) Players.TryGetShown(id, out _, out carrying);
                 s.Rig.Step(dt, new Vector2(s.Vel.x, s.Vel.z).magnitude, Players != null && Players.IsSwimming(id), carrying, s.Lying, s.Falls);
-                if (s.Falls && s.Rig.Down) return;   // SailorRig poses all of it: no bob, sway or hop until it is up
+                if (s.Falls && s.Rig.Down)
+                {
+                    // SailorRig poses all of it; the wobble fades out as it falls and in again as it stands.
+                    float standing = 1f - s.Rig.DownShare;
+                    SwayModel(s, (s.Lying ? s.FallSwayDeg : sway) * standing, hop * standing);
+                    return;
+                }
             }
             if (s.Lying)
             {
