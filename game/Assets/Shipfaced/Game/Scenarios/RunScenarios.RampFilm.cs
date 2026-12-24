@@ -111,6 +111,7 @@ namespace Shipfaced.Game
             t.Report("armCameS", float.IsNaN(armAt) ? -1f : armAt);
             t.Report("armLandings", landed);
             t.Report("worstFlood01", worst);
+            t.Report("seasThatHit", SeaBursts.Instance != null ? SeaBursts.Instance.Slams : -1);
             t.Report("mostLeaksAtOnce", mostLeaks);
             t.Report("mostTroublesAtOnce", mostTroubles);
             t.Report("shareOfTheTimeWithTwoTroubles", twoOrMore / Mathf.Max(1f, lasted));
