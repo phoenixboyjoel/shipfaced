@@ -18,7 +18,8 @@ namespace Shipfaced.Game
     //   down    a crew member out cold (Sailors' Falls): thrown onto their back (FallClip), still on its last pose while out cold,
     //           then up again (RiseClip). Both clips are the library's, made for a slimmer body: LiftAt raises this round one so
     //           it lies on the deck and not in it, and AheadM slides the feet forward so the body lies centred where it stood,
-    //           as the turned model does. Walking off, swimming or a punch cuts the getting up short.
+    //           as the turned model does. Walking off, swimming or a punch cuts the getting up short. The clips know nothing
+    //           of a hat: as the head tips back the deck pushes the hat up (KeepHatOffDeck), or a tall one would lie in the planks.
     //   head    HideHead (this window's own sailor in first person): BodyFP, the same body without the head's faces and with
     //           the neck capped, is drawn in place of Body, so looking down shows the body and not the inside of the head.
     //           Body still casts the whole sailor's shadow. Sailors does the same to the hat.
@@ -68,6 +69,11 @@ namespace Shipfaced.Game
         bool cold, rising, leaving;
         Vector3 downShift;                         // how far the pose drawn this frame is moved from standing
         Transform pelvis;
+        const float HatSinkM = 0.03f;              // the hat's box is squarer than the hat: this much of it may be under the deck
+        readonly System.Collections.Generic.List<MeshFilter> hatMeshes = new System.Collections.Generic.List<MeshFilter>();
+        readonly System.Collections.Generic.List<Vector3> hatCorners = new System.Collections.Generic.List<Vector3>();
+        Quaternion socketWas, socketSet;           // HatSocket's own turn before the deck pushed the hat, and after
+        bool socketTurned;
 
         static bool Load()
         {
@@ -325,8 +331,10 @@ namespace Shipfaced.Game
             if (!Down && !rising)
             {
                 downShift = Vector3.zero;
+                RestHat();
                 return;
             }
+            KeepHatOffDeck();
             if (cold) fallTime = Mathf.Min(fallTime + dt, End(fall));
             if (rising)
             {
@@ -349,6 +357,63 @@ namespace Shipfaced.Game
                 rising = false;
                 riseShare = 0f;
             }
+        }
+
+        // The hat back as the head wears it (unless a clip has already put it there).
+        void RestHat()
+        {
+            if (socketTurned && HatSocket.localRotation == socketSet) HatSocket.localRotation = socketWas;
+            socketTurned = false;
+        }
+
+        // This frame's pose, in the sailor's own frame (y up from the deck under the feet): if the far end of the hat is under
+        // the deck, the socket is turned up about the head's top just far enough to bring it out. The head is left as the clip has it.
+        void KeepHatOffDeck()
+        {
+            RestHat();
+            Transform frame = Root.parent;
+            HatSocket.GetComponentsInChildren(hatMeshes);
+            hatCorners.Clear();
+            Vector3 top = frame.InverseTransformPoint(HatSocket.position), mid = Vector3.zero;
+            foreach (MeshFilter f in hatMeshes)
+            {
+                if (f.sharedMesh == null) continue;
+                Bounds b = f.sharedMesh.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 corner = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+                    corner = frame.InverseTransformPoint(f.transform.TransformPoint(corner)) - top;
+                    hatCorners.Add(corner);
+                    mid += corner;
+                }
+            }
+            if (hatCorners.Count == 0) return;
+            mid /= hatCorners.Count;
+            Vector3 along = new Vector3(mid.x, 0f, mid.z);
+            if (along.sqrMagnitude < 1e-4f) return;   // standing: the hat points up
+            Vector3 axis = Vector3.Cross(along.normalized, Vector3.up);   // turning about it lifts the far end
+            float deck = -FeetBelowOrigin - HatSinkM - top.y;
+            if (LowestFarCorner(axis, 0f, mid) >= deck) return;
+            float under = 0f, clear = 80f;
+            for (int i = 0; i < 8; i++)
+            {
+                float deg = (under + clear) * 0.5f;
+                if (LowestFarCorner(axis, deg, mid) >= deck) clear = deg; else under = deg;
+            }
+            socketWas = HatSocket.localRotation;
+            HatSocket.rotation = frame.rotation * Quaternion.AngleAxis(clear, axis) * Quaternion.Inverse(frame.rotation) * HatSocket.rotation;
+            socketSet = HatSocket.localRotation;
+            socketTurned = true;
+        }
+
+        // The lowest of the hat's corners beyond its middle, turned that far about the head's top.
+        float LowestFarCorner(Vector3 axis, float deg, Vector3 mid)
+        {
+            Quaternion turn = Quaternion.AngleAxis(deg, axis);
+            float low = float.PositiveInfinity;
+            foreach (Vector3 corner in hatCorners)
+                if (Vector3.Dot(corner - mid, mid) > 0f) low = Mathf.Min(low, (turn * corner).y);
+            return low;
         }
 
         // The last moment of a clip that still draws its last pose, whether or not the clip was imported looping.
