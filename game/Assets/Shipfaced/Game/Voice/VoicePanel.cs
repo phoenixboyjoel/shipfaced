@@ -38,7 +38,7 @@ namespace Shipfaced.Game
             GUILayout.Space(Ui.S(6f));
             Rect bar = GUILayoutUtility.GetRect(w, Ui.S(18f));
             Ui.Bar(bar, Mathf.Sqrt(Mathf.Clamp01(Voice.MyLevel * 3f)), false);
-            Ui.Line(MicLine(), Voice.Mic == CrewVoice.MicState.Fine ? Ui.Small : Ui.WarningLeft);
+            Ui.Line(MicLine(), Voice.Mic == CrewVoice.MicState.NoMic || Voice.Mic == CrewVoice.MicState.Blocked || Voice.Muted ? Ui.WarningLeft : Ui.Small);
             GUILayout.Space(Ui.S(6f));
             if (GUILayout.Button(Copy.TryMyself(Voice.TryMyself), Ui.Button)) Voice.TryMyself = !Voice.TryMyself;
             GUILayout.Space(Ui.S(6f));

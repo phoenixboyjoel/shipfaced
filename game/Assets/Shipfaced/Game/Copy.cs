@@ -74,7 +74,7 @@ namespace Shipfaced.Game
         public const string HostSteamButton = "Host on Steam";
         // TODO(joel): stand-in words for joining by code.
         public const string JoinCodeHint = "Type the code your host gave you:";
-        public const string JoinCodeNote = "Five letters and numbers. A Steam invite works too: accept it here.";
+        public const string JoinCodeNote = "Or accept their Steam invite.";
         public static string LookingFor(string code) => "Looking for boat " + code + " ...";
         public static string WaitingForPort(string code) => code == "" ? "Found them, and they're at sea!" : "Found boat " + code + ", and it's at sea!";
         public const string WaitingForPortNote = "You climb aboard at their next port. Leave this open.";
@@ -105,7 +105,8 @@ namespace Shipfaced.Game
         public const string InviteFriendsButton = "Invite Friends";
         public const string CopyButton = "Copy";
         // TODO(joel): stand-in words for the code.
-        public static string CodeLine(string code) => "Boat code: " + code;
+        // Spaced out, so the letters' tails do not run into each other; the join field takes it with or without spaces.
+        public static string CodeLine(string code) => "Code: " + string.Join(" ", code.ToCharArray());
         public const string CodeHidden = "?????";
         public static string CopyCodeHint(string key, bool copied) => copied ? "Copied! Send it to your friends" : key + ": copy the code for your friends";
         public static string FriendsWaiting(int n) => n == 1 ? "1 friend is waiting for the next port" : n + " friends are waiting for the next port";
@@ -175,7 +176,7 @@ namespace Shipfaced.Game
         public const string VoiceTitle = "Voice";
         public static string MicName(string device) => "Mic: " + (device == "" ? "Windows default" : device.Length > 28 ? device.Substring(0, 28) : device);
         public static string MicFine(bool talking) => talking ? "Talking: the crew can hear this" : "Say something: the bar should move";
-        public const string HeadphonesHint = "Wear headphones, or your friends hear themselves";
+        public const string HeadphonesHint = "Headphones stop echoes";
         public const string NoMic = "No microphone found";
         public const string MicBlocked = "Silent mic: check it is on, and allowed in Windows privacy settings";
         public static string MicOff(string key) => "Your mic is off. " + key + ": turn it on";

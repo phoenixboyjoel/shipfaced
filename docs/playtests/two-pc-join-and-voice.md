@@ -3,6 +3,8 @@
 Fifteen minutes, two people, two PCs, two Steam accounts, headphones on both. The same build on both. Best with the two
 in different homes; one abroad is better still. Be on the phone or Discord until step 3 passes. Write yes or no.
 
+0. **First, alone, on the PC with the project.** Open Steam and sign in, then run `pwsh tools/unity.ps1 selftest steam-init`
+   (or ask Claude to). It must say PASS. It failed on Dec 24 only because Steam was closed. If it still fails, stop here.
 1. **Host.** PC 1: Steam running, start the game, Host. A five-character code shows at the top right within ten seconds.
 2. **Join.** PC 1 presses C and sends the code. PC 2: Join, type it, Enter. PC 2 stands in the tavern in under 20 seconds.
 3. **Talk.** Hang up. Each hears the other clearly, with no echo of themselves. "Talking:" names the right person.

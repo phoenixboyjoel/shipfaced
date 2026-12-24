@@ -434,6 +434,8 @@ namespace Shipfaced.Game
             BigWarning = Text(30, new Color(1f, 0.3f, 0.25f), TextAnchor.MiddleCenter, FontStyle.Bold);
             Button = new GUIStyle(GUI.skin.button) { fontSize = Mathf.RoundToInt(S(22f)), fixedHeight = S(44f) };
             CodeField = new GUIStyle(GUI.skin.textField) { fontSize = Mathf.RoundToInt(S(48f)), fixedHeight = S(72f), alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            // The menu's own cream, whatever the pointer or the cursor is doing: the skin's grey reads as a faded example.
+            CodeField.normal.textColor = CodeField.hover.textColor = CodeField.focused.textColor = CodeField.active.textColor = new Color(1f, 0.93f, 0.75f);
             Field = new GUIStyle(GUI.skin.textField) { fontSize = Mathf.RoundToInt(S(21f)), fixedHeight = S(40f), alignment = TextAnchor.MiddleLeft };
         }
 
