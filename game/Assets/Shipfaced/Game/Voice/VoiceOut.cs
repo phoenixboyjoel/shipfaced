@@ -10,11 +10,13 @@ namespace Shipfaced.Game
     // VcOutputFilter (a seagull's squawk) changes this one speaker, live, and nobody else.
     // It stands in for MetaVoiceChat's own players: one needs a program file whose source has no licence, the other has a
     // pitch fault its author lists.
+    [RequireComponent(typeof(AudioSource))]
     public sealed class VoiceOut : VcAudioOutput
     {
         public readonly VoiceBuffer Buffer = new VoiceBuffer();
         public AudioSource Source { get; private set; }
         public volatile float Volume = 1f;     // 1 as spoken, up to 2
+        public float HeardAt { get; private set; } = -100f;   // when a frame of speech last came
 
         AudioClip ones;
         float[] mono = new float[2048];
@@ -23,7 +25,7 @@ namespace Shipfaced.Game
 
         void Awake()
         {
-            Source = gameObject.AddComponent<AudioSource>();
+            Source = GetComponent<AudioSource>();   // CrewVoice puts it on first, so this component filters what it plays
             Source.playOnAwake = false;
             Source.loop = true;
             Source.dopplerLevel = 0f;
@@ -64,7 +66,12 @@ namespace Shipfaced.Game
             else if (!Source.isPlaying) Source.Play();
         }
 
-        protected override void ReceiveFrame(int index, float[] samples, float targetLatency) => Buffer.Write(index, samples);
+        protected override void ReceiveFrame(int index, float[] samples, float targetLatency) 
+        {
+            if (samples == null) return;
+            HeardAt = Time.unscaledTime;
+            Buffer.Write(index, samples);
+        }
 
         // On the sound thread.
         void OnAudioFilterRead(float[] data, int channels)

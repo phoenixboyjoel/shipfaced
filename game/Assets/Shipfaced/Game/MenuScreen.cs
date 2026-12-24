@@ -48,7 +48,6 @@ namespace Shipfaced.Game
             if (JoinCode.IsSteamId(typed)) { JoinSteam(typed.Trim()); return; }
             Run.ClearEndReason();
             FailureText = "";
-            if (JoinCode.TryRead(typed, out string code)) GameSettings.LastCode = code;
             SteamLobby.Instance.JoinByCode(typed);
         }
         public void JoinSteam(string steamId) { SteamId = steamId; Started(Session.JoinSteam(steamId)); }
@@ -70,6 +69,10 @@ namespace Shipfaced.Game
         {
             if (Visible) SteamLobby.MenuInit(SteamLobby.Automated);
             else page = Page.Front;
+            // A code that led to a crew is kept for next time.
+            var lobby = SteamLobby.Instance;
+            string code = lobby != null && (lobby.Waiting || Session.InSession && !Session.IsHost && Session.OnSteam) ? lobby.Code : "";
+            if (code != "" && code != GameSettings.LastCode) GameSettings.LastCode = TypedCode = code;
         }
 
         void OnGUI()
@@ -157,7 +160,12 @@ namespace Shipfaced.Game
                     GUI.enabled = can && steam;
                     GUI.SetNextControlName(CodeField);
                     TypedCode = GUI.TextField(new Rect(left, y + Ui.S(44f), Ui.S(330f), Ui.S(76f)), TypedCode, 24, Ui.CodeField).ToUpperInvariant();
-                    if (focusCode && Event.current.type == EventType.Repaint) { GUI.FocusControl(CodeField); focusCode = false; }
+                    // Ready to type, with the old code selected so typing replaces it.
+                    if (focusCode && Event.current.type == EventType.Repaint)
+                    {
+                        if (GUI.GetNameOfFocusedControl() != CodeField) GUI.FocusControl(CodeField);
+                        else { ((TextEditor)GUIUtility.GetStateObject(typeof(TextEditor), GUIUtility.keyboardControl)).SelectAll(); focusCode = false; }
+                    }
                     GUI.enabled = was;
                     Ui.Text(new Rect(left, y + Ui.S(128f), w, Ui.S(28f)), Copy.JoinCodeNote, Ui.Small);
                     y += Ui.S(166f);

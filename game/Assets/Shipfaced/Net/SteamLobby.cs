@@ -42,7 +42,7 @@ namespace Shipfaced.Net
         const float ProcessCheckSeconds = 3f;
         const float HostIdWaitSeconds = 2f;                // lobby data may not be there the instant Join succeeds
         const float SteamAnswerSeconds = 10f;              // the longest wait for one answer from Steam
-        const int SearchTries = 4;
+        const int SearchTries = 5;
         const float SearchAgainSeconds = 1.5f;
         const float LobbyCheckSeconds = 1f, WaitCheckSeconds = 0.25f, RemakeSeconds = 5f, RetryJoinSeconds = 3f, SilentSeconds = 15f;
 
@@ -101,6 +101,9 @@ namespace Shipfaced.Net
         string hostId = "";                                // the host of the lobby we are in (a joiner)
         int ownerWrong;                                    // host: checks in a row in which the lobby was not ours
         const int OwnerWrongToRemake = 5;
+        bool wentOffline;                                  // host: Steam's connection dropped since the lobby was made
+        float nextRewrite;
+        const float RewriteSeconds = 10f;
         float nextCheck, nextMake, retryJoinAt, heardAt;
         readonly System.Random random = new System.Random(Guid.NewGuid().GetHashCode());
         bool wired;
@@ -254,18 +257,23 @@ namespace Shipfaced.Net
             if (!lobbyIsMine) return;
             string aboard = s.PlayerIds.Count + "/" + s.MaxPlayers;
             string state = s.PlayerIds.Count >= s.MaxPlayers ? Full : s.AcceptingJoins ? AtPort : AtSea;
-            if (aboard != aboardSet) { aboardSet = aboard; lobby.Value.SetData(AboardKey, aboard); }
-            if (state != stateSet) { stateSet = state; lobby.Value.SetData(StateKey, state); }
+            // Kept as written only when Steam took it, and written afresh every so often, so one lost write strands nobody.
+            if (Time.unscaledTime >= nextRewrite) { nextRewrite = Time.unscaledTime + RewriteSeconds; aboardSet = stateSet = ""; }
+            if (aboard != aboardSet && lobby.Value.SetData(AboardKey, aboard)) aboardSet = aboard;
+            if (state != stateSet && lobby.Value.SetData(StateKey, state)) stateSet = state;
             if (Time.unscaledTime < nextCheck) return;
             nextCheck = Time.unscaledTime + LobbyCheckSeconds;
             // Steam forgets a lobby when its connection drops: once it is back online, make the lobby again.
-            ownerWrong = SteamClient.IsLoggedOn && lobby.Value.Owner.Id != SteamClient.SteamId ? ownerWrong + 1 : 0;
-            if (ownerWrong >= OwnerWrongToRemake)
+            if (!SteamClient.IsLoggedOn) { wentOffline = true; return; }
+            ownerWrong = lobby.Value.Owner.Id != SteamClient.SteamId ? ownerWrong + 1 : 0;
+            if (wentOffline || ownerWrong >= OwnerWrongToRemake)
             {
                 Debug.LogWarning("SteamLobby: Steam dropped the lobby, making it again");
                 string keep = Code;
                 Leave();
                 Code = keep;
+                wentOffline = false;
+                nextMake = 0f;
                 return;
             }
             int waiting = 0;
@@ -280,7 +288,15 @@ namespace Shipfaced.Net
             nextCheck = Time.unscaledTime + WaitCheckSeconds;
             string state = lobby.HasValue ? lobby.Value.GetData(StateKey) : "";
             if (!string.IsNullOrEmpty(state)) heardAt = Time.unscaledTime;
-            if (state == Gone || HostLeftLobby || Time.unscaledTime - heardAt > SilentSeconds) { Fail(InviteProblem.HostGone); return; }
+            if (state == Gone || HostLeftLobby || Time.unscaledTime - heardAt > SilentSeconds) 
+            {
+                // Gone for good, or made again under the same code after Steam dropped it: look once more before saying so.
+                string code = Code;
+                if (code == "") { Fail(InviteProblem.HostGone); return; }
+                CancelJoin();
+                JoinByCode(code);
+                return;
+            }
             if (state == Full) { Fail(InviteProblem.CrewFull); return; }
             if (state != AtPort || Time.unscaledTime < retryJoinAt) return;
             StopWaiting();
@@ -359,18 +375,23 @@ namespace Shipfaced.Net
                     return false;
                 }
                 // Steam makes it invisible; everything goes on it before anyone can find it.
-                l.SetData(GameKey, GameValue);
-                l.SetData(CodeKey, code);
-                l.SetData(BuildKey, Build);
-                l.SetData(HostIdKey, SteamClient.SteamId.Value.ToString());
-                l.SetData(MadeKey, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString());
+                bool written = l.SetData(GameKey, GameValue) && l.SetData(CodeKey, code) && l.SetData(BuildKey, Build)
+                    && l.SetData(HostIdKey, SteamClient.SteamId.Value.ToString())
+                    && l.SetData(MadeKey, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString());
                 stateSet = aboardSet = "";   // written by UpdateHost, this frame or the next
-                l.SetPublic();
+                if (!written || !l.SetPublic())
+                {
+                    Debug.LogWarning("SteamLobby: Steam would not take the lobby's data, trying again");
+                    l.Leave();
+                    return false;
+                }
                 l.SetJoinable(true);
                 Code = code;
                 lobby = l;
                 lobbyIsMine = true;
                 ownerWrong = 0;
+                wentOffline = false;
+                nextRewrite = 0f;
                 Debug.Log("SteamLobby: lobby " + l.Id.Value + " is up");
                 return true;
             }
@@ -479,6 +500,7 @@ namespace Shipfaced.Net
             int mine = ++attempt;
             JoiningFromInvite = true;
             SearchingCode = code;
+            bool sawGone = false;
             try
             {
                 for (int i = 0; i < SearchTries; i++)
@@ -487,11 +509,13 @@ namespace Shipfaced.Net
                     if (mine != attempt) return;
                     Lobby[] found = await Search(code);
                     if (mine != attempt) return;
-                    if (found.Length == 0) continue;
-                    await Enter(Newest(found), mine);
+                    Lobby? best = Newest(found);
+                    sawGone |= found.Length > 0;
+                    if (!best.HasValue) continue;
+                    await Enter(best.Value, mine);
                     return;
                 }
-                Fail(SteamClient.IsLoggedOn ? InviteProblem.CodeNotFound : InviteProblem.SteamOffline);
+                Fail(sawGone ? InviteProblem.HostGone : SteamClient.IsLoggedOn ? InviteProblem.CodeNotFound : InviteProblem.SteamOffline);
             }
             catch (Exception e)
             {
@@ -501,15 +525,16 @@ namespace Shipfaced.Net
             finally { if (mine == attempt) { JoiningFromInvite = false; SearchingCode = ""; } }
         }
 
-        // Two lobbies on one code: the one made last (an older one is most likely left over from a crash).
-        static Lobby Newest(Lobby[] found)
+        // Two lobbies on one code: the one made last (an older one is most likely left over from a crash). None when every
+        // host has said it is gone.
+        static Lobby? Newest(Lobby[] found)
         {
-            Lobby best = found[0];
+            Lobby? best = null;
             long bestMade = -1;
             foreach (Lobby l in found)
             {
+                if (l.GetData(StateKey) == Gone) continue;
                 long.TryParse(l.GetData(MadeKey), out long made);
-                if (l.GetData(StateKey) == Gone) made = 0;
                 if (made > bestMade) { best = l; bestMade = made; }
             }
             return best;

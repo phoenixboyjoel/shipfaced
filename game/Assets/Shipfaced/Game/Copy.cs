@@ -175,6 +175,7 @@ namespace Shipfaced.Game
         public const string VoiceTitle = "Voice";
         public static string MicName(string device) => "Mic: " + (device == "" ? "Windows default" : device.Length > 28 ? device.Substring(0, 28) : device);
         public static string MicFine(bool talking) => talking ? "Talking: the crew can hear this" : "Say something: the bar should move";
+        public const string HeadphonesHint = "Wear headphones, or your friends hear themselves";
         public const string NoMic = "No microphone found";
         public const string MicBlocked = "Silent mic: check it is on, and allowed in Windows privacy settings";
         public static string MicOff(string key) => "Your mic is off. " + key + ": turn it on";

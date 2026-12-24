@@ -34,7 +34,7 @@ namespace Shipfaced.Game
             Ui.Line(Copy.VoiceTitle, Ui.Heading);
             GUILayout.Space(Ui.S(8f));
 
-            if (GUILayout.Button(Copy.MicName(GameSettings.MicDevice), Ui.Button)) Voice.NextMic();
+            if (GUILayout.Button(Copy.MicName(Voice.MicInUse), Ui.Button)) Voice.NextMic();
             GUILayout.Space(Ui.S(6f));
             Rect bar = GUILayoutUtility.GetRect(w, Ui.S(18f));
             Ui.Bar(bar, Mathf.Sqrt(Mathf.Clamp01(Voice.MyLevel * 3f)), false);
@@ -43,7 +43,8 @@ namespace Shipfaced.Game
             if (GUILayout.Button(Copy.TryMyself(Voice.TryMyself), Ui.Button)) Voice.TryMyself = !Voice.TryMyself;
             GUILayout.Space(Ui.S(6f));
             if (GUILayout.Button(Copy.TalkMode(GameSettings.PushToTalk, Copy.Key(CrewVoice.TalkKey)), Ui.Button)) GameSettings.PushToTalk = !GameSettings.PushToTalk;
-            GUILayout.Space(Ui.S(8f));
+            Ui.Line(Copy.HeadphonesHint, Ui.Small);
+            GUILayout.Space(Ui.S(4f));
 
             Ui.Line(Copy.VoiceVolume(Mathf.RoundToInt(GameSettings.VoiceVolume * 100f)), Ui.Body);
             GameSettings.VoiceVolume = Mathf.Round(GUILayout.HorizontalSlider(GameSettings.VoiceVolume * 100f, 0f, 200f) / 5f) * 0.05f;

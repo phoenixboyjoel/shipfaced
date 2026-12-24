@@ -47,7 +47,14 @@ namespace Shipfaced.Game
         public bool TryMyself { get; set; }     // hear yourself, from the settings panel
         public bool Talking => gate != null && gate.Open && !Muted;
         public float MyLevel => gate != null ? gate.Level : 0f;
-        public MicState Mic => mic == null ? MicState.Off : mic.Mic == null || Microphone.devices.Length == 0 ? MicState.NoMic
+        // Looked at once a second: asking for the list of microphones makes a new list each time.
+        public MicState Mic => mic == null ? MicState.Off : micState;
+        // The microphone in use, "" for Windows' default (also when the chosen one is unplugged).
+        public string MicInUse => mic != null && mic.ActiveDevice != null ? mic.ActiveDevice : GameSettings.MicDevice;
+        MicState micState = MicState.Fine;
+        float micCheckAt;
+
+        MicState LookAtMic() => mic == null ? MicState.Off : mic.Mic == null || Microphone.devices.Length == 0 ? MicState.NoMic
             : gate.Frames >= SilentFrames && gate.Loudest == 0f ? MicState.Blocked : MicState.Fine;
 
         public bool IsLocalPlayerDeafened => false;
@@ -69,7 +76,7 @@ namespace Shipfaced.Game
         // A player's voice object, to change how that one player sounds; null when they are not here.
         public GameObject ObjectOf(int id) => speakers.TryGetValue(id, out Speaker s) ? s.Object : null;
         public VoiceOut OutOf(int id) => speakers.TryGetValue(id, out Speaker s) ? s.Out : null;
-        public bool IsTalking(int id) => id == Session.LocalId ? Talking : speakers.TryGetValue(id, out Speaker s) && s.Volume > 0f && s.Out.Buffer.Playing;
+        public bool IsTalking(int id) => id == Session.LocalId ? Talking : speakers.TryGetValue(id, out Speaker s) && s.Volume > 0f && Time.unscaledTime - s.Out.HeardAt < 0.4f;
         public float VolumeOf(int id) => speakers.TryGetValue(id, out Speaker s) ? s.Volume : 1f;
         public void SetVolume(int id, float volume) { if (speakers.TryGetValue(id, out Speaker s)) s.Volume = Mathf.Clamp(volume, 0f, 2f); }
 
@@ -87,6 +94,7 @@ namespace Shipfaced.Game
                 myVc.isEchoEnabled = TryMyself;
                 myVc.isInputMuted.Value = Muted;
                 myOut.Volume = GameSettings.VoiceVolume;
+                if (Time.unscaledTime >= micCheckAt) { micCheckAt = Time.unscaledTime + 1f; micState = LookAtMic(); }
             }
             FollowRoster();
         }
@@ -128,6 +136,7 @@ namespace Shipfaced.Game
             vc.isInputMuted = new MetaSerializableReactiveProperty<bool>();
             vc.isOutputMuted = new MetaSerializableReactiveProperty<bool>();
             vc.isSpeaking = new MetaSerializableReactiveProperty<bool>();
+            o.AddComponent<AudioSource>();
             output = o.AddComponent<VoiceOut>();
             output.metaVc = vc;
             vc.audioOutput = output;
@@ -147,6 +156,8 @@ namespace Shipfaced.Game
         {
             myVc = MakeVc("MyVoice", out mine, out myOut);
             gate = mine.AddComponent<VoiceGate>();
+            micState = MicState.Fine;
+            micCheckAt = Time.unscaledTime + 1f;
             VcAudioInput input = Tone ? (VcAudioInput)mine.AddComponent<ToneMic>() : mic = mine.AddComponent<VcMicAudioInput>();
             input.metaVc = myVc;
             input.optionalFirstInputFilter = gate;
