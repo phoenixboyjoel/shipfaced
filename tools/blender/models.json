@@ -419,6 +419,22 @@
       "settings": "tripo_image_to_model; family hd, model_version v3.1-20260211, texture on, texture_quality standard, pbr off, face_limit 3000, quad off (generation-log.json arguments_sent); arrived with one 2048x2048 JPEG base-colour image"
     }
   },
+  "tavern_codeboard": {
+    "library_id": "shipfaced.tavern.codeboard",
+    "folder": "environments/tavern/shipfaced_tavern",
+    "blend": "shipfaced_tavern_codeboard.blend",
+    "tris": 212,
+    "verts": 136,
+    "bounds_m": [
+      1.1305,
+      1.4832,
+      0.6448
+    ],
+    "parts": [
+      "Body"
+    ],
+    "blender": "5.3.1 6dba84d904e6"
+  },
   "tavern_counter": {
     "library_id": "shipfaced.tavern.counter",
     "folder": "environments/tavern/shipfaced_tavern",

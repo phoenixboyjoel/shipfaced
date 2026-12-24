@@ -110,6 +110,6 @@ Known flakiness: a few two-window scenarios (`net-carry`, `overboard`, `salvage-
 
 ## Licence
 
-The game's own code is MIT; see [LICENSE](LICENSE). FishNet is vendored under its own licence, which is in its package folder. The voice packs in `game/Assets/ThirdParty/` are MIT and BSD, see its [NOTICES.txt](game/Assets/ThirdParty/NOTICES.txt). Facepunch.Steamworks and the Steamworks runtime in `game/Assets/Plugins/` are third-party binaries and keep their own terms.
+The game's own code is MIT; see [LICENSE](LICENSE). The lettering is Trade Winds and Shantell Sans, both under the SIL Open Font License, kept beside the fonts in `game/Assets/Shipfaced/Resources/Fonts/`. FishNet is vendored under its own licence, which is in its package folder. The voice packs in `game/Assets/ThirdParty/` are MIT and BSD, see its [NOTICES.txt](game/Assets/ThirdParty/NOTICES.txt). Facepunch.Steamworks and the Steamworks runtime in `game/Assets/Plugins/` are third-party binaries and keep their own terms.
 
 Phoenix Feather Studios

@@ -68,6 +68,12 @@ namespace Shipfaced.Game
         // The chest's size is tavern_chest's (tools/blender/intake/tavern_chest.json), its lid facing into the room (+z).
         static readonly Vector3 BoardSize = new Vector3(1.6f, 1.1f, 0.08f), ChestSize = new Vector3(0.9f, 0.7f, 0.65f);
 
+        // The floor board, to the left of whoever comes in by the door, its face turned to them. It stands beside the ways from
+        // the spots to the notice board and the chest, more than 0.6 m from the floor under every lantern, and clear of the
+        // dock's table. Size: tavern_codeboard's (tavern.py CODEBOARD).
+        public static readonly Vector3 FloorBoardAt = new Vector3(2.05f, 0f, 1.95f), FloorBoardSize = new Vector3(1.13f, 1.495f, 0.645f);
+        public const float FloorBoardYaw = -32f;
+
         // The room's interior, world space.
         public static Bounds Inside => new Bounds(Origin + Vector3.up * (Height * 0.5f), new Vector3(2f * HalfWidth, Height, 2f * HalfDepth));
 
@@ -315,6 +321,12 @@ namespace Shipfaced.Game
             chest.AddComponent<LooksChest>();
             Transform chestModel = chest.transform.Find("Model");
             if (chestModel != null) chestModel.position = chest.transform.position + Vector3.down * (ChestSize.y * 0.5f);
+
+            // The floor board with the boat's code (CodeBoard), in both places; it stands only while there is a code to show.
+            var floorBoard = Body("CodeBoard", PrimitiveType.Cube, FloorBoardAt + Vector3.up * (FloorBoardSize.y * 0.5f), FloorBoardSize, FloorBoardYaw, rail, root, "tavern_codeboard");
+            Transform floorBoardModel = floorBoard.transform.Find("Model");
+            if (floorBoardModel != null) floorBoardModel.position = floorBoard.transform.position + Vector3.down * (FloorBoardSize.y * 0.5f);
+            new GameObject("CodeBoardChalk").AddComponent<CodeBoard>().Stand(floorBoard.transform, root);
 
             mark = root.childCount;
             Dress(root, hull, plank, crate);

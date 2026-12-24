@@ -400,7 +400,8 @@ namespace Shipfaced.Game
                     hintForWidth = Screen.width;
                     hintHeight = hintStyle.CalcHeight(hintContent, Screen.width);
                 }
-                GUI.Label(new Rect(0f, 16f, Screen.width, hintHeight), hintContent, hintStyle);
+                // In the tavern the top of the screen is hung with the HUD's boards, so it goes under the middle.
+                GUI.Label(new Rect(0f, Ashore ? Screen.height * 0.7f : 16f, Screen.width, hintHeight), hintContent, hintStyle);
             }
             if (OutCold) return;   // no crosshair or prompt: VitalsView draws the out-cold line
             GUI.Label(new Rect(Screen.width / 2f - 10f, Screen.height / 2f - 12f, 20f, 24f), Copy.Crosshair, promptStyle);

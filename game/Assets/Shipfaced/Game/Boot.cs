@@ -33,6 +33,7 @@ namespace Shipfaced.Game
         ArtScenarios artScenarios;
         TavernScenarios tavernScenarios;
         VoiceScenarios voiceScenarios;
+        MenuFilm menuFilm;
 
         CrewVoice voice;
         PlayerSync players;
@@ -71,6 +72,7 @@ namespace Shipfaced.Game
             ArtScenarios.Register(() => artScenarios);
             TavernScenarios.Register(() => tavernScenarios);
             VoiceScenarios.Register(() => voiceScenarios);
+            MenuFilm.Register(() => menuFilm);
             AutoTest.Register("boot", "boot", BootScenario);
 
             string scene = AutoTest.SceneToBuild(DinghyScenarios.Scene);
@@ -358,6 +360,7 @@ namespace Shipfaced.Game
             voicePanel.Session = session;
             voicePanel.Run = run;
             voicePanel.Voice = voice;
+            menu.Voice = voicePanel;   // the settings card's right page
             flow.AddComponent<ScreenFade>();   // the departure's fade to black and back, over everything
             if (run.Active) crew.InitialCount = 0;
 
@@ -389,6 +392,7 @@ namespace Shipfaced.Game
             runScenarios = new RunScenarios(fixScenarios, player, carry, session, players, props, crates, crateSpawns, run, menu, hud, payout, crew);
             steamScenarios = new SteamScenarios(session, player, props, crates, run, menu, hud);
             voiceScenarios = new VoiceScenarios(session, run, menu);
+            menuFilm = new MenuFilm(session, run, menu);
             artScenarios = new ArtScenarios(session, player, ocean, crates);
             tavernScenarios = new TavernScenarios(session, player, players, carry, fixScenarios, menu, run, crew);
         }

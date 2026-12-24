@@ -44,8 +44,11 @@ namespace Shipfaced.Game
             Wobble = wobble == 1 ? WobbleComfort.Reduced : wobble == 2 ? WobbleComfort.Off : WobbleComfort.Full;   // anything else counts as full
         }
 
+        internal static bool Saving = true;          // false while a film moves them about (MenuFilm)
+
         public static void Save()
         {
+            if (!Saving) return;
             PlayerPrefs.SetFloat(Prefix + "horizonLock", HorizonLock01);
             PlayerPrefs.SetFloat(Prefix + "slosh", SloshExaggeration);
             PlayerPrefs.SetFloat(Prefix + "fov", Fov);

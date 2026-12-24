@@ -657,6 +657,46 @@ def knife():
     return root
 
 
+# ---- the floor board ------------------------------------------------------------------------------------------------
+
+# A pub's folding chalkboard: two leaves hinged at the top, the front one framed round a slate. The game draws the chalk
+# on the slate (Game/CodeBoard.cs), which copies LEAF_L, LEAF_LEAN_DEG, LEAF_FOOT and SLATE_W/H/UP/PROUD by hand.
+LEAF_W, LEAF_L, LEAF_LEAN_DEG, LEAF_FOOT = 1.08, 1.5, 11.0, 0.3
+SLATE_W, SLATE_H, SLATE_UP, SLATE_PROUD = 0.89, 1.155, 0.79, 0.012
+CODEBOARD = dict(budget=400, size=(1.135, 0.645, 1.5), centre="base", parts=["Body"])
+
+
+def codeboard():
+    """The boat's code for the room to read: a folding chalkboard that stands on the floor. Its front leans back and faces
+    -y (the game's +z); the back leaf is two legs and two rails."""
+    root = shapes.root("tavern_codeboard", "shipfaced.tavern.codeboard")
+    p = shapes.Part("Body", seed=68, wonk_deg=0.35)
+    lean = math.radians(LEAF_LEAN_DEG)
+
+    def on(side, x, up, proud):
+        """A point on a leaf: up it from the floor, proud of its middle. side -1 is the front leaf, 1 the back one."""
+        y = side * (LEAF_FOOT - up * math.sin(lean) + proud * math.cos(lean))
+        return (x, y, up * math.cos(lean) + proud * math.sin(lean))
+
+    front, back = (-lean, 0, 0), (lean, 0, 0)
+    f = 0.105                                                   # the frame's timbers
+    for s in (-1, 1):
+        p.box((f, 0.05, LEAF_L), at=on(-1, s * (LEAF_W - f) * 0.5, LEAF_L * 0.5 + 0.01, 0), swatch="rail", rot=front)
+        p.box((0.06, 0.04, LEAF_L - 0.02), at=on(1, s * (LEAF_W - 0.2) * 0.5, LEAF_L * 0.5, 0), swatch="hull", rot=back)
+    top, foot = SLATE_UP + SLATE_H * 0.5, SLATE_UP - SLATE_H * 0.5
+    p.box((LEAF_W + 0.05, 0.06, f), at=on(-1, 0, top + f * 0.4, 0.004), swatch="rail", rot=front)
+    p.box((LEAF_W + 0.03, 0.06, f), at=on(-1, 0, foot - f * 0.4, 0.004), swatch="rail", rot=front)
+    p.box((SLATE_W + 0.02, 0.02, SLATE_H + 0.04), at=on(-1, 0, SLATE_UP, 0), swatch="black", rot=front)
+    for up in (0.36, 1.2):
+        p.box((LEAF_W - 0.2, 0.03, 0.05), at=on(1, 0, up, 0), swatch="hull", rot=back)
+    for s in (-1, 1):
+        for up in (top + f * 0.4, foot - f * 0.4):              # a nail at each corner
+            p.ico((0.014, 0.012, 0.014), at=on(-1, s * (LEAF_W - f) * 0.5, up, 0.036), swatch="iron_dark", detail=1)
+        p.box((0.05, 0.07, 0.03), at=(s * 0.3, 0, on(-1, 0, top + f * 0.9, 0)[2] + 0.004), swatch="iron_dark")   # the hinges
+    p.finish(root)
+    return root
+
+
 # ---- the looks chest -----------------------------------------------------------------------------------------------
 
 CHEST_W, CHEST_D, CHEST_H = 0.9, 0.6, 0.6
@@ -698,4 +738,5 @@ MODELS = {
     "tavern_lantern": (lantern, LANTERN),
     "tavern_board": (board, BOARD),
     "tavern_knife": (knife, KNIFE),
+    "tavern_codeboard": (codeboard, CODEBOARD),
 }

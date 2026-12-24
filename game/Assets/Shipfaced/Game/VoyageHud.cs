@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Shipfaced.Game
 {
     // In a session, small and out of the way (the Use prompts stay centred, PlayerController draws them):
-    //   dock     the tavern panel, on the left below the controls hint: one line per player with whether they have signed
+    //   dock     hung along the top (PubUi): on a paper at the left one line per player with whether they have signed
     //            (DockLine), the hint line (Copy.CloseChestHint while the looks chest is open; Copy.SignHint, or UnsignHint
     //            once signed, when this player is in the board's reach (NoticeBoard.InReach); Copy.ChestHint in the chest's
     //            reach (LooksChest.InReach); else GoToBoardHint), the last-call or countdown line with the board's clock
@@ -22,6 +22,8 @@ namespace Shipfaced.Game
     //            past the line, and when the boat has gone under), the purse, the crew and the Nibblers aboard, and on its own row
     //            the salvage crates aboard (Copy.CrewLine, SalvageCrew.AboardCount), and at the bottom the health row
     //            (Copy.HealthLabel and five pips, the first CrewVitals.HealthOf(this player) filled; PipsShown).
+    // The slate goes up out of sight while the floor board (CodeBoard) shows the same code and can be read from where the player
+    // stands (SlateHidden).
     // In any view in a session, RunFlow.NoticeText (an invite answered while already in a session) shows under the panel.
     // DisplayedProgress, ProgressShown, CrewLineShown, DockLine, HintShown, ClockLineShown, AddressShown and the Steam fields are what this
     // window shows, for scenarios.
@@ -106,6 +108,8 @@ namespace Shipfaced.Game
             if (!dock || !Session.IsHost || Session.OnSteam || CodeForPicture != null) AddressShown = "";
             var lobby = SteamLobby.Instance;
             CodeShown = !dock ? "" : CodeForPicture ?? (Session.OnSteam && lobby != null ? lobby.Code : "");
+            if (CodeBoard.Instance != null) CodeBoard.Instance.Show(CodeShown == "" ? "" : GameSettings.ShowCode ? CodeShown : Copy.CodeHidden);
+            MoveSlate(dock);
             if (CodeShown != "" && Run.HumanInput && !Run.SettingsOpen && Input.GetKeyDown(CopyCodeKey))
             {
                 GUIUtility.systemCopyBuffer = CodeShown;
@@ -184,75 +188,194 @@ namespace Shipfaced.Game
             if (notice != "") Ui.Text(new Rect(0f, Screen.height - Ui.S(90f), Screen.width, Ui.S(40f)), notice, Ui.Warning);
         }
 
-        // The tavern's HUD, across the top like the voyage's: the crew and who has signed at the left; in the middle what
-        // to do and the countdown; at the right how friends join, the settings key and, for a Steam host, the invites.
+        // The tavern's HUD, hung along the top of the screen: a paper with the crew, who has signed and the ship at the left; in
+        // the middle planks with what to do and the countdown; at the right the slate with the boat's code, and under it the
+        // settings key, the purse and, for a Steam host, the invites.
         void DrawDock()
         {
             bool steamHost = Session.IsHost && Session.OnSteam, code = CodeShown != "";
-            float W = Screen.width, m = Ui.S(28f), top = Ui.S(14f);
-            Ui.TopShade(Ui.S(steamHost || code ? 210f : 150f));
+            DrawCrewPaper();
+            DrawHints();
 
-            // Left: one line a player.
-            string[] crew = (DockLine ?? "").Split((char)10);   // one player a line
-            for (int i = 0; i < crew.Length; i++)
-                Ui.Text(new Rect(m, top + Ui.S(30f) * i, Ui.S(460f), Ui.S(30f)), crew[i], Ui.HudSmall);
-
-            Ui.Text(new Rect(m, top + Ui.S(30f) * crew.Length + Ui.S(6f), Ui.S(560f), Ui.S(30f)), Copy.ShipLine(Boat.Current.Name, Copy.Key(RunFlow.ShipKey)), Ui.HudSmall);
-
-            // Middle: the hint, and under it the clock line, larger.
-            float cw = Mathf.Min(W * 0.30f, Ui.S(540f)), cx = (W - cw) * 0.5f;
-            Ui.Text(new Rect(cx, top, cw, Ui.S(40f)), HintShown, Ui.HudMidCentre);
-            Ui.Text(new Rect(cx, top + Ui.S(48f), cw, Ui.S(44f)), ClockLineShown, Ui.HudBigCentre);
-
-            // Right: the address for friends on this network, and the settings key.
-            float rw = Ui.S(520f), rx = W - m - rw, ry = top;
-            float coin = MenuFont.Coin != null ? Ui.S(40f) : 0f;
-            if (coin > 0f) GUI.DrawTexture(new Rect(W - m - coin, top - Ui.S(2f), coin, coin), MenuFont.Coin);
-            Ui.Text(new Rect(rx, top, rw - coin - (coin > 0f ? Ui.S(6f) : 0f), Ui.S(40f)), Copy.PurseLine(Run.Purse), Ui.HudMidRight);
-            ry += Ui.S(44f);
-            // A boat with a code is on Steam and shows no address, so the join-look picture leaves it out too.
-            if (Session.IsHost && !Session.OnSteam && lanAddress != null && CodeForPicture == null)
+            // What is on the slate: the code; or why there is none yet; or the address for friends on this network. A boat with a
+            // code is on Steam and shows no address, so the join-look picture leaves it out too.
+            bool noCode = !code && steamHost, address = !code && Session.IsHost && !Session.OnSteam && lanAddress != null && CodeForPicture == null;
+            if (address) AddressShown = Copy.HostAddress(lanAddress);
+            float down = code ? 1f - slateUp : 1f, u = PubUi.Unit;
+            const float X = 2.55f, SlateW = 4.02f, SlateH = 2.13f;      // the slate's middle from the right edge, and its size
+            float foot = 0f;
+            if (code || noCode || address)
             {
-                AddressShown = Copy.HostAddress(lanAddress);
-                Ui.Text(new Rect(rx, ry, rw, Ui.S(30f)), AddressShown, Ui.HudSmallRight);
-                ry += Ui.S(32f);
+                float y = Mathf.Lerp(-1.6f, 1.5f, down);
+                var slate = PubUi.FromRight(X, y, SlateW, SlateH);
+                foreach (float side in new[] { -1.63f, 1.63f }) PubUi.Rope(slate.center.x + side * u, 0f, slate.y, 0.8f);
+                foot = Mathf.Max(0f, slate.yMax);
+                DrawSlate(slate, code, noCode);
             }
-            Ui.Text(new Rect(rx, ry, rw, Ui.S(30f)), Copy.SettingsKeyHint(Copy.Key(RunFlow.SettingsKey)), Ui.HudSmallRight);
+
+            // The settings key and the purse, on two planks hung from the slate, or from the top of the screen without it.
+            float mid = foot + 0.56f * u;
+            var settings = new Rect(Screen.width - 4.74f * u, mid - 0.33f * u, 2.56f * u, 0.66f * u);
+            var purse = new Rect(Screen.width - 2.08f * u, settings.y, 1.70f * u, settings.height);
+            foreach (var r in new[] { settings, purse })
+            {
+                PubUi.Rope(r.x + 0.3f * u, Mathf.Max(0f, foot - 0.1f * u), r.y + 0.12f * u, 0.6f);
+                PubUi.Rope(r.xMax - 0.3f * u, Mathf.Max(0f, foot - 0.1f * u), r.y + 0.12f * u, 0.6f);
+                PubUi.Plank(r);
+            }
+            PubUi.Keyed(PubUi.Around(settings, -0.12f * u, 0f), Copy.SettingsKeyHint(Copy.Key(RunFlow.SettingsKey)), 0.33f, PubUi.Cream, true, true);
+            float coin = 0.5f * u;
+            if (MenuFont.Coin != null) GUI.DrawTexture(new Rect(purse.x + 0.16f * u, mid - coin * 0.5f, coin, coin), MenuFont.Coin);
+            PubUi.Text(new Rect(purse.x + 0.72f * u, purse.y, purse.width - 0.9f * u, purse.height), Run.Purse.ToString(), 0.42f, PubUi.Cream, TextAnchor.MiddleCenter, true, true);
+            foot = purse.yMax;
+
+            // The slate is up out of sight: a plank says how to copy the code in its place, and when it has been.
+            if (code && slateUp > 0.5f)
+            {
+                var r = new Rect(Screen.width - 4.74f * u, foot + 0.2f * u, 4.36f * u, 0.66f * u);
+                PubUi.Plank(r);
+                bool copied = Time.unscaledTime < copiedUntil;
+                PubUi.Keyed(PubUi.Around(r, -0.12f * u, 0f), Copy.CopyCodeHint(Copy.Key(CopyCodeKey), copied), 0.33f, copied ? PubUi.ChalkGreen : PubUi.Cream, true, true);
+                foot = r.yMax;
+            }
+            if (!steamHost) return;
+            var button = new Rect(Screen.width - 4.74f * u, foot + 0.2f * u, 4.36f * u, 0.7f * u);
             if (code)
             {
-                Ui.Text(new Rect(rx, ry + Ui.S(32f), rw, Ui.S(44f)), Copy.CodeLine(GameSettings.ShowCode ? CodeShown : Copy.CodeHidden), Ui.HudBigRight);
-                Ui.Text(new Rect(rx, ry + Ui.S(80f), rw, Ui.S(30f)), Copy.CopyCodeHint(Copy.Key(CopyCodeKey), Time.unscaledTime < copiedUntil), Ui.HudSmallRight);
-                if (steamHost)
-                {
-                    InviteButtonShown = true;
-                    InvitesUnavailableShown = CopyButtonShown = false;
-                    SteamIdShown = "";
-                    if (GUI.Button(new Rect(W - m - Ui.S(260f), ry + Ui.S(114f), Ui.S(260f), Ui.S(44f)), Copy.InviteFriendsButton, Ui.Button)) SteamLobby.Instance.OpenInviteOverlay();
-                }
+                InviteButtonShown = true;
+                InvitesUnavailableShown = CopyButtonShown = false;
+                SteamIdShown = "";
+                if (PlankButton(button, Copy.InviteFriendsButton)) SteamLobby.Instance.OpenInviteOverlay();
             }
-            else if (steamHost)
+            else
             {
-                GUILayout.BeginArea(new Rect(W - m - Ui.S(700f), ry + Ui.S(36f), Ui.S(700f), Ui.S(120f)));
-                DrawNoCode();
-                GUILayout.EndArea();
+                CopyButtonShown = true;
+                if (PlankButton(button, Copy.CopyButton)) GUIUtility.systemCopyBuffer = SteamIdShown;
             }
         }
 
-        // Hosting on Steam with no code (yet): why, and the Steam ID a friend can type in the same field.
-        void DrawNoCode()
+        // One line a player on a pinned paper, and the ship under them.
+        void DrawCrewPaper()
         {
+            if (Event.current.type != EventType.Repaint) return;
+            float u = PubUi.Unit, line = 0.445f;
+            string[] crew = (DockLine ?? "").Split((char)10);   // one player a line
+            float tall = 0.34f + line * (crew.Length + 1);
+            float names = PubUi.Width(Copy.ShipLabel, 0.345f), states = PubUi.Width(Boat.Current.Name, 0.36f, true);
+            foreach (string c in crew)
+            {
+                string who = Before(c);
+                names = Mathf.Max(names, PubUi.Width(who, 0.345f));
+                states = Mathf.Max(states, PubUi.Width(After(c, who), 0.36f, true));
+            }
+            names = Mathf.Min(names, 1.6f * u);
+            var paper = new Rect(0.64f * u, 0.40f * u, Mathf.Clamp(names + states + 0.9f * u, 4.27f * u, 4.7f * u), tall * u);
+            PubUi.Paper(paper);
+            float x = paper.x + 0.45f * u, value = x + names + 0.24f * u, room = paper.xMax - value - 0.16f * u, y = paper.y + 0.20f * u;
+            float size = 0.36f * Mathf.Min(1f, room / Mathf.Max(1f, states));       // one size for every row
+            foreach (string c in crew)
+            {
+                string who = Before(c);
+                bool signed = c == Copy.SignedEntry(who, true);
+                PubUi.Text(new Rect(x, y, names + 2f, line * u), who, 0.345f, PubUi.Ink, TextAnchor.MiddleLeft);
+                PubUi.Text(new Rect(value, y, room, line * u), After(c, who), size, signed ? PubUi.InkGreen : PubUi.InkRed, TextAnchor.MiddleLeft, true);
+                y += line * u;
+            }
+            PubUi.Text(new Rect(x, y, names + 2f, line * u), Copy.ShipLabel, 0.345f, PubUi.Ink, TextAnchor.MiddleLeft);
+            PubUi.Text(new Rect(value, y, room, line * u), Boat.Current.Name, size, PubUi.Ink, TextAnchor.MiddleLeft, true);
+        }
+
+        static string After(string entry, string who) => entry.Length > who.Length + 2 ? entry.Substring(who.Length + 2) : "";
+
+        static string Before(string entry)
+        {
+            int cut = entry.IndexOf(": ", StringComparison.Ordinal);
+            return cut < 0 ? entry : entry.Substring(0, cut);
+        }
+
+        // What to do, on a plank on ropes; at the board the ship key under it; during a call the clock, larger.
+        void DrawHints()
+        {
+            float u = PubUi.Unit, mid = Screen.width * 0.5f, y = 0.74f * u, tall = 0.75f * u;
+            var board = NoticeBoard.Instance;
+            bool atBoard = Run.ShopOpenForBusiness && board != null && board.InReach(Run.Player);
+            float from = 0f;
+            void Hang(string text, float size, float high, Color colour, bool heavy)
+            {
+                if (text == "") return;
+                // Never wider than the room between the paper and the slate.
+                float w = Mathf.Min(PubUi.KeyedWidth(text, size) + 0.9f, PubUi.ScreenW - 11.2f) * u;
+                var r = new Rect(mid - w * 0.5f, y - high * 0.5f, w, high);
+                foreach (float side in new[] { -1f, 1f }) PubUi.Rope(mid + side * (w * 0.5f - 0.7f * u), from, r.y + 0.12f * u, 0.8f);
+                PubUi.Plank(r);
+                PubUi.Keyed(PubUi.Around(r, -0.3f * u, 0f), text, size, colour, true, heavy);
+                from = r.yMax - 0.1f * u;
+                y = r.yMax + 0.22f * u + tall * 0.5f;
+            }
+            Hang(HintShown, 0.33f, tall, PubUi.Cream, false);
+            if (ClockLineShown != "") { y += 0.08f * u; Hang(ClockLineShown, 0.44f, 0.94f * u, PubUi.ChalkYellow, true); }
+            if (atBoard) Hang(Copy.ShipHint(Boat.Current.Name, Copy.Key(RunFlow.ShipKey)), 0.30f, tall * 0.92f, PubUi.Cream, false);
+        }
+
+        void DrawSlate(Rect slate, bool code, bool noCode)
+        {
+            float u = PubUi.Unit;
+            PubUi.Draw("slate", PubUi.Around(slate, 0.615f * u, 0.655f * u));
+            Rect Line(float down, float tall) => new Rect(slate.x + 0.12f * u, slate.y + (down - tall * 0.5f) * u, slate.width - 0.24f * u, tall * u);
+            if (code)
+            {
+                PubUi.Text(Line(0.34f, 0.5f), Copy.BoatCode, 0.33f, PubUi.ChalkSoft);
+                PubUi.ChalkText(Line(1.02f, 1f).center, GameSettings.ShowCode ? CodeShown : Copy.CodeHidden, 0.80f, PubUi.ChalkYellow, 0.09f, slate.width - 0.4f * u);
+                bool copied = Time.unscaledTime < copiedUntil;
+                PubUi.Keyed(Line(1.78f, 0.5f), Copy.CopyCodeHint(Copy.Key(CopyCodeKey), copied), 0.295f, copied ? PubUi.ChalkGreen : PubUi.ChalkSoft, false, copied);
+                return;
+            }
+            if (!noCode)
+            {
+                int cut = AddressShown.IndexOf(": ", StringComparison.Ordinal);
+                PubUi.Text(Line(0.52f, 0.5f), AddressShown.Substring(0, cut), 0.33f, PubUi.ChalkSoft);
+                PubUi.Text(Line(1.24f, 0.9f), AddressShown.Substring(cut + 2), 0.56f, PubUi.ChalkYellow, TextAnchor.MiddleCenter, true);
+                return;
+            }
+            // Hosting on Steam with no code (yet): why, and the Steam ID a friend can type in the same field.
             var lobby = SteamLobby.Instance;
-            string id = lobby != null ? lobby.LocalSteamId : "";
-            GUILayout.Space(Ui.S(6f));
+            SteamIdShown = lobby != null ? lobby.LocalSteamId : "";
             InviteButtonShown = false;
             InvitesUnavailableShown = lobby == null || !lobby.Creating;
-            Ui.Line(InvitesUnavailableShown ? Copy.InvitesUnavailable : Copy.SettingUpInvites, Ui.Small);
-            GUILayout.BeginHorizontal();
-            Ui.Line(Copy.SteamIdLine(id), Ui.Body);
-            SteamIdShown = id;
-            CopyButtonShown = true;
-            if (GUILayout.Button(Copy.CopyButton, Ui.Button, GUILayout.Width(Ui.S(120f)))) GUIUtility.systemCopyBuffer = id;
-            GUILayout.EndHorizontal();
+            PubUi.Text(Line(0.62f, 1.1f), InvitesUnavailableShown ? Copy.InvitesUnavailable : Copy.SettingUpInvites, 0.28f, PubUi.ChalkSoft, TextAnchor.MiddleCenter, false, false, true);
+            string id = Copy.SteamIdLine(SteamIdShown);
+            int number = id.LastIndexOf(": ", StringComparison.Ordinal);
+            PubUi.Text(Line(1.38f, 0.4f), number < 0 ? "" : id.Substring(0, number), 0.26f, PubUi.ChalkSoft);
+            PubUi.Text(Line(1.78f, 0.5f), id.Substring(number < 0 ? 0 : number + 2), 0.38f, PubUi.ChalkYellow, TextAnchor.MiddleCenter, true);
+        }
+
+        // A plank that is pressed: lighter under the pointer.
+        static bool PlankButton(Rect r, string text)
+        {
+            Event e = Event.current;
+            bool over = GUI.enabled && r.Contains(e.mousePosition);
+            PubUi.Plank(r);
+            PubUi.Text(r, text, 0.36f, over ? PubUi.ChalkYellow : PubUi.Cream, TextAnchor.MiddleCenter, true, true);
+            if (!over || e.type != EventType.MouseDown || e.button != 0) return false;
+            e.Use();
+            return true;
+        }
+
+        // The slate goes up out of the way while the floor board shows the same code and can be read from here. It waits a
+        // moment before it moves, so a glance across the room does not make it bob.
+        const float SlateWaits = 0.35f, SlateTakes = 0.25f;
+        float slateUp, slateTurnedAt;
+        bool slateWanted;
+        // Whether the slate is on its way out of sight, or out of it (scenarios).
+        public bool SlateHidden => slateWanted && slateUp > 0f;
+
+        void MoveSlate(bool dock)
+        {
+            var board = CodeBoard.Instance;
+            bool up = dock && CodeShown != "" && board != null && board.Reads(Camera.main);
+            if (up != slateWanted && Time.unscaledTime - slateTurnedAt > SlateWaits) { slateWanted = up; slateTurnedAt = Time.unscaledTime; }
+            else if (up == slateWanted) slateTurnedAt = Time.unscaledTime;
+            slateUp = !dock ? 0f : Mathf.MoveTowards(slateUp, slateWanted ? 1f : 0f, Time.unscaledDeltaTime / SlateTakes);
         }
 
         // The voyage HUD, across the top of the screen: health at the left; in the middle the voyage's track with a marker
