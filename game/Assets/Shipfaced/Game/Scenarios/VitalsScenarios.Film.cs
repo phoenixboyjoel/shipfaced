@@ -15,13 +15,13 @@ namespace Shipfaced.Game
     // the host's window films with -rig, and with -oldknockout as well it draws the knockout as it was before SailorRig's "down".
     // With -lookaway the joiner has turned their back on the arm, so the slam throws them the way they face (their spin shows).
     // The same play every time, by the game's own rules: the joiner, with two health left, wanders across the deck and stops to
-    // look at the arm; the slam takes both and throws them toward the bow, across the view of the host, who stands amidships by
+    // look at the arm; the slam takes both and throws them toward the bow, away from the host, who stands toward the stern by
     // the other side; the host steps over, holds E for two seconds, and watches them get up. The host's eyes follow late and drift a little, as a person's do.
     // Frames go to <player folder>/knockout/<before|after|after-turned>/NNNN.jpg, about 30 a second of real time, with frames.txt
     // (an ffmpeg concat list with one entry for each thirtieth of a second, to be read with -r 30) and cold.txt (when, in seconds of the film, the joiner went out cold).
     sealed partial class FixScenarios
     {
-        static readonly Vector3 FilmHost = new(1.05f, 0.1f, 0.45f);
+        static readonly Vector3 FilmHost = new(1.05f, 0.1f, -2.1f);
         static readonly Vector3 FilmStart = new(0.2f, 0.1f, 1.5f);
         static readonly Vector3[] FilmWalkBy = { new(-0.6f, 0.1f, 0.5f), new(0f, 0.1f, -0.4f), new(-0.5f, 0.1f, -1.0f) };   // the last in the slam strip, bowward of its middle
         static readonly Vector3 FilmJoinerLooksAt = new(-0.9f, 0.9f, -2.6f), FilmJoinerLooksAway = new(-0.7f, 1.3f, 2.6f);
