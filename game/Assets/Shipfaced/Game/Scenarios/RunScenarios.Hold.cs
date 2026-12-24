@@ -124,7 +124,11 @@ namespace Shipfaced.Game
             if (bucket != null)
             {
                 Vector3 lies = bucket.Body.position;
-                player.TeleportToDeck(new Vector3(lies.x * 0.4f, 0.05f, Mathf.Min(lies.z + 1f, 4.4f)));
+                var stand = new Vector3(lies.x * 0.4f, 0.05f, Mathf.Min(lies.z + 1f, 4.4f));
+                // Not on the stair, which would be in the way: a bucket lying beside it is picked up from the hull's side.
+                if (Mathf.Abs(stand.x) < Boat.Current.HatchHalfX + 0.4f && stand.z > Boat.Current.HatchAftZ - 0.4f && stand.z < Boat.Current.StairFootZ + 0.4f)
+                    stand = new Vector3(lies.x < 0f ? -1.5f : 1.5f, 0.05f, lies.z + 0.5f);
+                player.TeleportToDeck(stand);
                 player.LookAt(lies);
                 yield return new WaitForSeconds(0.2f);
                 player.LookAt(bucket.Body.position);
@@ -140,6 +144,9 @@ namespace Shipfaced.Game
                 t.Report("scoopsBelow", bucket.Bucket.Litres > 0f && Sim.Hull.Flood01 < was + 0.002f);
                 player.TeleportToDeck(new Vector3(1.75f, deck + 0.05f, -2f));
                 player.LookAt(new Vector3(6f, deck + 1.5f, -2f));
+                // It comes up in the hands: on its own it would still be under the deck this body was just put through.
+                bucket.Body.position = carry.HoldPoint;
+                bucket.Body.linearVelocity = Vector3.zero;
                 yield return new WaitForSeconds(0.6f);
                 t.Report("overTheRail", BailSync.DumpLosesWater(bucket.Body.position));
                 carry.PressUse();
@@ -165,7 +172,7 @@ namespace Shipfaced.Game
             yield return new WaitForSeconds(0.3f);
             yield return t.Shot("brig-wheel");
             helm.WantFast = false;
-            player.TeleportToDeck(top);
+            player.TeleportToDeck(new Vector3(-1.4f, deck + 0.05f, 0.4f));   // well out of its reach (Helm.ReachM)
             yield return new WaitForSeconds(0.5f);
             t.Report("walkingOffLetsGo", helm.Steering == -1);
 
@@ -176,8 +183,9 @@ namespace Shipfaced.Game
                 t.Report("nibblerLivesBelow", Dinghy.Below(n.transform.position));
                 n.Prop.Body.position = new Vector3(1.4f, deck + 0.4f, 0.4f);
                 n.Prop.Body.linearVelocity = Vector3.zero;
-                yield return AutoTest.Until(() => Dinghy.Below(n.transform.position), 8f);
-                t.Report("nibblerDropsBackDown", Dinghy.Below(n.transform.position));
+                // By its body: its transform is still below until the next physics step, and the wait would be over at once.
+                yield return AutoTest.Until(() => Dinghy.Below(n.Prop.Body.position), 8f);
+                t.Report("nibblerDropsBackDown", Dinghy.Below(n.Prop.Body.position));
             }
             else t.Report("nibblerLivesBelow", false);
         }

@@ -31,6 +31,7 @@ namespace Shipfaced.Sim.Tests
                 bool overStair = Mathf.Abs(n.x) < B.HatchHalfX && n.z > B.HatchAftZ && n.z < B.StairFootZ;
                 float ground = overStair && (p.y > 1f || n.z < B.HatchForwardZ + 1f) ? Stair(n.z) : p.y > B.DeckY - 0.4f ? B.DeckY : 0f;
                 if (overStair && p.y > B.DeckY - 0.1f && n.z > B.HatchForwardZ) ground = B.DeckY;   // the deck forward of the hatch, over the stair's foot
+                if (Mathf.Abs(n.x) < B.HatchHalfX && n.z >= B.StairFootZ && n.z < B.HatchForwardZ) ground = 0f;   // the open hatch past the stair's foot
                 if (ground > p.y + 0.3f) { n.x = p.x; n.z = p.z; ground = p.y; }                     // into the stair's side: stopped
                 p = new Vector3(n.x, ground, n.z);
             }
@@ -55,7 +56,9 @@ namespace Shipfaced.Sim.Tests
         {
             float under = B.DeckY - BoatSpec.DeckThickness;
             Assert.Greater(under, 1.8f, "a sailor is 1.7 m");
-            Assert.Greater(under - Stair(B.HatchForwardZ), 1.72f, "going down, the head clears the hatch's forward edge");
+            // A body is 0.3 m round with 0.08 m of skin, and its round foot stands 0.15 m off a slope this steep: its head has
+            // to be clear by the time its front is under the hatch's forward edge.
+            Assert.Greater(under - (Stair(B.HatchForwardZ - 0.38f) + 0.15f), 1.72f, "going down, the head clears the hatch's forward edge");
             float slope = Mathf.Atan2(B.DeckY, B.StairFootZ - B.HatchAftZ) * Mathf.Rad2Deg;
             Assert.Less(slope, 45f, "a body walks up at most 50 degrees");
         }
@@ -64,7 +67,7 @@ namespace Shipfaced.Sim.Tests
         {
             var spots = new[]
             {
-                new Vector3(0f, 2.2f, -4.6f), new Vector3(0f, 2.2f, 4.2f), new Vector3(1.6f, 2.2f, 0f), new Vector3(-1.6f, 2.2f, 0.4f), new Vector3(0.4f, 2.2f, 1.6f),
+                new Vector3(0f, 2.2f, -4.6f), new Vector3(0f, 2.2f, 4.2f), new Vector3(1.6f, 2.2f, 0f), new Vector3(-1.6f, 2.2f, 0.4f), new Vector3(0.4f, 2.2f, 2.3f),
                 new Vector3(-1.4f, 0f, 3.0f), new Vector3(1.4f, 0f, -3f), new Vector3(-1.6f, 0f, -1.4f), new Vector3(1.6f, 0f, 1.7f), new Vector3(0f, 0f, 4.2f), new Vector3(0f, 0f, -4.2f),
             };
             foreach (var a in spots)
