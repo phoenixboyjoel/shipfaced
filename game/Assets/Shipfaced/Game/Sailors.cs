@@ -904,7 +904,7 @@ namespace Shipfaced.Game
             {
                 bool carrying = false;
                 if (Players != null) Players.TryGetShown(id, out _, out carrying);
-                s.Rig.Step(dt, new Vector2(s.Vel.x, s.Vel.z).magnitude, Players != null && Players.IsSwimming(id), carrying, s.Lying, s.Falls);
+                s.Rig.Step(dt, new Vector2(s.Vel.x, s.Vel.z).magnitude, Players != null && Players.IsSwimming(id), carrying, s.Lying, s.Falls, s.Vel);
                 if (s.Falls && s.Rig.Down)
                 {
                     // SailorRig poses all of it; the wobble fades out as it falls and in again as it stands.

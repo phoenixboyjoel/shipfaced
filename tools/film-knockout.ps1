@@ -1,11 +1,12 @@
-# Films the same knockout twice in the built game and makes three clips for a person to judge.
+# Films the same knockout three times in the built game and makes four clips for a person to judge.
 #
 #   pwsh tools/unity.ps1 build            first: the player has to hold this branch's code
 #   pwsh tools/film-knockout.ps1 [-Ffmpeg path\to\ffmpeg.exe]
 #
 # before: the model turned onto its back at once (-oldknockout). after: the clips the sailor's file already holds.
-# Both are `unity.ps1 pair knockout-film` (Scenarios/VitalsScenarios.Film.cs), filmed from the host's eyes, without sound.
-# Out: docs/art/review/knockout/before.mp4, after.mp4 and side-by-side.mp4 (before on the left, both from 3 s before the slam lands).
+# after-turned: the same, but the sailor has their back to the arm (-lookaway), so the throw spins them round.
+# All are `unity.ps1 pair knockout-film` (Scenarios/VitalsScenarios.Film.cs), filmed from the host's eyes, without sound.
+# Out: docs/art/review/knockout/before.mp4, after.mp4, after-turned.mp4 and side-by-side.mp4 (before on the left, both from 3 s before the slam lands).
 [CmdletBinding()]
 param([string]$Ffmpeg = 'ffmpeg')
 
@@ -24,7 +25,7 @@ function Invoke-Ffmpeg([string[]]$argv, [string]$file) {
 }
 
 $cut = @{}
-foreach ($take in @(@{ N = 'before'; A = '-rig -oldknockout' }, @{ N = 'after'; A = '-rig' })) {
+foreach ($take in @(@{ N = 'before'; A = '-rig -oldknockout' }, @{ N = 'after'; A = '-rig' }, @{ N = 'after-turned'; A = '-rig -lookaway' })) {
     $dir = Join-Path $Frames $take.N
     # Only this script's own frames from an earlier run.
     if (Test-Path $dir) { Get-ChildItem $dir -File | Where-Object { $_.Name -match '^(\d{4,}\.jpg|frames\.txt|cold\.txt)$' } | Remove-Item -Force }
@@ -32,7 +33,7 @@ foreach ($take in @(@{ N = 'before'; A = '-rig -oldknockout' }, @{ N = 'after'; 
     if ($LASTEXITCODE -ne 0) { Write-Host "FAIL: the '$($take.N)' take; see the lines above"; exit 1 }
     $list = Join-Path $dir 'frames.txt'
     if (-not (Test-Path $list)) { Write-Host "FAIL: no frames in $dir"; exit 1 }
-    Invoke-Ffmpeg @('-f', 'concat', '-safe', '0', '-i', $list, '-vf', 'fps=30,scale=1280:-2') (Join-Path $Out "$($take.N).mp4")
+    Invoke-Ffmpeg @('-r', '30', '-f', 'concat', '-safe', '0', '-i', $list, '-vf', 'scale=1280:-2') (Join-Path $Out "$($take.N).mp4")
     $cold = [double]::Parse((Get-Content (Join-Path $dir 'cold.txt') -Raw).Trim(), [Globalization.CultureInfo]::InvariantCulture)
     $cut[$take.N] = [Math]::Max(0, $cold - 3).ToString('0.000', [Globalization.CultureInfo]::InvariantCulture)
 }

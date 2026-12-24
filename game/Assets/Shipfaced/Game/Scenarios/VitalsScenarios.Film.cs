@@ -13,17 +13,18 @@ namespace Shipfaced.Game
     // knockout-film: a crew member put out cold by the kraken's arm and brought round, filmed from a crewmate's eyes, for a person
     // to judge (tools/film-knockout.ps1 runs it twice and makes the films; not one of the rows of `all`). Paired, in the dinghy:
     // the host's window films with -rig, and with -oldknockout as well it draws the knockout as it was before SailorRig's "down".
-    // The same play both times, by the game's own rules: the joiner, with two health left, wanders across the deck and stops to
-    // look at the arm; the slam takes both and throws them toward the bow; the host turns, steps over, holds E for two seconds,
-    // and watches them get up. The host's eyes follow late and drift a little, as a person's do.
-    // Frames go to <player folder>/knockout/<before|after>/NNNN.jpg, about 30 a second of real time, with frames.txt (an ffmpeg
-    // concat list that keeps each frame's real length) and cold.txt (when, in seconds of the film, the joiner went out cold).
+    // With -lookaway the joiner has turned their back on the arm, so the slam throws them the way they face (their spin shows).
+    // The same play every time, by the game's own rules: the joiner, with two health left, wanders across the deck and stops to
+    // look at the arm; the slam takes both and throws them toward the bow, across the view of the host, who stands amidships by
+    // the other side; the host steps over, holds E for two seconds, and watches them get up. The host's eyes follow late and drift a little, as a person's do.
+    // Frames go to <player folder>/knockout/<before|after|after-turned>/NNNN.jpg, about 30 a second of real time, with frames.txt
+    // (an ffmpeg concat list with one entry for each thirtieth of a second, to be read with -r 30) and cold.txt (when, in seconds of the film, the joiner went out cold).
     sealed partial class FixScenarios
     {
-        static readonly Vector3 FilmHost = new(0.95f, 0.1f, 1.2f);
+        static readonly Vector3 FilmHost = new(1.05f, 0.1f, 0.45f);
         static readonly Vector3 FilmStart = new(0.2f, 0.1f, 1.5f);
         static readonly Vector3[] FilmWalkBy = { new(-0.6f, 0.1f, 0.5f), new(0f, 0.1f, -0.4f), new(-0.5f, 0.1f, -1.0f) };   // the last in the slam strip, bowward of its middle
-        static readonly Vector3 FilmJoinerLooksAt = new(-0.9f, 0.9f, -2.6f);
+        static readonly Vector3 FilmJoinerLooksAt = new(-0.9f, 0.9f, -2.6f), FilmJoinerLooksAway = new(-0.7f, 1.3f, 2.6f);
         // The three cargo barrels out of the way of the throw; everything else at its spawn.
         static readonly Vector3?[] FilmLayout = { new Vector3(-0.35f, 0.3f, -2.5f), new Vector3(1.0f, 0.3f, 2.5f), new Vector3(0.35f, 0.3f, 2.5f) };
         const int FilmPlace = 1;
@@ -94,9 +95,10 @@ namespace Shipfaced.Game
             yield return new WaitForSeconds(1f);   // the hurt's own flinch is over
 
             float standingBox = sailors.LowestDrawnM(joiner);
-            string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "knockout", rig.CanFall ? "after" : "before");
+            bool turned = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-lookaway") >= 0;
+            string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "knockout", !rig.CanFall ? "before" : turned ? "after-turned" : "after");
             t.StartCoroutine(Record(dir));
-            Signal(t, "walk");
+            Signal(t, "walk", turned ? "turned" : "");
             var arm = ArmCrew.Instance.HostStartVisit(FilmPlace, ArmRules.PointsFor(2));
             t.Report("armStarted", arm != null);
             yield return AutoTest.UntilGameTime(() => coldAt > 0f, 7f);
@@ -108,7 +110,7 @@ namespace Shipfaced.Game
             {
                 // A moment to take it in, then over to them, then E.
                 Action watch = () => lowest = Mathf.Min(lowest, sailors.LowestDrawnM(joiner));
-                yield return AutoTest.UntilGameTime(() => { watch(); return Time.time >= coldAt + 1.1f; }, 3f);
+                yield return AutoTest.UntilGameTime(() => { watch(); return Time.time >= coldAt + 1.4f; }, 3f);
                 player.MoveInput = new Vector3(0.1f, 0f, 0.5f);
                 yield return AutoTest.UntilGameTime(() => { watch(); return av == null || Horizontal(av.position - player.transform.position) < 1.35f; }, 1.2f);
                 player.MoveInput = Vector3.zero;
@@ -153,7 +155,8 @@ namespace Shipfaced.Game
             yield return WaitSignal(t, "walk", 40f);
             yield return new WaitForSeconds(0.5f);
             foreach (Vector3 to in FilmWalkBy) yield return FilmStroll(to);
-            filmLook = () => FilmJoinerLooksAt;
+            bool turned = SignalText(t, "walk") == "turned";
+            filmLook = () => turned ? FilmJoinerLooksAway : FilmJoinerLooksAt;
             t.StartCoroutine(FilmEyes());
             yield return AutoTest.UntilGameTime(() => vitals.IsOutCold(me), 8f);
             filmLook = null;
@@ -231,11 +234,13 @@ namespace Shipfaced.Game
             }
             yield return AutoTest.Until(() => writes.TrueForAll(w => w.IsCompleted), 30f);
             var list = new System.Text.StringBuilder("ffconcat version 1.0\n");
-            for (int i = 0; i < filmTimes.Count; i++)
+            // The frame showing at each thirtieth of a second. ffmpeg counts single pictures in twenty-fifths, so real lengths
+            // written here would be rounded to those and every sixth picture shown twice.
+            int last = filmTimes.Count - 1;
+            for (int n = 0, i = 0; last >= 0 && n <= filmTimes[last] * FilmFps; n++)
             {
-                double length = i + 1 < filmTimes.Count ? filmTimes[i + 1] - filmTimes[i] : 1.0 / FilmFps;
-                list.Append("file '").Append(i.ToString("0000", CultureInfo.InvariantCulture)).Append(".jpg'\nduration ")
-                    .Append(length.ToString("0.00000", CultureInfo.InvariantCulture)).Append('\n');
+                while (i < last && Math.Abs(filmTimes[i + 1] - n / FilmFps) <= Math.Abs(filmTimes[i] - n / FilmFps)) i++;
+                list.Append("file '").Append(i.ToString("0000", CultureInfo.InvariantCulture)).Append(".jpg'\nduration 0.04\n");
             }
             File.WriteAllText(Path.Combine(dir, "frames.txt"), list.ToString());
             filmWritten = filmTimes.Count > 0 && writes.TrueForAll(w => w.Status == TaskStatus.RanToCompletion);
