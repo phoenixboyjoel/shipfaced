@@ -371,6 +371,13 @@ namespace Shipfaced.Game
                 tumble.Player = player;
                 tumble.Rig = rig;
                 tumble.Arms = fists.Arms;
+                var snatch = session.gameObject.AddComponent<Snatch>();   // the arm takes one of them up with it
+                snatch.Session = session;
+                snatch.Players = players;
+                snatch.Player = player;
+                snatch.Carry = carry;
+                snatch.Vitals = vitals;
+                snatch.Arms = fists.Arms;
                 var harbor = session.gameObject.AddComponent<Harbor>();   // the town at the end of the voyage, and ramming it
                 harbor.Session = session;
                 harbor.Run = run;

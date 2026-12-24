@@ -75,8 +75,9 @@ $sound = Join-Path $Frames 'sound.wav'
 if (-not (Test-Path $list) -or -not (Test-Path $sound)) { Write-Host "FAIL: no frames or no sound in $Frames"; exit 1 }
 $name = if ($Take -gt 0) { "take-$Take" } else { 'voyage-one' }
 $film = Join-Path $Out "$name.mp4"
+$rate = if ($Take -gt 0) { 2200 } else { 1100 }   # kbit/s: a take is short, and its fast turns went to blocks at half of this
 & $Ffmpeg -y -v error -f concat -safe 0 -i $list -i $sound -map 0:v -map 1:a -vf 'fps=30,scale=1280:-2' -c:v libx264 -preset slow -crf 24 `
-    -maxrate 1100k -bufsize 2200k -pix_fmt yuv420p -c:a aac -b:a 96k -ac 2 -shortest -movflags +faststart $film
+    -maxrate "${rate}k" -bufsize "$(2 * $rate)k" -pix_fmt yuv420p -c:a aac -b:a 160k -ac 2 -shortest -movflags +faststart $film
 if ($LASTEXITCODE -ne 0) { Write-Host "FAIL: ffmpeg could not make $film (the frames are kept in $Frames)"; exit 1 }
 Copy-Item (Join-Path $Results 'ramp-film-host.json') (Join-Path $Out "$name.json") -Force -ErrorAction SilentlyContinue
 Write-Host "made: $film ($([Math]::Round((Get-Item $film).Length / 1MB, 1)) MB)"

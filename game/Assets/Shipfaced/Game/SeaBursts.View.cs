@@ -69,6 +69,9 @@ namespace Shipfaced.Game
                 wave.localRotation = Quaternion.Euler(0f, waveSide > 0f ? 0f : 180f, 0f);
                 Lean(WaveLeanM * fall * fall);
                 wave.localScale = new Vector3(1f, up, 1f);
+                // Down over this window's own head it is a white wall and nothing else: gone there, its spray is what is seen.
+                if (fall > 0.35f && Rig != null && !Rig.Outside.HasValue && Mathf.Abs(Rig.transform.position.x) < Dinghy.HalfBeam && Mathf.Abs(Rig.transform.position.z - waveAt.z) < WaveHalfLongM)
+                    wave.gameObject.SetActive(false);
             }
             if (reef != null)
             {

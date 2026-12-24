@@ -11,7 +11,7 @@ namespace Shipfaced.Game
     [DefaultExecutionOrder(95)]   // after the sailors are drawn, before the camera
     public sealed class Tumble : MonoBehaviour
     {
-        const float RollSeconds = 1.0f, ViewSeconds = 1.35f, ColdViewSeconds = 2.2f, HelplessSeconds = 0.85f;
+        const float RollSeconds = 1.0f, LongRollSeconds = 2.1f, ViewSeconds = 1.35f, KeepViewSeconds = 0.25f, HelplessSeconds = 0.85f;
         const float HardFlat = 4.2f, HardUp = 1.8f;                          // a knock at least this hard
         const float OffM = 3.4f, UpM = 1.7f, BelowOffM = 1.9f, BelowUpM = 0.35f, BodyUpM = 0.85f;
         const float SailClearZ = 2.3f;                                       // the mast and its sail stand forward of this
@@ -25,12 +25,12 @@ namespace Shipfaced.Game
         internal CameraRig Rig;
         internal ArmCrew Arms;
 
-        struct Roll { public float At; public Vector3 Axis; public float Degrees; }
+        struct Roll { public float At, Seconds; public Vector3 Axis; public float Degrees; }
         readonly Dictionary<int, Roll> rolls = new Dictionary<int, Roll>();
         readonly List<int> over = new List<int>();
         float mineUntil = float.NegativeInfinity, helplessUntil = float.NegativeInfinity;
         Vector3 eye, at, watched;
-        bool showing, leaving, wasCold, turned;
+        bool showing, leaving, turned;
 
         // This window's own player is being shown from outside.
         public bool Mine => Time.time < mineUntil;
@@ -67,7 +67,7 @@ namespace Shipfaced.Game
         void OnKnock(Vector3 v)
         {
             if (!Counts || Player.Ashore || (new Vector2(v.x, v.z).magnitude < HardFlat && v.y < HardUp)) return;
-            Throw(Session.LocalId, v);
+            Throw(Session.LocalId, v, Harbor.Instance != null && Harbor.Instance.Watching);
         }
 
         // The arm's landings, for the others: the host's knock is only heard by the one it throws.
@@ -83,18 +83,20 @@ namespace Shipfaced.Game
         }
 
         // Everyone else on the highest deck goes over that way; this window's own player goes by its own knock.
-        public void ThrowEverybody(Vector3 way)
+        public void ThrowEverybody(Vector3 way, bool far = false)
         {
             if (!Counts) return;
             foreach (int id in Session.PlayerIds)
-                if (id != Session.LocalId && !Players.IsSwimming(id) && Feet(id, out Vector3 feet) && !Dinghy.Below(feet)) Throw(id, way);
+                if (id != Session.LocalId && !Players.IsSwimming(id) && Feet(id, out Vector3 feet) && !Dinghy.Below(feet)) Throw(id, way, far);
         }
 
-        void Throw(int id, Vector3 way)
+        internal void ThrowOne(int id, Vector3 way) { if (Counts && id != Session.LocalId) Throw(id, way); }
+
+        void Throw(int id, Vector3 way, bool far = false)
         {
             Vector3 flat = new Vector3(way.x, 0f, way.z);
             Vector3 axis = flat.sqrMagnitude > 0.01f ? Vector3.Cross(Vector3.up, flat.normalized) : Vector3.right;
-            rolls[id] = new Roll { At = Time.time, Axis = axis, Degrees = Random.value < 0.35f ? 720f : 360f };
+            rolls[id] = new Roll { At = Time.time, Seconds = far ? LongRollSeconds : RollSeconds, Axis = axis, Degrees = far ? 1080f : Random.value < 0.35f ? 720f : 360f };
             if (Sailors.Instance != null) Sailors.Instance.Shot(id, "Hit_Chest");
             if (id != Session.LocalId) return;
             Throws++;
@@ -130,9 +132,10 @@ namespace Shipfaced.Game
             bool aboard = Counts && Session.InSession && !Player.Ashore;
             if (!aboard) { rolls.Clear(); mineUntil = helplessUntil = float.NegativeInfinity; }
             bool cold = aboard && Player.OutCold;
-            if (cold && !wasCold) Watch(Vector3.zero, ColdViewSeconds);
-            wasCold = cold;
-            Player.Thrown = Time.time < helplessUntil;
+            // Out cold, or up in the arm's grip: from outside for as long as it lasts, there is nothing to see from in there.
+            bool up = aboard && Snatch.Instance != null && Snatch.Instance.Mine;
+            if (cold || up) Watch(Vector3.zero, KeepViewSeconds);
+            Player.Thrown = up || Time.time < helplessUntil;
             Turn();
             bool harbor = Harbor.Instance != null && Harbor.Instance.Watching;
             Vector3 body = Player.transform.position + Vector3.up * BodyUpM;
@@ -173,7 +176,7 @@ namespace Shipfaced.Game
             bool myTurn = false;
             foreach (var kv in rolls)
             {
-                float u = (Time.time - kv.Value.At) / RollSeconds;
+                float u = (Time.time - kv.Value.At) / kv.Value.Seconds;
                 if (u >= 1f) { over.Add(kv.Key); continue; }
                 Quaternion turn = Quaternion.AngleAxis(kv.Value.Degrees * (1f - (1f - u) * (1f - u)), kv.Value.Axis);
                 bool own = kv.Key == Session.LocalId;

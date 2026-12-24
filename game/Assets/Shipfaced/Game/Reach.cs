@@ -14,7 +14,7 @@ namespace Shipfaced.Game
     {
         const int Rings = 9;
         const float SleeveM = 0.052f, MittGrey = 0.13f, FollowRate = 16f, SlackRate = 9f, ApartM = 0.13f, WheelM = 0.36f;
-        static readonly Vector3 Shoulder = new Vector3(0.34f, -0.46f, 0.10f), Rest = new Vector3(0.30f, -0.33f, 0.62f);   // camera space, the right one
+        static readonly Vector3 Shoulder = new Vector3(0.34f, -0.46f, 0.10f), Rest = new Vector3(0.38f, -0.41f, 0.62f);   // camera space, the right one: low, or two mitts are all there is to see
 
         internal NetSession Session;
         internal PlayerController Player;
@@ -131,6 +131,9 @@ namespace Shipfaced.Game
                 {
                     float swing = Mathf.Sin(stride + (a.Side > 0f ? 0f : Mathf.PI)), much = Mathf.Clamp01(speed / 5f);
                     want = Mirror(Rest, a.Side) + new Vector3(0f, 0.012f * Mathf.Sin(Time.time * 1.7f) + 0.10f * much * Mathf.Abs(swing), 0.20f * much * swing);
+                    var sea = SeaBursts.Instance;
+                    if (sea != null && sea.Bracing && !Dinghy.Below(me))   // hands up: something big is coming down
+                        want = Mirror(new Vector3(0.40f, 0.08f, 0.72f), a.Side) + Random.insideUnitSphere * 0.03f;
                     if (thrown) want = Mirror(new Vector3(0.42f, 0.10f, 0.7f), a.Side) + new Vector3(0.12f * Mathf.Sin(Time.time * 23f + a.Side), 0.22f * Mathf.Sin(Time.time * 19f + 2f * a.Side), 0f);
                     rate = SlackRate;
                 }

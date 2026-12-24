@@ -108,7 +108,7 @@ namespace Shipfaced.Game
             if (Take.On) ReportTake(t, hand);
             t.Report("voyageLastedS", lasted, 20f, Ramp.FirstSeconds + 3f);
             t.Report("arrived", arrived ? 1f : 0f);   // a number: a crew may sink, and that is a film too
-            t.Report("busyFromS", began[1]);
+            t.Report("busyFromS", float.IsNaN(began[1]) ? -1f : began[1]);   // take 4 starts past it
             t.Report("badFromS", float.IsNaN(began[2]) ? -1f : began[2]);
             t.Report("sprintFromS", float.IsNaN(began[3]) ? -1f : began[3]);
             t.Report("firstLeakS", float.IsNaN(firstLeak) ? -1f : firstLeak);
@@ -146,7 +146,7 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 90f);
             t.Report("castOff", Phase == VoyagePhase.Sailing);
             var hand = new DeckHand(player, carry, session, players, props, 100 + 17 * n + (Environment.TickCount & 0xffff),
-                n == 1 ? DeckHand.Part.Captain : n == 2 ? DeckHand.Part.Diver : DeckHand.Part.Any);
+                n == 1 ? DeckHand.Part.Captain : n == 2 ? DeckHand.Part.Diver : n == 3 ? DeckHand.Part.Bailer : DeckHand.Part.Any);
             t.StartCoroutine(hand.Move());
             t.StartCoroutine(hand.Live());
             yield return AutoTest.Until(() => !session.InSession, Ramp.FirstSeconds + 90f);   // the host's window closes at the end

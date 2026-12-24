@@ -17,6 +17,7 @@ namespace Shipfaced.Game
         {
             takeByNibbler = takeBySea = takeByRock = takeByArm = takeArms = 0;
             takeWorstOff = 0f;
+            CrewVitals.OutColdSeconds = Take.ColdSeconds;
             TakeHoles[] holes = Take.Holes;
             var done = new bool[holes.Length];   // the rock is seen coming before the arm has landed
             int nextArm = 0;
@@ -39,6 +40,7 @@ namespace Shipfaced.Game
                 if (!Sim.Hull.PastTheLine) takeWorstOff = Mathf.Max(takeWorstOff, Mathf.Abs(flood - Take.FloodAt(t)));
                 yield return null;
             }
+            CrewVitals.OutColdSeconds = VitalsRules.OutColdSeconds;
         }
 
         static float Tell(TakeCause cause) => cause == TakeCause.Sea ? Ramp.BurstTellSeconds : cause == TakeCause.Rock ? Ramp.RockTellSeconds : 0f;
@@ -88,6 +90,7 @@ namespace Shipfaced.Game
             t.Report("holesByTheArm", takeByArm);
             t.Report("armVisits", takeArms, 1f);
             t.Report("waterOffTheClipBy01", takeWorstOff);
+            t.Report("takenByTheArm", Snatch.Instance != null ? Snatch.Instance.Taken : -1);
             t.Report("timesTheHostWasThrown", Tumble.Instance != null ? Tumble.Instance.Throws : -1);
             t.Report("rammedTheHarbor", Harbor.Instance != null ? Harbor.Instance.Crashes : -1);
         }

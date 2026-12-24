@@ -129,7 +129,7 @@ namespace Shipfaced.Game
 
         void OnGUI()
         {
-            if (Player == null || !Player.ShowHud || Player.Frozen || Player.OutCold || !Works) return;
+            if (Player == null || !Player.ShowHud || Player.Frozen || Player.OutCold || !Works || (Player.Rig != null && Player.Rig.Outside.HasValue)) return;
             string s = Mine ? Copy.WheelMine : CanTake ? (Steering == -1 ? Copy.WheelTake : Copy.WheelSteal) : "";
             Ui.Begin();
             if (s != "") Ui.Text(new Rect(0f, Screen.height * 0.67f, Screen.width, Ui.S(34f)), s, Ui.HudMidCentre);

@@ -17,21 +17,25 @@ namespace Shipfaced.Game
     // the one filmed: up at the arm, and at the bow when the harbor comes.
     sealed class DeckHand
     {
-        public enum Part { Any, Captain, Diver, Star }
+        public enum Part { Any, Captain, Diver, Bailer, Star }
         readonly Part part;
         bool dived, answering;
         // Its part is up: whatever it is at is let go of (but for the part itself). For the one filmed, whenever what there is to
         // see changes.
         bool Called => part == Part.Star ? Sight() != seeing
-            : !answering && part == Part.Diver && !dived && TakeSeconds > Take.ShinyAt - 4f && TakeSeconds < Take.ShinyAt + 6f;
+            : !answering && (part == Part.Diver && !dived && TakeSeconds > Take.ShinyAt - 4f && TakeSeconds < Take.ShinyAt + 6f
+                || part != Part.Captain && NearestSleeper(out _) || UpForTheEnd);
+        // The last seconds before the harbor: nobody stays in the hold for that.
+        bool UpForTheEnd => Take.On && part != Part.Star && TakeSeconds > Take.Seconds - 5f && Dinghy.Below(Me);
 
         // What anyone on that deck would turn to, and the one filmed has to be up for: a wave standing over the rail, the rock going
         // by, the arm, somebody going over the side after a crate, the harbor.
-        enum Sights { None, Wave, Rock, Harbor, Arm, Shiny, Soon, Stuff }
+        enum Sights { None, Taken, Wave, Rock, Harbor, Arm, Shiny, Soon, Stuff, Bail }
         Sights seeing, sightNow;
-        int sightFrame = -1, stuffed, stuffTries;
-        bool stuffing, aiming;
-        float nextStuff, guardSide;
+        int sightFrame = -1, stuffed, stuffTries, bailTries;
+        bool stuffing, bailing, aiming;
+        float nextStuff, nextBail, guardSide, armSeenAt;
+        int armSeen = -1;
         Sights Sight()
         {
             if (sightFrame == Time.frameCount) return sightNow;
@@ -43,6 +47,7 @@ namespace Shipfaced.Game
         {
             float t = TakeSeconds;
             var sea = SeaBursts.Instance;
+            if (!Dinghy.Below(Me) && Snatch.Instance != null && Snatch.Instance.Up(out _)) return Sights.Taken;
             if (sea != null && sea.Bracing && !Dinghy.Below(Me) && Wave() != null) return Sights.Wave;
             bool soon = t > Take.ShinyAt - SoonS && t < Take.ShinyAt;
             foreach (var h in Take.Holes)
@@ -52,26 +57,41 @@ namespace Shipfaced.Game
                 if (t > seen && t < h.AtSeconds + 2.2f) return Sights.Rock;
                 soon |= t > seen - SoonS && t <= seen;
             }
-            if (t > Take.Seconds - HarborS) return Sights.Harbor;
+            // The town: a look as it comes up, and up at the bow for the end; in between there is a boat to keep afloat.
+            float left = Take.Seconds - t;
+            if (left < HarborLastS || left < HarborS && left > HarborS - HarborLookS && !Dinghy.Below(Me)) return Sights.Harbor;
             if (t >= Take.ShinyAt && t < Take.ShinyAt + 4.5f) return Sights.Shiny;
             // With nothing else due for a while: one of them into a hole, below. The arm can wait that long.
             if (stuffing) return Sights.Stuff;
-            if (stuffed < 2 && stuffTries < 4 && Time.time > nextStuff && !soon && QuietFor(7f) && !player.Swimming && !player.OutCold
-                && StuffLeak() >= 0 && LooseNibbler() != null) return Sights.Stuff;
+            // An arm only just come down is what anybody would go for; once it has had a few seconds of that, there is other work.
             var arm = ArmAboard();
-            if (arm != null && ArmCrew.Instance.Punchable(arm)) return Sights.Arm;   // up and at the rail, not the groan before it
+            bool punchable = arm != null && ArmCrew.Instance.Punchable(arm);   // up and at the rail, not the groan before it
+            if (punchable && arm.Id != armSeen) { armSeen = arm.Id; armSeenAt = Time.time; }
+            bool fresh = punchable && Time.time - armSeenAt < 7f && !Dinghy.Below(Me);
+            // Water over the side: it is what everybody else is at, and the sea can come down on the others meanwhile.
+            if (bailing) return Sights.Bail;
+            if (!soon && !fresh && !player.Swimming && !player.OutCold)
+            {
+                if (carry.Held != null && carry.Held.Bucket != null && carry.Held.Bucket.Litres > 0f) return Sights.Bail;   // broken off with it full
+                if (Bailed < 5 && bailTries < 6 && Time.time > nextBail && (stuffTries > 0 || bailTries == 0) && WaterToScoop && Sim.Hull.Flood01 > 0.05f && QuietFor(6f, seas: false) && Bucket() != null)
+                    return Sights.Bail;
+            }
+            if (!fresh && stuffed < 2 && stuffTries < 4 && Time.time > nextStuff && !soon && QuietFor(7f) && !player.Swimming && !player.OutCold
+                && StuffLeak() >= 0 && LooseNibbler() != null) return Sights.Stuff;
+            if (punchable) return Sights.Arm;
             return soon ? Sights.Soon : Sights.None;   // soon: on deck already, at nothing much
         }
 
-        const float SoonS = 3.2f, HarborS = 13f;
+        const float SoonS = 3.2f, HarborS = 13f, HarborLookS = 1.8f, HarborLastS = 4.6f;
 
         // Nothing to be up on deck for within that many seconds.
-        static bool QuietFor(float seconds)
+        static bool QuietFor(float seconds, bool seas = true)
         {
-            float t = TakeSeconds, next = Take.Seconds - HarborS;
+            float t = TakeSeconds, next = Take.Seconds - (t < Take.Seconds - HarborS ? HarborS : HarborLastS);
             if (Take.ShinyAt - SoonS > t) next = Mathf.Min(next, Take.ShinyAt - SoonS);
             foreach (var h in Take.Holes)
             {
+                if (!seas && h.Cause == TakeCause.Sea) continue;
                 float from = h.Cause == TakeCause.Rock ? h.AtSeconds - Ramp.RockTellSeconds - SoonS
                     : h.Cause == TakeCause.Sea ? h.AtSeconds - Ramp.BurstTellSeconds : float.NegativeInfinity;
                 if (from > t) next = Mathf.Min(next, from);
@@ -142,6 +162,17 @@ namespace Shipfaced.Game
             nextStuff = Time.time + 5f;
         }
 
+        IEnumerator BailSome()
+        {
+            bailing = true;
+            bailTries++;
+            hurry = true;
+            if (HoldsNibbler) { yield return ThrowOver(); hurry = true; }
+            yield return Bail(2);
+            bailing = false;
+            nextBail = Time.time + 5f;
+        }
+
         // In reach of an arm that is aboard: its sweep, or where it comes down.
         static bool InArmsWay(Vector3 p)
         {
@@ -191,7 +222,7 @@ namespace Shipfaced.Game
             this.props = props;
             rng = new System.Random(seed);
             slow = 1f + 0.4f * (float)rng.NextDouble();
-            nextDrink = Time.time + R(5f, 45f);   // not the whole crew at the keg as she casts off
+            nextDrink = Time.time + (this.part == Part.Star ? 0f : R(5f, 45f));   // not the whole crew at the keg as she casts off
         }
 
         static SimSync Sim => SimSync.Instance;
@@ -459,6 +490,7 @@ namespace Shipfaced.Game
             if (held != null && NibblerCrew.IsNibblerId(held.Id)) { yield return ThrowOver(); yield break; }
             if (part == Part.Captain && Dinghy.HasHold && Helm.Instance != null && !Helm.Instance.Mine) { yield return Steer(); yield break; }
             if (NearestSleeper(out int sleeper)) { yield return BringRound(sleeper); yield break; }
+            if ((part == Part.Bailer || part == Part.Diver && Chance(0.4f)) && Sim.Hull.Flood01 > 0.05f && WaterToScoop && Bucket() != null) { yield return Bail(3); yield break; }
             var arm = ArmAboard();
             if (arm != null && part == Part.Star && ArmCrew.Instance.Punchable(arm)) { yield return Fight(arm); yield break; }
             if (arm != null && MyTurnAt(ArmRules.RailPoint(arm.Place), 0.5f)) { yield return Fight(arm); yield break; }
@@ -514,7 +546,7 @@ namespace Shipfaced.Game
             foreach (int s in Vitals.Sleepers)
             {
                 Transform a = players.AvatarOf(s);
-                if (s == session.LocalId || a == null || !Dinghy.InFootprint(a.position) || !MyTurnAt(a.position, 0.3f, true)) continue;
+                if (s == session.LocalId || a == null || !Dinghy.InFootprint(a.position) || !MyTurnAt(a.position, 0.5f, true)) continue;
                 id = s;
                 return true;
             }
@@ -608,6 +640,41 @@ namespace Shipfaced.Game
             if (sea != null && Time.time - sea.LastSlamAt < 1.5f) { Vector3 at = sea.LastAt + Vector3.up * 0.4f; return () => at; }
             foreach (var n in NibblerCrew.Instance.All) if (n != null && Flat(n.transform.position, Me) < 5f && Chance(0.4f)) { Vector3 at = n.transform.position; return () => n != null ? n.transform.position : at; }
             return Mate();
+        }
+
+        // For the one filmed: whatever there is to see on this level, the worst of it first, and not the same thing twice running.
+        // Never the open sea: every look is at somebody or something in trouble.
+        object lastTrouble;
+        Func<Vector3> Trouble()
+        {
+            object what = null;
+            Func<Vector3> best = null;
+            float most = float.NegativeInfinity;
+            void Try(object key, float worth, Func<Vector3> at)
+            {
+                Vector3 p = at();
+                float m = Flat(p, Me);
+                if (m < 1.4f || !Dinghy.SameLevel(Inside(p), Inside(Me)) || Blocked(Me, p, Mathf.Min(1.8f, m - 0.3f), 25f, 0f)) return;
+                worth += R(0f, 1f) - (Equals(key, lastTrouble) ? 2f : 0f);
+                if (worth <= most) return;
+                most = worth;
+                what = key;
+                best = at;
+            }
+            var arm = ArmAboard();
+            if (arm != null) { int place = arm.Place; Try(arm, 3f, () => ArmRules.RailPoint(place) + Vector3.up * 0.7f); }
+            foreach (int id in session.PlayerIds)
+            {
+                Transform a = id == session.LocalId ? null : players.AvatarOf(id);
+                if (a == null || players.IsSwimming(id)) continue;
+                float worth = Vitals.IsOutCold(id) ? 3f : Helm.Instance != null && Helm.Instance.Steering == id ? 0.5f : players.HeldPropOf(id) >= 0 ? 2f : 1.2f;
+                Try(id, worth, () => a != null ? a.position + Vector3.up * 0.3f : Me + Vector3.forward);
+            }
+            foreach (var n in NibblerCrew.Instance.All)
+                if (n != null && n.Phase != NibblerPhase.Overboard) Try(n, n.Phase == NibblerPhase.Hiding ? 0.6f : 2.2f, () => n != null ? n.transform.position : Me + Vector3.forward);
+            if (Dinghy.Below(Me)) foreach (var s in Sim.Hull.Sites) if (s.Leaking) { Vector3 at = s.LocalPos + Vector3.up * 0.3f; Try(s.Id + 100, 1.5f, () => at); }
+            lastTrouble = what;
+            return best ?? Mate();
         }
 
         static bool HarborUp => Harbor.Instance != null && Harbor.Instance.InSight;
@@ -786,7 +853,7 @@ namespace Shipfaced.Game
                 if (Helpless || carry.Held != bucket) yield break;
                 if (bucket.Bucket.Litres > 0f) { carry.PressUse(); Bailed++; }
                 yield return While(() => bucket != null && bucket.Bucket.Litres > 0f, 0.35f);
-                if (Rogue() != null || (MyLeak() >= 0 && Chance(0.6f))) { yield return PutDown(); yield break; }
+                if (part != Part.Star && part != Part.Bailer && (Rogue() != null || (MyLeak() >= 0 && Chance(0.6f)))) { yield return PutDown(); yield break; }
             }
         }
 
@@ -877,13 +944,21 @@ namespace Shipfaced.Game
             // Its own spot, inside a punch's reach, where there is room; and round to another when somebody crowds in.
             Vector3 off = RoomAt(arm, out int point);
             look = () => ArmRules.PunchPoint(arm.Place, point);
+            int swings = 0;
             for (float end = Time.time + R(5f, 9f); Time.time < end && !Helpless && arms.Punchable(arm);)
             {
                 if (Blocked(Me, ArmRules.PunchPoint(arm.Place, point), 1.6f, 45f, 0.9f)) off = RoomAt(arm, out point);
                 yield return Go(() => ArmRules.PunchPoint(arm.Place, point) + off, 0.4f, 1.2f);
                 yield return Aim(look, 12f, 0.4f);
                 if (Fists.Local.TryPunch()) Punches++;
-                yield return For(R(0.72f, 0.95f));
+                if (part == Part.Star && ++swings % 2 == 0)
+                {
+                    // Between two swings, up and round at the rest of it: not a minute of deck boards.
+                    look = Trouble();
+                    yield return While(() => !Helpless, R(0.8f, 1.1f));
+                    look = () => ArmRules.PunchPoint(arm.Place, point);
+                }
+                else yield return For(R(0.72f, 0.95f));
             }
         }
 
@@ -907,8 +982,13 @@ namespace Shipfaced.Game
             if (carry.Held != null) { carry.Drop(); yield return For(0.2f); }
             Func<Vector3> hub = () => Boat.Current.Wheel + Vector3.up;
             hurry = beat != Beat.Calm;
-            yield return Go(() => Helm.Stand, 0.35f, 5f);
-            yield return Aim(hub, 12f, 0.9f);
+            // At it the moment it is in reach and in view: whoever is standing in the way need not be got past.
+            look = hub;
+            within = 0.35f;
+            goal = () => OnDeck(Helm.Stand);
+            yield return While(() => !Helpless && !helm.CanTake, 5f);
+            goal = null;
+            if (!helm.CanTake) yield return Aim(hub, 12f, 0.9f);
             if (Helpless || !helm.Press()) yield break;
             Steered++;
             yield return While(() => !helm.Mine, 0.6f);
@@ -980,6 +1060,7 @@ namespace Shipfaced.Game
         {
             goal = null;
             steady = false;
+            if (part == Part.Star) { look = Trouble(); yield return While(() => !Helpless, R(0.7f, 1.0f)); yield break; }
             // At something: the harbor, whatever is leaking, whatever is giggling, a mate; the open sea only when all is calm.
             Nibbler near = null;
             foreach (var n in NibblerCrew.Instance.All) if (n != null && Flat(n.transform.position, Me) < 6f && Chance(0.5f)) near = n;
@@ -994,7 +1075,8 @@ namespace Shipfaced.Game
         {
             NetProp crate = PassingCrate();
             int what = rng.Next(10);
-            if (Hurt && FanciesADrink) yield return Drink();
+            if (part == Part.Star && FanciesADrink && TakeSeconds < 4f) yield return Drink();   // a cheery start, and the first leak comes over the mug
+            else if (Hurt && FanciesADrink) yield return Drink();
             else if (crate != null && !Dinghy.Below(Me) && !AnyLeak && Chance(beat <= Beat.Busy ? 0.7f : 0.3f)) yield return Fish(crate);
             else if (beat == Beat.Sprint && !AnyLeak && HarborUp && Chance(0.2f)) yield return WatchForHarbor();
             else if (WaterToScoop && Bucket() != null && Chance(beat >= Beat.Bad ? 0.6f : 0.3f)) yield return Bail(beat >= Beat.Bad ? 2 : 1);
@@ -1022,8 +1104,8 @@ namespace Shipfaced.Game
             yield return Go(() => new Vector3(x, Dinghy.DeckY, z), 0.4f, 3f);
             // Down the deck at everybody, more often than out at the sea.
             Vector3 away = beat == Beat.Calm && Chance(0.4f) ? new Vector3(x * 12f, Dinghy.DeckY + 0.5f, z + 8f) : new Vector3(-x, Dinghy.DeckY + 0.4f, -z * 0.6f);
-            look = () => away;
-            yield return While(() => !Helpless, R(0.4f, 1.0f));
+            if (part == Part.Star) look = Trouble(); else look = () => away;
+            yield return While(() => !Helpless, part == Part.Star ? R(0.8f, 1.3f) : R(0.4f, 1.0f));
             if (!Helpless && Chance(0.3f)) player.Jump();
         }
 
@@ -1061,7 +1143,26 @@ namespace Shipfaced.Game
             {
                 seeing = Sight();
                 hurry = true;
-                if (seeing == Sights.Wave)
+                if (seeing == Sights.Taken)
+                {
+                    // It has one of them: eyes up on them until they are flung, from a step or two back.
+                    Snatch.Instance.Up(out int id);
+                    Transform who = players.AvatarOf(id);
+                    Vector3 last = Me + Vector3.forward;
+                    look = () => (who != null ? last = who.position : last) + Vector3.up * 0.2f;
+                    if (Flat(last = look(), Me) < 2.4f)
+                    {
+                        Vector3 back = Me - last;
+                        back.y = 0f;
+                        back = OnDeck(Me + (back.sqrMagnitude > 0.01f ? back.normalized : Vector3.back) * 1.6f);
+                        goal = () => back;
+                        within = 0.4f;
+                    }
+                    yield return While(() => !Helpless, Snatch.HoldSeconds + 1f);
+                    goal = null;
+                    yield return While(() => !player.OutCold && !player.Swimming && !Tumbling, 0.7f);   // and where they come down
+                }
+                else if (seeing == Sights.Wave)
                 {
                     // It stands over the rail: eyes on it until it has come down.
                     Transform wave = Wave();
@@ -1098,6 +1199,7 @@ namespace Shipfaced.Game
                     if (arm != null) yield return Fight(arm);
                 }
                 else if (seeing == Sights.Stuff) yield return StuffOne();
+                else if (seeing == Sights.Bail) yield return BailSome();
                 else if (seeing == Sights.Shiny)
                 {
                     // Somebody is going in after that: from a few steps back along the same rail, the crate and whoever it is.
@@ -1135,6 +1237,16 @@ namespace Shipfaced.Game
                     if (Chance(0.6f)) { look = Commotion(); yield return For(R(0.4f, 0.8f)); }
                 }
                 seeing = Sights.None;
+            }
+            else if (part != Part.Captain && NearestSleeper(out int sleeper)) yield return BringRound(sleeper);
+            else if (UpForTheEnd)
+            {
+                look = null;
+                hurry = true;
+                float x = R(-1f, 1f);
+                yield return Go(() => new Vector3(x, Dinghy.DeckY, 3.2f), 0.8f, 5f);
+                look = Town();
+                yield return For(0.6f);
             }
             else if (TakeSeconds >= Take.ShinyAt && PassingCrate(10f) != null) yield return GoInAfter(PassingCrate(10f));
             else

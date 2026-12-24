@@ -42,6 +42,7 @@ namespace Shipfaced.Sim
         public static float[] ArmAt => Current == 4 ? FourthArm : ThirdArm;
         public const int ArmPoints = 48;           // more than a crew of four lands before it has swept the deck a few times
         public static float ShinyAt => Current == 4 ? 8f : 27.5f;
+        public const float ColdSeconds = 4.5f;     // out cold: the game's ten are most of a clip's best part
         public static float FullSailAt => Current == 4 ? 0f : 15.5f;
 
         public static int Awake(float seconds)

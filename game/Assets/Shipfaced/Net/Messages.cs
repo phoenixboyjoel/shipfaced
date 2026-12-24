@@ -48,6 +48,9 @@ namespace Shipfaced.Net
     // Host to all, reliable, whenever an arm starts, loses a point or lets go. StartedAt and EndedAt are the host's sea time
     // (SimSync.SeaTime); every window works the phase out from its own copy of that clock. End is an ArmEnd.
     public struct ArmStateMsg : IBroadcast { public int Id; public byte Place; public float StartedAt; public byte Points, MaxPoints; public byte End; public float EndedAt; }
+    // Host to all, reliable (Game/Snatch.cs): this arm has this player round the middle from At, in the host's sea time; Over: it
+    // will throw them over the side.
+    public struct ArmSnatchMsg : IBroadcast { public int Arm, Player; public float At; public bool Over; }
 
     // ---- health (Game/CrewVitals.cs) ----
 

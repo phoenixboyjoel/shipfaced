@@ -16,9 +16,12 @@ namespace Shipfaced.Game
         const float FarM = 240f, LastMetresShare = 0.38f;                            // of FarM, covered at an even speed
         const float RiseM = 52f, RiseShare = 0.3f, RushTimes = 3.2f;
         const float ThrowAhead = 7.5f, ThrowUp = 6.6f, CrashShake = 1f, CrashShakeSeconds = 1f;
-        const int Splinters = 34;
+        const int Splinters = 60;
         const float SplinterSeconds = 2.6f, Gravity = 9.8f;
-        static readonly Vector3 WatchFrom = new Vector3(-11.5f, 8.2f, -7.5f), WatchAt = new Vector3(0.8f, 2.6f, 7.5f);
+        // Close in on the bow for the crash and whoever is flying off it; then back and up until the town is in the picture.
+        static readonly Vector3 CloseFrom = new Vector3(-6.6f, 3.4f, 3.4f), CloseAt = new Vector3(0.6f, 2.9f, 8.2f);
+        static readonly Vector3 WatchFrom = new Vector3(-10.5f, 7.4f, -5.5f), WatchAt = new Vector3(0.8f, 2.6f, 8.0f);
+        const float CloseSeconds = 1.7f, BackSeconds = 1.6f;
 
         public static Harbor Instance { get; private set; }
         // How many times faster than cruising the sea runs by: 1 but in the sprint.
@@ -84,10 +87,9 @@ namespace Shipfaced.Game
             root.localPosition = new Vector3(0f, -DownM, QuayZ);
             planks.enabled = there;
             if (!Watching) return;
-            // Slowly back and up, off the port quarter.
-            float since = Time.time - watchSince;
-            Vector3 away = (WatchFrom - WatchAt).normalized * Mathf.Min(4f, 0.45f * since);
-            Rig.Outside = (WatchFrom + away, WatchAt);
+            float since = Time.time - watchSince, u = Mathf.SmoothStep(0f, 1f, (since - CloseSeconds) / BackSeconds);
+            Vector3 creep = (WatchFrom - WatchAt).normalized * Mathf.Min(3f, 0.45f * since);
+            Rig.Outside = (Vector3.Lerp(CloseFrom, WatchFrom + creep, u), Vector3.Lerp(CloseAt, WatchAt, u));
         }
 
         void OnPhase(VoyagePhase phase)
@@ -102,12 +104,16 @@ namespace Shipfaced.Game
             Watching = true;
             watchSince = Time.time;
             Vector3 bow = new Vector3(0f, Dinghy.Gunwale, Dinghy.HalfLength);
-            CodeSounds.PlayLongAt(CodeSounds.SeaSlam, bow, 1f);
-            CodeSounds.PlayLongAt(CodeSounds.ArmSlam, bow, 1f);
+            // The loudest thing there is: right by where it is watched from, everything at once, and with the room to be louder.
+            SoundLift.LetGo(1.2f);
+            CodeSounds.PlayLongAt(CodeSounds.SeaSlam, CloseFrom, 1f);
+            CodeSounds.PlayLongAt(CodeSounds.ArmSlam, CloseFrom, 1f);
+            CodeSounds.PlayAt(CodeSounds.Thump, CloseFrom, 1f);
+            CodeSounds.PlayLongAt(CodeSounds.Thunder, CloseFrom, 0.8f);
             Splash(bow);
             Rig.Shake(CrashShake, CrashShakeSeconds);
             Vector3 way = new Vector3(0f, ThrowUp, ThrowAhead);
-            if (Tumble.Instance != null) Tumble.Instance.ThrowEverybody(way);
+            if (Tumble.Instance != null) Tumble.Instance.ThrowEverybody(way, far: true);
             if (!Player.Swimming) Player.Knock(way);
             if (Sailors.Instance != null) Sailors.Instance.ShowLocal(true);
         }
