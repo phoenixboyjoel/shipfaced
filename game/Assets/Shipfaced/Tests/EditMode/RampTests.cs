@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 
 namespace Shipfaced.Sim.Tests
@@ -102,6 +103,59 @@ namespace Shipfaced.Sim.Tests
                 Assert.Less(Ramp.MercyAt(1, b), HullModel.LineAt);
                 for (int v = 1; v < 5; v++) Assert.Less(Ramp.MercyAt(v, b), Ramp.MercyAt(v + 1, b));
                 Assert.IsTrue(float.IsPositiveInfinity(Ramp.MercyAt(7, b)));
+            }
+        }
+
+        [Test] public void TheSeaOpensAHoleInTheCalmAndKeepsThemComing()
+        {
+            for (int seed = 1; seed <= 200; seed++)
+                for (int v = 1; v <= 8; v++)
+                {
+                    var plan = Ramp.Bursts(seed, v, 4);
+                    float s = Ramp.SecondsFor(v), before = 0f;
+                    Assert.Less(plan[0].AtSeconds, 45f);
+                    Assert.Greater(plan[0].AtSeconds, 7.9f);
+                    if (v == 1) Assert.AreEqual(Beat.Calm, Ramp.At(1, plan[0].AtSeconds / s));
+                    int[] holes = new int[4];
+                    foreach (var b in plan)
+                    {
+                        Assert.Greater(b.AtSeconds, before);
+                        Assert.Less(b.AtSeconds, s - Ramp.BurstQuietEndSeconds);
+                        holes[(int)Ramp.At(v, b.AtSeconds / s)] += b.Holes;
+                        before = b.AtSeconds + Ramp.BurstTellSeconds;   // one at a time: the last has landed before the next draws up
+                    }
+                    Assert.GreaterOrEqual(holes[(int)Beat.Bad], 4, "voyage " + v + " seed " + seed);
+                    Assert.GreaterOrEqual(holes[(int)Beat.Sprint], 4, "voyage " + v + " seed " + seed);
+                }
+        }
+
+        [Test] public void ASmallCrewGetsFewerSeas()
+        {
+            int Holes(int players) { int n = 0; for (int seed = 1; seed <= 50; seed++) foreach (var b in Ramp.Bursts(seed, 1, players)) n += b.Holes; return n; }
+            Assert.Less(Holes(1), Holes(2));
+            Assert.Less(Holes(2), Holes(4));
+            Assert.Less(Holes(4), Holes(6));
+        }
+
+        [Test] public void ASeaTakesASoundSpotThenAMendedOneAndNeverAnOpenOne()
+        {
+            var hull = new HullModel(Boats.Sloop.HoleSites);
+            var rng = new Random(1);
+            var none = new List<int>();
+            for (int s = 0; s < 6; s++) if (s != 3) { hull.Hit(s); hull.Hit(s); }
+            for (int i = 0; i < 20; i++) Assert.AreEqual(3, Ramp.BurstSite(hull.Sites, rng, none));
+            Assert.AreEqual(-1, Ramp.BurstSite(hull.Sites, rng, new List<int> { 3 }));
+            Assert.IsTrue(hull.ApplyFix(1, FixKind.Tape));
+            Assert.AreEqual(1, Ramp.BurstSite(hull.Sites, rng, new List<int> { 3 }));
+        }
+
+        [Test] public void ALosingCrewIsLetOffBeforeTheLine()
+        {
+            foreach (Beat b in InOrder)
+            {
+                Assert.Less(Ramp.BurstMercyAt(1, b), HullModel.LineAt);
+                Assert.Less(Ramp.BurstMercyAt(1, b), Ramp.MercyAt(1, b));
+                Assert.IsTrue(float.IsPositiveInfinity(Ramp.BurstMercyAt(7, b)));
             }
         }
 

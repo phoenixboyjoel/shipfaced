@@ -3,6 +3,9 @@ using System.Collections.Generic;
 
 namespace Shipfaced.Sim
 {
+    // A sea that slams the hull and opens it up: when, in seconds under way, and at how many spots.
+    public struct Burst { public float AtSeconds; public int Holes; }
+
     // The four parts of a voyage, in order.
     public enum Beat : byte { Calm, Busy, Bad, Sprint }
 
@@ -90,6 +93,60 @@ namespace Shipfaced.Sim
             return later >= 6 ? float.PositiveInfinity : (beat == Beat.Sprint ? 0.55f : 0.40f) + 0.03f * later;
         }
         public const float MercyRestSeconds = 4f;
+
+        // Flooded this far, a sea that was due only throws spray: a crew that is losing gets a breath, less of one each voyage.
+        public static float BurstMercyAt(int voyage, Beat beat)
+        {
+            int later = Math.Max(1, voyage) - 1;
+            return later >= 6 ? float.PositiveInfinity : (beat == Beat.Sprint ? 0.42f : 0.28f) + 0.02f * later;
+        }
+
+        // The seas that burst the hull open (SeaBursts). The Nibblers alone are not enough: a good crew throws every one of them
+        // out before it lands a punch, and then nothing leaks (the first film, 2026-12-24: one leak at a time, 5% flooded). So the
+        // sea itself opens a hole in the calm, then keeps them coming, faster and two at a time as it gets worse, whatever the
+        // crew does. A small crew gets fewer, a big one more; the last seconds are left for the run in.
+        public const float FirstBurstShare = 0.13f, BurstTellSeconds = 1.6f, BurstQuietEndSeconds = 6f;
+        static readonly float[] BurstEvery = { 60f, 14f, 15f, 11f };
+        static readonly int[] BurstHoles = { 1, 1, 2, 2 };
+        static readonly float[] CrewBurstGap = { 2.2f, 1.5f, 1.15f, 1f, 0.9f, 0.8f };
+
+        public static List<Burst> Bursts(int seed, int voyage, int players)
+        {
+            var rng = new Random(seed);
+            float s = SecondsFor(voyage), last = s - BurstQuietEndSeconds;
+            float crew = CrewBurstGap[Math.Min(Math.Max(1, players), CrewBurstGap.Length) - 1];
+            var plan = new List<Burst>();
+            float t = Math.Max(10f, FirstBurstShare * s) + (float)(rng.NextDouble() * 2.0 - 1.0) * 2f;
+            while (t < last)
+            {
+                Beat beat = At(voyage, t / s);
+                plan.Add(new Burst { AtSeconds = t, Holes = players <= 1 ? 1 : BurstHoles[(int)beat] });
+                float gap = BurstEvery[(int)beat] * crew * (0.8f + 0.4f * (float)rng.NextDouble());
+                // Never across a whole beat: the next beat's first comes soon after it starts.
+                float next = t + gap;
+                if (beat != Beat.Sprint)
+                {
+                    float turn = StartOf(beat + 1, voyage) * s + 4f;
+                    if (t < turn && next > turn) next = turn;
+                }
+                t = next;
+            }
+            return plan;
+        }
+
+        // Where a burst opens the hull: a sound spot, or failing that a mended one (its patch blows off); -1 when every spot is
+        // open already or taken by the same sea.
+        public static int BurstSite(IReadOnlyList<HoleSite> sites, Random rng, ICollection<int> taken)
+        {
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var fit = new List<int>();
+                for (int i = 0; i < sites.Count; i++)
+                    if (!taken.Contains(sites[i].Id) && (pass == 0 ? !sites[i].IsHole : !sites[i].Leaking)) fit.Add(sites[i].Id);
+                if (fit.Count > 0) return fit[rng.Next(fit.Count)];
+            }
+            return -1;
+        }
 
         // The arm's visits: one as the bad beat starts from the first voyage, another with the sprint from the second, one as
         // it gets busy from the fourth. Two arms come with the sprint where ArmPlan has two. Places and a few seconds either way are the seed's.

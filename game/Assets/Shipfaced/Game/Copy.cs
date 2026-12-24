@@ -191,6 +191,7 @@ namespace Shipfaced.Game
         public const string Sinking = "She's gone under. Swim!";
         // TODO(joel): placeholder words, the agent's: said as each part of the voyage begins (RampView).
         public const string BusyLine = "Something's giggling...";
+        public const string BraceLine = "BRACE!";
         public const string BadLine = "It's gone quiet. Too quiet.";
         public const string SprintLine = "HARBOR AHEAD! Hold her together!";
         // TODO(joel): placeholder words, the agent's: the wheel (Helm).

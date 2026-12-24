@@ -73,7 +73,7 @@ namespace Shipfaced.Sim
             DeckY = 2.2f, HatchHalfX = 0.65f, HatchAftZ = -1.5f, HatchForwardZ = 1.1f, StairFootZ = 1.55f, Wheel = new Vector3(0f, 2.2f, -3.7f),
             HoleSites = new[] { new Vector3(-1.4f, 0, 3.2f), new Vector3(1.4f, 0, -3.0f), new Vector3(-2.3f, 0.5f, -1.4f), new Vector3(2.3f, 0.5f, 1.8f),
                 new Vector3(1.3f, 0, 4.0f), new Vector3(-1.3f, 0, -4.0f) },
-            CapacityLitres = 1200f, FeePercent = 220, BucketWorth = 3f,
+            CapacityLitres = 1450f, FeePercent = 220, BucketWorth = 3f,
             LadderOutside = new Vector3(-2.7f, 0, -2.7f), LadderTop = new Vector3(-1.75f, 2.3f, -2.7f), Spawn = new Vector3(0, 2.3f, -2.8f),
             SeaResponse = new SeaResponse { Roll = 0.4f, Pitch = 0.28f, Heave = 0.25f, Rides = 0.95f, Settles = 0.5f },
             PropSlosh = 2f, CruiseSpeed = 2.5f, SwimmerDriftFactor = 0.6f, SwimmerRescueDistance = 40f,

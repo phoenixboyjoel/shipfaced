@@ -352,6 +352,19 @@ namespace Shipfaced.Game
             helm.Carry = carry;
             helm.Vitals = vitals;
             run.Wheel = helm;
+            var bursts = session.gameObject.AddComponent<SeaBursts>();   // the seas that burst the hull open
+            bursts.Session = session;
+            bursts.Run = run;
+            bursts.Rig = rig;
+            bursts.Player = player;
+            if (run.Active)
+            {
+                var elbows = session.gameObject.AddComponent<ElbowRoom>();   // crewmates up close
+                elbows.Session = session;
+                elbows.Players = players;
+                elbows.Player = player;
+                elbows.Rig = rig;
+            }
             run.Salvage = salvage;   // the crates aboard at the payout, and the HUD's count
             run.Arms = fists.Arms;   // the arm's plan, drawn at each cast-off
             run.Vitals = hud.Vitals = vitals;   // everyone full at each cast-off; the pips

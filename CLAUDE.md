@@ -44,7 +44,8 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
 
 For a person playing (`Pressure.On`, never under `-autotest`) a voyage builds: calm, busy, bad, a sprint for the harbor.
 `Sim/Ramp.cs` holds every number (voyage one is 3 minutes with one arm visit; later ones are longer with less calm), `Game/RampView.cs`
-the darkening sky, thunder, wind, bell and harbor light, and a session starts on the brig (`-ship 1` for the sloop). `pwsh tools/film-ramp.ps1` films a
+the darkening sky, thunder, wind, bell and harbor light, `Game/SeaBursts.cs` the big seas that burst the hull open whatever the crew
+does, and a session starts on the brig (`-ship 1` for the sloop). `pwsh tools/film-ramp.ps1` films a
 whole first voyage with sound, played by `Game/Scenarios/DeckHand.cs`; automation otherwise keeps the flat 5-minute voyage.
 
 The brig (`Boats.Brig`) has two levels: a deck over a hold (`BoatSpec.DeckY`; the hold's floor is y = 0). Every hole, the water and

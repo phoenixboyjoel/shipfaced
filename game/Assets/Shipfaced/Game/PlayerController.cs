@@ -112,6 +112,9 @@ namespace Shipfaced.Game
 
         internal void Jump() => jumpRequested = true;
 
+        // How crewmates standing in the same spot push this player (ElbowRoom), m/s along the deck.
+        internal Vector3 Shoved;
+
         // Knock-backs this player has taken.
         public int KnocksApplied { get; private set; }
 
@@ -277,7 +280,7 @@ namespace Shipfaced.Game
             Vector3 slosh = sim != null && !Ashore ? sim.Pose.Slosh(GameSettings.SloshExaggeration) : Vector3.zero;
             stagger += slosh * (grounded ? StaggerOnGround : StaggerInAir) * dt;
             stagger *= Mathf.Exp(-(grounded ? StaggerDampGround : StaggerDampAir) * dt);
-            cc.Move((move + stagger + Vector3.up * vy) * dt);
+            cc.Move((move + stagger + Shoved + Vector3.up * vy) * dt);
 
             Vector3 p = transform.position;
             if (Ashore)

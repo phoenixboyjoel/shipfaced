@@ -626,6 +626,8 @@ namespace Shipfaced.Game
                     timer += dt;
                     if (timer >= NibblerBrain.WindUpSeconds)
                     {
+                        // For a person playing one punch is a hole (a sound spot otherwise takes two): what gets past the crew counts.
+                        if (Pressure.On && sim.Hull.Sites[TargetSite].State == HoleState.Intact) sim.HostHit(TargetSite);
                         sim.HostHit(TargetSite);
                         Punches++;
                         EnterHiding();

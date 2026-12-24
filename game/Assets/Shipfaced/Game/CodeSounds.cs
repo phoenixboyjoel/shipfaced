@@ -80,7 +80,7 @@ namespace Shipfaced.Game
         const int GrowlSeed = 2449489, ChompSeed = 2645751;
 
         // Every clip this class makes (Warm builds them all).
-        internal const int ClipCount = 18;
+        internal const int ClipCount = 20;
 
         static AudioClip thump, whoosh, groan, slam, creak, squeal, whip, swish, oof, thud, gulp, hollow, hiccup, growl, chomp;
         static AudioSource[] sources, longSources;
@@ -111,7 +111,7 @@ namespace Shipfaced.Game
         internal static double Warm()
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            AudioClip[] all = { Thump, Whoosh, ArmGroan, ArmSlam, ArmCreak, ArmSqueal, ArmWhip, ArmSwish, Oof, Thud, Gulp, Hollow, Hiccup, Growl, Chomp, Bell, Thunder, Wind };
+            AudioClip[] all = { Thump, Whoosh, ArmGroan, ArmSlam, ArmCreak, ArmSqueal, ArmWhip, ArmSwish, Oof, Thud, Gulp, Hollow, Hiccup, Growl, Chomp, Bell, Thunder, Wind, Swell, SeaSlam };
             watch.Stop();
             return all.Length == ClipCount ? watch.Elapsed.TotalMilliseconds : double.NaN;
         }

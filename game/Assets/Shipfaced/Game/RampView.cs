@@ -18,7 +18,7 @@ namespace Shipfaced.Game
         const float LineSeconds = 4f, ClearSeconds = 6f, FlashSeconds = 0.5f;
         const float ThunderEveryMin = 11f, ThunderEveryMax = 19f, ThunderVolume = 0.9f, BellVolume = 0.8f, BellGapSeconds = 1.1f;
         const int BellRings = 4;
-        const float WindLow = 0.10f, WindHigh = 0.5f;
+        const float WindLow = 0.24f, WindHigh = 0.5f;
         const float LightFarM = 620f, LightNearM = 40f, LightAsideM = 16f;
 
         // What everything is at Storm 1 (at 0 it is the scene's own).
