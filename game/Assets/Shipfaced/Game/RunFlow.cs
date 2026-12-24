@@ -34,9 +34,10 @@ namespace Shipfaced.Game
     //             Nibblers, joins open.
     // Purse and VoyagesDone are host state (clients show the synced values) and go back to zero when the session ends; so
     // does everything else (the Net components clean the hull and props; this puts the player back and words the reason).
-    // Steam (SteamLobby): Host on Steam also makes a friends-only lobby for invites, but only for a person playing (this sets
-    // SteamLobby.AllowLobbies without -autotest; automation never does). Accepting an invite at the menu joins the host it
-    // names; in a session the invite is ignored with a notice (NoticeText), and a failed invite leaves a reason line.
+    // Steam (SteamLobby): hosting on Steam also makes a lobby with a five-character code, but only for a person playing (this
+    // sets SteamLobby.AllowLobbies without -autotest; automation never does). A code typed at the menu, or an invite accepted
+    // there, joins the host it leads to, or waits in the lobby for that crew's next port; in a session an invite is ignored
+    // with a notice (NoticeText), and a join that fails leaves a reason line.
     // Inactive (Active false) under a scenario registered without runFlow: those start straight in a session and drive
     // the hull, the sea and the Nibblers themselves, so this does nothing at all.
     [DefaultExecutionOrder(-50)]
@@ -212,17 +213,9 @@ namespace Shipfaced.Game
         // A new session is starting from the menu: the old reason line goes.
         internal void ClearEndReason() => EndReasonText = "";
 
-        // Host on Steam just started: a friends-only lobby for invites, when lobbies are allowed (a person playing). Without
-        // one the dock offers the Steam id to share by hand.
-        internal void SteamHostStarted()
-        {
-            if (!SteamLobby.AllowLobbies || Lobby == null || !Session.IsHost || !Session.OnSteam) return;
-            _ = Lobby.CreateFriendsLobby(Session.MaxPlayers);
-        }
+        // ---- Steam codes and invites ---------------------------------------------------------------------------------
 
-        // ---- Steam invites ---------------------------------------------------------------------------------
-
-        // The lobby from an accepted invite was entered and names its host: connect to it.
+        // The lobby from a code or an accepted invite was entered, names its host, and is at port: connect to it.
         void OnInviteJoin(string hostSteamId)
         {
             EndReasonText = "";
@@ -235,11 +228,11 @@ namespace Shipfaced.Game
         {
             if (why == SteamLobby.InviteProblem.AlreadyInSession && (Session.InSession || Session.IsClient))
             {
-                notice = Copy.InviteProblem(why);
+                notice = Copy.InviteProblem(why, Lobby);
                 noticeUntil = Time.unscaledTime + NoticeSeconds;
                 return;
             }
-            EndReasonText = Copy.InviteProblem(why);
+            EndReasonText = Copy.InviteProblem(why, Lobby);
         }
 
         // ---- host ----------------------------------------------------------------------------------------
@@ -571,7 +564,9 @@ namespace Shipfaced.Game
             payoutSeenAt = -1f;
             sunkSeenAt = -1f;
             var kind = Session.LastEnd;
-            EndReasonText = kind == NetSession.EndKind.Left || kind == NetSession.EndKind.None ? "" : Copy.EndReason(kind);
+            // Refused because they had just cast off, when we came by a code or an invite, is no end: SteamLobby waits for port.
+            bool waits = kind == NetSession.EndKind.RefusedVoyage && Lobby != null && Lobby.WillWaitForPort;
+            EndReasonText = waits || kind == NetSession.EndKind.Left || kind == NetSession.EndKind.None ? "" : Copy.EndReason(kind, Session.LastEndOnSteam);
             if (!Active) return;
             SettingsOpen = false;
             PutPlayerAtSpawn();

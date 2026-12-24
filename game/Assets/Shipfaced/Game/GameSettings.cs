@@ -15,6 +15,17 @@ namespace Shipfaced.Game
         // How much of the wobble this window's own view and walk get (WobbleView); others' sailors sway whatever it is.
         public static WobbleComfort Wobble = WobbleComfort.Full;      // PlayerPrefs "shipfaced.wobble": 0 full, 1 reduced, 2 off
 
+        public static bool ShowCode = true;          // the boat's code on screen; hidden for people streaming
+        public static string MicDevice = "";         // "" is Windows' default microphone
+        public static bool PushToTalk;               // off: the mic opens when you speak
+        public static float VoiceVolume = 1f;        // everyone else's voices, 0 to 2
+        // The last code this window joined with, kept at once (a crash is when it is wanted).
+        public static string LastCode
+        {
+            get => PlayerPrefs.GetString(Prefix + "lastCode", "");
+            set { PlayerPrefs.SetString(Prefix + "lastCode", value); PlayerPrefs.Save(); }
+        }
+
         const string Prefix = "shipfaced.";
 
         public static void Load()
@@ -23,6 +34,10 @@ namespace Shipfaced.Game
             SloshExaggeration = Mathf.Max(0f, PlayerPrefs.GetFloat(Prefix + "slosh", 2f));
             Fov = Mathf.Clamp(PlayerPrefs.GetFloat(Prefix + "fov", 75f), 50f, 110f);
             CameraShake = PlayerPrefs.GetInt(Prefix + "cameraShake", 1) != 0;
+            MicDevice = PlayerPrefs.GetString(Prefix + "mic", "");
+            PushToTalk = PlayerPrefs.GetInt(Prefix + "pushToTalk", 0) != 0;
+            VoiceVolume = Mathf.Clamp(PlayerPrefs.GetFloat(Prefix + "voices", 1f), 0f, 2f);
+            ShowCode = PlayerPrefs.GetInt(Prefix + "showCode", 1) != 0;
             LookColour = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "lookColour", -1), -1, Shipfaced.Sim.Looks.Colours - 1);
             LookHat = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "lookHat", 0), 0, Shipfaced.Sim.Looks.Hats - 1);
             int wobble = PlayerPrefs.GetInt(Prefix + "wobble", 0);
@@ -35,6 +50,10 @@ namespace Shipfaced.Game
             PlayerPrefs.SetFloat(Prefix + "slosh", SloshExaggeration);
             PlayerPrefs.SetFloat(Prefix + "fov", Fov);
             PlayerPrefs.SetInt(Prefix + "cameraShake", CameraShake ? 1 : 0);
+            PlayerPrefs.SetString(Prefix + "mic", MicDevice);
+            PlayerPrefs.SetInt(Prefix + "pushToTalk", PushToTalk ? 1 : 0);
+            PlayerPrefs.SetFloat(Prefix + "voices", VoiceVolume);
+            PlayerPrefs.SetInt(Prefix + "showCode", ShowCode ? 1 : 0);
             PlayerPrefs.SetInt(Prefix + "lookColour", LookColour);
             PlayerPrefs.SetInt(Prefix + "lookHat", LookHat);
             PlayerPrefs.SetInt(Prefix + "wobble", Wobble == WobbleComfort.Reduced ? 1 : Wobble == WobbleComfort.Off ? 2 : 0);

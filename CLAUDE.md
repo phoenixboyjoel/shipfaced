@@ -54,6 +54,12 @@ the numbers are stand-ins. A person playing sees the rigged sailor (`Game/Sailor
 skeleton with 24 clips from the Quaternius library, and your own body when you look down); automated runs keep the
 thirteen-part sailor, so no scenario covers the rigged one (`selftest own-body -ExtraArgs '-rig'` takes pictures). Art direction B look, with `-greybox` as the primitive fallback. The drink has no name: never name it.
 
+**Joining and voice** (written 2026-12-24, never run with two people): Host makes a public Steam lobby with a five-character
+code (`Sim/JoinCode.cs`, `Net/SteamLobby.cs`); a friend who finds a crew at sea waits in the lobby and boards at the next port
+(Joel, 2026-12-24). Players never see an address; LAN shows only without Steam or with `-lan`. Voice: `Game/Voice/` over
+`Net/VoiceSync.cs`, one AudioSource a speaker, so one voice can be changed alone (below deck, seagull: ideas, not built).
+Scenarios `voice-pair` (a tone, no microphone) and `join-look` (pictures).
+
 ### What is not known
 
 - Joel has played once, before the tuning pass. Nobody has played anything built since, or heard any sound.
@@ -72,11 +78,11 @@ thirteen-part sailor, so no scenario covers the rigged one (`selftest own-body -
 
 ### Next steps, in order
 
-1. Joel plays the current build (alone, then with friends: `docs/playtests/m1-protocol.md`).
+1. Joel plays the current build (alone, then with friends: `docs/playtests/two-pc-join-and-voice.md` first, then `docs/playtests/m1-protocol.md`).
 2. Main menu in the style of friendslop games (R.E.P.O. and the like). Today's menu is `game/Assets/Shipfaced/Game/
    MenuScreen.cs`. Built on its own, design agreed with Joel first.
 3. Fix what the play session turns up, biggest first.
-4. Then, from the design: more boats and somewhere to sail to, something to spend pay on, voice chat.
+4. Then, from the design: more boats and somewhere to sail to, something to spend pay on.
 
 ### Tooling
 

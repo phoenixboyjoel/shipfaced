@@ -1,3 +1,4 @@
+using System;
 using FishNet.Broadcast;
 using UnityEngine;
 
@@ -215,4 +216,10 @@ namespace Shipfaced.Net
         public int Crates, CrateBonus;                // Pay includes Crates * CrateBonus
         public bool Sunk;
     }
+
+    // ---- voice (VoiceSync) ----
+
+    // Unreliable, one 20 ms frame of speech (Opus, about 60 bytes), only while someone talks. Client to host with any Player;
+    // the host fills in who really sent it and passes it to everyone else. Index counts the speaker's frames.
+    public struct VoiceMsg : IBroadcast { public int Player, Index; public ArraySegment<byte> Data; }
 }

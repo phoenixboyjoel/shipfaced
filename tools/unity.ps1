@@ -66,6 +66,9 @@ $AllScenarios = @(
     @{ N = 'menu-look'; M = 'selftest'; A = @{ TimeoutSec = 100 } }
     @{ N = 'steam-init'; M = 'selftest' }
     @{ N = 'steam-init'; M = 'selftest'; A = @{ ExtraArgs = '-nosteam' }; L = 'steam-init -nosteam' }
+    @{ N = 'join-look'; M = 'selftest' }
+    @{ N = 'voice-pair'; M = 'pair' }
+    @{ N = 'voice-pair'; M = 'pair'; A = @{ LagMs = 100 }; L = 'voice-pair 100 ms' }
     @{ N = 'sea-agrees'; M = 'pair' }
     @{ N = 'net-carry'; M = 'pair'; A = @{ LagMs = 100 } }
     @{ N = 'net-contend'; M = 'pair' }
