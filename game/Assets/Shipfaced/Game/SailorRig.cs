@@ -13,7 +13,12 @@ namespace Shipfaced.Game
     //           scenarios read its parts; nothing here is covered by them.
     //   clips   played through a playable graph, each clip's time set by hand (no controller asset, no looping flags needed):
     //           layer 0 moving (idle, walk, jog, sprint by ground speed; the two swimming clips while swimming), layer 1 the
-    //           carry pose on the arms while holding, layer 2 one clip played once over everything (Shot).
+    //           carry pose on the arms while holding, layer 2 one clip played once over everything (Shot), layer 3 going out
+    //           cold and getting up (see "down").
+    //   down    a crew member out cold (Sailors' Falls): thrown onto their back (FallClip), still on its last pose while out cold,
+    //           then up again (RiseClip). Both clips are the library's, made for a slimmer body: LiftAt raises this round one so
+    //           it lies on the deck and not in it, and AheadM slides the feet forward so the body lies centred where it stood,
+    //           as the turned model does. Walking off, swimming or a punch cuts the getting up short.
     //   head    HideHead (this window's own sailor in first person): BodyFP, the same body without the head's faces and with
     //           the neck capped, is drawn in place of Body, so looking down shows the body and not the inside of the head.
     //           Body still casts the whole sailor's shadow. Sailors does the same to the hat.
@@ -27,6 +32,13 @@ namespace Shipfaced.Game
         const float BlendRate = 8f, CarryRate = 5f, ShotIn = 0.08f, ShotOut = 0.15f;
         static readonly string[] Moving = { "Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Swim_Idle_Loop", "Swim_Fwd_Loop" };
         const string Carry = "Walk_Carry_Loop";
+        const string FallClip = "Hit_Knockback", RiseClip = "LayToIdle";
+        const float DownIn = 0.08f, DownOut = 0.2f, FallToRise = 0.2f, SlideSeconds = 0.3f, AheadM = 0.55f, UpAndAwaySpeed = 0.6f;
+        // How far below the feet the body reaches at even steps through each clip, metres (measured on the model's skin).
+        static readonly float[] FallLift = { 0.188f, 0.035f, 0f, 0.036f, 0.209f, 0.375f, 0.389f, 0.360f, 0.343f, 0.319f, 0.315f, 0.333f, 0.365f, 0.405f, 0.405f, 0.405f, 0.405f };
+        static readonly float[] RiseLift = { 0.394f, 0.389f, 0.372f, 0.353f, 0.323f, 0.264f, 0.198f, 0.176f, 0.150f, 0.151f, 0.107f, 0.091f, 0.070f, 0.056f, 0.026f, 0.010f, 0.006f };
+        // -oldknockout: out cold drawn as before these clips (the model turned onto its back at once), to film the two side by side.
+        static readonly bool OldKnockout = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-oldknockout") >= 0;
         internal static readonly string[] Shots = { "Punch_Jab", "Hit_Chest", "Consume", "Interact", "OverhandThrow" };
 
         static GameObject source;
@@ -43,13 +55,18 @@ namespace Shipfaced.Game
 
         PlayableGraph graph;
         AnimationLayerMixerPlayable layers;
-        AnimationMixerPlayable moving, shots;
+        AnimationMixerPlayable moving, shots, down;
         readonly AnimationClipPlayable[] movingClips = new AnimationClipPlayable[Moving.Length];
         readonly float[] movingWeight = new float[Moving.Length], movingTime = new float[Moving.Length];
         AnimationClipPlayable carry;
         readonly AnimationClipPlayable[] shotClips = new AnimationClipPlayable[Shots.Length];
         float carryWeight, carryTime, shotTime;
         int shot = -1;
+        AnimationClipPlayable fall, rise;
+        float downWeight, riseShare, fallTime, riseTime;
+        bool cold, rising, leaving;
+        Vector3 downShift;                         // how far the pose drawn this frame is moved from standing
+        Transform pelvis;
 
         static bool Load()
         {
@@ -82,7 +99,7 @@ namespace Shipfaced.Game
             t.localRotation = Quaternion.identity;
             t.localScale = Vector3.one;
             foreach (var c in t.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
-            var rig = new SailorRig { Root = t, Head = ArtLibrary.Part(t, "Head"), HatSocket = ArtLibrary.Part(t, "HatSocket") };
+            var rig = new SailorRig { Root = t, Head = ArtLibrary.Part(t, "Head"), HatSocket = ArtLibrary.Part(t, "HatSocket"), pelvis = ArtLibrary.Part(t, "pelvis") };
             foreach (var r in t.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 if (r.name == "BodyFP") rig.BodyFP = r;
@@ -120,7 +137,7 @@ namespace Shipfaced.Game
         {
             graph = PlayableGraph.Create("Sailor");
             graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
-            layers = AnimationLayerMixerPlayable.Create(graph, 3);
+            layers = AnimationLayerMixerPlayable.Create(graph, 4);
             moving = AnimationMixerPlayable.Create(graph, Moving.Length);
             for (int i = 0; i < Moving.Length; i++)
             {
@@ -148,6 +165,18 @@ namespace Shipfaced.Game
             }
             graph.Connect(shots, 0, layers, 2);
             layers.SetInputWeight(2, 0f);
+
+            down = AnimationMixerPlayable.Create(graph, 2);
+            if (!OldKnockout && clips.ContainsKey(FallClip) && clips.ContainsKey(RiseClip))
+            {
+                fall = Clip(FallClip);
+                rise = Clip(RiseClip);
+                graph.Connect(fall, 0, down, 0);
+                graph.Connect(rise, 0, down, 1);
+                down.SetInputWeight(0, 1f);
+            }
+            graph.Connect(down, 0, layers, 3);
+            layers.SetInputWeight(3, 0f);
 
             var output = AnimationPlayableOutput.Create(graph, "Sailor", animator);
             output.SetSourcePlayable(layers);
@@ -191,11 +220,13 @@ namespace Shipfaced.Game
             shot = i;
             shotTime = 0f;
             ShotsPlayed++;
+            if (name == "Punch_Jab") leaving = true;   // up already, as far as they are concerned
         }
 
         // Each frame, from Sailors.Move (LateUpdate): the graph has already posed the bones this frame from last frame's
         // numbers; this sets the numbers for the next and hides the head on this frame's pose.
-        internal void Step(float dt, float speed, bool swimming, bool holding, bool lying)
+        // lying: out cold; falls: drawn with the two clips of "down" (else Sailors turns the whole model onto its back).
+        internal void Step(float dt, float speed, bool swimming, bool holding, bool lying, bool falls)
         {
             if (!graph.IsValid()) return;
             float w = 1f - Mathf.Exp(-BlendRate * dt);
@@ -239,6 +270,7 @@ namespace Shipfaced.Game
                 }
             }
             layers.SetInputWeight(2, shotWeight);
+            StepDown(dt, lying && falls, swimming || speed > UpAndAwaySpeed);
 
             bool headless = HideHead && BodyFP != null;
             if (BodyFP != null && BodyFP.enabled != headless)
@@ -246,6 +278,83 @@ namespace Shipfaced.Game
                 BodyFP.enabled = headless;
                 Body.shadowCastingMode = headless ? UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly : UnityEngine.Rendering.ShadowCastingMode.On;
             }
+        }
+
+        // ---- down (out cold, and up again) ------------------------------------------------------
+
+        internal bool CanFall => fall.IsValid() && rise.IsValid();
+
+        // Falling, lying or getting up: anything but standing as usual.
+        internal bool Down => cold || downWeight > 0f;
+
+        // The lean of the drawn body from upright, degrees: from the pelvis to the head.
+        internal float LeanDeg => pelvis != null ? Vector3.Angle(Head.position - pelvis.position, Vector3.up) : float.NaN;
+
+        // Out cold already when first drawn: on the deck at once, no fall.
+        internal void LieAtOnce()
+        {
+            if (!CanFall) return;
+            cold = true;
+            rising = leaving = false;
+            riseShare = 0f;
+            downWeight = 1f;
+            fallTime = End(fall);
+        }
+
+        void StepDown(float dt, bool nowCold, bool away)
+        {
+            if (!CanFall) return;
+            // This frame's pose was made from last frame's numbers, so it is moved by last frame's shift.
+            Root.localPosition = new Vector3(0f, -FeetBelowOrigin, 0f) + downShift;
+            if (nowCold && !cold)
+            {
+                fallTime = 0f;
+                rising = leaving = false;
+            }
+            else if (!nowCold && cold)
+            {
+                riseTime = 0f;
+                rising = true;
+                leaving = false;
+            }
+            cold = nowCold;
+            if (!Down && !rising)
+            {
+                downShift = Vector3.zero;
+                return;
+            }
+            if (cold) fallTime = Mathf.Min(fallTime + dt, End(fall));
+            if (rising)
+            {
+                riseTime = Mathf.Min(riseTime + dt, End(rise));
+                if (away || riseTime >= End(rise) - DownOut) leaving = true;
+            }
+            bool stay = cold || (rising && !leaving);
+            downWeight = Mathf.MoveTowards(downWeight, stay ? 1f : 0f, dt / (stay ? DownIn : DownOut));
+            riseShare = Mathf.MoveTowards(riseShare, rising ? 1f : 0f, dt / FallToRise);
+            fall.SetTime(fallTime);
+            rise.SetTime(riseTime);
+            down.SetInputWeight(0, 1f - riseShare);
+            down.SetInputWeight(1, riseShare);
+            layers.SetInputWeight(3, downWeight);
+            float lift = Mathf.Lerp(LiftAt(FallLift, fallTime / End(fall)), LiftAt(RiseLift, riseTime / End(rise)), riseShare);
+            float ahead = AheadM * Mathf.Lerp(Mathf.SmoothStep(0f, 1f, fallTime / SlideSeconds), 1f - Mathf.SmoothStep(0f, 1f, riseTime / End(rise)), riseShare);
+            downShift = downWeight * new Vector3(0f, lift, ahead);
+            if (downWeight <= 0f)
+            {
+                rising = false;
+                riseShare = 0f;
+            }
+        }
+
+        // The last moment of a clip that still draws its last pose, whether or not the clip was imported looping.
+        static float End(AnimationClipPlayable p) => p.GetAnimationClip().length - 0.001f;
+
+        static float LiftAt(float[] steps, float u)
+        {
+            float at = Mathf.Clamp01(u) * (steps.Length - 1);
+            int i = Mathf.Min((int)at, steps.Length - 2);
+            return Mathf.Lerp(steps[i], steps[i + 1], at - i);
         }
 
         void Blend(int i, float target, float advance, float w)
