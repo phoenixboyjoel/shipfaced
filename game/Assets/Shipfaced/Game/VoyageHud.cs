@@ -265,7 +265,7 @@ namespace Shipfaced.Game
                 GUI.matrix = was;
             }
             else Ui.Marker(new Rect(at - Ui.S(7f), track.y - Ui.S(7f), Ui.S(14f), track.height + Ui.S(14f)));
-            bool past = sim.Hull.PastTheLine, home = sim.Clock.Phase == VoyagePhase.Arrived;
+            bool past = sim.Hull.PastTheLine && sim.Clock.Phase != VoyagePhase.Arrived;   // she made it: nothing left to shout about
             float fw = cw * 0.6f, fx = (W - fw) * 0.5f;
             Ui.Bar(new Rect(fx, top + Ui.S(76f), fw, Ui.S(12f)), sim.Hull.Flood01, true);
             Ui.Text(new Rect(cx, top + Ui.S(92f), cw, Ui.S(34f)), Copy.Flood(Mathf.RoundToInt(sim.Hull.Flood01 * 100f)), past ? Ui.HudWarnCentre : Ui.HudSmallCentre);
@@ -279,7 +279,7 @@ namespace Shipfaced.Game
             Ui.Text(new Rect(rx, top + Ui.S(44f), rw, Ui.S(30f)), cratesRow, Ui.HudSmallRight);
             Ui.Text(new Rect(rx, top + Ui.S(76f), rw, Ui.S(30f)), crewRow, Ui.HudSmallRight);
 
-            if ((past && !home) || sunk)   // she made it: nothing left to shout about
+            if (past || sunk)
                 Ui.Text(new Rect(0f, Ui.S(170f), Screen.width, Ui.S(48f)), sunk ? Copy.Sinking : Copy.PastTheLine, Ui.BigWarning);
         }
 
