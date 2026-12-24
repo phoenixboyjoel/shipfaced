@@ -56,6 +56,8 @@ namespace Shipfaced.Game
         // Out cold (VitalsView sets it): no walking, running, jumping or use, scripted or not; looking, freeing and locking the
         // cursor are left alone, and a knock still moves the player. No crosshair or prompt (VitalsView draws the line).
         internal bool OutCold;
+        // Thrown off its feet (Tumble sets it, for a moment): no walking, running or jumping, scripted or not.
+        internal bool Thrown;
         // The wobble's drift (WobbleView sets it): sideways speed as a fraction of the walking speed. While the walking input is not
         // zero, Walk adds DriftFraction times the move's own speed along the player's right; standing still or swimming, nothing.
         internal float DriftFraction;
@@ -188,7 +190,7 @@ namespace Shipfaced.Game
             Vector3 input = MoveInput;
             bool run = RunInput;
             if (InputEnabled) ReadInput(ref input, ref run);
-            if (Frozen || OutCold)
+            if (Frozen || OutCold || Thrown)
             {
                 input = Vector3.zero;
                 run = false;

@@ -68,6 +68,7 @@ namespace Shipfaced.Game
                 bool sailing = sim != null && sim.Sailing;
                 Wake = Mathf.MoveTowards(Wake, sailing ? 1f : 0f, Time.deltaTime / 2.5f);
                 float pace = Helm.Instance != null ? Helm.Instance.ShownPace : 1f;
+                pace *= Harbor.Rush;   // the run in
                 Scroll = Mathf.Repeat(Scroll + Dinghy.CruiseSpeed * Wake * pace * Time.deltaTime, ScrollWrapM);
                 seaArt.SetFloat(ScrollId, Scroll);
                 seaArt.SetFloat(WakeId, Wake);

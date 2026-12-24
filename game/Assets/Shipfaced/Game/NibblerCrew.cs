@@ -112,12 +112,14 @@ namespace Shipfaced.Game
             var sim = SimSync.Instance;
             if (!Pressure.On || sim == null || !sim.Sailing) return;
             Beat now = Ramp.At(Voyage, sim.Clock.Progress01);
-            int awake = Ramp.Awake(now, crew.Count);
+            int awake = Take.On ? Take.Awake(sim.Clock.Progress01 * Take.Seconds) : Ramp.Awake(now, crew.Count);
             for (int i = 0; i < crew.Count; i++)
             {
                 if (crew[i] == null) continue;
+                bool due = Take.On && crew[i].Dozing && i < awake;   // a take's come out one by one, on the second
                 crew[i].Dozing = i >= awake;
-                if (now != beat && i < awake) crew[i].HostRouse(Ramp.WakeWithin(now, i));
+                if (due) crew[i].HostRouse(0f);
+                else if (now != beat && i < awake) crew[i].HostRouse(Ramp.WakeWithin(now, i));
             }
             beat = now;
         }

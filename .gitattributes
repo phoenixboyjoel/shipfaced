@@ -41,3 +41,7 @@
 *.ttf  filter=lfs diff=lfs merge=lfs -text
 *.otf  filter=lfs diff=lfs merge=lfs -text
 *.rbxm filter=lfs diff=lfs merge=lfs -text
+
+# Kept in git itself, not LFS: small, and put together where the LFS server could not be reached (tools/harbor_town.py)
+game/Assets/Shipfaced/Resources/Models/harbor_town.glb -filter -diff -merge -text
+game/Assets/Shipfaced/Resources/Models/sea_rock.glb -filter -diff -merge -text

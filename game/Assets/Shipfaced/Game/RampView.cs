@@ -19,7 +19,7 @@ namespace Shipfaced.Game
         const float ThunderEveryMin = 11f, ThunderEveryMax = 19f, ThunderVolume = 0.9f, BellVolume = 0.8f, BellGapSeconds = 1.1f;
         const int BellRings = 4;
         const float WindLow = 0.24f, WindHigh = 0.5f;
-        const float LightFarM = 620f, LightNearM = 40f, LightAsideM = 16f;
+        const float LightAsideM = 50f, LightOffQuayM = -5f;
 
         // What everything is at Storm 1 (at 0 it is the scene's own).
         static readonly Color StormZenith = new Color(0.10f, 0.13f, 0.20f), StormHorizon = new Color(0.36f, 0.40f, 0.46f),
@@ -95,7 +95,7 @@ namespace Shipfaced.Game
             Thunder(sailing || sunk);
             Blow();
             Paint();
-            ShowHarborLight(sailing && beat == Beat.Sprint, Mathf.InverseLerp(Ramp.StartOf(Beat.Sprint, voyage), 1f, p));
+            ShowHarborLight(Harbor.Instance != null && Harbor.Instance.InSight);
         }
 
         void NewBeat(Beat now)
@@ -175,14 +175,14 @@ namespace Shipfaced.Game
             if (SceneLook.Art && (Tavern.Instance == null || !Tavern.Instance.Ashore)) SceneLook.DimSea((Mathf.Lerp(1f, StormFill, s) + 0.5f * flash) * Mathf.Lerp(1f, UnderFill, Under01));
         }
 
-        // A lighthouse off the bow, grown from the horizon to close by over the sprint.
-        void ShowHarborLight(bool show, float near01)
+        // The lighthouse at the end of the harbor's quay, coming up with it (Harbor).
+        void ShowHarborLight(bool show)
         {
             if (!show && harborLight == null) return;
             if (harborLight == null) harborLight = BuildHarborLight();
             if (harborLight.gameObject.activeSelf != show) harborLight.gameObject.SetActive(show);
             if (!show) return;
-            harborLight.localPosition = new Vector3(LightAsideM, 0f, Mathf.Lerp(LightFarM, LightNearM, near01));
+            harborLight.localPosition = new Vector3(LightAsideM, -Harbor.Instance.DownM, Harbor.Instance.QuayZ + LightOffQuayM);
             harborLight.GetChild(0).localScale = Vector3.one * (2.2f + 0.5f * Mathf.Sin(Time.time * 2.4f));
         }
 

@@ -48,6 +48,7 @@ namespace Shipfaced.Game
         public const float DockIntensity = 0.4f, CastOffIntensity = 1f, ArrivalIntensity = 2f;
         public const float FastVoyageSeconds = 40f;
         public const float SunkPayoutDelaySeconds = 5f;
+        public const float HarborPayoutDelaySeconds = 3.6f;   // a person playing sees the boat come in first (Harbor)
         public const float BoardReachM = 2.2f, HostBoardSlackM = 1.5f;
         public const float FadeOutSeconds = 0.6f, BlackSeconds = 0.5f, FadeInSeconds = 0.8f, ReturnAfterPayoutSeconds = 15f;
         public const KeyCode SailAgainKey = KeyCode.Return, SettingsKey = KeyCode.Tab;
@@ -131,7 +132,7 @@ namespace Shipfaced.Game
         // the first frame in a session the clock reads Dock and nobody is departing (not just the frame it arrived).
         bool arrivalDue = true;
         bool settingsOpen, payoutSent;
-        float sunkSeenAt = -1f;
+        float sunkSeenAt = -1f, arrivedSeenAt = float.NegativeInfinity;
         string notice = "";
         float noticeUntil = -1f;
 
@@ -186,7 +187,8 @@ namespace Shipfaced.Game
                 switch (Sim.Clock.Phase)
                 {
                     case VoyagePhase.Dock: return View.Dock;
-                    case VoyagePhase.Arrived: return Payout.HasValue ? View.Payout : View.Sailing;
+                    case VoyagePhase.Arrived:
+                        return Payout.HasValue && Time.time - arrivedSeenAt >= HarborPayoutDelaySeconds ? View.Payout : View.Sailing;
                     case VoyagePhase.Sunk:
                         return Payout.HasValue && sunkSeenAt >= 0f && Time.time - sunkSeenAt >= SunkPayoutDelaySeconds ? View.Payout : View.Sinking;
                     default: return View.Sailing;
@@ -462,7 +464,8 @@ namespace Shipfaced.Game
         {
             if (!Active) return;
             if (phase == VoyagePhase.Sunk) sunkSeenAt = Time.time;
-            if (phase == VoyagePhase.Dock) sunkSeenAt = -1f;
+            if (phase == VoyagePhase.Arrived && Pressure.On) arrivedSeenAt = Time.time;
+            if (phase == VoyagePhase.Dock) { sunkSeenAt = -1f; arrivedSeenAt = float.NegativeInfinity; }
             bool ended = phase == VoyagePhase.Arrived || phase == VoyagePhase.Sunk;
             if (ended && !payoutSent && Session.IsHost && Session.InSession) HostPayout(phase == VoyagePhase.Sunk);
         }

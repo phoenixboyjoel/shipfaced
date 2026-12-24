@@ -31,7 +31,8 @@ namespace Shipfaced.Net
     // ---- the sea (Game/SeaBursts.cs) ----
 
     // Host to all, reliable: a sea is drawing up; Ramp.BurstTellSeconds from now it bursts the hull open at these hole sites.
-    public struct BurstMsg : IBroadcast { public int[] Sites; }
+    // Rock: a rock is coming up instead, on the first site's side, and hits in Ramp.RockTellSeconds.
+    public struct BurstMsg : IBroadcast { public int[] Sites; public bool Rock; }
 
     // ---- fists (Game/Fists.cs) ----
 

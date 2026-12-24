@@ -13,8 +13,18 @@ namespace Shipfaced.Game
     // In order: a sleeping crewmate, a Nibbler in its hands, the arm, a Nibbler up to something close by, a leak nobody nearer has,
     // the water; and with nothing to do it looks about, fishes things out of the sea, bothers a crewmate, bails what little water
     // there is, or has a mug: one when it is hurt, one now and then while the going is easy, never trip after trip to the keg.
+    // For a take (Sim/Take.cs) each has a part: the captain keeps to the wheel, the diver goes in after something shiny, the star is
+    // the one filmed: up at the arm, and at the bow when the harbor comes.
     sealed class DeckHand
     {
+        public enum Part { Any, Captain, Diver, Star }
+        readonly Part part;
+        bool dived, answering;
+        // Its part is up: whatever it is at is let go of (but for the part itself).
+        bool Called => !answering && (part == Part.Star && TakeSeconds > Take.Seconds - 13f
+            || part == Part.Diver && !dived && TakeSeconds > Take.ShinyAt - 4f && TakeSeconds < Take.ShinyAt + 6f);
+        static float TakeSeconds => Sim.Clock.Progress01 * Take.Seconds;
+
         readonly PlayerController player;
         readonly Carry carry;
         readonly NetSession session;
@@ -35,8 +45,9 @@ namespace Shipfaced.Game
         public int Punches { get; private set; }
         public int Dunkings { get; private set; }
 
-        public DeckHand(PlayerController player, Carry carry, NetSession session, PlayerSync players, PropSync props, int seed)
+        public DeckHand(PlayerController player, Carry carry, NetSession session, PlayerSync players, PropSync props, int seed, Part part = Part.Any)
         {
+            this.part = Take.On ? part : Part.Any;
             this.player = player;
             this.carry = carry;
             this.session = session;
@@ -50,7 +61,8 @@ namespace Shipfaced.Game
         static SimSync Sim => SimSync.Instance;
         static CrewVitals Vitals => CrewVitals.Instance;
         Vector3 Me => player.transform.position;
-        bool Helpless => player.Swimming || player.OutCold || Done || !Sim.Sailing;
+        bool Helpless => player.Swimming || player.OutCold || Tumbling || Called || Done || !Sim.Sailing;
+        static bool Tumbling => Tumble.Instance != null && Tumble.Instance.Mine;   // over and over: it sees no more than that
         float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
         bool Chance(float p) => rng.NextDouble() < p;
         static float Flat(Vector3 a, Vector3 b) => PunchRules.FlatDistance(a, b);
@@ -260,6 +272,7 @@ namespace Shipfaced.Game
                     continue;
                 }
                 if (player.Swimming) { yield return SwimBack(); continue; }
+                if (Tumbling) { yield return While(() => Tumbling, 3f); continue; }
                 Beat now = Ramp.At(RunFlow.Instance.VoyagesDone + 1, Sim.Clock.Progress01);
                 if (now != beat) { beat = now; yield return Notice(now); continue; }
                 hurry = beat >= Beat.Bad || Sim.Hull.Flood01 > 0.35f;
@@ -273,7 +286,7 @@ namespace Shipfaced.Game
         {
             yield return For(R(0.3f, 0.9f) * slow);
             if (AnyLeak && now != Beat.Sprint) yield break;   // hands full: it only hears it
-            if (now == Beat.Sprint) look = Harbor();   // the bell: where is it
+            if (now == Beat.Sprint) look = Town();   // the bell: where is it
             else if (now == Beat.Bad) { float s = Chance(0.5f) ? 1f : -1f; look = () => new Vector3(s * 9f, 0.4f, Me.z + 2f); }   // what was that
             else look = Mate();
             yield return For(AnyLeak ? R(0.35f, 0.6f) : R(0.5f, 1.1f));
@@ -281,10 +294,13 @@ namespace Shipfaced.Game
 
         IEnumerator NextThing()
         {
+            if (Called) { yield return AnswerTheCall(); yield break; }
             NetProp held = carry.Held;
             if (held != null && NibblerCrew.IsNibblerId(held.Id)) { yield return ThrowOver(); yield break; }
+            if (part == Part.Captain && Dinghy.HasHold && Helm.Instance != null && !Helm.Instance.Mine) { yield return Steer(); yield break; }
             if (NearestSleeper(out int sleeper)) { yield return BringRound(sleeper); yield break; }
             var arm = ArmAboard();
+            if (arm != null && part == Part.Star) { yield return Fight(arm); yield break; }
             if (arm != null && MyTurnAt(ArmRules.RailPoint(arm.Place), 0.5f)) { yield return Fight(arm); yield break; }
             int leak = MyLeak();
             if (leak >= 0 && Chance(0.7f)) { yield return Patch(leak); yield break; }   // water first, mostly
@@ -432,15 +448,10 @@ namespace Shipfaced.Game
             return Mate();
         }
 
-        static bool HarborUp => GameObject.Find("HarborLight") != null;
+        static bool HarborUp => Harbor.Instance != null && Harbor.Instance.InSight;
 
-        // The harbor light once it is up (RampView's, over the sprint), its lamp; before that, the horizon off the bow.
-        static Func<Vector3> Harbor()
-        {
-            GameObject light = GameObject.Find("HarborLight");
-            Transform at = light != null ? light.transform : null;
-            return () => at != null && at.gameObject.activeInHierarchy ? at.position + Vector3.up * 16f : new Vector3(16f, 4f, 300f);
-        }
+        // The harbor town once it is up, over the sprint; before that, the horizon off the bow.
+        static Func<Vector3> Town() => () => new Vector3(0f, 6f, HarborUp ? Harbor.Instance.QuayZ + 8f : 300f);
 
         // ---- the hands -------------------------------------------------------------------------------------------
 
@@ -621,7 +632,7 @@ namespace Shipfaced.Game
         IEnumerator Chase(Nibbler n)
         {
             if (carry.Held != null) yield return PutDown();
-            bool punch = Chance(0.35f);
+            bool punch = Chance(Take.On ? 0.15f : 0.35f);
             Func<Vector3> at = () => n != null ? n.transform.position : Me;
             look = at;
             hurry = true;
@@ -643,7 +654,7 @@ namespace Shipfaced.Game
         IEnumerator ThrowOver()
         {
             hurry = true;
-            if (Dinghy.Below(Me) && Chance(0.5f))
+            if (Dinghy.Below(Me) && Chance(Take.On ? 0.9f : 0.5f))
             {
                 // Into a hole with it, if there is one going.
                 int leak = MyLeak();
@@ -722,6 +733,7 @@ namespace Shipfaced.Game
         {
             var helm = Helm.Instance;
             if (!Dinghy.HasHold || helm == null || helm.Mine || Sim.Hull.Flood01 > 0.55f) return false;
+            if (Take.On) return helm.Steering == -1 && MyTurnAt(Helm.Stand, 0.25f) && Chance(0.1f);   // it is the captain's
             if (helm.Steering != -1) return beat >= Beat.Bad && !Dinghy.Below(Me) && Chance(0.04f);   // off them, now and then
             return MyTurnAt(Helm.Stand, 0.25f) && Chance(0.85f);
         }
@@ -738,15 +750,16 @@ namespace Shipfaced.Game
             if (Helpless || !helm.Press()) yield break;
             Steered++;
             yield return While(() => !helm.Mine, 0.6f);
-            for (float end = Time.time + R(14f, 34f); Time.time < end && !Helpless && helm.Mine;)
+            for (float end = Time.time + (part == Part.Captain ? Take.Seconds : R(14f, 34f)); Time.time < end && !Helpless && helm.Mine;)
             {
-                helm.WantFast = beat == Beat.Sprint || Chance(beat == Beat.Calm ? 0.25f : 0.4f);
+                helm.WantFast = beat == Beat.Sprint || part == Part.Captain && TakeSeconds >= Take.FullSailAt || part != Part.Captain && Chance(beat == Beat.Calm ? 0.25f : 0.4f);
                 float x = R(-14f, 14f), y = R(3f, 6f);
                 look = () => new Vector3(x, y, 40f);
                 steady = false;
                 yield return While(() => !Helpless && helm.Mine, R(1.2f, 3f));
                 if (Chance(0.3f)) { look = Chance(0.5f) ? Mate() : () => new Vector3(0f, Dinghy.DeckY, 0f); yield return While(() => !Helpless && helm.Mine, R(0.5f, 1.1f)); }
-                if (beat != Beat.Sprint && Sim.Hull.Flood01 > 0.6f) break;   // that is a lot of water
+                beat = Ramp.At(RunFlow.Instance.VoyagesDone + 1, Sim.Clock.Progress01);
+                if (part != Part.Captain && beat != Beat.Sprint && Sim.Hull.Flood01 > 0.6f) break;   // that is a lot of water
             }
             helm.WantFast = false;
             if (helm.Mine && !Helpless) helm.Press();
@@ -791,7 +804,7 @@ namespace Shipfaced.Game
             // At something: the harbor, whatever is leaking, whatever is giggling, a mate; the open sea only when all is calm.
             Nibbler near = null;
             foreach (var n in NibblerCrew.Instance.All) if (n != null && Flat(n.transform.position, Me) < 6f && Chance(0.5f)) near = n;
-            if (beat == Beat.Sprint && HarborUp && Chance(0.3f)) look = Harbor();
+            if (beat == Beat.Sprint && HarborUp && Chance(0.3f)) look = Town();
             else if (near != null && Chance(0.4f)) look = () => near != null ? near.transform.position : Me + Vector3.forward;
             else if (beat == Beat.Calm && Chance(0.25f)) { Vector3 far = new Vector3(R(-12f, 12f), 1.2f, 30f); look = () => far; }
             else look = Mate();
@@ -836,7 +849,7 @@ namespace Shipfaced.Game
         IEnumerator WatchForHarbor()
         {
             float x = R(-0.8f, 1.4f), z = Dinghy.HalfLength - R(0.7f, 1.6f);
-            look = Harbor();
+            look = Town();
             yield return Go(() => new Vector3(x, Dinghy.DeckY, z), 0.5f, 3f);
             if (Helpless) yield break;
             steady = true;
@@ -844,11 +857,55 @@ namespace Shipfaced.Game
             if (Sim.Clock.Progress01 > 0.93f && Chance(0.5f)) player.Jump();
         }
 
-        NetProp PassingCrate()
+        NetProp PassingCrate(float ahead = 6f)
         {
             foreach (var p in SalvageCrew.Instance.All)
-                if (p != null && p.Floating && Mathf.Abs(p.transform.position.x) < Dinghy.HalfBeam + 1.6f && p.transform.position.z > -1f && p.transform.position.z < 6f) return p;
+                if (p != null && p.Floating && Mathf.Abs(p.transform.position.x) < Dinghy.HalfBeam + 1.6f && p.transform.position.z > -1f && p.transform.position.z < ahead) return p;
             return null;
+        }
+
+        IEnumerator AnswerTheCall()
+        {
+            answering = true;
+            if (part == Part.Star)
+            {
+                hurry = true;
+                yield return WatchForHarbor();
+                if (Chance(0.6f)) { look = Commotion(); yield return For(R(0.4f, 0.8f)); }
+            }
+            else if (TakeSeconds >= Take.ShinyAt && PassingCrate(10f) != null) yield return GoInAfter(PassingCrate(10f));
+            else
+            {
+                // Up at the port rail, looking ahead.
+                Vector3 off = new Vector3(-Dinghy.HalfBeam - 2f, 1.5f, 14f);
+                look = () => off;
+                yield return Go(() => new Vector3(-Dinghy.HalfBeam, Dinghy.DeckY, 1f), 0.5f, 5f);
+                yield return For(0.2f);
+            }
+            answering = false;
+        }
+
+        // Something shiny in the water. To the rail, eyes on it, a moment's thought, and over the side after it.
+        IEnumerator GoInAfter(NetProp shiny)
+        {
+            dived = true;
+            hurry = true;
+            if (carry.Held != null) carry.Drop();
+            Func<Vector3> at = () => shiny != null ? shiny.transform.position : Me + player.LookDirection;
+            float x = Mathf.Sign(at().x) * Dinghy.HalfBeam;
+            look = at;
+            yield return Go(() => new Vector3(x, Dinghy.DeckY, Mathf.Clamp(at().z, -2f, 3f)), 0.3f, 3.5f);
+            yield return For(R(0.3f, 0.6f));
+            if (player.Swimming || player.OutCold) yield break;
+            goal = () => new Vector3(Mathf.Sign(x) * (Dinghy.HalfBeam + 2.5f), Dinghy.DeckY, Me.z);
+            within = 0.1f;
+            float hop = 0f;
+            for (float end = Time.time + 4f; Time.time < end && !Done && !player.Swimming && !player.OutCold;)
+            {
+                if (Time.time >= hop) { hop = Time.time + 0.5f; player.Jump(); }
+                yield return null;
+            }
+            goal = null;
         }
 
         // Waits at the rail for it and snatches it out of the sea; dumps it on deck.

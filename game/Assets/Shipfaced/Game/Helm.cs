@@ -48,7 +48,7 @@ namespace Shipfaced.Game
 
         // ---- what it does to the voyage (host) -----------------------------------------------------
 
-        bool Counts => Dinghy.HasHold && Pressure.On && !RunFlow.FastVoyage;
+        bool Counts => Dinghy.HasHold && Pressure.On && !RunFlow.FastVoyage && !Take.On;   // a take lasts as long as its clip
         public float Pace => !Counts ? 1f : Steering == -1 ? DriftPace : Fast ? FastPace : 1f;
         public float Swell => !Counts ? 0f : Steering == -1 ? DriftSwell : Fast ? FastSwell : 0f;
         // Every window, for the drawn sea.

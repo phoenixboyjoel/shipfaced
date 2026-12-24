@@ -38,6 +38,7 @@ namespace Shipfaced.Game
             CrewVitals.Hurting = true;
             if (run.Arms != null) run.Arms.Auto = true;
             if (run.Salvage != null) run.Salvage.Auto = true;
+            Take.Current = int.TryParse(AutoTest.Arg("-take"), out int take) ? take : 0;   // RunScenarios.Takes
         }
 
         IEnumerator RampFilm(AutoTest t)
@@ -64,10 +65,11 @@ namespace Shipfaced.Game
 
             var ears = player.Rig.gameObject.AddComponent<EarRecorder>();
             string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "ramp-film");
-            var hand = new DeckHand(player, carry, session, players, props, crew.SeedInUse ?? 1);
+            var hand = new DeckHand(player, carry, session, players, props, crew.SeedInUse ?? 1, DeckHand.Part.Star);
             t.StartCoroutine(hand.Move());
             t.StartCoroutine(hand.Live());
             t.StartCoroutine(RampRecord(dir, ears));
+            if (Take.On) t.StartCoroutine(RunTake());
 
             // What happened, for the report: when each part began, the first leak, the worst water, the most going on at once.
             var arms = run.Arms;
@@ -99,9 +101,11 @@ namespace Shipfaced.Game
             if (arms != null) { arms.Started -= onArm; arms.Landed -= onLanded; }
             bool arrived = Phase == VoyagePhase.Arrived;
             yield return AutoTest.Until(() => payout.Visible, RunFlow.SunkPayoutDelaySeconds + 3f);
-            yield return new WaitForSeconds(4f);   // the payout, long enough to read
+            if (Take.On) yield return AutoTest.Until(() => Time.time - started >= Take.FilmSeconds, Take.FilmSeconds);   // as long as its clip, to the frame
+            else yield return new WaitForSeconds(4f);   // the payout, long enough to read
             hand.Done = true;
             rampFilming = false;
+            if (Take.On) ReportTake(t, hand);
             t.Report("voyageLastedS", lasted, 20f, Ramp.FirstSeconds + 3f);
             t.Report("arrived", arrived ? 1f : 0f);   // a number: a crew may sink, and that is a film too
             t.Report("busyFromS", began[1]);
@@ -141,7 +145,8 @@ namespace Shipfaced.Game
             yield return SignAtBoard();
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 90f);
             t.Report("castOff", Phase == VoyagePhase.Sailing);
-            var hand = new DeckHand(player, carry, session, players, props, 100 + 17 * n + (Environment.TickCount & 0xffff));
+            var hand = new DeckHand(player, carry, session, players, props, 100 + 17 * n + (Environment.TickCount & 0xffff),
+                n == 1 ? DeckHand.Part.Captain : n == 2 ? DeckHand.Part.Diver : DeckHand.Part.Any);
             t.StartCoroutine(hand.Move());
             t.StartCoroutine(hand.Live());
             yield return AutoTest.Until(() => !session.InSession, Ramp.FirstSeconds + 90f);   // the host's window closes at the end

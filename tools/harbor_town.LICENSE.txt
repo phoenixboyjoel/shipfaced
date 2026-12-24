@@ -1,0 +1,6 @@
+harbor_town.glb and sea_rock.glb (game/Assets/Shipfaced/Resources/Models) are put together by tools/harbor_town.py from:
+
+KayKit : Medieval Hexagon Pack (1.0), created and distributed by Kay Lousberg (www.kaylousberg.com), 26/04/2024.
+License: Creative Commons Zero, CC0, http://creativecommons.org/publicdomain/zero/1.0/
+Free to use in personal, educational and commercial projects; a credit is welcome, not required.
+Taken from https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0 on 2026-12-24.
