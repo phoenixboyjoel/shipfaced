@@ -345,6 +345,13 @@ namespace Shipfaced.Game
             run.Carry = carry;
             run.Players = players;
             rampView.Run = run;
+            var helm = session.gameObject.AddComponent<Helm>();   // the wheel, on a boat with a hold
+            helm.Session = session;
+            helm.Players = players;
+            helm.Player = player;
+            helm.Carry = carry;
+            helm.Vitals = vitals;
+            run.Wheel = helm;
             run.Salvage = salvage;   // the crates aboard at the payout, and the HUD's count
             run.Arms = fists.Arms;   // the arm's plan, drawn at each cast-off
             run.Vitals = hud.Vitals = vitals;   // everyone full at each cast-off; the pips

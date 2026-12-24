@@ -246,7 +246,7 @@ namespace Shipfaced.Game
             if (kind == ArmEventKind.Sweep) CodeSounds.PlayAt(CodeSounds.ArmSwish, ArmRules.RailPoint(a.Place), SwishVolume);
             if (kind != ArmEventKind.Slam) return;
             Vector3 strip = ArmRules.RailPoint(a.Place) + In(a.Place) * (ArmRules.LieInM * 0.5f);
-            strip.y = 0.2f;
+            strip.y = Dinghy.DeckY + 0.2f;
             CodeSounds.PlayAt(CodeSounds.ArmSlam, strip, SlamVolume);
             if (Rig != null && Player != null && !Player.Swimming && !Player.Ashore) Rig.Shake(SlamShake01, SlamShakeSeconds);
         }
@@ -396,7 +396,7 @@ namespace Shipfaced.Game
         static Vector3 At(int place, Vector3 g)
         {
             Vector3 rail = ArmRules.RailPoint(place);
-            return new Vector3(rail.x, 0f, rail.z) + In(place) * g.x + Vector3.up * g.y + Side(place) * g.z;
+            return new Vector3(rail.x, Dinghy.DeckY, rail.z) + In(place) * g.x + Vector3.up * g.y + Side(place) * g.z;
         }
 
         static void GripPose(int place, Vector3[] o)
@@ -420,7 +420,7 @@ namespace Shipfaced.Game
                 float h = i / (float)(Joints - 1);
                 float d = -PatchOutM + 0.18f * Mathf.Sin(Mathf.PI * h) + 0.35f * h * h + 0.06f * Mathf.Sin(6f * s + 2f * h) * h;
                 float y = Mathf.Lerp(bottom, top, h) - (1f - rise) * RiseFromM;
-                Vector3 column = At(place, new Vector3(d, y, 0f));
+                Vector3 column = At(place, new Vector3(d, y - Dinghy.DeckY, 0f));
                 joints[i] = Vector3.Lerp(column, grip[i], over) + Vector3.up * (0.5f * h * Mathf.Sin(Mathf.PI * over));
             }
         }

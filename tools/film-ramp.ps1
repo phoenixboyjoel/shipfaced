@@ -1,14 +1,16 @@
 # Films one whole first voyage in the built game, with its sound, for a person to judge.
 #
 #   pwsh tools/unity.ps1 build         first: the player has to hold this branch's code
-#   pwsh tools/film-ramp.ps1 [-Ffmpeg path\to\ffmpeg.exe] [-Crew 3] [-Seed n]
+#   pwsh tools/film-ramp.ps1 [-Ffmpeg path\to\ffmpeg.exe] [-Crew 3] [-Seed n] [-Ship n] [-Into hold]
 #
 # One window (1280x720) is filmed from its player's eyes; -Crew smaller, silent windows join it as crewmates (0 to 5). Every
 # player is played by the computer as a person would (Scenarios/DeckHand.cs). Leave the filmed window uncovered and not minimised.
 # Takes about five minutes and 1 GB of disk while it runs; the frames are deleted once the film is made.
-# Out: docs/art/review/ramp/voyage-one.mp4 (under about 30 MB) and voyage-one.json (what happened in it).
+# -Ship: the boat (Boats.All: 0 the dinghy, 1 the sloop, 2 the brig with its hold, which is what a session starts on).
+# Out: docs/art/review/<Into>/voyage-one.mp4 (under about 30 MB) and voyage-one.json (what happened in it).
 [CmdletBinding()]
-param([string]$Ffmpeg = 'ffmpeg', [ValidateRange(0, 5)][int]$Crew = 3, [int]$Seed = -1)
+param([string]$Ffmpeg = 'ffmpeg', [ValidateRange(0, 5)][int]$Crew = 3, [int]$Seed = -1, [ValidateRange(-1, 2)][int]$Ship = -1,
+    [ValidatePattern('^[a-z-]+$')][string]$Into = 'hold')
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
@@ -17,7 +19,7 @@ $Exe = Join-Path $Build 'Shipfaced.exe'
 $Frames = Join-Path $Build 'ramp-film'
 $Results = Join-Path $Build 'selftest'
 $Logs = Join-Path $Root 'game\Logs'
-$Out = Join-Path $Root 'docs\art\review\ramp'
+$Out = Join-Path $Root "docs\art\review\$Into"
 $TimeoutSec = 420
 
 if (-not (Get-Command $Ffmpeg -ErrorAction SilentlyContinue)) { Write-Host "FAIL: no ffmpeg at '$Ffmpeg'; pass -Ffmpeg"; exit 1 }
@@ -40,7 +42,7 @@ function Start-Window([string]$scenario, [string[]]$role, [int]$width, [int]$hei
     return $p
 }
 
-$pinned = if ($Seed -ge 0) { @('-seed', "$Seed") } else { @() }
+$pinned = @(if ($Seed -ge 0) { '-seed', "$Seed" }) + @(if ($Ship -ge 0) { '-ship', "$Ship" })
 $windows = @(Start-Window 'ramp-film' @('-host') 1280 720 (@('-crew', "$Crew") + $pinned))
 Start-Sleep -Seconds 6
 for ($i = 1; $i -le $Crew; $i++) {

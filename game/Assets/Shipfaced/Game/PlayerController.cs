@@ -249,6 +249,7 @@ namespace Shipfaced.Game
             {
                 if (Swimming) TryClimb();
                 else if (Ashore && AshoreUse != null && AshoreUse(this)) { }
+                else if (!Ashore && Helm.Instance != null && Helm.Instance.Press()) { }
                 else if (Carry != null && !Carry.PressUse()) Carry.TryHook();
             }
             if (Carry != null) Carry.UseHeld = !Swimming && Input.GetKey(KeyCode.E);
@@ -258,6 +259,7 @@ namespace Shipfaced.Game
         {
             Quaternion facing = Quaternion.Euler(0f, Yaw, 0f);
             Vector3 move = facing * input * (run ? RunSpeed : WalkSpeed);
+            move *= Wading;
             if (input.sqrMagnitude > 0f) move += facing * Vector3.right * (DriftFraction * move.magnitude);
             bool grounded = cc.isGrounded;
             if (grounded)
@@ -289,6 +291,20 @@ namespace Shipfaced.Game
                 return;
             }
             if (p.y < RecoverBelowY || Ocean.InSea(p + Vector3.up * ChestHeight, 0f)) EnterSwim();
+        }
+
+        // Down in a hold the water holds the legs back: half speed once it is up to the waist.
+        const float WadeFullM = 1.0f, WadeSlowest = 0.5f, WadeFromM = 0.15f;
+        float Wading
+        {
+            get
+            {
+                var sim = SimSync.Instance;
+                Vector3 feet = transform.position;
+                if (sim == null || Ashore || !Dinghy.Below(feet)) return 1f;
+                float deep = BailSync.BilgeSurfaceY(sim.Pose, sim.Hull.Flood01, feet.x, feet.z) - feet.y;
+                return Mathf.Lerp(1f, WadeSlowest, Mathf.InverseLerp(WadeFromM, WadeFullM, deep));
+            }
         }
 
         void EnterSwim()

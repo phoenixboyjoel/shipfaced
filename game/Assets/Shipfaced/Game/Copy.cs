@@ -193,6 +193,11 @@ namespace Shipfaced.Game
         public const string BusyLine = "Something's giggling...";
         public const string BadLine = "It's gone quiet. Too quiet.";
         public const string SprintLine = "HARBOR AHEAD! Hold her together!";
+        // TODO(joel): placeholder words, the agent's: the wheel (Helm).
+        public const string WheelTake = "E: take the wheel";
+        public const string WheelSteal = "E: grab the wheel off them";
+        public const string WheelMine = "Hold Shift: FASTER    E: let go";
+        public const string WheelNobody = "NOBODY'S STEERING";
         public static string PurseLine(int purse) => "Purse: " + purse;
         // TODO(joel): "Nibbler" is your word; the plural "Nibblers" is the agent's.
         // TODO(joel): placeholder words, the agent's ("Crates aboard").

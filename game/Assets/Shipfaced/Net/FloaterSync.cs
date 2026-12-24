@@ -183,7 +183,8 @@ namespace Shipfaced.Net
             var e = E(p);
             Vector3 to = body + Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * HookLandAheadM;
             float mx = Dinghy.HalfBeam - 0.45f, mz = Dinghy.HalfLength - 0.45f;
-            e.HookTo = new Vector3(Mathf.Clamp(to.x, -mx, mx), HookLandY, Mathf.Clamp(to.z, -mz, mz));
+            float landY = HookLandY + (Dinghy.Below(body) ? 0f : Dinghy.DeckY);
+            e.HookTo = new Vector3(Mathf.Clamp(to.x, -mx, mx), landY, Mathf.Clamp(to.z, -mz, mz));
             if (HookLandsClear != null && HookLandsClear(p)) e.HookTo = LandClear(p, e.HookTo, body, mx, mz);
             e.HookFrom = from;
             e.HookT = 0f;

@@ -54,7 +54,7 @@ namespace Shipfaced.Game
             yield return AutoTest.Until(() => session.PlayerIds.Count >= want, 60f);
             t.Report("crewAboard", session.PlayerIds.Count, 2, NetSession.DefaultMaxPlayers);
             yield return AutoTest.Until(() => AtTavernSpot(player), 3f);
-            t.Report("onTheBiggerBoat", run.Ship == 1 && Boat.Current == Boats.Sloop);
+            t.Report("onTheBoatWithAHold", Dinghy.HasHold || AutoTest.Arg("-ship") != null);
             yield return SignAtBoard();
             yield return AutoTest.Until(() => Phase == VoyagePhase.Sailing, 60f);
             bool sailed = Phase == VoyagePhase.Sailing;
@@ -116,6 +116,8 @@ namespace Shipfaced.Game
             t.Report("shareOfTheTimeWithTwoTroubles", twoOrMore / Mathf.Max(1f, lasted));
             t.Report("holesPatchedByTheHost", hand.Patched);
             t.Report("bucketsByTheHost", hand.Bailed);
+            t.Report("turnsAtTheWheelByTheHost", hand.Steered);
+            t.Report("wheelChangedHands", Helm.Instance != null ? Helm.Instance.Grabs : 0);
             t.Report("nibblersThrownByTheHost", hand.Thrown);
             t.Report("punchesByTheHost", hand.Punches);
             t.Report("timesTheHostFellIn", hand.Dunkings);

@@ -226,7 +226,8 @@ namespace Shipfaced.Game
             var list = new List<NetProp>();
             if (Crates == null) return list;
             foreach (var p in Crates)
-                if (p != null && p.Tool == null && p.Bucket == null && p.Gadget == null && p.Mode == PropMode.Free && p.Holder == -1 && Dinghy.InFootprint(p.Body.position))
+                if (p != null && p.Tool == null && p.Bucket == null && p.Gadget == null && p.Mode == PropMode.Free && p.Holder == -1 && Dinghy.InFootprint(p.Body.position)
+                    && (!Dinghy.HasHold || Dinghy.Below(p.Body.position)))   // on a boat with a hold they live below
                     list.Add(p);
             return list;
         }

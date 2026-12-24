@@ -39,14 +39,18 @@ namespace Shipfaced.Game
         // Every loose scene prop's spawn moves to its place on the boat in use (the next scene reset puts them there).
         public static void Relayout(PropSync props)
         {
-            for (int i = 0; i < LooseProps.Length; i++) props.MoveSpawn(i, Placed(LooseProps[i].At));
-            if (Keg.On) for (int k = 0; k < Keg.Mugs; k++) props.MoveSpawn(Keg.MugFirstId + k, Placed(MugAt(k)));
+            for (int i = 0; i < LooseProps.Length; i++) props.MoveSpawn(i, LooseAt(i));
+            if (Keg.On) for (int k = 0; k < Keg.Mugs; k++) props.MoveSpawn(Keg.MugFirstId + k, MugPlace(k));
         }
+
+        // Where loose prop i, and mug k, lie on the boat in use.
+        static Vector3 LooseAt(int i) => Dinghy.HasHold ? HoldBuilder.LooseAt(i) : Placed(LooseProps[i].At);
+        static Vector3 MugPlace(int k) => Dinghy.HasHold ? HoldBuilder.MugAt(k) : Placed(MugAt(k));
 
         // The mugs (Keg): in a row aft of the keg, clear of the hole sites. A small drum, drawn as the tavern's tankard.
         static Vector3 MugAt(int k) => new Vector3(-0.45f + 0.25f * k, 0.09f, 1.8f);
         static Loose MugLoose(int k) => new Loose { Name = "Mug", Shape = PrimitiveType.Cylinder, Size = new Vector3(0.14f, 0.16f, 0.14f), Mass = 0.4f, Mat = "Plank",
-            Model = "tavern_tankard_a", Own = true, Mug = true, At = MugAt(k) };
+            Model = "tavern_tankard_a", Own = true, Mug = true, At = MugPlace(k), Fixed = true };
         // A fresh body for mug k at its place on deck, or null for no such mug; not registered.
         public static Rigidbody MakeMug(int k, PhysicsMaterial material) => Keg.On && k >= 0 && k < Keg.Mugs ? Make(MugLoose(k), "Mug" + k, material) : null;
 
@@ -80,6 +84,8 @@ namespace Shipfaced.Game
             // Ladder marker on the outside of the port wall, where a swimmer climbs back (LadderOutside -> LadderTop).
             float lz = Dinghy.LadderOutside.z;
             Box("Ladder", new Vector3(-b - 0.08f, -0.6f, lz - 0.25f), new Vector3(-b, g + 0.05f, lz + 0.25f), marker, root, false);
+
+            if (Dinghy.HasHold) HoldBuilder.Fit(root);
 
             for (int i = 0; i < Dinghy.HoleSites.Length; i++)
             {
@@ -158,7 +164,22 @@ namespace Shipfaced.Game
             new Loose { Name = "ExtraPlank", Shape = PrimitiveType.Cube, Size = new Vector3(0.25f, 0.05f, 1.1f), Mass = 4f, Mat = "Plank", Tool = ToolKind.Plank, At = new Vector3(1.2f, 0.045f, -3.4f), Fixed = true },
         };
         public const int ExtraFirstId = 600, ExtraMax = 32;
-        static Loose[] ExtrasNow => Boat.Current == Boats.Sloop ? SloopExtras : System.Array.Empty<Loose>();
+        static Loose[] brigExtras;
+        static Loose[] ExtrasNow => Boat.Current == Boats.Sloop ? SloopExtras : Dinghy.HasHold ? brigExtras ??= BrigExtras() : System.Array.Empty<Loose>();
+
+        // The brig's are the sloop's own kinds of thing at places of their own (HoldBuilder.Extras; no tool: a bucket).
+        static Loose[] BrigExtras()
+        {
+            var list = new Loose[HoldBuilder.Extras.Length];
+            for (int i = 0; i < list.Length; i++)
+            {
+                var (tool, at) = HoldBuilder.Extras[i];
+                list[i] = System.Array.Find(SloopExtras, x => x.Tool == tool);
+                list[i].At = at;
+            }
+            return list;
+        }
+
         public static int ExtraCount => ExtrasNow.Length;
         // A fresh body for the boat in use's extra k, or null if it has none; not registered.
         public static Rigidbody MakeExtra(int k, PhysicsMaterial material) => k >= 0 && k < ExtrasNow.Length ? Make(ExtrasNow[k], ExtrasNow[k].Name + k, material) : null;
@@ -189,7 +210,7 @@ namespace Shipfaced.Game
             for (int i = 0; i < LooseProps.Length; i++)
             {
                 spawned.Add(props.Register(MakeLoose(i, material)));
-                spawns.Add(Placed(LooseProps[i].At));
+                spawns.Add(LooseAt(i));
             }
         }
 
@@ -218,6 +239,8 @@ namespace Shipfaced.Game
             for (int j = 0; j < i; j++) if (LooseProps[j].Name == l.Name) k++;
             // With the keg, only cargo prop 0 is a barrel (it gets a tap); the other two are drawn as plain crates.
             if (Keg.On && IsCargo(i) && i != Keg.KegProp) { l.Model = "tavern_crate"; l.Fit = false; l.Own = true; }
+            l.At = LooseAt(i);
+            l.Fixed = true;
             Rigidbody rb = Make(l, l.Name + k, material);
             if (Keg.On && i == Keg.KegProp) AddTap(rb.transform);
             return rb;

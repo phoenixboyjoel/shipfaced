@@ -183,6 +183,13 @@ namespace Shipfaced.Net
     // departure, from a player the host has standing at the board; it clears who has signed.
     public struct ShipMsg : IBroadcast { public byte Ship; }
 
+    // ---- the wheel (Game/Helm.cs) ----
+
+    // Client to host, reliable: I take the wheel (Hold), with the sail let right out or not (Fast), or let go of it.
+    public struct HelmMsg : IBroadcast { public bool Hold, Fast; }
+    // Host to all, reliable, on every change: who has the wheel (-1 for nobody) and whether they are pushing it.
+    public struct HelmStateMsg : IBroadcast { public int Player; public bool Fast; }
+
     // Host to all, reliable: the board said go. Every window fades to black and comes to on the dinghy at the deck point of
     // its own place in Ids (every player id, ascending). Epoch is the host's hull epoch.
     public struct DepartMsg : IBroadcast { public int Epoch; public int[] Ids; }
