@@ -189,6 +189,10 @@ namespace Shipfaced.Game
         public static string Flood(int pct) => "Flooded: " + pct + "%";
         public const string PastTheLine = "PAST THE LINE - she's going down!";
         public const string Sinking = "She's gone under. Swim!";
+        // TODO(joel): placeholder words, the agent's: said as each part of the voyage begins (RampView).
+        public const string BusyLine = "Something's giggling...";
+        public const string BadLine = "It's gone quiet. Too quiet.";
+        public const string SprintLine = "HARBOR AHEAD! Hold her together!";
         public static string PurseLine(int purse) => "Purse: " + purse;
         // TODO(joel): "Nibbler" is your word; the plural "Nibblers" is the agent's.
         // TODO(joel): placeholder words, the agent's ("Crates aboard").

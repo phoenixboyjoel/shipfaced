@@ -42,9 +42,14 @@ Engine: Unity 6.3 LTS (6000.3.21f1) - Repo: `C:\PFS\projects\shipfaced` - Vault 
 
 ### What is in the game
 
+For a person playing (`Pressure.On`, never under `-autotest`) a voyage builds: calm, busy, bad, a sprint for the harbor.
+`Sim/Ramp.cs` holds every number (voyage one is 3 minutes with one arm visit; later ones are longer with less calm), `Game/RampView.cs`
+the darkening sky, thunder, wind, bell and harbor light, and a session starts on the sloop. `pwsh tools/film-ramp.ps1` films a
+whole first voyage with sound, played by `Game/Scenarios/DeckHand.cs`; automation otherwise keeps the flat 5-minute voyage.
+
 A tavern lobby (sailors in 8 colours and 6 hats, a look chest, start the voyage by stabbing the poster), the dinghy
 voyage (tape, paste, bungs, planks, bailing), Nibblers that punch holes, salvage crates taken by hand or harpoon,
-punching (F), a kraken arm from voyage two, five health pips, being out cold and brought round, swigs from the barrels
+punching (F), a kraken arm, five health pips, being out cold and brought round, swigs from the barrels
 and the wobble. A shop at the tavern's bar (E): the crew's purse buys six things for the next voyage only (`Game/Shop.cs`;
 prices are stand-ins). Two places to stop: the tavern and a bare dock; each voyage ends at the other one (`RunFlow.Places`,
 `TavernBuilder.SetPlace`: one set of working parts moves between sites and swaps its look). Two ships: the dinghy and a sloop (`Sim/BoatSpec.cs`;
