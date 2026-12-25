@@ -15,9 +15,9 @@ namespace Shipfaced.Game
 {
     // menu-film (single window, dinghy, run flow): the menus gone through as a person would with the keyboard, filmed with the
     // game's own sound for a person to judge: the signs, the settings card, the join board with a code typed (one letter wrong
-    // and put right), then hosting, a look at the bar, a walk to the floor board (the corner slate goes up) and on into the room
-    // (it comes back). tools/film-menus.ps1 starts it and makes the film; it is not one of the rows of `all`. The keys go
-    // through the same Picker a player's do. The code is a made-up one, the join board is drawn as with Steam running, and
+    // and put right), then hosting, a look at the floor board beside the door and a few steps to it (the corner slate goes up),
+    // a look across at the bar (it comes back) and on through the room to the notice board. tools/film-menus.ps1 starts it
+    // and makes the film; it is not one of the rows of `all`. The keys go through the same Picker a player's do. The code is a made-up one, the join board is drawn as with Steam running, and
     // Steam is not touched. Every setting is put back.
     // Frames go to <player folder>/menu-film/NNNNN.jpg at up to 30 a second of real time, with frames.txt (an ffmpeg concat list
     // that keeps each frame's real length) and sound.wav, which starts with the first frame. (The recorder is the voyage film's,
@@ -27,6 +27,7 @@ namespace Shipfaced.Game
         const string Code = "K7MQX";
         const float Fps = 30f;
         const int FramesWaiting = 45;
+        const float Pace = 1.55f;        // every pause this much longer than written below: unhurried, about a minute in all
 
         readonly NetSession session;
         readonly RunFlow run;
@@ -130,7 +131,8 @@ namespace Shipfaced.Game
             yield return Press();
             yield return Wait(1f);
 
-            // Host: the tavern, the bar first.
+            // Host: the tavern. The floor board stands beside the door, at the edge of the view on coming in: a look at it
+            // first (the slate goes up), a few steps to it, and time to read it.
             menu.DrawAsWithSteam(false);
             yield return Press();
             yield return AutoTest.Until(() => session.InSession, 5f);
@@ -138,25 +140,29 @@ namespace Shipfaced.Game
             if (!session.InSession) { filming = false; yield break; }
             var hud = run.GetComponent<VoyageHud>();
             Vector3 room = TavernBuilder.Origin, board = room + TavernBuilder.FloorBoardAt;
-            yield return Wait(1f);
-            yield return Look(player, room + new Vector3(-5.5f, 1.3f, -0.6f), 0.9f);
-            yield return Wait(1.6f);
-            t.Report("slateDownAtTheBar", !hud.SlateHidden);
-
-            // The floor board: a few steps to it, and time to read it.
-            Vector3 before = board + Quaternion.Euler(0f, TavernBuilder.FloorBoardYaw, 0f) * new Vector3(0.1f, 0f, 1.75f);
-            yield return Look(player, before + Vector3.up * 1.1f, 0.7f);
-            yield return Walk(player, before);
-            yield return Look(player, board + Vector3.up * 0.85f, 0.7f);
-            yield return Wait(2.2f);
+            yield return Wait(0.2f);
+            yield return Look(player, board + Vector3.up * 0.85f, 0.9f);
+            yield return Wait(0.7f);
+            // Straight at it, so it stays in the middle of the view, and a stop a couple of steps short.
+            Vector3 back = player.transform.position - board;
+            back.y = 0f;
+            yield return Walk(player, board + back.normalized * 1.75f);
+            yield return Look(player, board + Vector3.up * 0.85f, 0.5f);
+            yield return Wait(2.3f);
             t.Report("slateUpAtTheFloorBoard", hud.SlateHidden);
 
-            // On into the room, to the notice board: the slate is back.
+            // The bar, across the room: the slate is back.
+            yield return Look(player, room + new Vector3(-5.5f, 1.3f, -0.6f), 1.5f);
+            yield return Wait(1.7f);
+            t.Report("slateDownAtTheBar", !hud.SlateHidden);
+
+            // On into the room (far enough that the floor board is behind on turning), then to the notice board: the slate stays.
+            yield return Walk(player, room + new Vector3(-1.3f, 0f, 1.4f));
             Vector3 notice = new Vector3(TavernBuilder.BoardCentre.x, room.y, TavernBuilder.BoardCentre.z + 2f);
-            yield return Look(player, notice + Vector3.up * 1.5f, 0.8f);
+            yield return Look(player, notice + Vector3.up * 1.5f, 1.2f);
             yield return Walk(player, notice);
-            yield return Look(player, TavernBuilder.BoardCentre, 0.4f);
-            yield return Wait(2f);
+            yield return Look(player, TavernBuilder.BoardCentre, 0.6f);
+            yield return Wait(1.9f);
             t.Report("slateBack", !hud.SlateHidden);
 
             filming = false;
@@ -176,7 +182,7 @@ namespace Shipfaced.Game
             GameSettings.Wobble, GameSettings.ShowCode, GameSettings.PushToTalk, GameSettings.VoiceVolume, CrewVoice.Instance.TryMyself);
 
         // About this long, never twice the same.
-        WaitForSecondsRealtime Wait(float seconds) => new WaitForSecondsRealtime(seconds * (0.85f + 0.4f * (float)dice.NextDouble()));
+        WaitForSecondsRealtime Wait(float seconds) => new WaitForSecondsRealtime(seconds * Pace * (0.85f + 0.4f * (float)dice.NextDouble()));
 
         IEnumerator Steps(int many, float each)
         {
