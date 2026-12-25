@@ -423,15 +423,18 @@
     "library_id": "shipfaced.tavern.codeboard",
     "folder": "environments/tavern/shipfaced_tavern",
     "blend": "shipfaced_tavern_codeboard.blend",
-    "tris": 212,
-    "verts": 136,
+    "tris": 744,
+    "verts": 410,
     "bounds_m": [
-      1.1305,
-      1.4832,
-      0.6448
+      1.1277,
+      1.4773,
+      0.639
     ],
     "parts": [
-      "Body"
+      "Body",
+      "Body_iron",
+      "Body_timber_dark",
+      "Body_timber_light"
     ],
     "blender": "5.3.1 6dba84d904e6"
   },

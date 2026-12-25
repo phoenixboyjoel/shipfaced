@@ -131,8 +131,8 @@ namespace Shipfaced.Game
             yield return Press();
             yield return Wait(1f);
 
-            // Host: the tavern. The floor board stands beside the door, at the edge of the view on coming in: a look at it
-            // first (the slate goes up), a few steps to it, and time to read it.
+            // Host: the tavern. The floor board stands to the left, in view on coming in, so the slate is already up: a look at it
+            // first, a few steps to it, and time to read it.
             menu.DrawAsWithSteam(false);
             yield return Press();
             yield return AutoTest.Until(() => session.InSession, 5f);
@@ -140,14 +140,15 @@ namespace Shipfaced.Game
             if (!session.InSession) { filming = false; yield break; }
             var hud = run.GetComponent<VoyageHud>();
             Vector3 room = TavernBuilder.Origin, board = room + TavernBuilder.FloorBoardAt;
-            yield return Wait(0.2f);
-            yield return Look(player, board + Vector3.up * 0.85f, 0.9f);
+            yield return Wait(0.6f);
+            t.Report("slateUpOnArriving", hud.SlateHidden);          // the floor board shows the code already
+            yield return Look(player, board + Vector3.up * 0.63f, 0.9f);
             yield return Wait(0.7f);
             // Straight at it, so it stays in the middle of the view, and a stop a couple of steps short.
             Vector3 back = player.transform.position - board;
             back.y = 0f;
             yield return Walk(player, board + back.normalized * 1.75f);
-            yield return Look(player, board + Vector3.up * 0.85f, 0.5f);
+            yield return Look(player, board + Vector3.up * 0.63f, 0.5f);
             yield return Wait(2.3f);
             t.Report("slateUpAtTheFloorBoard", hud.SlateHidden);
 

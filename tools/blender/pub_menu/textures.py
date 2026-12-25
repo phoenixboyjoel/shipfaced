@@ -128,7 +128,7 @@ def boards():
     x = np.abs(np.arange(b.shape[1]) / U - 8.3)              # the fold down the middle
     work(b * (1 - (np.exp(-(x / .16) ** 2) * .30 + np.exp(-(x / .6) ** 2) * .12)[None, :, None]), "card.png")
     work(paper(5.2, 3.0, 51), "docket.png")
-    work(paper(2.9, 0.78, 71), "note.png")
+    work(paper(1.75, 1.1, 71), "note.png")
 
 
 # ---- finished flat sprites ---------------------------------------------------------------------------------------------
@@ -238,5 +238,54 @@ def tankard():
     sprite(a[..., :3], a[..., 3] / 255, "pub_knob", (160, 160))
 
 
-for make in (boards, chalk_letters, chalk_shapes, inks, tankard):
+# ---- the lettering, lit up -------------------------------------------------------------------------------------------
+
+def lit(a, grow):
+    """The game's foam lettering (menu_font.py) made to stand out on honey wood: every colour brighter and fuller, and
+    its dark outline grown by so many pixels. a: RGBA, 0 to 255, with that much clear room round it."""
+    c, alpha = a[..., :3] / 255, a[..., 3] / 255
+    light = c.max(2)
+    inside = np.clip((light - 0.42) / 0.16, 0, 1)[..., None]                 # not the outline, which stays dark
+    up = 1 - (1 - c) ** np.array([2.3, 1.75, 1.15])                          # more red and gold than blue
+    grey = up.mean(2, keepdims=True)
+    up = np.clip(grey + (up - grey) * 1.06, 0, 1)
+    dark = np.array([62, 27, 12]) / 255
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * grow + 1,) * 2)
+    under = cv2.GaussianBlur(cv2.dilate(alpha.astype(np.float32), k), (0, 0), 0.8)
+    face = (c * 0.5 + dark * 0.5) * (1 - inside) + up * inside
+    out = np.maximum(alpha, under)
+    rgb = (face * alpha[..., None] + dark * (1 - alpha[..., None]))
+    return np.dstack([rgb, out])
+
+
+def lit_letters():
+    """The letters of a picked sign: pub_letters.png and its table, which MenuFont reads like menu_font's. pad: the room
+    round each letter that the wider outline takes."""
+    pad, wide = 14, 2048
+    a = np.asarray(Image.open(os.path.join(UI, "menu_font.png")).convert("RGBA"), np.float32)
+    t = json.load(open(os.path.join(UI, "menu_font.json")))
+    tile, x, y, rows = t["tile"], 0, 0, []
+    for g in t["glyphs"]:
+        w = g["w"] + 2 * pad
+        if x + w > wide:
+            x, y = 0, y + tile + 2 * pad
+        top = t["atlasH"] - g["y"] - g["h"]
+        cut = a[top:top + g["h"], g["x"]:g["x"] + g["w"]]
+        rows.append((dict(g, x=x, w=w, h=g["h"] + 2 * pad), y, lit(np.pad(cut, ((pad, pad), (pad, pad), (0, 0))), 8)))
+        x += w + 2
+    tall = int(math.ceil((y + tile + 2 * pad) / 4) * 4)
+    out = np.zeros((tall, wide, 4), np.float32)
+    for g, top, picture in rows:
+        out[top:top + g["h"], g["x"]:g["x"] + g["w"]] = picture
+        g["y"] = tall - top - g["h"]
+    Image.fromarray((np.clip(out, 0, 1) * 255).round().astype(np.uint8), "RGBA").save(os.path.join(UI, "pub_letters.png"), optimize=True)
+    t.update(atlasW=wide, atlasH=tall, pad=pad, glyphs=[g for g, _, _ in rows])
+    json.dump(t, open(os.path.join(UI, "pub_letters.json"), "w", newline="\n"), indent=1)
+
+    logo = np.asarray(Image.open(os.path.join(UI, "menu_logo.png")).convert("RGBA"), np.float32)
+    logo = np.pad(logo, ((1, 1), (0, 0), (0, 0)))              # 512 tall: sides of four can be compressed
+    Image.fromarray((np.clip(lit(logo, 6), 0, 1) * 255).round().astype(np.uint8), "RGBA").save(os.path.join(UI, "pub_logo.png"), optimize=True)
+
+
+for make in (boards, chalk_letters, chalk_shapes, inks, tankard, lit_letters):
     make()

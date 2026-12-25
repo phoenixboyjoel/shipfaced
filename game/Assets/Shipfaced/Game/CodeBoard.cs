@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Shipfaced.Net;
 using UnityEngine;
 
 namespace Shipfaced.Game
@@ -120,8 +121,8 @@ namespace Shipfaced.Game
         }
 
         // Whether someone looking through this camera can read the code off the board: all of it on the screen, turned to them,
-        // large enough, and nobody standing in front of it.
-        public bool Reads(Camera cam)
+        // large enough, and nothing and nobody of the session in front of it.
+        public bool Reads(Camera cam, NetSession session, PlayerSync players)
         {
             if (cam == null || Shown == "" || letters == null || !isActiveAndEnabled) return false;
             Transform t = letters.transform;
@@ -137,7 +138,27 @@ namespace Shipfaced.Game
                     high = Mathf.Max(high, v.y);
                 }
             if (high - low < ReadHeight01) return false;
-            return !Physics.Linecast(eye, middle, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore) || hit.collider == block;
+            if (Physics.Linecast(eye, middle, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore) && hit.collider != block) return false;
+            // The other sailors are drawn without colliders, so each is looked for where it stands.
+            if (session == null || players == null) return true;
+            foreach (int id in session.PlayerIds)
+            {
+                Transform sailor = id != session.LocalId ? players.AvatarOf(id) : null;
+                if (sailor == null) continue;
+                for (int side = -1; side <= 1; side++)
+                    if (Between(sailor.position, eye, t.TransformPoint(new Vector3(side * WidestM * 0.5f, 0f, 0f)))) return false;
+            }
+            return true;
+        }
+
+        // Whether someone standing at `who` hides `to` from `from`, all seen from above: both ends are lower than a sailor is tall.
+        const float SailorHalfWide = 0.32f;
+        internal static bool Between(Vector3 who, Vector3 from, Vector3 to)
+        {
+            var way = new Vector2(to.x - from.x, to.z - from.z);
+            var there = new Vector2(who.x - from.x, who.z - from.z);
+            float along = way.sqrMagnitude > 1e-6f ? Vector2.Dot(there, way) / way.sqrMagnitude : 0f;
+            return along > 0f && along < 1f && (there - way * along).magnitude < SailorHalfWide;
         }
     }
 }

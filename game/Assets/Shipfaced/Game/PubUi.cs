@@ -60,6 +60,8 @@ namespace Shipfaced.Game
             // Whole pixels, or a hairline of the screen behind shows at each join.
             r = new Rect(Mathf.Round(r.x), Mathf.Round(r.y), Mathf.Round(r.width), Mathf.Round(r.height));
             float length = down ? r.height : r.width;
+            // A thing about as long as its picture is drawn in one piece: a sign that swings would show its joins.
+            if (Mathf.Abs(length * end / keep - 1f) <= 0.2f) { GUI.DrawTexture(r, t); return; }
             // A short thing takes only as much of the middle as it is long, so its grain is not squeezed.
             float middle = Mathf.Min(1f - 2f * end, Mathf.Max(0f, length - 2f * keep) * end / keep);
             keep = Mathf.Floor(Mathf.Min(keep, length * 0.5f));
@@ -133,6 +135,12 @@ namespace Shipfaced.Game
         public static float Width(string text, float size, bool heavy = false) =>
             string.IsNullOrEmpty(text) ? 0f : Style(size, heavy, TextAnchor.MiddleLeft, false).CalcSize(Content(text)).x;
 
+        // The colour to give IMGUI for words that should be seen in this one. With the project in linear colour it takes a word's
+        // colour as gamma, turns it to linear and draws that as it is, so every colour came out darker (seen in the build,
+        // Dec 25). Pictures are not touched by this: GUI.color is drawn as given.
+        public static Color OfWords(Color c) => QualitySettings.activeColorSpace != ColorSpace.Linear ? c
+            : new Color(Mathf.LinearToGammaSpace(c.r), Mathf.LinearToGammaSpace(c.g), Mathf.LinearToGammaSpace(c.b), c.a);
+
         // Words in Shantell Sans, made smaller when they would not fit the box: one line by its width, wrapped by its height.
         public static void Text(Rect r, string text, float size, Color colour, TextAnchor anchor = TextAnchor.MiddleCenter, bool heavy = false,
             bool shaded = false, bool wrap = false)
@@ -152,14 +160,14 @@ namespace Shipfaced.Game
             {
                 // A dark edge all round, a little heavier below: painted words on wood.
                 float o = Mathf.Max(1f, 0.028f * Unit);
-                GUI.contentColor = TextShade;
+                GUI.contentColor = OfWords(TextShade);
                 for (int i = 0; i < 8; i++)
                 {
                     float a = i * Mathf.PI * 0.25f;
                     GUI.Label(new Rect(r.x + Mathf.Cos(a) * o, r.y + Mathf.Sin(a) * o + o * 0.5f, r.width, r.height), text, s);
                 }
             }
-            GUI.contentColor = colour;
+            GUI.contentColor = OfWords(colour);
             GUI.Label(r, text, s);
             GUI.contentColor = was;
         }
@@ -283,7 +291,9 @@ namespace Shipfaced.Game
             // The straps and the ragged ends keep their shape on a sign of any length.
             Stretch(picture, picked ? Around(r, 0.55f * k, 0.52f * k) : Around(r, 0.5f * k, 0.54f * k), 0.22f, (picked ? 6.4f : 6f) * 0.22f * k);
             string big = word.ToUpperInvariant();
-            float cap = keyCap != "" ? 1.25f : 0f, room = r.width - (1.36f + cap) * k, em = letters * k;
+            bool noted = off && note != "";
+            // The picked word is a little larger. A sign with a note has its word to the left and the note beside it.
+            float cap = keyCap != "" ? 1.25f : noted ? 1.25f : 0f, room = r.width - (1.36f + cap) * k, em = letters * (picked ? 1.1f : 1f) * k;
             var words = new Rect(r.x + 0.68f * k, r.y, room, r.height);
             if (MenuFont.Ready)
             {
@@ -297,13 +307,12 @@ namespace Shipfaced.Game
             else Text(words, big, letters * 0.7f, off ? ChalkDim : Cream, TextAnchor.MiddleCenter, true, true);
             if (keyCap != "") Key(r.xMax - (0.68f + 1.0f) * k, r.center.y, keyCap, 0.58f * k / Unit, Cream, true);
             if (picked) Knife(new Vector2(r.xMax - 0.30f * k, r.y + 0.36f * k), k);
-            if (off && note != "")
+            if (noted)
             {
-                GUIUtility.RotateAroundPivot(-7f, r.center);
-                float w = 2.9f * k, h = 0.78f * k;
-                var paper = new Rect(r.xMax - w * 0.86f, r.y + 0.76f * k, w, h);
+                var paper = new Rect(r.xMax - 1.66f * k, r.y + 0.22f * k, 1.75f * k, 1.1f * k);
+                GUIUtility.RotateAroundPivot(-6f, paper.center);
                 Draw("note", Around(paper, 0.35f * k, 0.35f * k));
-                Text(Around(paper, -0.2f * k, 0f), note, 0.33f * k / Unit, Ink, TextAnchor.MiddleCenter, true);
+                Text(new Rect(paper.x + 0.12f * k, paper.y + 0.2f * k, paper.width - 0.24f * k, paper.height - 0.26f * k), note, 0.36f * k / Unit, Ink, TextAnchor.MiddleCenter, true, false, true);
             }
             GUI.matrix = m;
         }

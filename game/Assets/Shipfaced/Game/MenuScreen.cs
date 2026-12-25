@@ -540,7 +540,7 @@ namespace Shipfaced.Game
             if (Heading != null && Event.current.type == EventType.Repaint)
             {
                 Heading.fontSize = Mathf.RoundToInt(0.86f * PubUi.Unit);
-                GUI.contentColor = PubUi.InkRed;
+                GUI.contentColor = PubUi.OfWords(PubUi.InkRed);
                 GUI.Label(r, title.ToUpperInvariant(), Heading);
                 GUI.contentColor = Color.white;
             }
@@ -686,7 +686,7 @@ namespace Shipfaced.Game
     internal static class MenuFont
     {
         [System.Serializable] sealed class Glyph { public string c; public int x, y, w, h; public float adv; }
-        [System.Serializable] sealed class Table { public int tile; public float baseline, space; public int atlasW, atlasH; public Glyph[] glyphs; }
+        [System.Serializable] sealed class Table { public int tile, pad; public float baseline, space; public int atlasW, atlasH; public Glyph[] glyphs; }
 
         // One rendered set of the letters: the showy one (foam, dents) and the plain one for small text.
         sealed class Face
@@ -711,7 +711,7 @@ namespace Shipfaced.Game
         // Tiles shorter than this many pixels are drawn with the plain letters.
         const float SmallBelow = 84f;
 
-        static Face big, small;
+        static Face big, small, lit;
         static Texture2D logo, ship, tankard, coin;
         static bool tried;
 
@@ -721,14 +721,16 @@ namespace Shipfaced.Game
             tried = true;
             big = Face.Load("menu_font");
             small = Face.Load("menu_font_small");
-            logo = Resources.Load<Texture2D>("Ui/menu_logo");
+            lit = Face.Load("pub_letters");              // the foam letters, brighter (tools/blender/pub_menu)
+            logo = PubUi.Picture("logo");
+            if (logo == null) logo = Resources.Load<Texture2D>("Ui/menu_logo");
             ship = Resources.Load<Texture2D>("Ui/hud_ship");
             tankard = Resources.Load<Texture2D>("Ui/hud_tankard");
             coin = Resources.Load<Texture2D>("Ui/hud_coin");
         }
 
-        // foam true or false asks for one set of letters; null goes by size.
-        static Face For(float tall, bool? foam = null) => !(foam ?? tall >= SmallBelow) && small != null ? small : big;
+        // foam true or false asks for one set of letters, lit up or plain; null goes by size.
+        static Face For(float tall, bool? foam = null) => foam == true && lit != null ? lit : !(foam ?? tall >= SmallBelow) && small != null ? small : big;
         // A tile covers 1.6 of a letter's size (tools/blender/menu_font.py SPAN).
         public const float TileOfEm = 1.6f;
 
@@ -755,7 +757,7 @@ namespace Shipfaced.Game
             Load();
             Face f = For(tall, foam);
             if (f == null) return;
-            float k = tall / f.Table.tile;
+            float k = tall / f.Table.tile, pad = f.Table.pad * k;
             bool plain = f == small;
             Matrix4x4 m = GUI.matrix;
             for (int i = 0; i < text.Length; i++)
@@ -763,7 +765,7 @@ namespace Shipfaced.Game
                 if (!f.Glyphs.TryGetValue(text[i], out Glyph g)) { x += f.Table.space * k; continue; }
                 float lean = plain ? 0f : Mathf.Sin(i * 12.9898f + text[i] * 0.37f) * 5f * Mathf.Clamp01(tall / 120f);
                 float lift = plain ? 0f : Mathf.Sin(i * 78.233f + text[i] * 0.11f) * 0.018f * tall;
-                var r = new Rect(x, top + lift, g.w * k, g.h * k);
+                var r = new Rect(x - pad, top + lift - pad, g.w * k, g.h * k);
                 if (lean != 0f) GUIUtility.RotateAroundPivot(lean, r.center);
                 GUI.DrawTextureWithTexCoords(r, f.Atlas, new Rect(g.x / (float)f.Table.atlasW, g.y / (float)f.Table.atlasH, g.w / (float)f.Table.atlasW, g.h / (float)f.Table.atlasH));
                 GUI.matrix = m;
@@ -837,7 +839,7 @@ namespace Shipfaced.Game
             UnseenField.normal.textColor = UnseenField.hover.textColor = UnseenField.focused.textColor = UnseenField.active.textColor = Color.clear;
             ChalkField = new GUIStyle { fontSize = Mathf.RoundToInt(PubUi.Unit * 0.62f), alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip,
                 font = Resources.Load<Font>("Fonts/ShantellSans-ExtraBold") };
-            ChalkField.normal.textColor = ChalkField.hover.textColor = ChalkField.focused.textColor = ChalkField.active.textColor = PubUi.Chalk;
+            ChalkField.normal.textColor = ChalkField.hover.textColor = ChalkField.focused.textColor = ChalkField.active.textColor = PubUi.OfWords(PubUi.Chalk);
         }
 
         // Dims the game behind a full screen.

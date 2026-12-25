@@ -19,7 +19,7 @@ FRAMES = {
     "pub_plank": (8.8, 1.8, 150, True), "pub_rope": (0.4, 4.0, 150, False), "pub_hoop": (0.48, 0.48, 200, False),
     "pub_knife": (2.4, 2.4, 150, True), "pub_knife_row": (2.4, 2.4, 150, True),
     "pub_join": (14.2, 8.4, 144, True), "pub_slate": (6.4, 4.2, 150, True),
-    "pub_docket": (6.0, 3.8, 150, True), "pub_note": (3.6, 1.48, 150, True),
+    "pub_docket": (6.0, 3.8, 150, True), "pub_note": (2.45, 1.8, 150, True),
     "pub_settings": (25.6, 10.8, 100, False),
 }
 
@@ -91,7 +91,7 @@ def draw(name, M, R):
         nail(0, 1.38, .05, M, None, .09)
     elif name == "pub_note":
         lights(1.0)
-        quad(2.9, .78, image_mat("n", os.path.join(WORK, "note.png"), .95, emit=.30), (0, 0, .04)); nail(0, .27, .05, M, None, .06)
+        quad(1.75, 1.1, image_mat("n", os.path.join(WORK, "note.png"), .95, emit=.30), (0, 0, .04)); nail(0, .42, .05, M, None, .06)
     elif name == "pub_settings":
         lights(.85)
         bar = wood("bar", (.045, .016, .008), (.085, .031, .014), (.135, .052, .022))

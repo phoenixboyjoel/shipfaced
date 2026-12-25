@@ -61,6 +61,10 @@ namespace Shipfaced.Game
         int pipsDrawnFrame = -1;
 
         public const KeyCode CopyCodeKey = KeyCode.C;
+        // Frames this window has been ashore, up to one more than DockFrames. The tavern's HUD waits that many: in the first ones
+        // after Host the camera is still the menu's.
+        const int DockFrames = 3;
+        int dockFrames;
         float copiedUntil = -1f;
         string lanAddress;
         const string CrewRowSeparator = "   ";   // between the parts of Copy.CrewLine
@@ -109,6 +113,8 @@ namespace Shipfaced.Game
             var lobby = SteamLobby.Instance;
             CodeShown = !dock ? "" : CodeForPicture ?? (Session.OnSteam && lobby != null ? lobby.Code : "");
             if (CodeBoard.Instance != null) CodeBoard.Instance.Show(CodeShown == "" ? "" : GameSettings.ShowCode ? CodeShown : Copy.CodeHidden);
+            var tavern = Tavern.Instance;
+            dockFrames = dock && tavern != null && tavern.Ashore ? Mathf.Min(dockFrames + 1, DockFrames + 1) : 0;
             MoveSlate(dock);
             if (CodeShown != "" && Run.HumanInput && !Run.SettingsOpen && Input.GetKeyDown(CopyCodeKey))
             {
@@ -182,7 +188,7 @@ namespace Shipfaced.Game
             if (!Run.Active || !Session.InSession || Run.SettingsOpen) return;
             Ui.Begin();
             var v = Run.Current;
-            if (v == RunFlow.View.Dock) DrawDock();
+            if (v == RunFlow.View.Dock) { if (dockFrames > DockFrames) DrawDock(); }
             else if (v == RunFlow.View.Sailing || v == RunFlow.View.Sinking) DrawVoyage(v == RunFlow.View.Sinking);
             string notice = Run.NoticeText;
             if (notice != "") Ui.Text(new Rect(0f, Screen.height - Ui.S(90f), Screen.width, Ui.S(40f)), notice, Ui.Warning);
@@ -365,6 +371,7 @@ namespace Shipfaced.Game
         // moment before it moves, so a glance across the room does not make it bob.
         const float SlateWaits = 0.35f, SlateTakes = 0.25f;
         float slateUp, slateTurnedAt;
+        bool hadCode;
         bool slateWanted;
         // Whether the slate is on its way out of sight, or out of it (scenarios).
         public bool SlateHidden => slateWanted && slateUp > 0f;
@@ -372,7 +379,15 @@ namespace Shipfaced.Game
         void MoveSlate(bool dock)
         {
             var board = CodeBoard.Instance;
-            bool up = dock && CodeShown != "" && board != null && board.Reads(Camera.main);
+            bool up = dock && CodeShown != "" && board != null && board.Reads(Camera.main, Session, Crew != null ? Crew.Players : null);
+            // On coming in, and when the code first comes, the slate is where it belongs at once: the board may already show it.
+            if (dockFrames <= DockFrames || CodeShown != "" && !hadCode)
+            {
+                slateWanted = up;
+                slateUp = up ? 1f : 0f;
+                slateTurnedAt = Time.unscaledTime;
+            }
+            hadCode = CodeShown != "";
             if (up != slateWanted && Time.unscaledTime - slateTurnedAt > SlateWaits) { slateWanted = up; slateTurnedAt = Time.unscaledTime; }
             else if (up == slateWanted) slateTurnedAt = Time.unscaledTime;
             slateUp = !dock ? 0f : Mathf.MoveTowards(slateUp, slateWanted ? 1f : 0f, Time.unscaledDeltaTime / SlateTakes);

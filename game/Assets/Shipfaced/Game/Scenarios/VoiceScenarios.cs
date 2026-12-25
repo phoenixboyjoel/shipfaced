@@ -109,7 +109,7 @@ namespace Shipfaced.Game
             // In front of the floor board.
             player.TeleportToDeck(board + Quaternion.Euler(0f, TavernBuilder.FloorBoardYaw, 0f) * new Vector3(0.25f, 0.05f, 1.9f));
             yield return new WaitForSeconds(0.3f);
-            player.LookAt(board + Vector3.up * 0.9f);
+            player.LookAt(board + Vector3.up * 0.63f);      // the crosshair between the code and the boat under it
             yield return new WaitForSeconds(1f);
             t.Report("slateUpAtTheFloorBoard", hud.SlateHidden == !greybox);
             yield return t.Shot("dock-board");
