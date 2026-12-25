@@ -5,11 +5,10 @@ using UnityEngine;
 
 namespace Shipfaced.Game
 {
-    // Voice on screen: a panel beside the settings (microphone, how to talk, hear yourself, how loud everyone is) and, in
-    // play, a small line at the bottom left: who is talking, and what is wrong with the microphone when something is.
+    // Voice on screen: the right page of the settings card (microphone, how to talk, hear yourself, how loud everyone is) and,
+    // in play, a small line at the bottom left: who is talking, and what is wrong with the microphone when something is.
     public sealed class VoicePanel : MonoBehaviour
     {
-        public const float Width = 520f;
         internal static bool ForPicture;       // the join-look scenario: draw it although nobody is playing
         internal NetSession Session;
         internal RunFlow Run;
@@ -20,51 +19,44 @@ namespace Shipfaced.Game
 
         void OnGUI()
         {
-            if (!Run.Active || (!Run.HumanInput && !ForPicture) || Voice == null) return;
+            if (!Run.Active || !Drawn) return;
             Ui.Begin();
-            if (Run.SettingsOpen) DrawPanel();
-            else if (Session.InSession) DrawLine();
+            if (!Run.SettingsOpen && Session.InSession) DrawLine();
         }
 
-        void DrawPanel()
+        bool Drawn => (Run.HumanInput || ForPicture) && Voice != null;
+
+        // The card's right page (MenuScreen draws the card and the left one). With a crew aboard the rows close up to make room
+        // for how loud each of them is.
+        internal void DrawPage(MenuCard card)
         {
-            GUI.depth = -11;
-            float w = Ui.S(Width), h = Ui.S(570f);
-            GUILayout.BeginArea(new Rect(MenuScreen.SettingsLeft + Ui.S(MenuScreen.SettingsWidth + 20f), (Screen.height - h) * 0.5f, w, h), Ui.Panel);
-            Ui.Line(Copy.VoiceTitle, Ui.Heading);
-            GUILayout.Space(Ui.S(8f));
+            if (!Drawn) return;
+            TakeIds();
+            ids.Remove(Session.LocalId);
+            bool crew = Session.InSession && ids.Count > 0;
+            string About(string help) => ids.Count < 4 ? help : "";       // a big crew's rows take the foot of the page
 
-            if (GUILayout.Button(Copy.MicName(Voice.MicInUse), Ui.Button)) Voice.NextMic();
-            GUILayout.Space(Ui.S(6f));
-            Rect bar = GUILayoutUtility.GetRect(w, Ui.S(18f));
-            Ui.Bar(bar, Mathf.Sqrt(Mathf.Clamp01(Voice.MyLevel * 3f)), false);
-            Ui.Line(MicLine(), Voice.Mic == CrewVoice.MicState.NoMic || Voice.Mic == CrewVoice.MicState.Blocked || Voice.Muted ? Ui.WarningLeft : Ui.Small);
-            GUILayout.Space(Ui.S(6f));
-            if (GUILayout.Button(Copy.TryMyself(Voice.TryMyself), Ui.Button)) Voice.TryMyself = !Voice.TryMyself;
-            GUILayout.Space(Ui.S(6f));
-            if (GUILayout.Button(Copy.TalkMode(GameSettings.PushToTalk, Copy.Key(CrewVoice.TalkKey)), Ui.Button)) GameSettings.PushToTalk = !GameSettings.PushToTalk;
-            Ui.Line(Copy.HeadphonesHint, Ui.Small);
-            GUILayout.Space(Ui.S(4f));
+            if (card.NextRow(1.66f, Copy.MicLabel, Copy.MicName(Voice.MicInUse), About(Copy.MicHelp))) Voice.NextMic();
+            card.Blocks(2.16f, Mathf.Sqrt(Mathf.Clamp01(Voice.MyLevel * 3f)));
+            bool trouble = Voice.Mic == CrewVoice.MicState.NoMic || Voice.Mic == CrewVoice.MicState.Blocked || Voice.Muted;
+            card.Line(trouble && crew ? 2.56f : 2.66f, MicLine(), trouble && crew ? 0.31f : 0.35f, trouble ? PubUi.InkRed : Voice.Talking ? PubUi.InkGreen : PubUi.Ink, trouble, trouble ? 0.9f : 0.6f);
 
-            Ui.Line(Copy.VoiceVolume(Mathf.RoundToInt(GameSettings.VoiceVolume * 100f)), Ui.Body);
-            GameSettings.VoiceVolume = Mathf.Round(GUILayout.HorizontalSlider(GameSettings.VoiceVolume * 100f, 0f, 200f) / 5f) * 0.05f;
-
-            if (Session.InSession)
+            Voice.TryMyself = card.ChoiceRow(crew ? 3.52f : 3.62f, Copy.TryMyself, MenuScreen.OnOff, Voice.TryMyself ? 0 : 1, About(Copy.TryMyselfHelp)) == 0;
+            talkWords[0] = Copy.JustSpeak;
+            talkWords[1] = Copy.HoldToTalk(Copy.Key(CrewVoice.TalkKey));
+            GameSettings.PushToTalk = card.ChoiceRow(crew ? 4.24f : 4.50f, Copy.Talk, talkWords, GameSettings.PushToTalk ? 1 : 0, About(Copy.TalkHelp)) == 1;
+            GameSettings.VoiceVolume = Mathf.Round(card.SliderRow(crew ? 4.92f : 5.46f, Copy.Voices, Copy.Percent(Mathf.RoundToInt(GameSettings.VoiceVolume * 100f)),
+                GameSettings.VoiceVolume * 100f, 0f, 200f, 5f, About(Copy.HeadphonesHint)) / 5f) * 0.05f;
+            if (ids.Count < 4) card.Foot(Copy.HeadphonesHint);
+            if (!crew) return;
+            for (int i = 0; i < ids.Count; i++)
             {
-                TakeIds();
-                foreach (int id in ids)
-                {
-                    if (id == Session.LocalId) continue;
-                    GUILayout.BeginHorizontal();
-                    Ui.Line(Copy.PlayerVolume(Copy.PlayerName(id, Session.LocalId), Mathf.RoundToInt(Voice.VolumeOf(id) * 100f)), Ui.Small, GUILayout.Width(Ui.S(230f)));
-                    Voice.SetVolume(id, Mathf.Round(GUILayout.HorizontalSlider(Voice.VolumeOf(id) * 100f, 0f, 200f) / 5f) * 0.05f);
-                    GUILayout.EndHorizontal();
-                }
+                int id = ids[i], pct = Mathf.RoundToInt(Voice.VolumeOf(id) * 100f);
+                Voice.SetVolume(id, Mathf.Round(card.SmallSliderRow(5.92f + 0.39f * i, Copy.PlayerName(id, Session.LocalId), Copy.Percent(pct), pct, 0f, 200f, 5f, "") / 5f) * 0.05f);
             }
-            GUILayout.FlexibleSpace();
-            if (Session.OnSteam && GUILayout.Button(Copy.ShowCode(GameSettings.ShowCode), Ui.Button)) GameSettings.ShowCode = !GameSettings.ShowCode;
-            GUILayout.EndArea();
         }
+
+        readonly string[] talkWords = new string[2];
 
         string MicLine()
         {

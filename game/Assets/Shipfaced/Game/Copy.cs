@@ -73,12 +73,16 @@ namespace Shipfaced.Game
         public const string JoinHint = "Host's address:";
         public const string HostSteamButton = "Host on Steam";
         // TODO(joel): stand-in words for joining by code.
-        public const string JoinCodeHint = "Type the code your host gave you:";
-        public const string JoinCodeNote = "Or accept their Steam invite.";
+        public const string JoinCodeHint = "Type your host's code";
+        public const string JoinCodeNote = "Or accept their Steam invite";
         public static string LookingFor(string code) => "Looking for boat " + code + " ...";
         public static string WaitingForPort(string code) => code == "" ? "Found them, and they're at sea!" : "Found boat " + code + ", and it's at sea!";
         public const string WaitingForPortNote = "You climb aboard at their next port. Leave this open.";
         public const string SettingsButton = "Settings";
+        // TODO(joel): stand-in words for the menu's signs and boards, the agent's.
+        public const string SteamOffNote = "Steam isn't on";
+        public const string MenuMove = "move", MenuPick = "pick";
+        public const string LanTitle = "Join on this network";
         public const string QuitButton = "Quit";
         // ---- the shop (Shop) -----------------------------------------------------------------------
         public const string ShopTitle = "Shop";
@@ -88,7 +92,8 @@ namespace Shipfaced.Game
         public const string ShopBought = "Bought";
         public static readonly string[] ShopItems = { "Spare tape roll", "Spare paste tub", "Spare bucket", "Bag of bungs", "Second harpoon", "Hearty meal" };
         // TODO(joel): stand-in words for the ship line on the tavern's HUD.
-        public static string ShipLine(string ship, string key) => "Ship: " + ship + "   " + key + " at the board: change";
+        public const string ShipLabel = "Ship";
+        public static string ShipHint(string ship, string key) => key + ": change ship, now the " + ship;
         public const string BackButton = "Back";   // TODO(joel): a stand-in word for the menu's step back
         public const string CancelButton = "Cancel";
         public static string Joining(string address) => "Joining " + address + " ...";
@@ -105,12 +110,10 @@ namespace Shipfaced.Game
         public const string InviteFriendsButton = "Invite Friends";
         public const string CopyButton = "Copy";
         // TODO(joel): stand-in words for the code.
-        // Spaced out, so the letters' tails do not run into each other; the join field takes it with or without spaces.
-        public static string CodeLine(string code) => "Code: " + string.Join(" ", code.ToCharArray());
+        public const string BoatCode = "Boat code";
         public const string CodeHidden = "?????";
-        public static string CopyCodeHint(string key, bool copied) => copied ? "Copied! Send it to your friends" : key + ": copy the code for your friends";
+        public static string CopyCodeHint(string key, bool copied) => copied ? "Copied! Now paste it" : key + ": copy for friends";
         public static string FriendsWaiting(int n) => n == 1 ? "1 friend is waiting for the next port" : n + " friends are waiting for the next port";
-        public static string ShowCode(bool on) => "Boat code on screen: " + (on ? "shown" : "hidden") + "  (click to change)";
         public static string SteamIdLine(string id) => "Your Steam ID: " + id;
         public const string InvitesUnavailable = "No boat code from Steam yet. Trying again; your Steam ID works too.";
         public const string SettingUpInvites = "Getting a boat code from Steam ...";
@@ -161,38 +164,46 @@ namespace Shipfaced.Game
         // ---- settings (MenuScreen) -----------------------------------------------------------------
 
         public const string SettingsTitle = "Settings";
-        public static string HorizonLock(int pct) => "Horizon lock: " + pct + "%  (100 keeps the horizon level)";
-        public static string SloshOnMe(float scale) => "Slosh on me: " + scale.ToString("0.0") + "x  (how hard the sea throws you about)";
-        public static string FieldOfView(int degrees) => "Field of view: " + degrees + " degrees";
-        public static string CameraShake(bool on) => "Camera shake: " + (on ? "on" : "off") + "  (click to change)";
+        // Each setting's name, its choices, and what it does (written at the foot of the page while it is picked).
         // TODO(joel): placeholder words, the agent's.
-        public static string WobbleSetting(WobbleComfort c) => "Wobble: " + (c == WobbleComfort.Full ? "full" : c == WobbleComfort.Reduced ? "reduced" : "off") + "  (click to change)";
-        public const string LeaveButton = "Leave the session";
-        public static string CloseSettings(string key) => "Close (" + key + ")";
+        public const string HorizonLock = "Horizon lock", HorizonLockHelp = "At 100% the horizon stays level.";
+        public const string SloshOnMe = "Slosh on me", SloshOnMeHelp = "How hard the sea throws you about.";
+        public const string FieldOfView = "Field of view", FieldOfViewHelp = "How wide you see, in degrees.";
+        public const string CameraShake = "Camera shake", CameraShakeHelp = "The jolt when something hits hard.";
+        public const string Wobble = "Wobble", WobbleHelp = "How much your own view sways.";
+        public const string BoatCodeHelp = "Hide it while you stream. C still copies it.";
+        public static readonly string[] WobbleWords = { "Full", "Reduced", "Off" }, ShownHidden = { "Shown", "Hidden" };
+        public static string WobbleSetting(WobbleComfort c) => Wobble + ": " + WobbleWords[c == WobbleComfort.Full ? 0 : c == WobbleComfort.Reduced ? 1 : 2].ToLowerInvariant();
+        public const string On = "On", Off = "Off";
+        public static string Percent(int pct) => pct + "%";
+        public static string Times(float scale) => scale.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "x";
+        public const string LeaveButton = "Leave crew";
+        public const string CloseSettings = "Close";
 
         // ---- voice (VoicePanel) --------------------------------------------------------------------
         // TODO(joel): stand-in words, the agent's.
 
         public const string VoiceTitle = "Voice";
-        public static string MicName(string device) => "Mic: " + (device == "" ? "Windows default" : device.Length > 28 ? device.Substring(0, 28) : device);
-        public static string MicFine(bool talking) => talking ? "Talking: the crew can hear this" : "Say something: the bar should move";
-        public const string HeadphonesHint = "Headphones stop echoes";
+        public const string MicLabel = "Mic", MicHelp = "E: try the next microphone.";
+        public static string MicName(string device) => device == "" ? "Windows default" : device.Length > 28 ? device.Substring(0, 28) : device;
+        public static string MicFine(bool talking) => talking ? "The crew can hear you" : "Say something: the bar should move";
+        public const string HeadphonesHint = "Headphones stop echoes.";
         public const string NoMic = "No microphone found";
         public const string MicBlocked = "Silent mic: check it is on, and allowed in Windows privacy settings";
         public static string MicOff(string key) => "Your mic is off. " + key + ": turn it on";
-        public static string TryMyself(bool on) => "Hear myself: " + (on ? "on" : "off");
-        public static string TalkMode(bool push, string key) => push ? "Talk: hold " + key : "Talk: just speak";
-        public static string VoiceVolume(int pct) => "Voices: " + pct + "%";
-        public static string PlayerVolume(string name, int pct) => name + ": " + pct + "%";
+        public const string TryMyself = "Hear myself", TryMyselfHelp = "Your own voice, as the crew gets it.";
+        public const string Talk = "Talk", JustSpeak = "Just speak", TalkHelp = "When your microphone opens.";
+        public static string HoldToTalk(string key) => "Hold " + key;
+        public const string Voices = "Voices";
         public static string TalkingLine(string names) => "Talking: " + names;
 
         // ---- ashore (VoyageHud, NoticeBoard) --------------------------------------------------------
 
         public static string PlayerName(int id, int localId) => id == localId ? "You" : id == NetSession.HostId ? "Host" : "Player " + (id + 1);
         public static string SignedEntry(string name, bool signed) => name + (signed ? ": signed on" : ": not signed on");
-        public const string SignHint = "E: stick your knife in the poster to sign on";
+        public const string SignHint = "E: stick your knife in to sign on";
         public const string UnsignHint = "E: pull your knife out";
-        public const string GoToBoardHint = "Sign on at the notice board to sail.";
+        public const string GoToBoardHint = "Sign on at the notice board to sail";
         public static string LastCallLine(string clock) => "Last call: " + clock + ". Then she sails with everyone.";
         public static string CountdownLine(string clock) => "Everyone's signed. Sailing in " + clock;
         // The clock on the board (and in the HUD): minutes and seconds. Scenarios read it back as m:ss.
@@ -212,7 +223,7 @@ namespace Shipfaced.Game
 
         // ---- voyage (VoyageHud) ----------------------------------------------------------------------
 
-        public static string SettingsKeyHint(string key) => key + ": settings";
+        public static string SettingsKeyHint(string key) => key + ": Settings";
         public const string VoyageLabel = "Voyage";
         // TODO(joel): placeholder word, the agent's.
         public const string HealthLabel = "Health";

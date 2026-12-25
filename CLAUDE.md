@@ -79,7 +79,8 @@ Scenarios `voice-pair` (a tone, no microphone) and `join-look` (pictures).
 ### Next steps, in order
 
 1. Joel plays the current build (alone, then with friends: `docs/playtests/two-pc-join-and-voice.md` first, then `docs/playtests/m1-protocol.md`).
-2. Main menu in the style of friendslop games (R.E.P.O. and the like). Today's menu is `game/Assets/Shipfaced/Game/
+2. (Drawn as tavern things on `menus/tavern-look`: `Game/PubUi.cs`, pictures from `tools/blender/pub_menu`.)
+   Main menu in the style of friendslop games (R.E.P.O. and the like). Today's menu is `game/Assets/Shipfaced/Game/
    MenuScreen.cs`. Built on its own, design agreed with Joel first.
 3. Fix what the play session turns up, biggest first.
 4. Then, from the design: more boats and somewhere to sail to, something to spend pay on.

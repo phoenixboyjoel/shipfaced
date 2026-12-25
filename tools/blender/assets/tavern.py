@@ -657,6 +657,59 @@ def knife():
     return root
 
 
+# ---- the floor board ------------------------------------------------------------------------------------------------
+
+# A pub's folding chalkboard: two leaves hinged at the top, the front one framed round a slate. The game draws the chalk
+# on the slate (Game/CodeBoard.cs), which copies LEAF_L, LEAF_LEAN_DEG, LEAF_FOOT and SLATE_W/H/UP/PROUD by hand.
+LEAF_W, LEAF_L, LEAF_LEAN_DEG, LEAF_FOOT = 1.08, 1.5, 11.0, 0.3
+SLATE_W, SLATE_H, SLATE_UP, SLATE_PROUD = 0.89, 1.155, 0.79, 0.012
+CODEBOARD = {"look": "textured", "budget": 900, "size": (1.135, 0.645, 1.5), "centre": "base", "parts": ("Body",)}
+
+
+def codeboard():
+    """The boat's code for the room to read: a folding chalkboard that stands on the floor. Its front leans back and faces
+    -y (the game's +z); the back leaf is two legs and two rails. Worn planks, a shade darker than the bar's front."""
+    root = shapes.root("tavern_codeboard", "shipfaced.tavern.codeboard")
+    m = timber.TexturedModel("Body", 4268, cull=False)
+    r = m.r
+    lean = math.radians(LEAF_LEAN_DEG)
+
+    def on(side, x, up, proud):
+        """A point on a leaf: up it from the floor, proud of its middle. side -1 is the front leaf, 1 the back one."""
+        y = side * (LEAF_FOOT - up * math.sin(lean) + proud * math.cos(lean))
+        return Vector((x, y, up * math.cos(lean) + proud * math.sin(lean)))
+
+    def leaf(side):
+        """(up the leaf, out of its face)"""
+        return Vector((0, -side * math.sin(lean), math.cos(lean))), Vector((0, side * math.cos(lean), math.sin(lean)))
+
+    def bar(side, x, up, proud, w, length, t, across=False, dark=0.78):
+        """A timber lying on a leaf: its back face `proud` of the leaf's middle."""
+        upward, out = leaf(side)
+        M = timber.frame((1, 0, 0) if across else upward, out, on(side, x, up, proud))
+        m.emit(timber.slab(timber.plank_outline(r, w, length, segs=2, skew=0.003), t, 0.007, back=True), "timber_light", M, dark=dark)
+
+    f = 0.105                                                   # the frame's timbers
+    for s in (-1, 1):
+        bar(-1, s * (LEAF_W - f) * 0.5, LEAF_L * 0.5 + 0.006, -0.025, f, LEAF_L - 0.006, 0.05)
+        bar(1, s * (LEAF_W - 0.2) * 0.5, LEAF_L * 0.5, -0.02, 0.06, LEAF_L - 0.03, 0.04, dark=0.6)
+    top, foot = SLATE_UP + SLATE_H * 0.5, SLATE_UP - SLATE_H * 0.5
+    bar(-1, 0, top + f * 0.4, -0.026, f, LEAF_W + 0.045, 0.06, across=True)
+    bar(-1, 0, foot - f * 0.4, -0.026, f, LEAF_W + 0.025, 0.06, across=True)
+    for up in (0.36, 1.2):
+        bar(1, 0, up, -0.016, 0.05, LEAF_W - 0.2, 0.03, across=True, dark=0.6)
+    upward, out = leaf(-1)
+    m.emit(timber.cbox((SLATE_W + 0.02, SLATE_H + 0.04, 0.02), 0.0), "timber_dark", timber.frame(upward, out, on(-1, 0, SLATE_UP, 0)),
+           tint=BACKING_TINT, flat=True)                         # behind the chalk
+    for s in (-1, 1):
+        for up in (top + f * 0.4, foot - f * 0.4):              # a nail at each corner
+            m.rivet(on(-1, s * (LEAF_W - f) * 0.5, up, 0.034), out, radius=0.015, height=0.010)
+        m.emit(timber.cbox((0.05, 0.07, 0.03), 0.004), "iron",
+               Matrix.Translation((s * 0.3, 0, on(-1, 0, top + f * 0.9, 0).z + 0.004)))                 # the hinges
+    m.build(root)
+    return root
+
+
 # ---- the looks chest -----------------------------------------------------------------------------------------------
 
 CHEST_W, CHEST_D, CHEST_H = 0.9, 0.6, 0.6
@@ -698,4 +751,5 @@ MODELS = {
     "tavern_lantern": (lantern, LANTERN),
     "tavern_board": (board, BOARD),
     "tavern_knife": (knife, KNIFE),
+    "tavern_codeboard": (codeboard, CODEBOARD),
 }

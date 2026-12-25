@@ -1,0 +1,5 @@
+# The pub menu's files are ordinary git files, not LFS: the machine they were made on cannot reach GitHub's LFS check.
+# To move them to LFS from one that can: delete this file, then git add --renormalize this folder.
+Ui/pub_*.png             -filter -diff -merge
+Fonts/ShantellSans-*.ttf -filter -diff -merge
+Models/tavern_codeboard.glb -filter -diff -merge
